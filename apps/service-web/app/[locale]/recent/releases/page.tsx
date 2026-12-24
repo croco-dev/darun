@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
 import { linkButtonClassName } from '../../../../lib/linkButtonClassName';
+import { buildShareMetadata } from '../../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RefreshPageButton } from '../../RefreshPageButton';
@@ -32,7 +33,13 @@ type Props = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: Props) {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'featureReleases' });
-  return { title: t('title'), alternates: buildAlternates({ locale, pathname: '/recent/releases' }) };
+  const title = t('title');
+  const alternates = buildAlternates({ locale, pathname: '/recent/releases' });
+  return {
+    title,
+    alternates,
+    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
+  };
 }
 
 export default async function FeatureReleasesPage({

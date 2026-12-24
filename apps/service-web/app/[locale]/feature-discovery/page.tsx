@@ -14,6 +14,7 @@ import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
+import { buildShareMetadata } from '../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
@@ -38,7 +39,13 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'FeatureDiscovery' });
-  return { title: t('title'), alternates: buildAlternates({ locale, pathname: '/feature-discovery' }) };
+  const title = t('title');
+  const alternates = buildAlternates({ locale, pathname: '/feature-discovery' });
+  return {
+    title,
+    alternates,
+    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
+  };
 }
 
 // Every criterion and the verified free-export condition are chips in one group; choosing one shows its services at once.

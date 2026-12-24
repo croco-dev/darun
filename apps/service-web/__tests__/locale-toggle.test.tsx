@@ -78,6 +78,17 @@ describe('LocaleToggle URL state', () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it.each(['altKey', 'metaKey'])('leaves the browser shortcut with %s alone', modifier => {
+    window.history.replaceState(null, '', '/ko/ranking');
+    renderToggle('ko');
+    const active = container.querySelector<HTMLButtonElement>('[aria-checked="true"]')!;
+    const press = new KeyboardEvent('keydown', { key: 'ArrowLeft', [modifier]: true, bubbles: true, cancelable: true });
+    act(() => active.dispatchEvent(press));
+
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(press.defaultPrevented).toBe(false);
+  });
+
   it('keeps the active language selected when its button is clicked', () => {
     window.history.replaceState(null, '', '/ko/search/product?query=Notion');
     renderToggle('ko');

@@ -28,8 +28,10 @@ function withLocale(pathname: string | null, target: string): string {
 export function useHeader({ hideSearch = false }: { hideSearch?: boolean }) {
   const pathname = usePathname();
 
-  const isRanking = Boolean(pathname && pathname.includes('/ranking'));
-  const isBrowse = Boolean(pathname && (pathname.includes('/search') || pathname.includes('/category')));
+  const [first, second] = pathname?.split('/').filter(Boolean) ?? [];
+  const section = first && isLocale(first) ? second : first;
+  const isRanking = section === 'ranking';
+  const isBrowse = section === 'search' || section === 'categories';
 
   return {
     headerUrl: withLocale(pathname, '/'),

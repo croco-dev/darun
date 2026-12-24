@@ -7,9 +7,10 @@ import { Header } from '../../../libs/shared/ui-layout/src/libs/Header';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 
+const route = vi.hoisted(() => ({ pathname: '/ko/ranking' }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ href, ...props }: ComponentProps<'a'>) => <a href={href} {...props} />,
-  usePathname: () => '/ko/ranking',
+  usePathname: () => route.pathname,
   useSearchParams: () => new URLSearchParams(),
   useNavigate: () => vi.fn(),
 }));
@@ -58,4 +59,23 @@ it.each([
 
   expect(logoLink?.getAttribute('aria-label')).toBe(name);
   expect(logoLink?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+});
+
+it.each([
+  ['/ko/ranking', ko.Layout.header.ranking],
+  ['/ko/search/product', ko.Layout.header.browse],
+  ['/ko/categories/design', ko.Layout.header.browse],
+  ['/ko/products/search-ads', undefined],
+  ['/ko/magazines/category-guide', undefined],
+  ['/ko/products/ranking-tool', undefined],
+])('marks the menu of the section that %s belongs to', (pathname, current) => {
+  route.pathname = pathname;
+  const markup = renderToStaticMarkup(
+    <NextIntlClientProvider locale="ko" messages={ko}>
+      <Header />
+    </NextIntlClientProvider>
+  );
+  const header = new DOMParser().parseFromString(markup, 'text/html');
+
+  expect(header.querySelector('[aria-current="page"]')?.textContent).toBe(current);
 });

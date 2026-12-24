@@ -2,7 +2,16 @@
 
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
-import { Bookmark, Button, cn, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
+import {
+  Bookmark,
+  Button,
+  cn,
+  EmptyState,
+  focusAdjacentItem,
+  focusRingClassName,
+  SectionHeader,
+  SectionWrapper,
+} from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -217,7 +226,10 @@ function RecentlyViewed({
                 size="sm"
                 className="font-medium text-muted-foreground"
                 aria-label={t('removeLabel', { name: product.name })}
-                onClick={() => onRemove(product.id)}
+                onClick={event => {
+                  focusAdjacentItem(event.currentTarget);
+                  onRemove(product.id);
+                }}
               >
                 {t('remove')}
               </Button>
@@ -297,7 +309,10 @@ export function ResumeDiscovery() {
                       size="sm"
                       className="font-medium text-muted-foreground"
                       aria-label={t('categories.removeLabel', { name })}
-                      onClick={() => categories.update(list => list.filter(c => c.slug !== item.slug))}
+                      onClick={event => {
+                        focusAdjacentItem(event.currentTarget);
+                        categories.update(list => list.filter(c => c.slug !== item.slug));
+                      }}
                     >
                       {t('categories.remove')}
                     </Button>

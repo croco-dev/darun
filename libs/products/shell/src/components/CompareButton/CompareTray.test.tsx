@@ -9,13 +9,18 @@ import { CompareTray } from './CompareTray';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const state = vi.hoisted(() => ({ list: ['figma'] }));
 vi.mock('@darun/analytics-client', () => ({ track: vi.fn(), AnalyticsEvents: {} }));
 vi.mock('@darun/utils-router', () => ({
   Link: (props: React.ComponentProps<'a'>) => <a {...props} />,
   usePathname: () => '/ko',
 }));
 vi.mock('next-intl', () => ({ useLocale: () => 'ko', useTranslations: () => (key: string) => key }));
-vi.mock('./compareList', () => ({ MAX_COMPARE_ITEMS: 2, useCompareList: () => ['figma'], writeCompareList: vi.fn() }));
+vi.mock('./compareList', () => ({
+  MAX_COMPARE_ITEMS: 2,
+  useCompareList: () => state.list,
+  writeCompareList: (list: string[]) => void (state.list = list),
+}));
 
 it('keeps the service name while the next pages read it again', async () => {
   const clientWith = (link: ApolloLink) => new ApolloClient({ cache: new InMemoryCache(), link });
@@ -51,5 +56,34 @@ it('keeps the service name while the next pages read it again', async () => {
     container.remove();
     answered.stop();
     waiting.forEach(client => client.stop());
+  }
+});
+
+it('moves focus to the other service after removing one', async () => {
+  state.list = ['figma', 'notion'];
+  const client = new ApolloClient({ cache: new InMemoryCache(), link: new ApolloLink(() => new Observable(() => {})) });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const show = () =>
+    act(async () =>
+      root.render(
+        <ApolloProvider client={client}>
+          <CompareTray compareHash={`#${state.list.length}`} />
+        </ApolloProvider>
+      )
+    );
+  try {
+    await show();
+    const [first, second] = container.querySelectorAll('button');
+    first.focus();
+    await act(async () => first.click());
+    await show();
+
+    expect(container.querySelectorAll('button')).toHaveLength(1);
+    expect(document.activeElement).toBe(second);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    client.stop();
   }
 });

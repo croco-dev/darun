@@ -110,6 +110,19 @@ describe('recently viewed services on the home page', () => {
     expect(requests).toEqual(['RecentlyViewedProducts']);
   });
 
+  it.each([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])('moves focus to the neighbouring record after removing %s', async (removed, next) => {
+    const { view } = await renderHome(['a', 'b'], publicProduct);
+    const button = (id: string) => view.querySelector<HTMLButtonElement>(`button[aria-label="Public ${id} 기록 삭제"]`);
+    button(removed)?.focus();
+    await act(async () => button(removed)?.click());
+
+    expect(button(removed)).toBeNull();
+    expect(document.activeElement).toBe(button(next));
+  });
+
   it('keeps the heading with a retry when the services cannot be read', async () => {
     const { view } = await renderHome(['a'], () => {
       throw new Error('unavailable');

@@ -17,6 +17,8 @@ export const LocaleToggle = () => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Alt or Cmd with an arrow is the browser's own back and forward shortcut.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       switchLocale(locale === 'ko' ? 'en' : 'ko');

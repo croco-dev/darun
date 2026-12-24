@@ -102,6 +102,19 @@ describe('public magazine index', () => {
     expect(html).toContain('2026. 10. 11.');
     expect(html).toContain('href="/ko/magazines/guide"');
   });
+  it.each([
+    ['같은 값이 반복된 커서', { after: ['next', 'other'] }, { after: 'next' }],
+    ['빈 작성자', { author: '' }, { first: 24 }],
+  ])('%s가 든 주소도 목록을 보여 준다', async (_case, searchParams, expected) => {
+    mockPublishedList(args => {
+      expect(args).toMatchObject(expected);
+      return [{ id: 'one', slug: 'guide', title: 'Guide', summary: null, backgroundImageUrl: '' }];
+    });
+    const html = renderToStaticMarkup(await Page({ ...props('ko'), searchParams: Promise.resolve(searchParams) }));
+
+    expect(html).toContain('href="/ko/magazines/guide"');
+  });
+
   it.each(['ko', 'en'])('links to all published entries in %s without reading article bodies', async locale => {
     const articles = ['design%2Bnotes', '비교', 'workflow.md', 'tools'].map((slug, index) => ({
       id: String(index),

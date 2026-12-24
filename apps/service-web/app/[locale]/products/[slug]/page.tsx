@@ -7,7 +7,7 @@ import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense } from 'react';
 import { JsonLd } from '../../../../lib/seo/json-ld';
-import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
+import { buildShareMetadata, getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RecordView } from '../../../ResumeDiscovery';
@@ -93,7 +93,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       pathname: `/products/${encodeURIComponent(resolvedParams.slug)}`,
       includeMarkdownAlternate: true,
     });
-    return { title, description, alternates, openGraph: { title, description, url: alternates.canonical } };
+    return {
+      title,
+      description,
+      alternates,
+      ...buildShareMetadata({ locale: currentLocale, title, description, url: alternates.canonical }),
+    };
   }
 
   const name = product.name;

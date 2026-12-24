@@ -502,7 +502,7 @@ describe('buildNotFoundMarkdown', () => {
     expect(md).toContain('# 페이지를 찾을 수 없습니다');
     expect(md).toContain('https://www.darun.io/ko');
     expect(md).toContain('https://www.darun.io/ko/search/product');
-    expect(md).toContain('https://www.darun.io/ko/sitemap.xml');
-    expect(md).toContain('https://www.darun.io/ko/llms.txt');
+    expect(md).toContain('(https://www.darun.io/sitemap.xml)');
+    expect(md).toContain('(https://www.darun.io/llms.txt)');
   });
 });
