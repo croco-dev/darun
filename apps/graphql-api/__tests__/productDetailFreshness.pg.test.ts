@@ -359,6 +359,21 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         },
       });
       expect(await effects()).toEqual({ intents: [], jobs: [] });
+
+      const manualStatuses = async () => {
+        const review = (await read()).data?.adminProductPublishReview as {
+          translation: Record<'name' | 'summary' | 'description', { status: string }>;
+        };
+        return [review.translation.name.status, review.translation.summary.status];
+      };
+      const summaryHash = createHash('sha256').update('원문 요약').digest('hex');
+      await writer`insert into translation_overrides (entity_type, entity_id, locale, field, source_hash, source_revision, value, revision)
+        values ('Product', ${id}, 'en', 'summary', ${summaryHash}, 0, 'Written by an editor', 1)`;
+      expect(await manualStatuses()).toEqual(['CURRENT', 'CURRENT']);
+      await writer`update translation_overrides set source_revision = 1 where entity_id = ${id}`;
+      expect(await manualStatuses()).toEqual(['CURRENT', 'STALE']);
+      await writer`delete from translation_overrides where entity_id = ${id}`;
+
       const oldToken = (first.data?.adminProductPublishReview as { reviewToken: string }).reviewToken;
       expect((await publish(oldToken, [])).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
       const logoUrl = 'https://example.com/review.png';
