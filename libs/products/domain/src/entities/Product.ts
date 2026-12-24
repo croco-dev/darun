@@ -1,3 +1,5 @@
+import { dropCurrentProductName } from '../info/ProductPreviousNames';
+
 export class Product {
   public id: string;
   public name: string;
@@ -73,6 +75,7 @@ export class Product {
   }) {
     if (name !== undefined) {
       this.name = name;
+      this.previousNames = dropCurrentProductName(this.previousNames, name);
     }
     if (summary !== undefined) {
       this.summary = summary;

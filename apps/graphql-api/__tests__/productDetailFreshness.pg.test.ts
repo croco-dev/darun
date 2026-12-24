@@ -1465,6 +1465,23 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         { input }
       );
 
+    it('예전 이름을 다시 쓰면 수정본 발행과 이력 복원 모두 그 이름을 이전 이름에서 뺀다', async () => {
+      const { id, original, changed, edit, restore } = await contentHistoryFixture();
+      const previousNames = async () => {
+        const [row] = await writer`select previous_names from products where id = ${id}`;
+        return row.previous_names;
+      };
+      await writer`update products set previous_names = ${JSON.stringify([changed.name, '더 옛 이름'])}::json where id = ${id}`;
+
+      expect((await edit(changed)).errors).toBeUndefined();
+      expect(await previousNames()).toEqual(['더 옛 이름']);
+
+      await writer`update products set previous_names = ${JSON.stringify([original.name, '더 옛 이름'])}::json where id = ${id}`;
+      const [current] = await writer`select content_revision from products where id = ${id}`;
+      expect((await restore(String(current.content_revision))).errors).toBeUndefined();
+      expect(await previousNames()).toEqual(['더 옛 이름']);
+    });
+
     async function completedCandidate(productId: string, description: string) {
       const evidence = await new PostgresqlProductDescriptionEvidenceAssembler(drizzle(writer)).assemble(productId);
       const jobId = randomUUID();

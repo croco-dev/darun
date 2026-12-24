@@ -77,6 +77,17 @@ describe('상품 이전 이름', () => {
     await expect(edit([])).resolves.toMatchObject({ previousNames: [] });
   });
 
+  it('예전 이름으로 되돌리면 그 이름을 이전 이름에서 뺀다', async () => {
+    const repository = createMockRepository();
+    const existing = new Product({ ...product, previousNames: ['옛 이름', 'Old  Name'] });
+    mockedMethods(repository).updateById.mockImplementation(async (_id, update) => update(existing));
+
+    await expect(new EditProduct(repository).execute({ id: product.id, name: 'old name' })).resolves.toMatchObject({
+      name: 'old name',
+      previousNames: ['옛 이름'],
+    });
+  });
+
   it('발행된 상품에서도 이전 이름만 바꾸면 수정본을 요구하지 않고 이름 변경은 요구한다', async () => {
     const repository = createMockRepository();
     const published = new Product({ ...product, publishedAt: new Date() });

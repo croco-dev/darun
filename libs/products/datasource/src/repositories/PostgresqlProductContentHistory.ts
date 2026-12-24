@@ -1,4 +1,4 @@
-import { Product } from '@darun/products-domain';
+import { dropCurrentProductName, Product } from '@darun/products-domain';
 import { splitProductUsageConditions } from '@darun/products-domain/info';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, desc, eq, lt, lte, sql, type SQLWrapper } from 'drizzle-orm';
@@ -163,7 +163,10 @@ export class PostgresqlProductContentHistory {
       const finish = await beginProductContentWrite(tx, current.id, { reason: 'RESTORE', editorId: input.editorId });
       const [updated] = await tx
         .update(products)
-        .set(productContentSnapshot(snapshot))
+        .set({
+          ...productContentSnapshot(snapshot),
+          previousNames: dropCurrentProductName(current.previousNames, snapshot.name),
+        })
         .where(eq(products.id, current.id))
         .returning()
         .catch(() => {

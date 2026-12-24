@@ -1,4 +1,5 @@
 import {
+  dropCurrentProductName,
   Product,
   productContentDraftConflict,
   productDescriptionStaleCandidate,
@@ -177,7 +178,7 @@ export class PostgresqlProductContentDraft {
       const finish = await beginProductContentWrite(tx, product.id, { reason: 'MANUAL', editorId: input.editorId });
       const [updated] = await tx
         .update(products)
-        .set(content)
+        .set({ ...content, previousNames: dropCurrentProductName(product.previousNames, content.name) })
         .where(eq(products.id, product.id))
         .returning()
         .catch(() => {
