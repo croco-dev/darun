@@ -3,7 +3,7 @@
 import { AppCard } from '@/components/AppCard';
 import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { formatTierParam, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
+import { formatTierParam, getTierDescription, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
 import { Button, cn, EmptyState, focusRingClassName, Loader2, PageHeading, Search } from '@darun/ui';
 import { Link, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -266,7 +266,10 @@ export default function AppsClient({
   return (
     <div className="space-y-6 md:space-y-8">
       <section className="space-y-4 border-b border-border pb-6 md:pb-8">
-        <PageHeading title="전체 앱" />
+        <PageHeading
+          title="전체 앱"
+          subtitle="iOS 26 Liquid Glass 디자인에 얼마나 대응했는지 앱마다 티어로 나눕니다."
+        />
 
         <div className="relative max-w-xl">
           <Search
@@ -303,7 +306,7 @@ export default function AppsClient({
           />
         </div>
 
-        <nav aria-label="티어" className="-mx-1 flex flex-wrap gap-1">
+        <nav aria-label="티어" className="-mx-1 flex gap-1 overflow-x-auto">
           {TIER_FILTERS.map(filter => {
             const isActive = filter === tier;
             return (
@@ -312,7 +315,7 @@ export default function AppsClient({
                 href={buildAppsHref(requestedTerm, filter)}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-10 items-center rounded-lg px-3 text-sm transition-colors motion-reduce:transition-none',
+                  'inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors motion-reduce:transition-none sm:px-3',
                   focusRingClassName,
                   isActive ? 'bg-muted font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
                 )}
@@ -322,10 +325,15 @@ export default function AppsClient({
             );
           })}
         </nav>
+        {tier !== undefined && <p className="text-sm text-muted-foreground">{getTierDescription(tier)}</p>}
       </section>
 
       <section className="space-y-3">
-        {!queryError && <p className="text-sm text-muted-foreground">총 {totalCount}개 결과 · 이름순</p>}
+        {!queryError && apps.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            총 {totalCount}개 결과 · {tier === undefined ? '티어가 정해진 앱부터 이름순' : '이름순'}
+          </p>
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           {apps.map(app => (
             <AppCard
@@ -358,7 +366,42 @@ export default function AppsClient({
           </div>
         )}
         {!queryError && !isRefreshing && apps.length === 0 && (
-          <EmptyState size="inline" title="검색 결과가 없습니다." />
+          <EmptyState
+            title={requestedTerm ? '검색 결과가 없습니다.' : '이 분류에 들어간 앱이 아직 없습니다.'}
+            titleAs="p"
+            description={
+              requestedTerm
+                ? `${tier === undefined ? '' : `${getTierLabel(tier)} 앱 중에는 `}‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
+                : undefined
+            }
+            className="rounded-2xl bg-muted"
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {requestedTerm && tier !== undefined && (
+                  <Button
+                    as={Link}
+                    href={buildAppsHref(requestedTerm, undefined)}
+                    variant="shadow"
+                    color="secondary"
+                    size="sm"
+                    className="min-h-10"
+                  >
+                    전체 티어에서 찾기
+                  </Button>
+                )}
+                <Button
+                  as={Link}
+                  href={requestedTerm ? buildAppsHref('', tier) : buildAppsHref('', undefined)}
+                  variant="shadow"
+                  color="secondary"
+                  size="sm"
+                  className="min-h-10"
+                >
+                  {requestedTerm ? '검색어 지우기' : '전체 앱 보기'}
+                </Button>
+              </div>
+            }
+          />
         )}
 
         {isRefreshing && (

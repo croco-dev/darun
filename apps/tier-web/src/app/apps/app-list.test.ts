@@ -32,7 +32,6 @@ function recordingClient(count = 0) {
 }
 
 it.each([
-  [undefined, null, null, false],
   [null, 'assigned_tier:tiers()', 'is.null', null],
   [0, 'assigned_tier:tiers!inner(tier)', null, 'eq.0'],
   [2, 'assigned_tier:tiers!inner(tier)', null, 'eq.2'],
@@ -40,10 +39,20 @@ it.each([
   const { client, urls } = recordingClient();
   await fetchAppsPage(client, { tier });
   const [url] = urls;
-  if (embed) expect(url.searchParams.get('select')).toContain(embed);
-  else expect(url.searchParams.get('select')).not.toContain('assigned_tier');
+  expect(url.searchParams.get('select')).toContain(embed);
   expect(url.searchParams.get('assigned_tier')).toBe(rowCondition);
-  if (tierCondition !== false) expect(url.searchParams.get('assigned_tier.tier')).toBe(tierCondition);
+  expect(url.searchParams.get('assigned_tier.tier')).toBe(tierCondition);
+});
+
+it('fails the first page of the full list when its count is unavailable', async () => {
+  const client = createClient('http://localhost', 'fixture', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async (_input, init) =>
+        init?.method === 'HEAD' ? new Response(null, { status: 500 }) : Response.json([]),
+    },
+  });
+  await expect(fetchAppsPage(client)).rejects.toThrow('App count unavailable');
 });
 
 it('counts only reviewed tiers for the ranking tabs', async () => {
@@ -74,7 +83,9 @@ it.each(['rows', 'error'] as const)('settles %s even while the count request sta
   });
   const onPage = vi.fn();
   const onError = vi.fn();
-  const load = fetchAppsPage(client, { after: { id: 'previous', name: 'Previous app' } }).then(onPage, onError);
+  const load = fetchAppsPage(client, {
+    after: { id: 'previous', name: 'Previous app', pending: true },
+  }).then(onPage, onError);
   try {
     await vi.advanceTimersByTimeAsync(outcome === 'error' ? 0 : 5000);
     if (outcome === 'error') {
@@ -93,4 +104,26 @@ it.each(['rows', 'error'] as const)('settles %s even while the count request sta
     await load;
     vi.useRealTimers();
   }
+});
+
+it('continues with the apps waiting for review when the tier relation is read as a list', async () => {
+  const waiting = Array.from({ length: 25 }, (_, index) => ({
+    id: String(index),
+    name: `App ${index}`,
+    description: null,
+    icon_url: null,
+    tiers: [],
+  }));
+  const client = createClient('https://example.supabase.co', 'test-key', {
+    global: {
+      fetch: async (input, init) => {
+        if (init?.method === 'HEAD') return new Response(null, { headers: { 'Content-Range': '*/25' } });
+        const url = new URL(input instanceof Request ? input.url : input);
+        const readsAssigned = url.searchParams.get('select')?.includes('tiers!inner');
+        return Response.json(readsAssigned ? [] : waiting);
+      },
+    },
+  });
+
+  expect((await fetchAppsPage(client)).nextCursor).toEqual({ id: '23', name: 'App 23', pending: true });
 });

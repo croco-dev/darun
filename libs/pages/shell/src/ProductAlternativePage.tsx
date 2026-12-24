@@ -1,7 +1,7 @@
 'use client';
 
-import { AlternativeProductSection, CompareTray } from '@darun/products-shell';
-import { Breadcrumb, ContentArea, PageHeading } from '@darun/ui';
+import { AlternativeProductSection } from '@darun/products-shell';
+import { Breadcrumb, ContentArea, PageHeading, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -22,7 +22,7 @@ export const ProductAlternativePage = ({
   return (
     <Layout>
       <main className="flex w-full flex-col">
-        <ContentArea className="flex flex-col gap-6 pt-5 pb-16 sm:pt-6 md:gap-8 md:pt-8 md:pb-24">
+        <ContentArea className={pageFrameClassName}>
           <Breadcrumb
             data-testid="breadcrumb-alternatives"
             locale={locale}
@@ -40,7 +40,6 @@ export const ProductAlternativePage = ({
             migrationView={migrationView}
           />
         </ContentArea>
-        <CompareTray />
       </main>
     </Layout>
   );

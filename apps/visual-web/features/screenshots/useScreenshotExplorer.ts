@@ -15,7 +15,12 @@ import {
   type ExplorerBaseState,
   type ExplorerFilters,
 } from '../explorer/useExplorerQuery';
-import { isVisualPlatformValue, isVisualScreenTypeValue, isVisualUiElementValue } from '../explorer/visualTaxonomy';
+import {
+  CAPTURE_PERIOD_OPTIONS,
+  isVisualPlatformValue,
+  isVisualScreenTypeValue,
+  isVisualUiElementValue,
+} from '../explorer/visualTaxonomy';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 
 export type ScreenshotCard = {
@@ -52,19 +57,6 @@ export type ScreenshotExplorerState = ExplorerBaseState<ScreenshotCard> & {
 type ScreenshotNode = NonNullable<
   NonNullable<VisualScreenshotsOnExplorerQuery['visualScreenshots']['edges'][number]['node']>
 >;
-
-export const CAPTURE_PERIOD_OPTIONS = [
-  { value: 'LAST_30_DAYS', label: '최근 30일' },
-  { value: 'LAST_YEAR', label: '최근 1년' },
-  { value: 'UNKNOWN', label: '촬영일 미상' },
-] as const satisfies readonly { value: VisualCapturePeriod; label: string }[];
-
-export const SCREEN_LANGUAGE_OPTIONS = [
-  { value: 'ko', label: '한국어' },
-  { value: 'en', label: '영어' },
-  { value: 'ja', label: '일본어' },
-  { value: 'zh', label: '중국어' },
-] as const;
 
 export function readCapturePeriod(value: string | null): VisualCapturePeriod | null {
   return CAPTURE_PERIOD_OPTIONS.find(option => option.value === value)?.value ?? null;

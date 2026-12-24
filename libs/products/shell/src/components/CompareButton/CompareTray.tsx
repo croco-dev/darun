@@ -3,12 +3,15 @@
 import { useQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
 import { ProductBySlugOnProductInformationDocument } from '@darun/provider-graphql';
-import { Button, buttonVariants, LogoImage, Plus, useBottomDockLayer, X } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Button, buttonVariants, cn, focusRingClassName, LogoImage, Plus, useBottomDockLayer, X } from '@darun/ui';
+import { Link, usePathname } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { compareProductHref } from '../../utils/compareProductHref';
 import { MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
+
+const emptySlotClassName =
+  'flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong px-2 text-sm font-medium';
 
 type CompareTrayProps = {
   /** Fragment the comparison opens at, such as the feature row the person was browsing. */
@@ -29,7 +32,9 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
   const dockRef = useBottomDockLayer<HTMLDivElement>('tray');
   const [writeFailed, setWriteFailed] = useState(false);
   const [first, second] = compareList;
-  const emptySlots = MAX_COMPARE_ITEMS - compareList.length;
+  // The first service's own alternatives are the most likely partner; on that page the cards already compare directly.
+  const alternativesHref = `/${locale}/products/${encodeURIComponent(first)}/alternatives`;
+  const onAlternatives = usePathname() === alternativesHref;
 
   const write = (list: readonly string[]) => {
     try {
@@ -72,18 +77,27 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
                 onRemove={() => write(compareList.filter(item => item !== slug))}
               />
             ))}
-            {Array.from({ length: emptySlots }, (_, index) => (
-              <li
-                key={`empty-${index}`}
-                data-testid="compare-tray-empty-slot"
-                className="flex h-11 items-center justify-center rounded-xl border border-dashed border-border-strong text-muted-foreground"
-              >
-                <Plus size={16} aria-hidden="true" className="shrink-0" />
-                <span className="sr-only">{t('emptySlot')}</span>
+            {!second && (
+              <li data-testid="compare-tray-empty-slot" className="min-w-0">
+                {onAlternatives ? (
+                  <span className={cn(emptySlotClassName, 'text-muted-foreground')}>{t('emptySlot')}</span>
+                ) : (
+                  <Link
+                    href={alternativesHref}
+                    className={cn(
+                      emptySlotClassName,
+                      focusRingClassName,
+                      'text-foreground transition-colors hover:border-foreground hover:bg-muted motion-reduce:transition-none'
+                    )}
+                  >
+                    <Plus size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+                    <span className="truncate">{t('pickAlternative')}</span>
+                  </Link>
+                )}
               </li>
-            ))}
+            )}
           </ul>
-          {first && second ? (
+          {first && second && (
             <Link
               href={`${compareProductHref(locale, first, second)}${compareHash ?? ''}`}
               prefetch={false}
@@ -92,14 +106,6 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
             >
               {t('compare')}
             </Link>
-          ) : (
-            <Button
-              type="button"
-              aria-disabled="true"
-              className="h-11 w-full shrink-0 cursor-default px-4 opacity-40 sm:w-auto"
-            >
-              {t('compare')}
-            </Button>
           )}
         </div>
         {writeFailed && (
@@ -115,12 +121,17 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
 function CompareTraySlot({ slug, onRemove }: { slug: string; onRemove: () => void }) {
   const locale = useLocale();
   const t = useTranslations('ProductDetail.compareTray');
+  // Every page starts a new client, so the last answer keeps the name on screen until the next one arrives.
+  const [lastProduct, setLastProduct] = useState<{ name: string; logoUrl: string } | null>(null);
   const { data } = useQuery(ProductBySlugOnProductInformationDocument, {
     variables: { slug, locale },
     fetchPolicy: 'cache-first',
   });
   // A service that is no longer public still shows its address name so it can be removed.
-  const product = data?.productBySlug;
+  const product = data?.productBySlug ?? lastProduct;
+  if (product && (product.name !== lastProduct?.name || product.logoUrl !== lastProduct.logoUrl)) {
+    setLastProduct({ name: product.name, logoUrl: product.logoUrl });
+  }
   const name = product?.name ?? slug;
 
   return (

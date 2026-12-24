@@ -167,7 +167,9 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
                 {app.name}
               </h1>
 
-              <div className="mt-2 flex flex-wrap items-center gap-x-3">
+              <ExpandableText className="mt-2 max-w-2xl" text={app.description || '설명이 아직 등록되지 않았습니다.'} />
+
+              <div className="mt-4 flex flex-wrap items-center gap-x-3">
                 <Link
                   href={getTierListHref(app.tier)}
                   aria-label={`${tierLabel} 앱 목록 보기`}
@@ -186,8 +188,6 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
               <Suspense fallback={null}>
                 <MemoCard appId={app.id} />
               </Suspense>
-
-              <ExpandableText className="mt-4 max-w-2xl" text={app.description || '설명이 아직 등록되지 않았습니다.'} />
 
               <Button
                 as="a"

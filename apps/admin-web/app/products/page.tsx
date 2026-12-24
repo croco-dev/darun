@@ -5,6 +5,8 @@ import { Link } from '@darun/utils-router';
 import { Suspense } from 'react';
 import { ProductListSection } from '../../features/products/ProductListSection';
 
+export const metadata = { title: '서비스 목록 | 다른 관리자' };
+
 export default function ProductListPage() {
   return (
     <PageShell

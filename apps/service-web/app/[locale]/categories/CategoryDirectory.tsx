@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, focusRingClassName } from '@darun/ui';
+import { EmptyState, focusRingClassName, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -24,17 +24,23 @@ export function CategoryDirectory({ categories }: Readonly<{ categories: readonl
 
   return (
     <div className="flex flex-col gap-5">
-      <label className="flex max-w-md flex-col gap-2 text-sm font-medium text-foreground">
-        {t('search')}
+      <div className="relative max-w-md">
+        <Search
+          size={18}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"
+        />
         <input
           type="search"
           value={query}
           onChange={event => setQuery(event.currentTarget.value)}
-          className={`${focusRingClassName} min-h-11 rounded-lg border border-input bg-background px-3 text-base`}
+          aria-label={t('searchLabel')}
+          placeholder={t('search')}
+          className={`${focusRingClassName} min-h-11 w-full rounded-xl border border-input bg-background pr-3 pl-10 text-base placeholder:text-muted-foreground`}
         />
-      </label>
+      </div>
       {matches.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {matches.map(category => (
             <li key={category.id}>
               <Link

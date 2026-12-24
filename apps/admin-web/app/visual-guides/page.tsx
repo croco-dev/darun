@@ -4,6 +4,8 @@ import { Link } from '@darun/utils-router';
 import { Suspense } from 'react';
 import { VisualGuideIndex } from '../../features/visual-guides/VisualGuideIndex';
 
+export const metadata = { title: '화면 자료집 | 다른 관리자' };
+
 export default function AdminVisualGuidesPage() {
   return (
     <PageShell

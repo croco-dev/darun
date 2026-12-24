@@ -36,8 +36,8 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
   const rows = [
     { key: 'name', label: t('company.field.name'), value: company?.name },
     {
-      key: 'status',
-      label: t('company.field.status'),
+      key: 'type',
+      label: t('company.field.type'),
       value: company?.type && (getLocalizedCompanyType(company.type, locale) ?? company.type),
     },
     {

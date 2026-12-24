@@ -220,7 +220,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
             }
           />
         )}
-        {loading && <AdminLoadingState title="카테고리를 불러오는 중..." />}
+        {loading && <AdminLoadingState size="sm" title="카테고리를 불러오는 중..." />}
         {!selection && !loading && !error && <AdminEmptyState title="상품을 찾을 수 없습니다." />}
         {selection && (
           <div className="space-y-2">

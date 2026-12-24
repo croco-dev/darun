@@ -30,7 +30,7 @@ function formatStartAt(startAt: unknown) {
 
 export const ProductCompanyInfo = bind(useProductCompanyInfo, ({ company, loading, error, refetch }) => {
   if (loading) {
-    return <AdminLoadingState title="회사 정보를 불러오는 중..." />;
+    return <AdminLoadingState size="sm" title="회사 정보를 불러오는 중..." />;
   }
 
   if (error) {

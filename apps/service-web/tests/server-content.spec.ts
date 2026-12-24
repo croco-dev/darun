@@ -52,7 +52,7 @@ test('keeps the server-rendered product on screen while the browser loads its ow
   // Pressing anything earlier would change the order in which React hydrates the page.
   await links;
   await add.click();
-  await expect(add).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+  await expect(add).toContainText('비교에 담음', { timeout: 20_000 });
   expect(await removals()).toBe(0);
 });
 

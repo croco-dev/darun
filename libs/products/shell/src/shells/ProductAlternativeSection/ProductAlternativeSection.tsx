@@ -13,6 +13,7 @@ import {
   ProductSectionLoading,
   productSectionQueryOptions,
 } from '../../components/ProductSectionContent';
+import { useHasMigrationInfo } from '../AlternativeProductSection/useHasMigrationInfo';
 
 type ProductAlternativeSectionProps = {
   slug: string;
@@ -44,7 +45,8 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
     variables: { slug, locale },
   });
   const alternatives = data?.productBySlug?.alternativeDetails ?? [];
-  const migrationLink = (
+  const hasMigrationInfo = useHasMigrationInfo(slug);
+  const migrationLink = hasMigrationInfo && (
     <Link
       className={cn('self-start text-sm font-semibold underline underline-offset-4', focusRingClassName)}
       href={`/${locale}/products/${encodeURIComponent(slug)}/alternatives?view=migration`}
@@ -57,7 +59,6 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
     return (
       <section className="flex flex-col gap-4 md:gap-5">
         <SectionHeader title={t('section.title')} />
-        {migrationLink}
         <EmptyState
           size="inline"
           title={t('empty.title')}
@@ -73,13 +74,13 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
             </Link>
           }
         />
+        {migrationLink}
       </section>
     );
   }
 
   return (
     <ProductDetailSection id="alternatives" title={t('section.title')}>
-      {migrationLink}
       <ProductSectionContent error={error} refetch={refetch}>
         <ProductAlternativesContent
           slug={slug}
@@ -88,6 +89,7 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
           base={data?.productBySlug}
         />
       </ProductSectionContent>
+      {migrationLink}
     </ProductDetailSection>
   );
 }

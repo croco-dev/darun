@@ -48,7 +48,9 @@ export function PageHeading({
       <div
         className={cn(
           'flex w-full gap-4',
-          isCentered ? 'relative items-center justify-center text-center' : 'items-start justify-between'
+          isCentered
+            ? 'relative items-center justify-center text-center'
+            : 'flex-wrap items-center justify-between gap-y-3'
         )}
       >
         <h1

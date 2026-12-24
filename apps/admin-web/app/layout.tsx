@@ -14,7 +14,7 @@ const pretendardFont = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'darun admin',
+  title: '다른 관리자',
   description: 'darun.io',
   robots: {
     index: false,

@@ -28,7 +28,7 @@ vi.mock('@darun/products-shell', () => ({
 
 afterEach(() => document.body.replaceChildren());
 
-it('builds the search examples from the top-ranked services it already shows', async () => {
+it('shows the top-ranked services as cards', async () => {
   const names = ['Linear', 'Figma', 'Notion', 'Slack'];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -64,10 +64,7 @@ it('builds the search examples from the top-ranked services it already shows', a
     );
   });
 
-  const examples = [...container.querySelectorAll('[data-testid="popular-queries-stripe"] a')];
-  expect(examples.map(link => link.textContent)).toEqual(['Linear', 'Figma', 'Notion']);
-  expect(examples[0].getAttribute('href')).toBe('/ko/search/product?query=Linear');
-  expect(container.querySelectorAll('article')).toHaveLength(4);
+  expect([...container.querySelectorAll('article')].map(card => card.textContent)).toEqual(names);
 
   act(() => root.unmount());
   client.stop();

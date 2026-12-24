@@ -81,7 +81,7 @@ export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) 
             value={input}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? errorId : undefined}
-            className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-base font-normal aria-invalid:border-destructive"
+            className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-base font-normal placeholder:text-muted-foreground aria-invalid:border-destructive"
             onChange={event => {
               setInput(event.currentTarget.value);
               setUrl('');
@@ -89,7 +89,7 @@ export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) 
             }}
           />
         </label>
-        <Button type="submit" color="secondary" variant="shadow">
+        <Button type="submit" color="secondary" variant="shadow" className="h-11">
           {t('check')}
         </Button>
         {invalid && (

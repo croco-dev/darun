@@ -255,7 +255,7 @@ describe('product hero actions', () => {
     act(() => root?.render(<ProductUserAction.ViewComponent {...viewProps} voted />));
 
     expect(primaryControls().map(element => element.getAttribute('href'))).toEqual(['https://site.example']);
-    expect(container.querySelector('[data-testid="compare-button"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[data-testid="compare-button"]')?.textContent).toContain('added');
     expect(container.querySelector('[data-testid="upvote-btn"]')?.getAttribute('aria-pressed')).toBe('true');
     // A primary documentation link is not promoted; it waits in the menu with the other links.
     const menuLinks = [...container.querySelectorAll<HTMLAnchorElement>('[hidden] a')].map(link => link.href);

@@ -45,7 +45,7 @@ for (const [title, before, after] of [
     await add.dblclick();
     releaseScripts();
 
-    await expect(add).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+    await expect(add).toContainText('비교에 담음', { timeout: 20_000 });
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('compare-products')!))).toEqual(after);
   });
 }

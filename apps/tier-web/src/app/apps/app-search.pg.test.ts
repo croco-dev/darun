@@ -62,6 +62,30 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     expect(second.nextCursor).toBeNull();
   });
 
+  it.each([10, 24, 30])('lists %i apps with a tier before apps waiting for review across pages', async assigned => {
+    const [user] = await sql`insert into users (email) values ('order@example.test')
+      on conflict (email) do update set email = excluded.email returning id`;
+    const names = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix} ${String(index).padStart(2, '0')}`);
+    // Waiting apps sort first by name, so a single name order would put them on top.
+    const waiting = names('A waiting', 26);
+    const reviewed = names('B reviewed', assigned);
+    const rows = [...waiting, ...reviewed].map(name => ({ app_store_id: name, name }));
+    await sql`insert into apps ${sql(rows, 'app_store_id', 'name')}`;
+    await sql`insert into tiers (app_id, assigned_by, tier)
+      select id, ${user.id}, 0 from apps where name like 'B reviewed%'`;
+
+    const listed: string[] = [];
+    let after: Awaited<ReturnType<typeof fetchAppsPage>>['nextCursor'] = null;
+    do {
+      const page = await fetchAppsPage(client, { after });
+      expect(page.totalCount).toBe(26 + assigned);
+      listed.push(...page.apps.map(app => app.name));
+      after = page.nextCursor;
+    } while (after && listed.length < 100);
+    expect(listed).toEqual([...reviewed, ...waiting]);
+  });
+
   it('returns the next page when the separate count request fails', async () => {
     await sql`insert into apps (app_store_id, name)
       select i::text, 'App ' || lpad(i::text, 2, '0') from generate_series(0, 48) i`;
@@ -96,7 +120,7 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     const first = await fetchAppsPage(client, { searchTerm });
     expect(first.apps.map(app => app.id)).toEqual(Array.from({ length: 24 }, (_, index) => id(index)));
     expect(first.totalCount).toBe(26);
-    expect(first.nextCursor).toEqual({ name, id: id(23) });
+    expect(first.nextCursor).toEqual({ name, id: id(23), pending: true });
     const second = await fetchAppsPage(client, {
       searchTerm,
       after: first.nextCursor,

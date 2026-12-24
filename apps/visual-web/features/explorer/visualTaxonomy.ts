@@ -1,4 +1,4 @@
-import type { VisualFlowType, VisualPlatform, VisualScreenType } from '@darun/provider-graphql';
+import type { VisualCapturePeriod, VisualFlowType, VisualPlatform, VisualScreenType } from '@darun/provider-graphql';
 
 export const VISUAL_PLATFORM_LABELS = {
   WEB: '웹',
@@ -131,3 +131,16 @@ export function resolveVisualFlowType(value: unknown): VisualFlowType {
   console.warn('Unknown VisualFlowType value, falling back to OTHER:', value);
   return 'OTHER';
 }
+
+export const CAPTURE_PERIOD_OPTIONS = [
+  { value: 'LAST_30_DAYS', label: '최근 30일' },
+  { value: 'LAST_YEAR', label: '최근 1년' },
+  { value: 'UNKNOWN', label: '촬영일 미상' },
+] as const satisfies readonly { value: VisualCapturePeriod; label: string }[];
+
+export const SCREEN_LANGUAGE_OPTIONS = [
+  { value: 'ko', label: '한국어' },
+  { value: 'en', label: '영어' },
+  { value: 'ja', label: '일본어' },
+  { value: 'zh', label: '중국어' },
+] as const;

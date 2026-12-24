@@ -8,6 +8,7 @@ import {
   focusRingClassName,
   LinkChipGroup,
   PageHeading,
+  pageFrameClassName,
 } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
@@ -45,7 +46,6 @@ export default async function FeatureDiscoveryPage({ params, searchParams }: Pro
   const locale = normalizeLocale((await params).locale);
   const { criterion, usage, after } = await searchParams;
   const client = getClient({ static: true });
-  const freeExport = usage === FREE_EXPORT;
   const [t, common, criteriaResult] = await Promise.all([
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale, namespace: 'Common' }),
@@ -60,6 +60,8 @@ export default async function FeatureDiscoveryPage({ params, searchParams }: Pro
           definition: locale === 'ko' ? item.definitionKo : item.definitionEn,
         }))
         .sort((a, b) => a.label.localeCompare(b.label, locale));
+  // Free export is the only condition left when editors have not published criteria.
+  const freeExport = usage === FREE_EXPORT || (criteria?.length === 0 && criterion === undefined);
   const selected = freeExport ? undefined : criteria?.find(item => item.id === criterion);
   const freeExportAfter = typeof after === 'string' ? after : null;
   const [products, freeExportPage] = await Promise.all([
@@ -79,7 +81,7 @@ export default async function FeatureDiscoveryPage({ params, searchParams }: Pro
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <PageHeading size="sm" title={t('title')} />
         <LinkChipGroup label={t('criteria')} items={chips} />
@@ -168,11 +170,11 @@ function CriterionResults({
 
   return (
     <section aria-labelledby="selected-criterion" className="flex flex-col gap-4">
-      <div className="break-words">
-        <h2 id="selected-criterion" className="text-xl font-bold text-foreground">
+      <div className="flex flex-col gap-1 break-words">
+        <h2 id="selected-criterion" className="text-lg font-bold text-foreground sm:text-xl">
           {selected.label}
         </h2>
-        <p className="text-muted-foreground">{selected.definition}</p>
+        <p className="text-sm text-muted-foreground">{selected.definition}</p>
       </div>
       {products.products.length === 0 ? (
         <EmptyState size="inline" title={t('noProducts')} action={rankingAction} />
@@ -186,11 +188,11 @@ function CriterionResults({
 function FreeExportResults({ t, page, after }: { t: Translate; page: FreeExportPage | null; after: string | null }) {
   return (
     <section aria-labelledby="selected-criterion" className="flex flex-col gap-4">
-      <div className="break-words break-keep">
-        <h2 id="selected-criterion" className="text-xl font-bold text-foreground">
+      <div className="flex flex-col gap-1 break-words break-keep">
+        <h2 id="selected-criterion" className="text-lg font-bold text-foreground sm:text-xl">
           {t('freeExport')}
         </h2>
-        <p className="text-muted-foreground">{t('verifiedOnly')}</p>
+        <p className="text-sm text-muted-foreground">{t('verifiedOnly')}</p>
       </div>
       {!page ? (
         <EmptyState
@@ -199,7 +201,15 @@ function FreeExportResults({ t, page, after }: { t: Translate; page: FreeExportP
           action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
         />
       ) : page.products.length === 0 ? (
-        <EmptyState size="inline" title={after ? t('noMore') : t('noVerified')} />
+        <EmptyState
+          size="inline"
+          title={after ? t('noMore') : t('noVerified')}
+          action={
+            <Button as={Link} href="/ranking" variant="shadow" color="secondary">
+              {t('browseRanking')}
+            </Button>
+          }
+        />
       ) : (
         <ul className="w-full divide-y divide-border border-y border-border">
           {page.products.map(product => (

@@ -2,7 +2,6 @@
 
 import { ProductDetailViewTracker } from '@darun/analytics-client';
 import {
-  CompareTray,
   ProductAlternativeSection,
   ProductDescriptionSection,
   ProductDetailCompanySection,
@@ -62,7 +61,6 @@ export const ProductDetailPage = ({
             {relatedMagazines}
             <ProductDetailCompanySection slug={slug} />
           </ContentArea>
-          <CompareTray />
         </main>
       </Fragment>
     </Layout>

@@ -1,11 +1,14 @@
 'use client';
+import { Bookmark, Button, focusRingClassName, X } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { createContext, type ReactNode, useEffect, useState } from 'react';
 import {
+  CAPTURE_PERIOD_OPTIONS,
   isVisualFlowTypeValue,
   isVisualScreenTypeValue,
   isVisualPlatformValue,
   isVisualUiElementValue,
+  SCREEN_LANGUAGE_OPTIONS,
   VISUAL_PLATFORM_LABELS,
   VISUAL_FLOW_TYPE_LABELS,
   VISUAL_SCREEN_TYPE_LABELS,
@@ -45,8 +48,10 @@ export function savedFilter(href: string) {
     const element = input.get('element');
     if (isVisualScreenTypeValue(screen)) add('screenType', VISUAL_SCREEN_TYPE_LABELS[screen]);
     if (isVisualUiElementValue(element)) add('element', VISUAL_UI_ELEMENT_LABELS[element]);
-    add('capturePeriod');
-    add('screenLanguage');
+    const period = input.get('capturePeriod');
+    const language = input.get('screenLanguage');
+    add('capturePeriod', CAPTURE_PERIOD_OPTIONS.find(option => option.value === period)?.label);
+    add('screenLanguage', SCREEN_LANGUAGE_OPTIONS.find(option => option.value === language)?.label);
     if (input.get('view') === 'screenshots') params.set('view', 'screenshots');
   }
   return labels.length > 1 ? { href: path + '?' + params.toString(), label: labels.join(' · ') } : null;
@@ -104,31 +109,42 @@ export function SavedFilters({ href, children, ready }: { href?: string; childre
   return (
     <>
       {(current || saved.length > 0 || failed) && (
-        <section aria-label="저장한 탐색 조건" className="flex flex-wrap items-center gap-x-4 text-sm">
+        <section aria-label="저장한 탐색 조건" className="flex flex-wrap items-center gap-2 text-sm">
           {current && (!active || current.href.startsWith('/apps?')) && ready && (
-            <button
+            <Button
               type="button"
-              className="min-h-11 font-semibold underline"
+              variant="shadow"
+              color="secondary"
+              size="sm"
+              className="min-h-11 gap-1.5 pointer-fine:min-h-9"
               onClick={() => change(current.href, true)}
             >
+              {!active && <Bookmark size={16} aria-hidden="true" className="shrink-0" />}
               {active ? '새 항목 확인 완료' : '현재 조건 저장'}
-            </button>
+            </Button>
           )}
-          {saved.length > 0 && <h2 className="font-semibold">저장한 조건</h2>}
+          {saved.length > 0 && <h2 className="font-semibold text-muted-foreground">저장한 조건</h2>}
           {saved.map(({ href: url }) => {
             const label = savedFilter(url)?.label;
             return (
-              <div key={url} className="flex min-w-0 items-center gap-1">
-                <Link href={url} className="break-all underline">
-                  {label}
+              <div
+                key={url}
+                className="flex min-w-0 max-w-full items-center rounded-full border border-border bg-background"
+              >
+                <Link
+                  href={url}
+                  aria-current={url === current?.href ? 'page' : undefined}
+                  className={`${focusRingClassName} flex min-h-11 min-w-0 items-center rounded-full pl-4 font-medium text-foreground hover:underline pointer-fine:min-h-9`}
+                >
+                  <span className="truncate">{label}</span>
                 </Link>
                 <button
                   type="button"
-                  className="min-h-11 shrink-0 px-2 text-muted-foreground"
+                  className={`${focusRingClassName} flex min-h-11 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground pointer-fine:min-h-9`}
                   aria-label={label + ' 저장 삭제'}
                   onClick={() => change(url, false)}
                 >
-                  삭제
+                  <X size={14} aria-hidden="true" />
                 </button>
               </div>
             );

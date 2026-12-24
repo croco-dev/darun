@@ -106,7 +106,7 @@ function mountSection() {
   };
 }
 
-const nameInput = () => screen.getByLabelText('기능 이름 (name)') as HTMLTextAreaElement;
+const nameInput = () => screen.getByLabelText('기능 이름') as HTMLTextAreaElement;
 async function open(id: string) {
   fireEvent.click(await screen.findByRole('button', { name: `Name ${id} 정보 수정` }));
   await waitFor(() => expect(nameInput().value).toBe(`Name ${id}`));

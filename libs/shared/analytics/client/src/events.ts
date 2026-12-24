@@ -2,7 +2,6 @@ export const AnalyticsEvents = {
   PRODUCT_DETAIL_VIEWED: 'product_detail_viewed',
   SEARCH_PERFORMED: 'search_performed',
   CATEGORY_CHIP_CLICKED: 'category_chip_clicked',
-  EMPTY_SEARCH_STRIPE_CLICKED: 'empty_search_stripe_clicked',
   RELATED_PRODUCT_CLICKED: 'related_product_clicked',
   RANKED_PRODUCT_CLICKED: 'ranked_product_clicked',
   COMPARE_CTA_CLICKED: 'compare_cta_clicked',

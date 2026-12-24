@@ -168,7 +168,7 @@ export function ExplorerShell({
       {filterDescription}
       <SavedFilters
         key={pagination.firstHref}
-        ready={!state.loading && !state.networkError}
+        ready={!state.loading && !state.networkError && state.cards.length > 0}
         href={state.hasAppliedFilters && !state.queryLengthError && !filterError ? pagination.firstHref : undefined}
       >
         {body}

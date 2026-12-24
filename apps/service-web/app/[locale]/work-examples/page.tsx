@@ -1,4 +1,13 @@
-import { Breadcrumb, cn, ContentArea, EmptyState, focusRingClassName, PageHeading, SectionHeader } from '@darun/ui';
+import {
+  Breadcrumb,
+  cn,
+  ContentArea,
+  EmptyState,
+  focusRingClassName,
+  PageHeading,
+  SectionHeader,
+  pageFrameClassName,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -63,7 +72,7 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <PageHeading size="sm" title={t('title')} subtitle={t('intro')} />
         <nav aria-label={t('chooseType')} className="flex flex-wrap gap-2">
@@ -129,7 +138,15 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
               })}
             </ul>
           ) : (
-            <EmptyState titleAs="p" title={t('empty')} />
+            <EmptyState
+              titleAs="p"
+              title={t('empty')}
+              action={
+                <Link href="/search/product" className={linkButtonClassName()}>
+                  {t('browseServices')}
+                </Link>
+              }
+            />
           )}
         </section>
       </ContentArea>

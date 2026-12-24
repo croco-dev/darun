@@ -10,6 +10,7 @@ it('keeps the applied filters without paging or external destinations', () => {
     '/?q=A%26B&platform=WEB&screenType=HOME&view=screenshots'
   );
   expect(savedFilter('/apps?product=paper')?.href).toBe('/apps?product=paper');
+  expect(savedFilter('/?capturePeriod=LAST_YEAR&screenLanguage=ko')?.label).toBe('화면 · 최근 1년 · 한국어');
   expect(savedFilter('//example.org?q=external')).toBeNull();
   expect(savedFilter('/flows?platform=INVALID&after=old')).toBeNull();
   expect(savedFilter('/flows?toScreenType=CHECKOUT&fromScreenType=SIGN_UP&after=old')?.href).toBe(

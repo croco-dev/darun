@@ -9,11 +9,12 @@ import {
   CompactTrendingPreviewForSearchProductListDocument,
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
-import { Button, canOptimizeImage, cn, focusRingClassName, Search } from '@darun/ui';
+import { Button, buttonVariants, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { Component, memo, Suspense, useDeferredValue, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { CategoriesMoreLink } from '../CategoriesMoreLink';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
@@ -25,11 +26,6 @@ import {
   useSearchProductList,
   useSearchProductListQuery,
 } from './useSearchProductList';
-
-const POPULAR_QUERIES: Record<string, string[]> = {
-  ko: ['프로덕트헌트', '노션', '피그마'],
-  en: ['Product Hunt', 'Notion', 'Figma'],
-};
 
 function trackShortcutActivation(trackClick: () => void) {
   return {
@@ -59,7 +55,6 @@ gql`
       slug
       logoUrl
       summary
-      voteCount
       tags {
         id
         name
@@ -248,17 +243,18 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
   );
 }
 
+const ALL_CATEGORIES = 50;
+const SHOWN_CATEGORIES = 8;
+const HANGUL = /\p{Script=Hangul}/u;
+
 function EmptySearchResults({ query }: { query: string }) {
   const t = useTranslations('Search');
   const locale = useLocale();
-  const normalizedQuery = query.trim().toLowerCase();
-  const popularQueries = (POPULAR_QUERIES[locale] ?? POPULAR_QUERIES.ko).filter(
-    popularQuery => popularQuery.toLowerCase() !== normalizedQuery
-  );
   const candidate = convertKoreanKeyboard(query);
   const officialUrl = officialUrlFromQuery(query);
   const categoriesQuery = useQuery(CompactCategoriesForSearchProductListDocument, {
-    variables: { first: 4, locale },
+    // The whole short list is read so a query that names a category can lead to it.
+    variables: { first: ALL_CATEGORIES, locale },
   });
   const trendingQuery = useQuery(CompactTrendingPreviewForSearchProductListDocument, {
     fetchPolicy: 'no-cache',
@@ -266,7 +262,14 @@ function EmptySearchResults({ query }: { query: string }) {
     variables: { first: 3, locale },
   });
 
-  const categories = categoriesQuery.data?.categories ?? [];
+  const allCategories = categoriesQuery.data?.categories ?? [];
+  const namedCategory = allCategories.find(category =>
+    [category.labelKo, category.labelEn].some(label => label.toLowerCase() === query.toLowerCase())
+  );
+  const categories = [
+    ...(namedCategory ? [namedCategory] : []),
+    ...allCategories.filter(category => category !== namedCategory),
+  ].slice(0, SHOWN_CATEGORIES);
   const trendingProducts = trendingQuery.data?.rankedProducts ?? [];
 
   const getNoResultsMessage = () => {
@@ -285,57 +288,36 @@ function EmptySearchResults({ query }: { query: string }) {
       {officialUrl ? (
         officialUrlSearch
       ) : (
-        <div className="flex flex-col items-center justify-center gap-3 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
-            <Search size={22} className="shrink-0 stroke-[2]" aria-hidden="true" />
-          </div>
-          <div className="flex max-w-full flex-col gap-1.5">
-            <p className="text-xl font-bold leading-tight text-foreground break-words break-keep sm:text-2xl">
-              {getNoResultsMessage()}
+        <div className="flex max-w-full flex-col gap-1">
+          <p className="text-base font-semibold text-foreground break-words break-keep">{getNoResultsMessage()}</p>
+          {!namedCategory && (
+            <p className="text-sm text-muted-foreground break-words break-keep">
+              {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
             </p>
-            <div>
-              <p className="text-sm text-muted-foreground break-words break-keep sm:text-base">
-                {t('list.empty.description')}
-              </p>
-              {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
-            </div>
-          </div>
+          )}
+          {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
+          {namedCategory && (
+            <Link
+              href={`/${locale}/categories/${encodeURIComponent(namedCategory.slug)}`}
+              className={buttonVariants({ className: 'mt-3 self-start' })}
+              {...trackShortcutActivation(() =>
+                track(AnalyticsEvents.CATEGORY_CHIP_CLICKED, { categorySlug: namedCategory.slug, source: 'empty-grid' })
+              )}
+            >
+              {t('list.empty.openCategory', {
+                name: locale === 'ko' ? namedCategory.labelKo : namedCategory.labelEn,
+              })}
+            </Link>
+          )}
         </div>
       )}
       {!officialUrl && officialUrlSearch}
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-foreground break-words break-keep">
-            {t('list.empty.popularQueries')}
-          </p>
-          <div
-            data-testid="search-empty-popular-queries"
-            tabIndex={0}
-            className="flex gap-2 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth scroll-pl-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            role="group"
-            aria-label={t('list.empty.popularQueries')}
-          >
-            {popularQueries.map(popularQuery => (
-              <Link
-                key={popularQuery}
-                href={`/${locale}/search/product?query=${encodeURIComponent(popularQuery)}`}
-                {...trackShortcutActivation(() =>
-                  track(AnalyticsEvents.EMPTY_SEARCH_STRIPE_CLICKED, { queryText: popularQuery })
-                )}
-                className={cn(
-                  focusRingClassName,
-                  'inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-2xs transition-all duration-150 ease-out motion-reduce:transform-none hover:border-border-strong hover:bg-muted hover:text-foreground'
-                )}
-              >
-                <Search size={14} aria-hidden="true" className="shrink-0" />
-                <span className="whitespace-nowrap">{popularQuery}</span>
-              </Link>
-            ))}
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm font-semibold text-foreground break-words break-keep">{t('list.empty.categories')}</p>
+            <CategoriesMoreLink label={t('list.empty.categoriesMore')} />
           </div>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-foreground break-words break-keep">{t('list.empty.categories')}</p>
           <div
             data-testid="search-empty-categories"
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"

@@ -496,7 +496,7 @@ function LlmSettingForm({
         }
       >
         <Button type="submit" variant="contained" color="primary" disabled={isUpdating}>
-          <span className="whitespace-nowrap">{isUpdating ? '저장 중...' : '설정 저장'}</span>
+          <span className="whitespace-nowrap">{isUpdating ? '저장 중...' : '저장'}</span>
         </Button>
       </AdminActions>
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { ProductCardSkeleton } from '@darun/products-shell';
-import { Breadcrumb, SectionWrapper, Skeleton } from '@darun/ui';
+import { Breadcrumb, SectionWrapper, Skeleton, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
 
@@ -16,7 +16,7 @@ export default function Loading() {
         aria-live="polite"
         aria-label={t('loading')}
       >
-        <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
+        <SectionWrapper background="transparent" spacing="none" className={pageFrameClassName}>
           <div className="flex flex-col gap-6 md:gap-8">
             <Breadcrumb
               aria-hidden="true"

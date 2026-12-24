@@ -7,9 +7,7 @@ import { CompactTrendingPreviewForSearchProductListDocument } from '@darun/provi
 import { EmptyState, SectionHeader } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense, useId, type ReactNode } from 'react';
-import { PopularQueriesStripe } from '../PopularQueriesStripe';
 
-const EXAMPLE_QUERY_COUNT = 3;
 const sectionClassName = 'flex flex-col gap-4 md:gap-5';
 
 export function TrendingProductPreview({ fallback }: { fallback: ReactNode }) {
@@ -53,36 +51,29 @@ function TrendingProducts({ requestId }: { requestId: string }) {
   }
 
   return (
-    <>
-      {/* Search examples are the names of the top-ranked services already shown below. */}
-      <section className={sectionClassName}>
-        <SectionHeader size="sm" title={t('page.popularQueriesTitle')} />
-        <PopularQueriesStripe queries={products.slice(0, EXAMPLE_QUERY_COUNT).map(product => product.name)} />
-      </section>
-      <TrendingSection title={t('page.trendingTitle')}>
-        <div
-          role="group"
-          aria-label={t('page.trendingTitle')}
-          className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:gap-5"
-        >
-          {products.slice(0, 8).map((product, index) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              rank={index + 1}
-              href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}
-              source="search-empty"
-              onClick={() =>
-                track(AnalyticsEvents.RANKED_PRODUCT_CLICKED, {
-                  productSlug: product.slug,
-                  source: 'search-empty-trending',
-                })
-              }
-            />
-          ))}
-        </div>
-      </TrendingSection>
-    </>
+    <TrendingSection title={t('page.trendingTitle')}>
+      <div
+        role="group"
+        aria-label={t('page.trendingTitle')}
+        className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:gap-5"
+      >
+        {products.slice(0, 8).map((product, index) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            rank={index + 1}
+            href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}
+            source="search-empty"
+            onClick={() =>
+              track(AnalyticsEvents.RANKED_PRODUCT_CLICKED, {
+                productSlug: product.slug,
+                source: 'search-empty-trending',
+              })
+            }
+          />
+        ))}
+      </div>
+    </TrendingSection>
   );
 }
 

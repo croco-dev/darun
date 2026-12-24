@@ -14,12 +14,23 @@ type CompareRowProps = {
    * Rows without it always show their values.
    */
   fold?: { mode: 'clamp' | 'hidden'; openLabel: string; closeLabel: string };
+  /** Says that nothing is registered for that service, which is not the same as the service lacking it. */
+  emptyLabel?: string;
   /** One value both services share, shown once across both columns instead of twice. */
   shared?: ReactNode;
 };
 
 // Every row keeps the two services side by side at every width; the column position tells them apart.
-export function CompareRow({ field, label, description, columnIds, values, fold, shared }: CompareRowProps) {
+export function CompareRow({
+  field,
+  label,
+  description,
+  columnIds,
+  values,
+  emptyLabel = '—',
+  fold,
+  shared,
+}: CompareRowProps) {
   const [open, setOpen] = useState(false);
   const cellsId = useId();
   const rowHeaderId = `compare-field-${field}`;
@@ -86,7 +97,7 @@ export function CompareRow({ field, label, description, columnIds, values, fold,
               )}
               data-testid={`compare-row-${field}-${index + 1}`}
             >
-              {values[index] || <span className="text-muted-foreground">—</span>}
+              {values[index] || <span className="text-muted-foreground">{emptyLabel}</span>}
             </div>
           </td>
         ))

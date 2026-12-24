@@ -1,4 +1,4 @@
-export { AlternativeProductSection } from './AlternativeProductSection';
+export { AlternativeCardsSkeleton, AlternativeProductSection } from './AlternativeProductSection';
 export { CategoryNavigationSection } from './CategoryNavigationSection';
 export { CategoryNavigationSkeleton } from './CategoryNavigationSection/CategoryNavigationSkeleton';
 export { CategoryProductSection, TagProductSection } from './CategoryProductSection';

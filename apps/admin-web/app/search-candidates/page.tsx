@@ -1,6 +1,8 @@
 import { PageShell } from '@darun/ui-admin';
 import { SearchCandidates } from '../../features/search-candidates/SearchCandidates';
 
+export const metadata = { title: '검색 결과 0건 | 다른 관리자' };
+
 export default function SearchCandidatesPage() {
   return (
     <PageShell

@@ -167,7 +167,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
         함께 쓰는 서비스
       </h2>
       {loading ? (
-        <AdminLoadingState title="함께 쓰는 서비스를 불러오는 중..." />
+        <AdminLoadingState size="sm" title="함께 쓰는 서비스를 불러오는 중..." />
       ) : error ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-destructive">

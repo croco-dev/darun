@@ -4,6 +4,8 @@ import { Link } from '@darun/utils-router';
 import { Suspense } from 'react';
 import { MagazinesList } from '../../features/magazines/MagazinesList/MagazinesList';
 
+export const metadata = { title: '매거진 | 다른 관리자' };
+
 export default function MagazineListPage() {
   return (
     <PageShell

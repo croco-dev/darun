@@ -12,6 +12,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import {
+  AdminActions,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
@@ -340,16 +341,17 @@ function GoalResources({
                   onChange={event => setDraft({ ...draft, reasonEn: event.currentTarget.value })}
                 />
               </AdminField>
-              <div className="flex flex-wrap items-center gap-3">
+              <AdminActions
+                note={
+                  slug && reasonKo && reasonEn
+                    ? '이 목적에 같은 자료가 있으면 추천 이유를 새로 바꿉니다.'
+                    : `공개 주소와 한국어·영어 추천 이유를 모두 입력하면 ${editing ? '저장' : '추가'}할 수 있습니다.`
+                }
+              >
                 <Button type="submit" variant="contained" color="primary" disabled={!canSave}>
                   {editing ? (pending === 'save' ? '저장 중…' : '저장') : pending === 'save' ? '추가 중…' : '추가'}
                 </Button>
-                <p className="min-w-0 text-xs text-muted-foreground">
-                  {slug && reasonKo && reasonEn
-                    ? '이 목적에 같은 자료가 있으면 추천 이유를 새로 바꿉니다.'
-                    : '공개 주소와 한국어·영어 추천 이유를 모두 입력하면 저장할 수 있습니다.'}
-                </p>
-              </div>
+              </AdminActions>
             </div>
           </form>
           {notice?.action === 'save' && <ActionNotice notice={notice} />}

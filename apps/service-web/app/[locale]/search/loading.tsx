@@ -2,7 +2,7 @@
 
 import { ProductCardSkeleton } from '@darun/products-shell';
 import { SearchProductListSkeleton } from '@darun/search-shell';
-import { Breadcrumb, ContentArea, Skeleton } from '@darun/ui';
+import { Breadcrumb, ContentArea, Skeleton, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useSearchParams } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
@@ -22,7 +22,7 @@ export default function Loading() {
           aria-live="polite"
           aria-label={t('loading')}
         >
-          <ContentArea className="flex flex-col gap-8 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-10 md:pt-8 md:pb-20">
+          <ContentArea className={pageFrameClassName}>
             <Breadcrumb
               aria-hidden="true"
               items={[
@@ -34,9 +34,14 @@ export default function Loading() {
               <Skeleton className="h-8 w-40 rounded-lg sm:h-9 md:h-10" />
               <Skeleton className="h-14 w-full max-w-2xl rounded-2xl" />
             </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3" aria-hidden="true">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={String(i)} className="h-11 rounded-xl" />
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:gap-5" aria-hidden="true">
               {Array.from({ length: 8 }).map((_, i) => (
-                <ProductCardSkeleton key={String(i)} ranked />
+                <ProductCardSkeleton key={String(i)} ranked voteCount={false} />
               ))}
             </div>
           </ContentArea>
@@ -54,7 +59,7 @@ export default function Loading() {
         aria-live="polite"
         aria-label={t('loading')}
       >
-        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
+        <ContentArea className={pageFrameClassName}>
           <Breadcrumb
             aria-hidden="true"
             items={[

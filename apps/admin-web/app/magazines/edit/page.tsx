@@ -3,6 +3,8 @@ import { notFound } from '@darun/utils-router';
 import { getMagazineTitle } from '../../../features/detailPageNames';
 import { MagazineEditSection } from '../../../features/magazines/MagazineEditSection/MagazineEditSection';
 
+export const metadata = { title: '매거진 수정 | 다른 관리자' };
+
 export default async function MagazineEditPage({
   searchParams,
 }: {

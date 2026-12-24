@@ -5,6 +5,8 @@ import { Link } from '@darun/utils-router';
 import { Suspense } from 'react';
 import { AllCompaniesList } from '../../features/companies/AllCompaniesList/AllCompaniesList';
 
+export const metadata = { title: '회사 | 다른 관리자' };
+
 export default function CompanyListPage() {
   return (
     <PageShell

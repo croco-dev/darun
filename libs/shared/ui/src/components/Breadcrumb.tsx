@@ -26,7 +26,7 @@ export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...pro
   return (
     <nav
       aria-label={ariaLabel ?? defaultAriaLabel}
-      className={cn('flex items-center gap-1.5 text-xs sm:text-sm', className)}
+      className={cn('flex items-center gap-1.5 text-xs sm:text-sm pointer-coarse:-my-2.5', className)}
       {...props}
       {...(resolvedTestId && { 'data-testid': resolvedTestId })}
     >
@@ -38,7 +38,8 @@ export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...pro
           return (
             <li key={String(index)} className="flex items-center gap-1.5">
               {item.href ? (
-                // On touch the padding widens a short label such as 「홈」; the negative margin keeps it in place, and 10px a side stays
+                // On touch the link is 40px tall; the negative margin on the nav keeps that height out of the page spacing.
+                // The padding widens a short label such as 「홈」; the negative margin keeps it in place, and 10px a side stays
                 // inside the 24px between two links so neighboring targets never overlap.
                 <Link
                   href={item.href}

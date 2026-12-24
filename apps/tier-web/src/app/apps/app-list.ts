@@ -34,7 +34,10 @@ export type AppListItem = {
   tier: TierValue;
 };
 
-export type AppsCursor = Pick<AppListItem, 'name' | 'id'>;
+export type AppsCursor = Pick<AppListItem, 'name' | 'id'> & {
+  /** Set once the full list has passed the apps with a tier and continues with apps waiting for review. */
+  pending?: true;
+};
 
 export function mapAppListRow(app: AppListRow): AppListItem {
   return {
@@ -88,54 +91,83 @@ export function filterByTier<Query extends TierFilterable<Query>>(query: Query, 
   return tier === null ? query.filter('assigned_tier', 'is', null) : query.filter('assigned_tier.tier', 'eq', tier);
 }
 
+type AppGroup = TierValue | 'assigned';
+
+/** The full list shows apps with a tier first and apps waiting for review after them, each group by name. */
+const FULL_LIST_GROUPS: readonly AppGroup[] = ['assigned', null];
+
 export async function fetchAppsPage(
   supabase: SupabaseClient,
   { after, searchTerm = '', tier }: { after?: AppsCursor | null; searchTerm?: string; tier?: TierValue } = {}
 ) {
   const search = normalizeAppsSearchTerm(searchTerm);
-  const columns = selectWithTierFilter(APPS_SELECT, tier);
-  function filteredQuery(head = false) {
-    let query = filterByTier(
-      supabase.from('apps').select(columns, { head, count: head || !after ? 'exact' : undefined }),
-      tier
-    );
-    if (search) query = query.or(buildAppsSearchFilter(search));
-    return query;
+  const isFullList = tier === undefined;
+  const allGroups = isFullList ? FULL_LIST_GROUPS : [tier];
+  const groups = after?.pending ? allGroups.slice(-1) : allGroups;
+  const countsWithRows = !after && !isFullList;
+
+  function selectApps(columns: string, options?: { head?: boolean; count?: 'exact' }) {
+    const query = supabase.from('apps').select(columns, options);
+    return search ? query.or(buildAppsSearchFilter(search)) : query;
   }
 
-  let page = filteredQuery();
-  if (after) {
-    const name = quotePostgrestValue(after.name);
-    const id = quotePostgrestValue(after.id);
-    page = page.or(`name.gt.${name},and(name.eq.${name},id.gt.${id})`);
+  async function readGroup(group: AppGroup, boundary: AppsCursor | null, limit: number) {
+    const options = countsWithRows ? ({ count: 'exact' } as const) : undefined;
+    let query =
+      group === 'assigned'
+        ? selectApps(`${APPS_SELECT},${ASSIGNED_TIER_EMBED}`, options)
+        : filterByTier(selectApps(selectWithTierFilter(APPS_SELECT, group), options), group);
+    if (boundary) {
+      const name = quotePostgrestValue(boundary.name);
+      const id = quotePostgrestValue(boundary.id);
+      query = query.or(`name.gt.${name},and(name.eq.${name},id.gt.${id})`);
+    }
+    const result = await query
+      .order('name', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(limit)
+      .overrideTypes<AppListRow[], { merge: false }>();
+    if (result.error) throw new Error(result.error.message);
+    return { rows: result.data ?? [], count: result.count };
   }
-  const countController = after ? new AbortController() : null;
+
+  async function readRows() {
+    const rows: AppListRow[] = [];
+    let count: number | null = null;
+    let pendingStart = Infinity;
+    for (const [index, group] of groups.entries()) {
+      const page = await readGroup(group, index === 0 ? (after ?? null) : null, APPS_PAGE_SIZE + 1 - rows.length);
+      if (isFullList && group === null) pendingStart = rows.length;
+      rows.push(...page.rows);
+      count = page.count;
+      if (rows.length > APPS_PAGE_SIZE) break;
+    }
+    return { rows, count, pendingStart };
+  }
+
+  const countController = countsWithRows ? null : new AbortController();
   const countTimer = countController ? setTimeout(() => countController.abort(), APPS_COUNT_TIMEOUT_MS) : undefined;
 
   try {
-    // Rows remain usable when the independent count request fails or times out.
     const countRequest = countController
-      ? filteredQuery(true)
+      ? filterByTier(selectApps(selectWithTierFilter(APPS_SELECT, tier), { head: true, count: 'exact' }), tier)
           .abortSignal(countController.signal)
           .then(
             ({ count, error }) => (error ? null : count),
             () => null
           )
       : null;
-    const result = await page
-      .order('name', { ascending: true })
-      .order('id', { ascending: true })
-      .limit(APPS_PAGE_SIZE + 1)
-      .overrideTypes<AppListRow[], { merge: false }>();
-    if (result.error) throw new Error(result.error.message);
+    const { rows, count, pendingStart } = await readRows();
+    // Rows after the first page remain usable when the independent count request fails or times out.
+    const totalCount = countRequest ? await countRequest : (count ?? 0);
+    if (totalCount === null && !after) throw new Error('App count unavailable');
 
-    const rows = result.data ?? [];
     const last = rows[APPS_PAGE_SIZE - 1];
-    return {
-      apps: rows.slice(0, APPS_PAGE_SIZE).map(mapAppListRow),
-      totalCount: countRequest ? await countRequest : (result.count ?? 0),
-      nextCursor: rows.length > APPS_PAGE_SIZE ? { name: last.name, id: last.id } : null,
-    };
+    const nextCursor: AppsCursor | null =
+      rows.length > APPS_PAGE_SIZE
+        ? { name: last.name, id: last.id, ...(APPS_PAGE_SIZE > pendingStart && { pending: true as const }) }
+        : null;
+    return { apps: rows.slice(0, APPS_PAGE_SIZE).map(mapAppListRow), totalCount, nextCursor };
   } finally {
     clearTimeout(countTimer);
     countController?.abort();

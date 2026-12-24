@@ -194,11 +194,18 @@ export function parseErrorInfo(error: unknown): ParsedErrorInfo {
   return { summary, technicalDetails, statusCode };
 }
 
+type AdminLoadingStateProps = AdminStateProps & {
+  /** `sm` is one line, for a section whose loaded content is usually short, so the page below it barely moves. */
+  size?: 'sm' | 'md';
+};
+
 export function AdminLoadingState({
   title = '불러오는 중...',
   description = '잠시만 기다려 주세요.',
+  size = 'md',
   className,
-}: AdminStateProps) {
+}: AdminLoadingStateProps) {
+  if (size === 'sm') return <p className={cn('py-2 text-sm text-muted-foreground', className)}>{title}</p>;
   return (
     <div className={cn('flex flex-col items-center justify-center text-center p-8 min-h-52', className)}>
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">

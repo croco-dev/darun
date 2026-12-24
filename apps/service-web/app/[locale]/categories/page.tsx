@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { Breadcrumb, ContentArea, PageHeading } from '@darun/ui';
+import { Breadcrumb, ContentArea, PageHeading, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import type { Metadata } from 'next';
@@ -53,7 +53,7 @@ export default async function CategoriesPage({ params }: Props) {
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <PageHeading size="sm" title={t('title')} />
         <CategoryDirectory categories={data.publicProductCategories} />

@@ -42,6 +42,7 @@ vi.mock('@darun/utils-router', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/products/sample',
   useSearchParams: () => searchParams,
+  useReplaceSearchParams: () => vi.fn(),
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@emoji-mart/react', () => ({ default: () => null }));
@@ -54,7 +55,7 @@ afterEach(() => {
   clients.splice(0).forEach(client => client.stop());
 });
 
-function mount() {
+function mount({ deferDraftStates = false } = {}) {
   const otherProduct = {
     __typename: 'Product',
     id: 'product-b',
@@ -97,6 +98,7 @@ function mount() {
   const reads: string[] = [];
   const writes: string[] = [];
   let deferReads = false;
+  const pendingDraftStates: ((enabled: boolean | null) => void)[] = [];
   let completeJob = false;
   const candidate = {
     __typename: 'ProductDescriptionJob',
@@ -147,20 +149,26 @@ function mount() {
               });
             } else response({ translationFreshness: data });
           } else if (operationName === 'AdminProductContentDraftState') {
-            response({
-              adminProductContentDraft: {
-                productId: product.id,
-                enabled: false,
-                revision: '0',
-                draft: null,
-                current: {
-                  name: product.name,
-                  summary: product.summary,
-                  description: product.description,
-                  usageConditionsHtml: '',
-                },
-              },
-            });
+            const answer = (enabled: boolean | null) => {
+              if (enabled === null) observer.error(new Error('Draft state unavailable'));
+              else
+                response({
+                  adminProductContentDraft: {
+                    productId: product.id,
+                    enabled,
+                    revision: '0',
+                    draft: null,
+                    current: {
+                      name: product.name,
+                      summary: product.summary,
+                      description: product.description,
+                      usageConditionsHtml: '',
+                    },
+                  },
+                });
+            };
+            if (deferDraftStates) pendingDraftStates.push(answer);
+            else answer(false);
           } else if (operationName?.startsWith('EditProductOn')) {
             writes.push(operationName);
             for (const [field, value] of Object.entries(variables.input)) {
@@ -226,6 +234,7 @@ function mount() {
     reads,
     writes,
     pendingReads,
+    pendingDraftStates,
     defer: (value: boolean) => (deferReads = value),
     finishAutomaticTranslation: () => staleFields.clear(),
     finishRequestedTranslation: () => {
@@ -239,13 +248,36 @@ const productSection = () => within(screen.getByRole('region', { name: '상품 A
 const productStatuses = () => productSection().getAllByRole('group', { name: '영어 번역' })[0];
 const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
 
-async function start() {
-  const fixture = mount();
+async function start(options?: Parameters<typeof mount>[0]) {
+  const fixture = mount(options);
   await waitFor(() => expect(productStatuses().textContent).toContain('본문 최신'));
   await waitFor(() => expect(fixture.reads).toEqual(expect.arrayContaining(['product-a', 'product-b'])));
   fixture.reads.length = 0;
   return fixture;
 }
+
+it('opens the introduction editor when the page address asks for it', async () => {
+  searchParams = new URLSearchParams({ edit: 'description' });
+  await start();
+  expect(await screen.findByRole('dialog', { name: '설명 수정' })).toBeDefined();
+});
+
+it('opens the revision of a published service only after its state is known', async () => {
+  searchParams = new URLSearchParams({ edit: 'description' });
+  const { pendingDraftStates } = await start({ deferDraftStates: true });
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  await act(async () => pendingDraftStates[0](null));
+  const failed = within(await screen.findByRole('dialog', { name: '소개 수정' }));
+  expect(failed.getByRole('alert').textContent).toContain('수정본 상태를 불러오지 못했습니다.');
+  expect(failed.queryByRole('button', { name: '저장' })).toBeNull();
+
+  fireEvent.click(failed.getByRole('button', { name: '다시 불러오기' }));
+  await waitFor(() => expect(pendingDraftStates).toHaveLength(2));
+  await act(async () => pendingDraftStates[1](true));
+  expect(await screen.findByRole('dialog', { name: '공개 소개 수정본' })).toBeDefined();
+  expect(screen.queryByRole('dialog', { name: '설명 수정' })).toBeNull();
+});
 
 it('refreshes only the edited product after saving its name and summary, and retries a failed read without saving again', async () => {
   const fixture = await start();
@@ -259,7 +291,7 @@ it('refreshes only the edited product after saving its name and summary, and ret
     expect((within(screen.getByRole('dialog')).getByLabelText('서비스 이름') as HTMLInputElement).value).toBe('Sample')
   );
   fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('서비스 이름'), { target: { value: 'Changed' } });
-  fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('서비스 요약 (summary)'), {
+  fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('서비스 요약'), {
     target: { value: 'Changed summary' },
   });
   save();
@@ -355,9 +387,9 @@ it('refreshes the product after description save and again when a requested tran
 it('refreshes the parent aggregate after a feature edit', async () => {
   const fixture = await start();
   fireEvent.click(screen.getByRole('button', { name: 'Lookup 정보 수정' }));
-  const name = () => screen.getByLabelText('기능 이름 (name)') as HTMLTextAreaElement;
+  const name = () => screen.getByLabelText('기능 이름') as HTMLTextAreaElement;
   await waitFor(() => expect(name().value).toBe('Lookup'));
-  fireEvent.change(screen.getByLabelText('요약 (summary)'), { target: { value: 'Updated feature summary' } });
+  fireEvent.change(screen.getByLabelText('요약'), { target: { value: 'Updated feature summary' } });
   save();
   await screen.findByRole('listitem', { name: /Updated feature summary/ });
   await waitFor(() => expect(productStatuses().textContent).toContain('기능 2개 중 1개 확인 필요'));

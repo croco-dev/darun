@@ -1,6 +1,6 @@
 'use client';
 
-import { Breadcrumb, LinkChipGroup, PageHeading, SectionWrapper } from '@darun/ui';
+import { Breadcrumb, LinkChipGroup, PageHeading, SectionWrapper, pageFrameClassName } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { RankedProductList } from '../../components';
 import { RecentlyVotedProductList } from '../../components/RecentlyVotedProductList';
@@ -13,7 +13,7 @@ export const RankedProductSection = ({ recent = false }: { recent?: boolean }) =
   const rankingLabel = t('breadcrumb');
 
   return (
-    <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
+    <SectionWrapper background="transparent" spacing="none" className={pageFrameClassName}>
       <div className="flex flex-col gap-5 sm:gap-6 md:gap-8">
         <Breadcrumb
           data-testid="breadcrumb-ranking"
@@ -29,7 +29,7 @@ export const RankedProductSection = ({ recent = false }: { recent?: boolean }) =
           ]}
         />
         <div className="flex flex-col gap-4">
-          <PageHeading title={t('section.title')} />
+          <PageHeading size="sm" title={t('section.title')} />
           {/* Both views keep their own address, so each can be linked to and reloaded. */}
           <LinkChipGroup
             variant="segmented"

@@ -4,6 +4,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { VisualScreenshotFilterAvailabilityDocument } from '@darun/provider-graphql';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { CAPTURE_PERIOD_OPTIONS, SCREEN_LANGUAGE_OPTIONS } from '../features/explorer/visualTaxonomy';
 import { clearSessionJson } from '../features/layout/sessionJson';
 import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
 import {
@@ -12,7 +13,6 @@ import {
   type ScreenshotFilterParam,
 } from '../features/screenshots/screenshotFilterAvailability';
 import { screenshotResultCardId } from '../features/screenshots/screenshotResultContext';
-import { CAPTURE_PERIOD_OPTIONS, SCREEN_LANGUAGE_OPTIONS } from '../features/screenshots/useScreenshotExplorer';
 import {
   VISUAL_PLATFORM_OPTIONS,
   VISUAL_SCREEN_TYPE_OPTIONS,
@@ -174,6 +174,18 @@ it('leaves out filter values without public screens and hides filters with none 
   expect(optionValues('UI 요소')).toEqual(['', 'BUTTON']);
   expect(optionValues('화면 언어')).toEqual(['', 'ko']);
   expect(screen.queryByRole('combobox', { name: '촬영 시점' })).toBeNull();
+});
+
+it('hides the capture time filter while no public screen has a capture date', async () => {
+  mount('/', { counts: { platform_WEB: 3, capturePeriod_UNKNOWN: 3 } });
+  await screen.findByRole('link', { name: '홈' });
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: '촬영 시점' })).toBeNull());
+});
+
+it('offers the capture time filter once a public screen has a capture date', async () => {
+  mount('/', { counts: { capturePeriod_LAST_YEAR: 1, capturePeriod_UNKNOWN: 2 } });
+  await screen.findByRole('link', { name: '홈' });
+  await waitFor(() => expect(optionValues('촬영 시점')).toEqual(['', 'LAST_YEAR', 'UNKNOWN']));
 });
 
 it('keeps a value that every public screen has, since only values without a screen are left out', async () => {

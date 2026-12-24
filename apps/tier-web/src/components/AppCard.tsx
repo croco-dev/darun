@@ -39,6 +39,7 @@ interface AppCardProps {
 export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt }: AppCardProps) {
   const cleanDescription = description?.replace(/\s+/g, ' ').trim();
   const addedDate = addedAt ? formatAddedDate(addedAt) : null;
+  const tierLabel = getTierLabel(tier);
 
   return (
     <Link
@@ -51,11 +52,12 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="truncate text-base font-semibold text-foreground">{name}</h2>
-          {showTier && <span className="shrink-0 text-sm text-muted-foreground">{getTierLabel(tier)}</span>}
+          {showTier && <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{tierLabel}</span>}
         </div>
         <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
           {cleanDescription || '설명이 아직 등록되지 않았습니다.'}
         </p>
+        {showTier && <p className="mt-1 text-xs text-muted-foreground sm:hidden">{tierLabel}</p>}
         {addedAt && addedDate && (
           <p className="mt-1 text-xs text-muted-foreground">
             <time dateTime={addedAt}>{addedDate}</time> 추가

@@ -58,7 +58,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
         />
         <AdminSectionBody>
           {loading ? (
-            <AdminLoadingState title="대안 서비스를 불러오는 중..." />
+            <AdminLoadingState size="sm" title="대안 서비스를 불러오는 중..." />
           ) : error ? (
             <AdminErrorState
               error={error}

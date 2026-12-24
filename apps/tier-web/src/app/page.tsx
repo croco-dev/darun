@@ -1,11 +1,13 @@
-import { textLinkClassName } from '@/components/styles';
+import { inputClassName, textLinkClassName } from '@/components/styles';
 import { TierTabs } from '@/components/TierTabs';
 import { supabase } from '@/lib/supabase';
 import { getTierDescription, TIER_CRITERIA_URL } from '@/utils/tier';
-import { ContentArea, ExternalLink, PageHeading } from '@darun/ui';
+import { ContentArea, ExternalLink, PageHeading, Search } from '@darun/ui';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
+import Form from 'next/form';
 import { type AppListItem, type AppsCursor, fetchAppsPage, fetchTierCounts, type TierCounts } from './apps/app-list';
+import { APPS_SEARCH_PARAM } from './apps/search-param';
 import { normalizeHomeTier } from './home-app-list';
 import HomeAppsClient from './HomeAppsClient';
 
@@ -14,7 +16,7 @@ interface HomePageProps {
 }
 
 export const metadata: Metadata = {
-  title: '홈',
+  title: 'iOS 26 Liquid Glass 대응 앱 랭킹',
   description:
     '다른티어에 등록된 iOS 앱의 Liquid Glass 대응 분류를 확인하세요. 티어는 Croco 팀의 분류 기준에 따른 참고 정보입니다.',
   openGraph: {
@@ -83,13 +85,28 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                 href={TIER_CRITERIA_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex items-center gap-1 text-sm ${textLinkClassName}`}
+                className={`inline-flex min-h-10 items-center gap-1 text-sm pointer-fine:min-h-0 ${textLinkClassName}`}
               >
                 평가 기준
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
             </p>
           </div>
+
+          <Form action="/apps" role="search" className="relative max-w-xl">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              name={APPS_SEARCH_PARAM}
+              aria-label="앱 이름 또는 설명 검색"
+              placeholder="내 앱 찾기"
+              enterKeyHint="search"
+              className={`${inputClassName} pl-9`}
+            />
+          </Form>
 
           <TierTabs currentTier={tier} counts={counts} />
         </section>

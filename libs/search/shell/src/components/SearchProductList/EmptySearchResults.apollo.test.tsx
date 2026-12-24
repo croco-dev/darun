@@ -216,7 +216,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
 
   function expectStaticResults() {
     expect(container.textContent).toContain('list.empty.noResults');
-    expect(container.querySelector('[data-testid="search-empty-popular-queries"] a')).not.toBeNull();
+    expect(container.querySelector('a[href$="/categories"]')).not.toBeNull();
     expect(container.textContent).not.toContain('route failure');
   }
 
@@ -286,6 +286,44 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     );
     expectStaticResults();
     expect(container.textContent).not.toContain('Orbit Classic');
+  });
+
+  it('opens the category a query names, even when it is far down the category list', async () => {
+    const labels = ['게임', '교육', '금융', '뉴스', '생산성'];
+    await render(0, '생산성');
+    await act(async () =>
+      requests
+        .find(request => request.name === categories)!
+        .resolve({
+          categories: labels.map((labelKo, index) => ({
+            __typename: 'Category',
+            id: `c${index}`,
+            slug: `category-${index}`,
+            labelKo,
+            labelEn: `Category ${index}`,
+          })),
+        })
+    );
+
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('a[href^="/ko/categories/"]')];
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      '/ko/categories/category-4',
+      '/ko/categories/category-4',
+      '/ko/categories/category-0',
+      '/ko/categories/category-1',
+      '/ko/categories/category-2',
+      '/ko/categories/category-3',
+    ]);
+    expect(links[0].textContent).toContain('list.empty.openCategory');
+    expect(container.textContent).not.toContain('list.empty.description');
+  });
+
+  it.each([
+    ['노션', 'list.empty.description'],
+    ['notion', 'list.empty.descriptionLatin'],
+  ])('suggests what to try next for the script %s was typed in', async (query, advice) => {
+    await render(0, query);
+    expect([...container.querySelectorAll('p')].map(paragraph => paragraph.textContent)).toContain(advice);
   });
 
   it('does not request suggestions for a nonempty main result', async () => {

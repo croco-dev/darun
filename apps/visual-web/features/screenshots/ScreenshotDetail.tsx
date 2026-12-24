@@ -104,7 +104,15 @@ const View = ({
     id,
     previousScreenshot: detail.previousScreenshot,
     nextScreenshot: detail.nextScreenshot,
-    image: <ScreenshotImage src={imageUrl} alt={imageAlt} variant="detail" onZoom={() => setZoomedScreenshotId(id)} />,
+    image: (
+      <ScreenshotImage
+        src={imageUrl}
+        alt={imageAlt}
+        variant="detail"
+        wide={platform === 'WEB'}
+        onZoom={() => setZoomedScreenshotId(id)}
+      />
+    ),
     aside: (
       <aside className="flex min-w-0 flex-col gap-5 self-start lg:sticky lg:top-20">
         {(capturedOn || appVersion || screenLocale) && (
@@ -220,7 +228,7 @@ const View = ({
             <div className="flex min-w-0 flex-col gap-1">
               <Link
                 href={appHref}
-                className="self-start truncate rounded text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline"
+                className="inline-flex min-h-10 items-center self-start truncate rounded text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline pointer-fine:min-h-0"
               >
                 {product.name}
               </Link>

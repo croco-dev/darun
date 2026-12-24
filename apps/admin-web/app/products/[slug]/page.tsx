@@ -1,6 +1,6 @@
 import { Button, LogoImage } from '@darun/ui';
 import { PageShell } from '@darun/ui-admin';
-import { Link } from '@darun/utils-router';
+import { Link, notFound } from '@darun/utils-router';
 import type { ReactNode } from 'react';
 import {
   ProductDetailAlternativeSection,
@@ -40,6 +40,7 @@ export async function generateMetadata({ params }: PageProps) {
 export default async function ProductDetailPage({ params }: PageProps) {
   const { slug } = await params;
   const product = await getProductBasic(slug);
+  if (product === null) notFound();
   const productName = product?.name.trim() || null;
   const summary = product?.summary?.trim();
   return (

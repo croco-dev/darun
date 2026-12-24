@@ -17,6 +17,7 @@ vi.mock('@darun/analytics-client', () => ({ track: vi.fn(), AnalyticsEvents: {} 
 vi.mock('../i18n/navigation', () => ({ Link: (props: ComponentProps<'a'>) => <a {...props} /> }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
+  usePathname: () => '/ko/feature-discovery',
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,21 +55,21 @@ function render() {
 const tray = (view: HTMLElement) =>
   view.querySelector<HTMLElement>(`aside[aria-label="${ko.ProductDetail.compareTray.label}"]`);
 const add = (view: HTMLElement, name: string) =>
-  view.querySelector<HTMLButtonElement>(`button[aria-label="${name} 비교에 담기"]`)!;
+  view.querySelector<HTMLButtonElement>(`button[aria-label^="${name} 비교에 담"]`)!;
 
 describe('adding services to compare by feature', () => {
-  it('fills the shared compare tray and keeps the visible action in the button name', () => {
+  it('fills the shared compare tray and shows on the button whether the service is added', () => {
     const view = render();
     expect(add(view, 'Paper').textContent).toBe('비교에 담기');
     expect(tray(view)).toBeNull();
 
     act(() => add(view, 'Paper').click());
 
-    expect(add(view, 'Paper').getAttribute('aria-pressed')).toBe('true');
+    expect(add(view, 'Paper').textContent).toBe('비교에 담음');
     expect(JSON.parse(localStorage.getItem('compare-products')!)).toEqual(['paper']);
     act(() => tray(view)!.querySelector<HTMLButtonElement>('button[aria-label="Paper 비교에서 빼기"]')!.click());
 
-    expect(add(view, 'Paper').getAttribute('aria-pressed')).toBe('false');
+    expect(add(view, 'Paper').textContent).toBe('비교에 담기');
     expect(tray(view)).toBeNull();
   });
 

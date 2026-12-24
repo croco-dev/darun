@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { FlowMatchesDocument, MagazineMatchesDocument } from '@darun/provider-graphql';
-import { SectionHeader, Skeleton } from '@darun/ui';
+import { SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale } from 'next-intl';
@@ -50,13 +50,11 @@ function Matches({
   retry: () => void;
   items: { href: string; label: string }[];
 }) {
-  if (!loading && !error && !items.length) return null;
+  if (loading || (!error && !items.length)) return null;
   return (
-    <section className="min-w-0 flex-1 space-y-2" aria-label={title} aria-busy={loading}>
+    <section className="min-w-0 flex-1 space-y-2" aria-label={title}>
       <SectionHeader size="sm" title={title} />
-      {loading ? (
-        <Skeleton className="h-12 w-full" />
-      ) : error ? (
+      {error ? (
         <SearchResultFailure retry={retry} />
       ) : (
         <ul className="divide-y divide-border rounded-card border border-border">
@@ -125,6 +123,10 @@ export function SearchResults({ query }: { query: string }) {
   if (/^https?:\/\//i.test(query)) return <OfficialUrlSearch key={query} initialUrl={query} />;
   return (
     <>
+      <section className="space-y-4">
+        <SectionHeader size="sm" title={ko ? '서비스' : 'Services'} />
+        <SearchProductResult query={query} />
+      </section>
       {query.length > 100 ? (
         <p role="status" className="text-sm text-muted-foreground">
           {ko
@@ -134,10 +136,6 @@ export function SearchResults({ query }: { query: string }) {
       ) : (
         <ContentResults query={query} />
       )}
-      <section className="space-y-4">
-        <SectionHeader size="sm" title={ko ? '서비스' : 'Services'} />
-        <SearchProductResult query={query} />
-      </section>
     </>
   );
 }

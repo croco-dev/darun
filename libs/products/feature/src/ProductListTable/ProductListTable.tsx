@@ -79,7 +79,7 @@ export function ProductListTable() {
               <th scope="col" className={cn(headerCell, 'hidden w-44 lg:table-cell')}>
                 주소
               </th>
-              <th scope="col" className={cn(headerCell, 'w-32 text-right')}>
+              <th scope="col" className={cn(headerCell, 'hidden w-32 text-right min-[360px]:table-cell')}>
                 최근 수정
               </th>
             </tr>
@@ -125,7 +125,7 @@ export function ProductListTable() {
                     {product.slug}
                   </div>
                 </td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-right text-sm tabular-nums text-muted-foreground">
+                <td className="hidden whitespace-nowrap px-4 py-2.5 text-right text-sm min-[360px]:table-cell tabular-nums text-muted-foreground">
                   {formatDate(product.updatedAt)}
                 </td>
               </tr>

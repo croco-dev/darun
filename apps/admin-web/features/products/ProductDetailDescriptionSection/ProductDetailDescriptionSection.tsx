@@ -11,7 +11,7 @@ import {
 import { ProductDescriptionContent } from '@darun/products-shell';
 import { Button, Pencil } from '@darun/ui';
 import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
-import { useRouter, usePathname, useSearchParams } from '@darun/utils-router';
+import { useReplaceSearchParams, useRouter, usePathname, useSearchParams } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
@@ -25,7 +25,7 @@ type ProductDetailDescriptionSectionProps = {
 };
 
 export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescriptionSectionProps) => {
-  const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
+  const [editorOpened, { open: openEditModal, close: closeEditor }] = useDisclosure(false);
   const [isConditionsModalOpened, { open: openConditionsModal, close: closeConditionsModal }] = useDisclosure(false);
   const [isFileFormatsOpened, { open: openFileFormats, close: closeFileFormats }] = useDisclosure(false);
   const [isHistoryOpened, { open: openHistory, close: closeHistory }] = useDisclosure(false);
@@ -37,6 +37,14 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const replaceParams = useReplaceSearchParams();
+  // The page header edits the name and summary in this same editor and asks for it through the address.
+  const editRequested = params.get('edit') === 'description';
+  const isEditModalOpened = editorOpened || editRequested;
+  const closeEditModal = () => {
+    closeEditor();
+    if (editRequested) replaceParams(search => search.delete('edit'));
+  };
   const descriptionJobId = params.get('descriptionJobId') ?? undefined;
   const onJobChange = useCallback(
     (id: string) => {
@@ -45,6 +53,20 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
       router.replace(`${pathname}?${next}`, { scroll: false });
     },
     [params, pathname, router]
+  );
+  const draftStateError = contentDraft.error && (
+    <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+      수정본 상태를 불러오지 못했습니다.
+      <Button
+        type="button"
+        size="sm"
+        variant="contained"
+        color="secondary"
+        onClick={() => void contentDraft.refetch().catch(() => {})}
+      >
+        다시 불러오기
+      </Button>
+    </div>
   );
 
   return (
@@ -101,20 +123,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
           )}
         </GenerateProductDescriptionButton>
         <AdminSectionBody>
-          {contentDraft.error && (
-            <div role="alert" className="mb-2 flex items-center gap-2 text-sm text-destructive">
-              수정본 상태를 불러오지 못했습니다.
-              <Button
-                type="button"
-                size="sm"
-                variant="contained"
-                color="secondary"
-                onClick={() => void contentDraft.refetch().catch(() => {})}
-              >
-                다시 불러오기
-              </Button>
-            </div>
-          )}
+          {draftStateError && !isEditModalOpened && <div className="mb-2">{draftStateError}</div>}
           <CollapsibleBlock label="소개">
             <ProductDescription slug={slug} />
           </CollapsibleBlock>
@@ -168,7 +177,13 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
           />
         </AdminModal>
       )}
-      {!draftState?.enabled && (
+      {/* Which editor applies depends on this state, so neither opens until it is known. */}
+      {isEditModalOpened && !draftState && draftStateError && (
+        <AdminModal opened onClose={closeEditModal} title="소개 수정">
+          {draftStateError}
+        </AdminModal>
+      )}
+      {draftState?.enabled === false && (
         <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="설명 수정" maxWidth="max-w-4xl">
           <EditProductDescription
             slug={slug}

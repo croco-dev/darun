@@ -10,6 +10,7 @@ import { usePathname } from 'next/navigation';
 import { ReactNode } from 'react';
 
 import { container } from './container';
+import { SiteCompareTray } from './SiteCompareTray';
 
 export const ClientRootProvider = ({ children }: { children: ReactNode }) => {
   const cookies = useCookies();
@@ -20,7 +21,10 @@ export const ClientRootProvider = ({ children }: { children: ReactNode }) => {
   return (
     <ApolloProvider scopeKey={`${locale}:${pathname}`} makeClient={container.createApolloClient} cookies={cookies}>
       <AuthProvider authService={container.authService} cookies={cookies}>
-        <ToastProvider closeAriaLabel={t('closeNotification')}>{children}</ToastProvider>
+        <ToastProvider closeAriaLabel={t('closeNotification')}>
+          {children}
+          <SiteCompareTray />
+        </ToastProvider>
       </AuthProvider>
     </ApolloProvider>
   );

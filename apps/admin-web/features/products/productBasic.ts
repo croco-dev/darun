@@ -13,6 +13,7 @@ const productBasicQuery = gql`
   }
 `;
 
+/** `null` means no service has this address; `undefined` means the lookup failed. */
 export async function getProductBasic(slug: string) {
   try {
     const { data } = await getClient().query<{
@@ -27,10 +28,10 @@ export async function getProductBasic(slug: string) {
       query: productBasicQuery,
       variables: { slug },
     });
-    return data?.tempProductBySlug ?? null;
+    return data?.tempProductBySlug;
   } catch (error) {
     console.error(`Failed to load product basics for "${slug}"`, error);
-    return null;
+    return undefined;
   }
 }
 

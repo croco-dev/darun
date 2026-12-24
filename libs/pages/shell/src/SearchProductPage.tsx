@@ -1,8 +1,14 @@
 'use client';
 
 import { ProductCardSkeleton } from '@darun/products-shell';
-import { CategoryShortcutGrid, OfficialUrlSearch, SearchResults, TrendingProductPreview } from '@darun/search-shell';
-import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton } from '@darun/ui';
+import {
+  CategoriesMoreLink,
+  CategoryShortcutGrid,
+  OfficialUrlSearch,
+  SearchResults,
+  TrendingProductPreview,
+} from '@darun/search-shell';
+import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton, pageFrameClassName } from '@darun/ui';
 import { Layout, SearchForm, useOfficialSearchAddress } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 import { normalizeSearchQuery } from './normalizeSearchQuery';
@@ -25,7 +31,7 @@ export function SearchProductPage({ searchParams }: Props) {
       <Layout>
         <main className="min-h-[calc(100vh-4rem)] py-8">
           <ContentArea className="grid gap-5">
-            <PageHeading title={t('page.title')} />
+            <PageHeading size="sm" title={t('page.title')} />
             <OfficialSearch key={searchParams.official} id={searchParams.official} />
           </ContentArea>
         </main>
@@ -37,7 +43,7 @@ export function SearchProductPage({ searchParams }: Props) {
     return (
       <Layout hideHeaderSearch>
         <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
-          <ContentArea className="flex flex-col gap-8 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-10 md:pt-8 md:pb-20">
+          <ContentArea className={pageFrameClassName}>
             <Breadcrumb
               data-testid="breadcrumb-search-empty"
               locale={locale}
@@ -47,9 +53,25 @@ export function SearchProductPage({ searchParams }: Props) {
               ]}
             />
             <div className="flex flex-col gap-5">
-              <PageHeading title={t('page.title')} />
+              <PageHeading size="sm" title={t('page.title')} />
               <SearchForm />
             </div>
+            <section className="flex flex-col gap-4 md:gap-5">
+              <SectionHeader
+                size="sm"
+                title={t('page.categoriesTitle')}
+                moreLink={<CategoriesMoreLink label={t('page.categoriesMore')} />}
+              />
+              <CategoryShortcutGrid
+                fallback={
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3" aria-hidden="true">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <Skeleton key={String(i)} className="h-11 rounded-xl" />
+                    ))}
+                  </div>
+                }
+              />
+            </section>
             <TrendingProductPreview
               fallback={
                 <div
@@ -57,23 +79,11 @@ export function SearchProductPage({ searchParams }: Props) {
                   aria-hidden="true"
                 >
                   {Array.from({ length: 8 }).map((_, i) => (
-                    <ProductCardSkeleton key={String(i)} ranked />
+                    <ProductCardSkeleton key={String(i)} ranked voteCount={false} />
                   ))}
                 </div>
               }
             />
-            <section className="flex flex-col gap-4 md:gap-5">
-              <SectionHeader size="sm" title={t('page.categoriesTitle')} />
-              <CategoryShortcutGrid
-                fallback={
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3" aria-hidden="true">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                      <Skeleton key={String(i)} className="h-15 rounded-xl" />
-                    ))}
-                  </div>
-                }
-              />
-            </section>
           </ContentArea>
         </main>
       </Layout>
@@ -83,7 +93,7 @@ export function SearchProductPage({ searchParams }: Props) {
   return (
     <Layout>
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
-        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
+        <ContentArea className={pageFrameClassName}>
           <Breadcrumb
             data-testid="breadcrumb-search-result"
             locale={locale}
@@ -96,7 +106,7 @@ export function SearchProductPage({ searchParams }: Props) {
               { label: `‘${query}’`, ariaCurrent: 'page' },
             ]}
           />
-          <PageHeading title={t('page.resultTitle', { query })} />
+          <PageHeading size="sm" title={t('page.resultTitle', { query })} />
           <SearchResults query={query} />
         </ContentArea>
       </main>

@@ -48,7 +48,10 @@ export default async function NewArrivalsPage() {
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <section className="border-b border-border pb-6 md:pb-8">
-        <PageHeading title="새로운 앱" />
+        <PageHeading
+          title="새로운 앱"
+          subtitle={`최근에 추가된 앱 ${NEW_ARRIVALS_LIMIT}개를 추가된 순서로 보여 줍니다.`}
+        />
       </section>
 
       <section className="pt-6 md:pt-8">
