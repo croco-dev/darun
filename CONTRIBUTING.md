@@ -746,6 +746,7 @@ export PRODUCT_USAGE_CONDITIONS_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0
 export PRODUCT_CANDIDATES_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_product_candidates
 export COMPANY_CORRECTION_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_company_corrections
 export VISUAL_SAVE_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_visual_save
+export VISUAL_APP_SEARCH_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_visual_app_search
 export FLOW_DETAIL_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_flow_detail
 export DESCRIPTION_EVIDENCE_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_description_integrity
 export W4_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_lease_integrity
@@ -754,7 +755,7 @@ export W4_PG=1
 reporter="$PWD/apps/graphql-api/scripts/required-postgres-reporter.ts"
 REQUIRED_POSTGRES_GROUP=baseline pnpm --filter graphql-api exec vitest run __tests__/migrationBaseline.pg.test.ts --reporter=default --reporter="$reporter"
 REQUIRED_POSTGRES_GROUP=graphql pnpm --filter graphql-api exec vitest run __tests__/jobConfigAttempts.pg.test.ts __tests__/translationIntegrity.pg.test.ts __tests__/alternativeReplacement.pg.test.ts __tests__/productDetailFreshness.pg.test.ts __tests__/screenshotFlowPagination.pg.test.ts __tests__/adminProductFlowPagination.pg.test.ts __tests__/adminJobHistory.pg.test.ts __tests__/adminProductContentReview.pg.test.ts __tests__/adminProductUsageConditions.pg.test.ts __tests__/existingProductCandidates.pg.test.ts __tests__/adminCompanyCorrections.pg.test.ts --reporter=default --reporter="$reporter"
-REQUIRED_POSTGRES_GROUP=products pnpm --filter @darun/products-datasource exec vitest run src/__tests__/W3AtomicApplyMaterialize.pg.test.ts src/__tests__/descriptionEvidence.postgresql.test.ts src/__tests__/W4JobLeaseRecovery.pg.test.ts src/__tests__/ProductFlowDetail.pg.test.ts src/__tests__/VisualSave.pg.test.ts --reporter=default --reporter="$reporter"
+REQUIRED_POSTGRES_GROUP=products pnpm --filter @darun/products-datasource exec vitest run src/__tests__/W3AtomicApplyMaterialize.pg.test.ts src/__tests__/descriptionEvidence.postgresql.test.ts src/__tests__/W4JobLeaseRecovery.pg.test.ts src/__tests__/ProductFlowDetail.pg.test.ts src/__tests__/VisualSave.pg.test.ts src/__tests__/VisualAppSearch.pg.test.ts --reporter=default --reporter="$reporter"
 ```
 
 PR을 올리기 전에 아래 명령이 모두 통과해야 합니다.

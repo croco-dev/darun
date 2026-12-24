@@ -101,12 +101,10 @@ suite('Visual 앱 이름·slug 검색 (격리 PostgreSQL 필요)', () => {
   it('공개 서비스를 이름·slug·이전 이름으로 찾고 정확한 이름과 앞부분 일치를 먼저 둔다', async () => {
     const slugs = async (query: string, limit = 24) =>
       (await repo.findPublishedByName(query, limit)).map(product => product.slug);
-    expect(await slugs('calendar')).toEqual([
-      'calendar-desktop',
-      'calendar-tool',
-      'calendar-no-screen',
-      'shared-calendar',
-    ]);
+    const matched = await slugs('calendar');
+    // The order inside a rank follows the database collation.
+    expect(matched.slice(0, 3).sort()).toEqual(['calendar-desktop', 'calendar-no-screen', 'calendar-tool']);
+    expect(matched.slice(3)).toEqual(['shared-calendar']);
     expect(await slugs('일정 공유')).toEqual(['shared-calendar']);
     expect(await slugs('캘린더')).toEqual(['calendar-no-screen']);
     expect(await slugs('미발행')).toEqual([]);
