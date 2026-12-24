@@ -259,7 +259,7 @@ function TeamList({ token }: { token: string }) {
     <>
       {loading && !data ? (
         <p role="status">{t('loading')}</p>
-      ) : error ? (
+      ) : error && !data ? (
         <div className="space-y-3">
           <p role="alert">{t('error')}</p>
           <Button color="secondary" onClick={refresh}>
@@ -327,6 +327,11 @@ function TeamList({ token }: { token: string }) {
           >
             {t(loading ? 'loading' : 'refresh')}
           </button>
+          {error && (
+            <p role="alert" className="text-sm">
+              {t('error')}
+            </p>
+          )}
           {list.canAdd && <AddItem token={token} refresh={refresh} disabled={loading} />}
           {!created && <ShareLinks list={list} token={token} />}
         </>
@@ -336,8 +341,13 @@ function TeamList({ token }: { token: string }) {
 }
 
 function productSlug(value: string) {
-  const url = URL.parse(value.trim());
-  if (!url || ![location.origin, PUBLIC_ORIGIN, 'https://darun.io'].includes(url.origin)) return null;
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (![location.origin, PUBLIC_ORIGIN, 'https://darun.io'].includes(url.origin)) return null;
   return /^\/(?:ko|en)\/products\/([a-z0-9-]+)\/?$/.exec(url.pathname)?.[1];
 }
 
