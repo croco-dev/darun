@@ -2,7 +2,7 @@ import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
 import type { DiscontinuationNotice } from '../productDiscontinuationNotice';
-import { absolutePublicUrl, magazineArticlePath, magazineCanonicalUrl, PublicLocale } from './url';
+import { absolutePublicUrl, magazineArticlePath, magazineCanonicalUrl, PUBLIC_ORIGIN, PublicLocale } from './url';
 
 export function escapeMarkdown(text: string): string {
   return text
@@ -967,8 +967,8 @@ export function buildNotFoundMarkdown(params: { locale: PublicLocale }): string 
     `- [${isKo ? '홈' : 'Home'}](${absolutePublicUrl(locale, '')})`,
     `- [${isKo ? '검색' : 'Search'}](${absolutePublicUrl(locale, '/search/product')})`,
     `- [${isKo ? '순위' : 'Rankings'}](${absolutePublicUrl(locale, '/ranking')})`,
-    `- [Sitemap](${absolutePublicUrl(locale, '/sitemap.xml')})`,
-    `- [llms.txt](${absolutePublicUrl(locale, '/llms.txt')})`,
+    `- [Sitemap](${PUBLIC_ORIGIN}/sitemap.xml)`,
+    `- [llms.txt](${PUBLIC_ORIGIN}/llms.txt)`,
   ];
 
   return lines.join('\n');
