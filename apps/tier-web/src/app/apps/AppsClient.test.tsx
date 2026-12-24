@@ -821,3 +821,34 @@ test('티어 필터는 검색어를 유지한 링크로 바뀌고, 고른 필터
     vi.clearAllMocks();
   }
 });
+
+test('입력한 검색어가 적용되기 전에 티어를 골라도 검색어를 유지한다', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <AppsClient initialSearchTerm="" initialApps={[app('one')]} initialTotalCount={1} initialNextCursor={null} />
+      )
+    );
+    const input = container.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '캘린더');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const tabs = [...container.querySelectorAll('nav[aria-label="티어"] a')];
+    expect(tabs.length).toBeGreaterThan(1);
+    for (const tab of tabs) {
+      expect(new URL(tab.getAttribute('href')!, 'https://tier.darun.io').search).toContain(
+        encodeURIComponent('캘린더')
+      );
+    }
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
