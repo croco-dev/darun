@@ -2,12 +2,10 @@ import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { SavesExplorer } from '../../features/saves/SavesExplorer';
+import { buildPageMetadata } from '../pageMetadata';
 import { VisualLayout } from '../VisualLayout';
 
-export const metadata = {
-  title: '저장함 — 다른 Visual',
-  alternates: { canonical: '/saves' },
-};
+export const metadata = buildPageMetadata({ title: '저장함 — 다른 Visual', path: '/saves' });
 
 function SavesExplorerSkeleton() {
   return (
