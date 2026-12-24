@@ -21,14 +21,16 @@ export const EditProductFeatureItem = bind(
       };
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape' && detailsRef.current?.open) {
+          e.stopPropagation();
           detailsRef.current.open = false;
         }
       };
       document.addEventListener('mousedown', handleOutsideClick);
-      document.addEventListener('keydown', handleKeyDown);
+      // The modal also listens on document; only a capture-phase stop keeps Escape from closing it and discarding the form.
+      document.addEventListener('keydown', handleKeyDown, true);
       return () => {
         document.removeEventListener('mousedown', handleOutsideClick);
-        document.removeEventListener('keydown', handleKeyDown);
+        document.removeEventListener('keydown', handleKeyDown, true);
       };
     }, []);
 

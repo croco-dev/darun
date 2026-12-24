@@ -203,3 +203,18 @@ it('closes a saved feature edit and retries only the list after a GraphQL read f
   await screen.findByText('Saved A', { selector: 'li span' });
   expect(fixture.pending).toHaveLength(1);
 });
+
+it('closes only the emoji picker on Escape and keeps the unsaved form', async () => {
+  mountSection();
+  await open('A');
+  changeName('Draft A');
+  const picker = screen.getByLabelText('이모지 선택기 열기').closest('details')!;
+  picker.open = true;
+
+  fireEvent.keyDown(picker, { key: 'Escape' });
+
+  expect(picker.open).toBe(false);
+  expect(nameInput().value).toBe('Draft A');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
