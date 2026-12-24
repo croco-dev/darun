@@ -1,5 +1,5 @@
 import { productContentFieldRevision } from '@darun/products-datasource';
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
+import { Drizzle, DrizzleToken, isTransientDatabaseError } from '@darun/provider-database';
 import {
   assertProductTranslationDocument,
   PostgresqlTranslationJobRepository,
@@ -21,7 +21,7 @@ import {
   type TranslationCommitResult,
 } from '@darun/translation-domain';
 import { JOB_COMMIT_MARGIN_MS } from '@darun/utils-llm';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, DrizzleQueryError, eq, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazines } from '../../../../libs/magazines/datasource/src/entities/MagazineSchema';
 import { productContentSyncIntents } from '../../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
@@ -37,13 +37,21 @@ import { translations } from '../../../../libs/translation/datasource/src/entiti
 
 type Tx = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
 
+/** Jobs save this message for editors, so it carries no SQL, and `retryable` tells the worker to try again. */
+function rethrowJobStorageError(error: unknown): never {
+  const retryable = isTransientDatabaseError(error);
+  if (!retryable && !(error instanceof DrizzleQueryError)) throw error;
+  const cause = error instanceof DrizzleQueryError ? error.cause : error;
+  throw Object.assign(new Error('번역 저장소를 읽거나 쓰지 못했습니다.'), { retryable, cause });
+}
+
 /** App-owned composition: source mutex, fresh source, attempt authority and payload share one commit. */
 @Service(TranslationSourceStoreToken)
 export class PostgresqlTranslationSourceStore implements TranslationSourceStore {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
   read(request: TranslationSourceRequest): Promise<TranslationSourceSnapshot> {
-    return this.db.transaction(tx => this.readLocked(tx, request));
+    return this.db.transaction(tx => this.readLocked(tx, request)).catch(rethrowJobStorageError);
   }
 
   async readMagazineSources(ids: string[]): Promise<TranslationSourceSnapshot['values']> {
@@ -343,7 +351,7 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
   }
 
   commit(input: TranslationCommit): Promise<TranslationCommitResult> {
-    return this.db.transaction(async tx => {
+    const committed = this.db.transaction(async (tx): Promise<TranslationCommitResult> => {
       await tx.execute(sql`set local statement_timeout = '15s'`);
       // Lock source before job, matching Apply and all Product source writers.
       const current = await this.readLocked(tx, input.snapshot);
@@ -445,5 +453,6 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
         );
       return 'completed';
     });
+    return committed.catch(rethrowJobStorageError);
   }
 }
