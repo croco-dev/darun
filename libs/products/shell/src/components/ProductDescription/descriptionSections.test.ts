@@ -29,17 +29,24 @@ it.each([
   'Cons and pros',
   '장점과 단점',
   '추천 대상과 유의할 점',
+  '이런 분께 추천하지 않습니다',
+  '추천 대상이 아닌 경우',
+  'Who should use something else',
+  '단점을 보완하는 기능',
 ])('leaves the points under "%s" out of both sides', heading => {
   expect(readDescriptionFit(`<h2>${heading}</h2><ul><li>Point</li></ul>`)).toEqual({ recommend: [], regret: [] });
 });
 
 it.each([
   ['Pros', 'recommend'],
-  ['Recommended if you work alone', 'recommend'],
+  ['추천한다면 -', 'recommend'],
+  ['추천한다면 - 환승하면서, 맛집 저장', 'recommend'],
+  ['아쉽다면 – 요약은 요약이니까', 'regret'],
+  ['Recommended if…', 'recommend'],
   ['이런 분께 추천합니다', 'recommend'],
   ['Cons:', 'regret'],
   ['Not recommended if', 'regret'],
-  ['아쉬운 점은', 'regret'],
+  ['아쉬운 점', 'regret'],
 ] as const)('reads the points under "%s" as %s', (heading, side) => {
   expect(readDescriptionFit(`<h2>${heading}</h2><ul><li>Point</li></ul>`)[side]).toEqual(['Point']);
 });

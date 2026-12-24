@@ -28,26 +28,36 @@ const REGRET_KEYWORDS = [
   'Things to consider',
 ];
 
-// Whole Latin words only, so "Consistent design" is not read as "Cons".
-const headingPattern = (keywords: readonly string[]) => new RegExp(`(?<![a-z])(?:${keywords.join('|')})(?![a-z])`, 'i');
-const RECOMMEND_PATTERN = headingPattern(RECOMMEND_KEYWORDS);
-const REGRET_PATTERN = headingPattern(REGRET_KEYWORDS);
+type ClassifyTitle = (title: string) => DescriptionSection['type'];
 
-function classifySection(heading: Element): DescriptionSection['type'] {
+const classifyByOpening: ClassifyTitle = title => {
+  const opening = title.toLowerCase();
+  if (RECOMMEND_KEYWORDS.some(kw => opening.startsWith(kw.toLowerCase()))) return 'recommend';
+  if (REGRET_KEYWORDS.some(kw => opening.startsWith(kw.toLowerCase()))) return 'regret';
+  return 'default';
+};
+
+// Only a subtitle after a dash or colon may follow the label, because words joined to it can reverse the meaning.
+const labelPattern = (keywords: readonly string[]) =>
+  new RegExp(
+    String.raw`^(?:${keywords.join('|')})(?:합니다|해요|드려요|드립니다)?(?:\s*[-–—:：].*|[^\p{L}\p{N}]*)$`,
+    'iu'
+  );
+const RECOMMEND_LABEL = labelPattern(RECOMMEND_KEYWORDS);
+const REGRET_LABEL = labelPattern(REGRET_KEYWORDS);
+
+const classifyByLabel: ClassifyTitle = title => {
+  if (RECOMMEND_LABEL.test(title)) return 'recommend';
+  return REGRET_LABEL.test(title) ? 'regret' : 'default';
+};
+
+function readTitle(heading: Element): string {
   const textHeading = heading.cloneNode(true) as Element;
   textHeading.querySelectorAll('br').forEach(br => br.replaceWith(' '));
-  const title = (textHeading.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const recommend = RECOMMEND_PATTERN.exec(title);
-  const regret = REGRET_PATTERN.exec(title);
-  const leading = [recommend, regret].find(match => match?.index === 0);
-  if (!leading) return 'default';
-  // "Pros and cons" covers both sides, so its points belong to neither.
-  const opposite = leading === recommend ? REGRET_PATTERN : RECOMMEND_PATTERN;
-  if (opposite.test(title.slice(leading[0].length))) return 'default';
-  return leading === recommend ? 'recommend' : 'regret';
+  return (textHeading.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-function splitIntoSections(content: DocumentFragment): DescriptionSection[] {
+function splitIntoSections(content: DocumentFragment, classify: ClassifyTitle): DescriptionSection[] {
   const sections: DescriptionSection[] = [];
   let currentType: DescriptionSection['type'] = 'default';
   const currentContent = content.ownerDocument.createElement('div');
@@ -71,7 +81,7 @@ function splitIntoSections(content: DocumentFragment): DescriptionSection[] {
 
     if (element?.matches('h2, h3')) {
       flushSection();
-      currentType = classifySection(element);
+      currentType = classify(readTitle(element));
     } else if (currentType !== 'default' && element?.matches('hr')) {
       flushSection();
     }
@@ -88,15 +98,22 @@ function splitIntoSections(content: DocumentFragment): DescriptionSection[] {
   return sections;
 }
 
+function readSections(description: string, classify: ClassifyTitle): DescriptionSection[] {
+  return splitIntoSections(DOMPurify.sanitize(description, { RETURN_DOM_FRAGMENT: true }), classify);
+}
+
 export function readDescriptionSections(description: string): DescriptionSection[] {
-  return splitIntoSections(DOMPurify.sanitize(description, { RETURN_DOM_FRAGMENT: true }));
+  return readSections(description, classifyByOpening);
 }
 
 export type DescriptionFit = { recommend: string[]; regret: string[] };
 
-/** The points under the "recommended if" and "drawbacks" headings, as plain text for places that cannot show the article. */
+/**
+ * The points under the "recommended if" and "drawbacks" headings, as plain text for places that cannot show the article.
+ * Those places drop the heading, so a section with an unclear one is left out.
+ */
 export function readDescriptionFit(description: string | null | undefined): DescriptionFit {
-  const sections = description ? readDescriptionSections(description) : [];
+  const sections = description ? readSections(description, classifyByLabel) : [];
   const pointsOf = (type: DescriptionSection['type']) =>
     sections.filter(section => section.type === type).flatMap(section => readPoints(section.html));
   return { recommend: pointsOf('recommend'), regret: pointsOf('regret') };

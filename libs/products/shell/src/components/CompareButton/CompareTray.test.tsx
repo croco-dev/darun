@@ -17,7 +17,7 @@ vi.mock('@darun/utils-router', () => ({
 vi.mock('next-intl', () => ({ useLocale: () => 'ko', useTranslations: () => (key: string) => key }));
 vi.mock('./compareList', () => ({ MAX_COMPARE_ITEMS: 2, useCompareList: () => ['figma'], writeCompareList: vi.fn() }));
 
-it('keeps the service name while the next page reads it again', async () => {
+it('keeps the service name while the next pages read it again', async () => {
   const clientWith = (link: ApolloLink) => new ApolloClient({ cache: new InMemoryCache(), link });
   const answered = clientWith(
     new ApolloLink(
@@ -28,7 +28,7 @@ it('keeps the service name while the next page reads it again', async () => {
         })
     )
   );
-  const waiting = clientWith(new ApolloLink(() => new Observable(() => {})));
+  const waiting = [0, 1].map(() => clientWith(new ApolloLink(() => new Observable(() => {}))));
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
   const renderWith = (client: ApolloClient) =>
@@ -42,12 +42,14 @@ it('keeps the service name while the next page reads it again', async () => {
   try {
     await renderWith(answered);
     expect(container.textContent).toContain('Figma');
-    await renderWith(waiting);
-    expect(container.textContent).toContain('Figma');
+    for (const client of waiting) {
+      await renderWith(client);
+      expect(container.textContent).toContain('Figma');
+    }
   } finally {
     await act(async () => root.unmount());
     container.remove();
     answered.stop();
-    waiting.stop();
+    waiting.forEach(client => client.stop());
   }
 });

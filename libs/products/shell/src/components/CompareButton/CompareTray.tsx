@@ -121,14 +121,17 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
 function CompareTraySlot({ slug, onRemove }: { slug: string; onRemove: () => void }) {
   const locale = useLocale();
   const t = useTranslations('ProductDetail.compareTray');
-  // Moving to another page starts a new client, and the earlier answer keeps the name on screen meanwhile.
-  const { data: currentData, previousData } = useQuery(ProductBySlugOnProductInformationDocument, {
+  // Every page starts a new client, so the last answer keeps the name on screen until the next one arrives.
+  const [lastProduct, setLastProduct] = useState<{ name: string; logoUrl: string } | null>(null);
+  const { data } = useQuery(ProductBySlugOnProductInformationDocument, {
     variables: { slug, locale },
     fetchPolicy: 'cache-first',
   });
-  const data = currentData ?? previousData;
   // A service that is no longer public still shows its address name so it can be removed.
-  const product = data?.productBySlug;
+  const product = data?.productBySlug ?? lastProduct;
+  if (product && (product.name !== lastProduct?.name || product.logoUrl !== lastProduct.logoUrl)) {
+    setLastProduct({ name: product.name, logoUrl: product.logoUrl });
+  }
   const name = product?.name ?? slug;
 
   return (
