@@ -9,13 +9,11 @@ import { buildPageNavigation } from '../../features/explorer/pageTrail';
 import { GalleryCard, GalleryGrid } from '../../features/gallery/GalleryCard';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { ScreenshotImage } from '../../features/screenshots/ScreenshotImage';
+import { buildPageMetadata } from '../pageMetadata';
 import { container } from '../serverContainer';
 import { VisualLayout } from '../VisualLayout';
 
-export const metadata = {
-  title: '화면 비교 — 다른 Visual',
-  alternates: { canonical: '/comparisons' },
-};
+export const metadata = buildPageMetadata({ title: '화면 비교 — 다른 Visual', path: '/comparisons' });
 
 const PREVIEW_SIZES = '(min-width: 1024px) 15vw, (min-width: 640px) 22vw, 45vw';
 

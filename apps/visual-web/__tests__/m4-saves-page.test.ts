@@ -198,6 +198,40 @@ describe('saved list tabs', () => {
     ]);
   });
 
+  it('offers the first page when the saved items of a later page are gone', async () => {
+    mocks.params = new URLSearchParams({ after: 'boundary', trail: '' });
+    mocks.query.mockImplementation(async ({ query }) =>
+      query === MyVisualSavedFlowsDocument ? connection('flows') : connection('screenshots', false, 24)
+    );
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('A');
+
+    expect(host.textContent).toContain('이 페이지에는 저장한 항목이 없어요.');
+    const first = Array.from(host.querySelectorAll('a')).find(link => link.textContent === '첫 페이지로');
+    expect(first?.getAttribute('href')).toBe('/saves');
+  });
+
+  it('leaves the browser back shortcut alone on a tab', async () => {
+    mocks.query.mockImplementation(async ({ query }) =>
+      connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots')
+    );
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('A');
+    const [screenTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    await act(async () => screenTab.focus());
+    const back = new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true });
+    await act(async () => screenTab.dispatchEvent(back));
+
+    expect(back.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(screenTab);
+  });
+
   it('shows the flow count when flows load before the selected screenshots tab', async () => {
     const screens = deferred<ReturnType<typeof connection>>();
     const flows = deferred<ReturnType<typeof connection>>();

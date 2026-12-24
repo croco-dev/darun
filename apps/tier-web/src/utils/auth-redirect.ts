@@ -28,6 +28,11 @@ export function buildSignInHref(next: string): string {
   return path === '/' ? '/auth/signin' : `/auth/signin?next=${encodeURIComponent(path)}`;
 }
 
+export function buildProfileSyncHref(next: unknown): string {
+  const path = getSafeRedirectPath(next);
+  return path === '/' ? '/auth/profile-sync' : `/auth/profile-sync?next=${encodeURIComponent(path)}`;
+}
+
 const SIGNED_IN_PATHS = ['/admin', '/settings'];
 
 export function requiresSignIn(pathname: string): boolean {

@@ -7,13 +7,11 @@ import { ExplorerHeading } from '../../features/explorer/ExplorerHeading';
 import { ListPagination } from '../../features/explorer/ListPagination';
 import { buildPageNavigation } from '../../features/explorer/pageTrail';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
+import { buildPageMetadata } from '../pageMetadata';
 import { container } from '../serverContainer';
 import { VisualLayout } from '../VisualLayout';
 
-export const metadata = {
-  title: '화면 자료집 — 다른 Visual',
-  alternates: { canonical: '/guides' },
-};
+export const metadata = buildPageMetadata({ title: '화면 자료집 — 다른 Visual', path: '/guides' });
 
 export default async function GuidesPage({
   searchParams,

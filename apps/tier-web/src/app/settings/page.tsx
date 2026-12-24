@@ -1,6 +1,7 @@
 import { buildSignInHref } from '@/utils/auth-redirect';
 import { createClient } from '@/utils/supabase/server';
 import { ContentArea, PageHeading } from '@darun/ui';
+import { isAuthSessionMissingError } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PasswordChangeForm } from './components/PasswordChangeForm';
@@ -14,7 +15,10 @@ export default async function SettingsPage() {
   const supabase = await createClient();
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
+
+  if (error && !isAuthSessionMissingError(error)) throw error;
 
   if (!user) {
     redirect(buildSignInHref('/settings'));

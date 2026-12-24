@@ -7,6 +7,7 @@ import { ExplorerHeading } from '../../features/explorer/ExplorerHeading';
 import { ListPagination } from '../../features/explorer/ListPagination';
 import { buildPageNavigation, firstPageHref } from '../../features/explorer/pageTrail';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
+import { buildPageMetadata } from '../pageMetadata';
 import { container } from '../serverContainer';
 import { VisualLayout } from '../VisualLayout';
 
@@ -17,10 +18,7 @@ const intents = [
   { value: 'RETRY_AFTER_FAILURE', label: '실패 후 재시도' },
 ] as const satisfies readonly { value: VisualWritingIntent; label: string }[];
 
-export const metadata = {
-  title: 'UX 라이팅 사례 사전 — 다른 Visual',
-  alternates: { canonical: path },
-};
+export const metadata = buildPageMetadata({ title: 'UX 라이팅 사례 사전 — 다른 Visual', path });
 
 export default async function WritingExamplesPage({
   searchParams,

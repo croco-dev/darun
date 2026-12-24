@@ -2,12 +2,10 @@ import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 import { AppExplorer } from '../../features/apps';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
+import { buildPageMetadata } from '../pageMetadata';
 import { VisualLayout } from '../VisualLayout';
 
-export const metadata = {
-  title: '앱 — 다른 Visual',
-  alternates: { canonical: '/apps' },
-};
+export const metadata = buildPageMetadata({ title: '앱 — 다른 Visual', path: '/apps' });
 
 function AppExplorerSkeleton() {
   return (

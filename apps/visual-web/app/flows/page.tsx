@@ -2,12 +2,10 @@ import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 import { FlowExplorer } from '../../features/flows';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
+import { buildPageMetadata } from '../pageMetadata';
 import { VisualLayout } from '../VisualLayout';
 
-export const metadata = {
-  title: 'UX 플로우 — 다른 Visual',
-  alternates: { canonical: '/flows' },
-};
+export const metadata = buildPageMetadata({ title: 'UX 플로우 — 다른 Visual', path: '/flows' });
 
 function FlowExplorerSkeleton() {
   return (

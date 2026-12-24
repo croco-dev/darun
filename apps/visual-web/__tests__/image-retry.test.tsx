@@ -204,3 +204,12 @@ it('does not steal focus from another control when a retry finishes', () => {
   fireEvent.load(screen.getByRole('img', { name: '초점 화면' }));
   expect(document.activeElement).toBe(otherControl);
 });
+
+it('React가 연결되기 전에 다 받은 이미지도 확대할 수 있다', () => {
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(390);
+  render(<ScreenshotImage src="/screen-a.png" alt="검색 화면" variant="detail" onZoom={() => {}} />);
+  vi.restoreAllMocks();
+
+  expect(screen.getByRole('button', { name: '확대' })).toBeTruthy();
+});

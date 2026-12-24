@@ -2,7 +2,7 @@
 
 import { Button, Check, cn, Dialog, FolderPlus } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   COLLECTION_MEMO_MAX_LENGTH,
   addToCollection,
@@ -35,6 +35,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   const titleId = useId();
   const memoId = useId();
+  const memoRef = useRef<HTMLTextAreaElement>(null);
   const memoScopeId = useId();
 
   const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
@@ -131,7 +132,11 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       </Button>
       <Dialog
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          // Removing a focused field sends no blur event, so Escape would skip saving the memo.
+          memoRef.current?.blur();
+          setOpen(false);
+        }}
         labelledBy={titleId}
         className="w-[min(24rem,calc(100vw-2rem))] max-w-96"
       >
@@ -182,6 +187,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               메모 (선택)
             </label>
             <textarea
+              ref={memoRef}
               id={memoId}
               data-sentry-block
               spellCheck={false}

@@ -183,3 +183,16 @@ it('allows deliberate keyboard activation of the search button while Enter is he
   expect(pressEnter(input, { repeat: true })).toBe(false);
   expect(submit).toHaveBeenCalledTimes(1);
 });
+
+it('submits the typed words when the list opens under a pointer that is not moving', () => {
+  const { input, select, submit } = mount();
+  const option = screen.getByRole('option', { name: '결제 서비스' });
+  fireEvent.mouseEnter(option);
+  pressEnter(input);
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(select).not.toHaveBeenCalled();
+
+  fireEvent.mouseMove(option);
+  pressEnter(input);
+  expect(select).toHaveBeenCalledExactlyOnceWith(suggestions[0]);
+});

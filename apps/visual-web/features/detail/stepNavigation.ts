@@ -50,7 +50,9 @@ export function useSwipeNavigation({ onPrevious, onNext }: Navigation) {
   return {
     onTouchStart: (event: TouchEvent) => {
       const touch = event.touches[0];
-      start.current = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
+      // On a page zoomed in by pinching, one finger moves around the picture.
+      const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+      start.current = event.touches.length === 1 && touch && !zoomed ? { x: touch.clientX, y: touch.clientY } : null;
     },
     onTouchEnd: (event: TouchEvent) => {
       const origin = start.current;

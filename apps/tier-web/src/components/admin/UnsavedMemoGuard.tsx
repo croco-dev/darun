@@ -15,6 +15,7 @@ export function UnsavedMemoGuard() {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest('a[href]');
       if (!anchor || anchor.getAttribute('target') === '_blank') return;
+      if (anchor.getAttribute('href')?.startsWith('#')) return;
       if (window.confirm(unsavedMemoLeaveMessage(count))) {
         discardUnsavedMemos();
         return;

@@ -282,12 +282,11 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                 ref={stepImageRef}
                 tabIndex={-1}
                 aria-label="플로우 단계 이미지"
-                {...swipe}
-                className="min-w-0 touch-pan-y touch-pinch-zoom rounded-2xl bg-muted p-3 focus-visible:outline-2 focus-visible:outline-offset-2 md:p-4"
+                className="min-w-0 rounded-2xl bg-muted p-3 focus-visible:outline-2 focus-visible:outline-offset-2 md:p-4"
               >
                 <div className="flex min-w-0 flex-col gap-3">
                   {activeStep && (
-                    <figure className="relative flex min-w-0 flex-col gap-2">
+                    <figure {...swipe} className="relative flex min-w-0 touch-pan-y touch-pinch-zoom flex-col gap-2">
                       <ScreenshotImage
                         src={activeStep.screenshot.imageUrl}
                         alt={activeStep.screenshot.imageAlt}

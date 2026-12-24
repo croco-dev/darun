@@ -312,7 +312,7 @@ export default function AppsClient({
             return (
               <Link
                 key={filter === undefined ? 'all' : formatTierParam(filter)}
-                href={buildAppsHref(requestedTerm, filter)}
+                href={buildAppsHref(normalizeAppsSearchTerm(draft.value), filter)}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
                   'inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors motion-reduce:transition-none sm:px-3',
@@ -380,7 +380,7 @@ export default function AppsClient({
                 {requestedTerm && tier !== undefined && (
                   <Button
                     as={Link}
-                    href={buildAppsHref(requestedTerm, undefined)}
+                    href={buildAppsHref(normalizeAppsSearchTerm(draft.value), undefined)}
                     variant="shadow"
                     color="secondary"
                     size="sm"

@@ -167,7 +167,7 @@ afterEach(() => {
 
 it('moves between steps by swiping the step image and ignores mostly vertical drags', () => {
   render(view());
-  const stepImage = screen.getByRole('region', { name: '플로우 단계 이미지' });
+  const stepImage = screen.getByRole('img', { name: '장바구니 화면' });
   fireEvent.touchStart(stepImage, { touches: [{ clientX: 300, clientY: 200 }] });
   fireEvent.touchEnd(stepImage, { changedTouches: [{ clientX: 180, clientY: 210 }] });
   expect(window.location.search).toBe('?step=2');
@@ -201,4 +201,19 @@ it('shows the zoomed step at its real size on request', () => {
   expect(within(dialog).getByRole('img').className).toContain('max-w-none');
   fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
   expect(dialog.hasAttribute('open')).toBe(false);
+});
+
+it('단계 썸네일을 옆으로 밀거나 확대한 화면을 움직일 때는 단계를 바꾸지 않는다', () => {
+  render(view());
+  const swipeLeft = (target: Element) => {
+    fireEvent.touchStart(target, { touches: [{ clientX: 300, clientY: 200 }] });
+    fireEvent.touchEnd(target, { changedTouches: [{ clientX: 180, clientY: 210 }] });
+  };
+  swipeLeft(screen.getByRole('button', { name: '단계 2로 이동' }));
+  expect(window.location.search).toBe('');
+
+  vi.stubGlobal('visualViewport', { scale: 2 });
+  swipeLeft(screen.getByRole('img', { name: '장바구니 화면' }));
+  vi.unstubAllGlobals();
+  expect(window.location.search).toBe('');
 });

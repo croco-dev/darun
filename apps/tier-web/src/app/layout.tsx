@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import './globals.css';
 import localFont from 'next/font/local';
+import { buildShareMetadata } from './share-metadata';
 import { TierAnalytics } from './TierAnalytics';
 
 const pretendardFont = localFont({
@@ -43,28 +44,11 @@ export const metadata: Metadata = {
     address: false,
     telephone: false,
   },
-  openGraph: {
-    type: 'website',
-    locale: 'ko_KR',
-    url: siteUrl,
+  ...buildShareMetadata({
     title: '다른티어 - iOS 26 Liquid Glass 대응 앱 분류 서비스',
     description: 'iOS 26의 Liquid Glass를 대응하는 앱들을 티어별로 분류합니다. Croco 팀이 직접 평가하고 분류합니다.',
-    siteName: '다른티어',
-    images: [
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: '다른티어 - iOS 26 Liquid Glass 대응 앱 분류',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: '다른티어 - iOS 26 Liquid Glass 대응 앱 분류 서비스',
-    description: 'iOS 26의 Liquid Glass를 대응하는 앱들을 티어별로 분류합니다. Croco 팀이 직접 평가합니다.',
-    images: ['/og-image.png'],
-  },
+    path: '/',
+  }),
   robots: {
     index: true,
     follow: true,

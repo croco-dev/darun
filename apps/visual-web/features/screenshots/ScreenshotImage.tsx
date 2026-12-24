@@ -2,7 +2,7 @@
 
 import { Button, cn, focusRingClassName, ImageOff, Maximize2, RefreshCw } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { type ComponentProps, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import { VISUAL_DETAIL_IMAGE_FETCH_PRIORITY } from '../perf/imageLoading';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
@@ -45,6 +45,10 @@ function ImageRequest({
   const imageRef = useRef<HTMLImageElement>(null);
   const retryControlRef = useRef<HTMLButtonElement | null>(null);
   const isCard = variant === 'card';
+  // A server-rendered image can finish loading before React listens for its load event.
+  useEffect(() => {
+    if (imageRef.current?.complete && imageRef.current.naturalWidth > 0) setStatus('loaded');
+  }, []);
   const pendingRetry = attempt > 0 && status === 'loading';
   const imageProps = {
     ref: imageRef,

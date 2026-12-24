@@ -3,9 +3,15 @@ import { supabase } from '@/lib/supabase';
 import { ContentArea, EmptyState, PageHeading } from '@darun/ui';
 import type { Metadata } from 'next';
 import type { AppListRow } from '../apps/app-list';
+import { buildShareMetadata } from '../share-metadata';
 
 export const metadata: Metadata = {
   title: '새로운 앱',
+  ...buildShareMetadata({
+    title: '새로운 앱 - 다른티어',
+    description: '다른티어에 최근 추가된 앱을 확인하세요.',
+    path: '/new',
+  }),
 };
 
 export const revalidate = 0;

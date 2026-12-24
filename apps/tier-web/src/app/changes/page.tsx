@@ -3,10 +3,16 @@ import { getTierLabel } from '@/utils/tier';
 import { Button, ContentArea, EmptyState, PageHeading, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
+import { buildShareMetadata } from '../share-metadata';
 
 export const metadata: Metadata = {
   title: '티어 변경 내역',
   description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
+  ...buildShareMetadata({
+    title: '티어 변경 내역 - 다른티어',
+    description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
+    path: '/changes',
+  }),
 };
 
 type Change = {

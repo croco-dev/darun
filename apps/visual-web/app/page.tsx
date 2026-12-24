@@ -1,8 +1,10 @@
 import { Metadata } from 'next';
 import { Suspense } from 'react';
+import { isVisualScreenTypeValue, VISUAL_SCREEN_TYPE_LABELS } from '../features/explorer/visualTaxonomy';
 import { GalleryGridSkeleton } from '../features/gallery/GalleryCard';
 import { visualContainerClassName } from '../features/layout/visualContainer';
 import { ScreenshotExplorer } from '../features/screenshots';
+import { buildPageMetadata } from './pageMetadata';
 import { VisualLayout } from './VisualLayout';
 
 type Props = {
@@ -13,14 +15,15 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const params = await searchParams;
   const screenTypeParam = params['screenType'];
   const screenType = typeof screenTypeParam === 'string' ? screenTypeParam : null;
-  if (screenType === null) {
+  if (!isVisualScreenTypeValue(screenType)) {
     return {};
   }
-  return {
-    title: `${screenType} 화면 모음 — 다른 Visual`,
-    description: `한국 서비스의 ${screenType} 화면을 다른 Visual에서 모아보세요.`,
-    alternates: { canonical: '/' },
-  };
+  const label = VISUAL_SCREEN_TYPE_LABELS[screenType];
+  return buildPageMetadata({
+    title: `${label} 화면 모음 — 다른 Visual`,
+    description: `한국 서비스의 ${label} 화면을 다른 Visual에서 모아보세요.`,
+    path: '/',
+  });
 }
 
 export default function Page() {

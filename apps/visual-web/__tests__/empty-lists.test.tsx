@@ -13,9 +13,10 @@ import { clearSessionJson } from '../features/layout/sessionJson';
 import { VISUAL_NAV_AVAILABILITY_PATH } from '../features/layout/visualNavAvailability';
 import { RouteFixture } from './fixtures/routeFixture';
 
-const { query, appDetail } = vi.hoisted(() => ({
+const { query, appDetail, related } = vi.hoisted(() => ({
   query: vi.fn(),
   appDetail: { current: null as unknown },
+  related: { current: { relatedStatus: 'loaded' } as Record<string, unknown> },
 }));
 vi.mock('../app/serverContainer', () => ({ container: { serverApolloClient: { query } } }));
 vi.mock('../app/VisualLayout', () => ({ VisualLayout: ({ children }: { children: ReactNode }) => children }));
@@ -24,7 +25,7 @@ vi.mock('../features/collections/SaveButton', () => ({ SaveButton: () => null })
 vi.mock('../features/apps/useAppDetail', () => ({
   useAppDetail: () => ({
     status: 'loaded',
-    relatedStatus: 'loaded',
+    ...related.current,
     retryRelated: () => {},
     detail: appDetail.current,
   }),
@@ -36,6 +37,7 @@ afterEach(async () => {
   clearSessionJson();
   vi.unstubAllGlobals();
   query.mockReset();
+  related.current = { relatedStatus: 'loaded' };
   await act(async () => clients.splice(0).forEach(client => client.stop()));
 });
 
@@ -162,4 +164,32 @@ it.each([
   expect(container.textContent).toContain(title);
   const links = [...container.querySelectorAll('a')];
   expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([['화면 둘러보기', '/']]);
+});
+
+it.each([
+  [{ screenshotsFailed: false, flowsFailed: true }, '화면', '플로우'],
+  [{ screenshotsFailed: true, flowsFailed: false }, '플로우', '화면'],
+])('앱의 목록 하나를 읽지 못해도 읽은 목록은 보여 준다 (%j)', (failed, shown, hidden) => {
+  related.current = { relatedStatus: 'error', ...failed };
+  appDetail.current = {
+    id: 'memo',
+    slug: 'memo',
+    name: '메모',
+    summary: '',
+    description: null,
+    logoUrl: '',
+    screenshots: [{ id: 'shot', imageUrl: '/shot.png', imageAlt: '검색', title: '검색' }],
+    screenshotTotalCount: 1,
+    flows: [{ id: 'flow', title: '가입', stepCount: 2, coverImageUrl: '/flow.png', coverImageAlt: '가입' }],
+    flowTotalCount: 1,
+  };
+  render(
+    <RouteFixture>
+      <AppDetail slug="memo" />
+    </RouteFixture>
+  );
+
+  expect(screen.getByRole('alert').textContent).toContain('연관 목록을 불러오지 못했어요.');
+  expect(screen.getByRole('heading', { name: new RegExp(`^${shown}`) })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: new RegExp(`^${hidden}`) })).toBeNull();
 });

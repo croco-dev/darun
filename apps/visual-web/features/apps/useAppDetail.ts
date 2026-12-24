@@ -54,6 +54,8 @@ export type InitialAppDetail = NonNullable<
 export type AppDetailState = RelatedDetailState & {
   status: 'loading' | 'not-found' | 'error' | 'loaded';
   detail: AppDetailData | null;
+  screenshotsFailed: boolean;
+  flowsFailed: boolean;
   retry: () => void;
 };
 
@@ -136,9 +138,11 @@ export function useAppDetail(slug: string, initialDetail?: InitialAppDetail): Ap
       void primary.refetch().catch(() => {});
     },
     relatedStatus,
+    screenshotsFailed: screenshotQuery.error !== undefined,
+    flowsFailed: related.error !== undefined,
     retryRelated: () => {
-      void related.refetch().catch(() => {});
-      void screenshotQuery.refetch().catch(() => {});
+      if (related.error) void related.refetch().catch(() => {});
+      if (screenshotQuery.error) void screenshotQuery.refetch().catch(() => {});
     },
   };
 }

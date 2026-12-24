@@ -227,6 +227,7 @@ export function SavesExplorer() {
               onClick={() => state.onTabChange(value)}
               onKeyDown={event => {
                 if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
                 event.preventDefault();
                 const offset = event.key === 'ArrowLeft' ? -1 : 1;
                 const next = TABS[(index + offset + TABS.length) % TABS.length];
@@ -302,6 +303,17 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
     <div className="flex flex-col gap-6 md:gap-10">
       {totalCount === 0 ? (
         <EmptyState title={emptyLabel} titleAs="p" className="rounded-2xl bg-muted" action={<BrowseScreensButton />} />
+      ) : cards.length === 0 && state.pagination.page !== 1 ? (
+        <EmptyState
+          title="이 페이지에는 저장한 항목이 없어요."
+          titleAs="p"
+          className="rounded-2xl bg-muted"
+          action={
+            <Button as={Link} href={state.pagination.firstHref} variant="shadow" size="sm" className="min-h-11">
+              첫 페이지로
+            </Button>
+          }
+        />
       ) : (
         <>
           {state.tab === 'screenshots' ? (
