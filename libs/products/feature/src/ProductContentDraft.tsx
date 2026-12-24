@@ -67,7 +67,10 @@ function draftTarget(state: DraftState) {
 
 export function useProductContentDraft(slug: string) {
   const client = useApolloClient();
-  const query = useQuery(AdminProductContentDraftStateDocument, { variables: { slug } });
+  const query = useQuery(AdminProductContentDraftStateDocument, {
+    variables: { slug },
+    fetchPolicy: 'cache-and-network',
+  });
   const [importCandidate] = useMutation(ImportProductContentCandidateDocument);
   const state = query.data?.adminProductContentDraft;
   function updateDraft(draft: SavedDraft | null) {

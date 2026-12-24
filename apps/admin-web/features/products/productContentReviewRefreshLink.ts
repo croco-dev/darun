@@ -22,6 +22,7 @@ const sourceMutations = new Set([
   'updateProductScreenshot',
   'updateProductTags',
 ]);
+const sourceQueries = new Set(['AdminProductContentReviewDetail', 'AdminProductContentDraftState']);
 const visibilityMutations = new Set([
   'indexProduct',
   'registerProductCompany',
@@ -36,7 +37,7 @@ export function refreshProductContentReviewQueries(client: ApolloClient, updates
   for (const query of client.getObservableQueries('active')) {
     if (
       query.queryName === 'AdminProductVisibility' ||
-      (updatesSource && query.queryName === 'AdminProductContentReviewDetail')
+      (updatesSource && query.queryName && sourceQueries.has(query.queryName))
     ) {
       void query.reobserve({ context: { ...query.options.context, queryDeduplication: false } }).catch(() => {});
     }
