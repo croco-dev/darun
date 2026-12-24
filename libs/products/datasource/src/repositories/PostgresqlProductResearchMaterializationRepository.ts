@@ -8,7 +8,7 @@ import {
   productSlugAlreadyExists,
 } from '@darun/products-domain';
 import { PRODUCT_RESEARCH_MAX_TAGS, normalizeResearchTags } from '@darun/products-domain/research';
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
+import { Drizzle, DrizzleToken, isUniqueViolation } from '@darun/provider-database';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
@@ -25,7 +25,6 @@ import {
 } from './canonicalProductTags';
 import { parseProductResearchResult } from './PostgresqlProductResearchJobRepository';
 import { beginProductContentWrite } from './productContentSync';
-import { isProductSlugConflict } from './productSlugConflict';
 import { lockCategoryMembership } from './productSourceMutex';
 
 const researchTagLimitError = () =>
@@ -253,7 +252,7 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         };
       });
     } catch (error) {
-      if (isProductSlugConflict(error)) {
+      if (isUniqueViolation(error, 'products_slug_unique')) {
         throw productSlugAlreadyExists();
       }
       throw error;

@@ -6,7 +6,8 @@ export function sanitizeQuery(query: string): string {
   let sanitized = query.replace(/<[^>]*>/g, '');
   sanitized = sanitized.replace(/[<>'"&]/g, '');
   if (sanitized.length > QUERY_MAX_LENGTH) {
-    sanitized = sanitized.slice(0, QUERY_MAX_LENGTH - 3) + '...';
+    // Cutting inside an emoji would leave half of it behind as a broken character.
+    sanitized = sanitized.slice(0, QUERY_MAX_LENGTH - 3).replace(/[\uD800-\uDBFF]$/, '') + '...';
   }
   return sanitized.trim();
 }

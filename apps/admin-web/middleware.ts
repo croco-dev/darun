@@ -70,7 +70,11 @@ export async function middleware(request: NextRequest) {
     },
   };
 
-  const isAdmin = await authChecker.getIsAdmin(cookies);
+  // A revoked session rejects here instead of answering `false`; signing in again is the way out of both.
+  const isAdmin = await authChecker.getIsAdmin(cookies).catch((error: unknown) => {
+    console.error('Admin session check failed', error);
+    return false;
+  });
 
   if (!isAdmin) {
     const loginUrl = new URL('/auth/login', request.url);

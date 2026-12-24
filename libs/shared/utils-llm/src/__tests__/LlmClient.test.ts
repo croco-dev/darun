@@ -3,6 +3,7 @@ import { LlmClient } from '../libs/LlmClient';
 import type { LlmConfigProvider } from '../libs/LlmConfig';
 import { LLM_DEFAULT_KEY_REJECTION_MESSAGE, LlmConfigReadFailedError } from '../libs/LlmEndpointKeyPolicy';
 import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL } from '../libs/LlmModel';
+import { isRetryableError } from '../withRetry';
 
 const mockCreate = vi.fn();
 
@@ -297,6 +298,37 @@ describe('structured completions', () => {
     await expect(new LlmClient().completion('test-model', [], { responseFormat })).rejects.toMatchObject({
       code: 'LLM_RESPONSE_REFUSED',
     });
+  });
+});
+
+describe('provider failures answered with HTTP 200', () => {
+  beforeEach(() => {
+    mockCreate.mockReset();
+    process.env['OPEN_ROUTER_API_KEY'] = 'test-key';
+  });
+
+  const failure = async (body: unknown) => {
+    mockCreate.mockResolvedValueOnce(body);
+    return new LlmClient().completion('test-model', []).catch((error: unknown) => error);
+  };
+
+  it.each([
+    ['rate limit', { error: { code: 429, message: 'private upstream detail' } }],
+    ['bad gateway', { error: { code: 502, message: 'private upstream detail' } }],
+    ['no choices', { choices: [] }],
+    ['interrupted answer', mockTextCompletion('Only the beginning', null, 'error')],
+  ])('can be retried: %s', async (_name, body) => {
+    const error = await failure(body);
+
+    expect(isRetryableError(error)).toBe(true);
+    expect(String(error)).not.toContain('private upstream detail');
+  });
+
+  it('is permanent when the provider rejected the request itself', async () => {
+    const error = await failure({ error: { code: 400, message: 'invalid request' } });
+
+    expect(error).toBeInstanceOf(Error);
+    expect(isRetryableError(error)).toBe(false);
   });
 });
 
