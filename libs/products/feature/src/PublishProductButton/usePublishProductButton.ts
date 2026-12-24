@@ -47,7 +47,6 @@ export function usePublishProductButton({ slug, onPublished }: PublishProductBut
     PublishProductOnPublishProductButtonDocument,
     {
       refetchQueries: [TempProductOnPublishProductButtonDocument],
-      awaitRefetchQueries: true,
       update: (_cache, { data }) => {
         const productId = data?.publishProduct?.product?.id;
         // The publication has committed even if the subsequent status query fails.

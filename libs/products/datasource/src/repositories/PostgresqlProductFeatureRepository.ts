@@ -25,7 +25,8 @@ export class PostgresqlProductFeatureRepository implements ProductFeatureReposit
         const docs = await this.db
           .select()
           .from(productFeatures)
-          .where(and(inArray(productFeatures.productId, [...productIds]), activeProductFeature));
+          .where(and(inArray(productFeatures.productId, [...productIds]), activeProductFeature))
+          .orderBy(asc(productFeatures.id));
 
         const groupByDocs = groupBy(
           docs.map(doc => this.mapper(doc)),

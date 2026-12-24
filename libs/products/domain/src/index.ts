@@ -12,6 +12,7 @@ export {
 export {
   MAX_PRODUCT_PREVIOUS_NAME_LENGTH,
   MAX_PRODUCT_PREVIOUS_NAMES,
+  dropCurrentProductName,
   getProductPreviousNamesError,
   normalizeProductPreviousNames,
 } from './info/ProductPreviousNames';

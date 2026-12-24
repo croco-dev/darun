@@ -1,6 +1,7 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { TempProductBySlugOnEditProductInfoDocument } from '@darun/provider-graphql';
+import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -187,4 +188,18 @@ it('returns focus to retry after another error and to the name input after recov
   await act(async () => reads[2](product));
   const name = screen.getByRole('textbox', { name: /^서비스 이름$/ });
   await waitFor(() => expect(document.activeElement).toBe(name));
+});
+
+it('does not report a saved edit as failed when only the refreshed read fails', async () => {
+  const { result, reads, writes } = mount();
+  await waitFor(() => expect(reads).toHaveLength(1));
+  await act(async () => reads[0](product));
+  await act(async () => {
+    void result.current.submit({ ...result.current.form.getValues(), name: '새 이름' });
+  });
+  await waitFor(() => expect(reads).toHaveLength(2));
+  await act(async () => reads[1](new Error('lookup failed')));
+
+  expect(writes).toHaveLength(1);
+  expect(vi.mocked(notifications.show).mock.lastCall?.[0]).toMatchObject({ color: 'teal' });
 });

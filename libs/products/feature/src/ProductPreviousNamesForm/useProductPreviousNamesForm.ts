@@ -54,7 +54,6 @@ export function useProductPreviousNamesForm({ slug }: ProductPreviousNamesFormPr
 
   const [editProduct, { loading: isSaving }] = useMutation(EditProductOnProductPreviousNamesFormDocument, {
     refetchQueries: [TempProductBySlugOnProductPreviousNamesFormDocument],
-    awaitRefetchQueries: true,
     onError: error => {
       notifications.show({ message: error.message, color: 'red' });
     },

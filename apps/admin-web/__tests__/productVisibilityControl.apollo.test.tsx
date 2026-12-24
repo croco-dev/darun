@@ -29,7 +29,7 @@ vi.mock('../features/llm-jobs/TranslationRecovery', async importOriginal => ({
 
 it('발행 상태의 후속 조회가 실패해도 완료된 발행을 번역 검토에 표시한다', async () => {
   const product = { __typename: 'Product', id: 'fixture', publishedAt: null as string | null };
-  const statusError = new Error('Could not refresh publication status');
+  const failStatusRead = vi.fn(() => new Error('Could not refresh publication status'));
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -40,7 +40,7 @@ it('발행 상태의 후속 조회가 실패해도 완료된 발행을 번역 �
           switch (operation.operationName) {
             case 'TempProductOnPublishProductButton':
               if (product.publishedAt) {
-                observer.error(statusError);
+                observer.error(failStatusRead());
                 return;
               }
               data = { tempProductBySlug: { ...product } };
@@ -111,9 +111,10 @@ it('발행 상태의 후속 조회가 실패해도 완료된 발행을 번역 �
     const publish = screen.getByRole('button', { name: '발행' });
     await waitFor(() => expect(publish).toHaveProperty('disabled', false));
     fireEvent.click(publish);
-    await waitFor(() => expect(consoleError).toHaveBeenCalledWith('mutation failed:', statusError));
+    await waitFor(() => expect(failStatusRead).toHaveBeenCalled());
     await screen.findByText('영어 페이지 적용값 · 자동 번역');
     expect(screen.queryByText('현재 공개된 영어 페이지가 없습니다.')).toBeNull();
+    expect(consoleError).not.toHaveBeenCalledWith('mutation failed:', expect.anything());
   } finally {
     cleanup();
     client.stop();

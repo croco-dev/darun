@@ -273,6 +273,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
           .update(productDescriptionJobs)
           .set({
             status: writeJobStatus('failed', row.evidenceSelection != null),
+            message: 'AI 소개 생성에 실패했습니다.',
             error: 'RETRY_EXHAUSTED',
             leaseToken: null,
             leaseUntil: null,
@@ -396,6 +397,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
             .update(productDescriptionJobs)
             .set({
               status: writeJobStatus('failed', selected || missingSelection),
+              message: 'AI 소개 생성에 실패했습니다.',
               error: missingSelection ? '저장된 소개 근거 선택을 읽을 수 없습니다.' : 'RETRY_EXHAUSTED',
               leaseToken: null,
               leaseUntil: null,

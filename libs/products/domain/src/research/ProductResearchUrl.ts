@@ -130,7 +130,7 @@ export function suggestSlug(name: string, hostname: string): string {
   if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(fromName)) {
     return fromName;
   }
-  const hostLabel = hostname.split('.')[0] ?? '';
+  const hostLabel = hostname.replace(/^www\./i, '').split('.')[0] ?? '';
   const fallback = hostLabel
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

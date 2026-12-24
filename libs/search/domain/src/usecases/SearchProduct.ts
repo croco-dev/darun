@@ -41,7 +41,7 @@ export class SearchProduct {
     { query, limit, eligibleProductIds, includeMatch }: SearchProductInput,
     dictionary: SearchSynonymSnapshot
   ) {
-    const expandedQuery = new SynonymExpander(dictionary.terms).expand(query.trim().toLowerCase());
+    const expandedQuery = new SynonymExpander(dictionary.terms).expand(query.normalize('NFC').trim().toLowerCase());
     if (!expandedQuery || eligibleProductIds?.length === 0) return { expandedQuery, products: [] };
 
     const candidateLimit =

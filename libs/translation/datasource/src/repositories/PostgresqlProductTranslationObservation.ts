@@ -1,7 +1,9 @@
+import { productContentFieldRevision } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { translationJobs } from '../entities/TranslationJobSchema';
+import { translationOverrides } from '../entities/TranslationOverrideSchema';
 import { translations } from '../entities/TranslationSchema';
 
 @Service()
@@ -23,6 +25,22 @@ export class PostgresqlProductTranslationObservation {
               inArray(translations.field, fields)
             )
           );
+        const manual = await tx
+          .select({ field: translationOverrides.field, sourceHash: translationOverrides.sourceHash })
+          .from(translationOverrides)
+          .where(
+            and(
+              eq(translationOverrides.entityType, 'Product'),
+              eq(translationOverrides.entityId, productId),
+              eq(translationOverrides.locale, 'en'),
+              inArray(translationOverrides.field, fields),
+              isNotNull(translationOverrides.value),
+              eq(
+                translationOverrides.sourceRevision,
+                productContentFieldRevision(translationOverrides.entityId, translationOverrides.field)
+              )
+            )
+          );
         const [latestJob] = await tx
           .select({ status: translationJobs.status })
           .from(translationJobs)
@@ -35,7 +53,7 @@ export class PostgresqlProductTranslationObservation {
           )
           .orderBy(desc(translationJobs.createdAt), desc(translationJobs.id))
           .limit(1);
-        return { translations: rows, observedAt, latestJobFailed: latestJob?.status === 'failed' };
+        return { translations: rows, manual, observedAt, latestJobFailed: latestJob?.status === 'failed' };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' }
     );

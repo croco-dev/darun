@@ -79,7 +79,9 @@ export function useEditProductLinkItem({ slug, link, onSubmit, onCancel }: EditP
       makePrimary: false,
     },
     validate: {
+      displayLink: value => (!value?.trim() && link.displayLink.trim() ? '표시 링크를 입력해주세요.' : null),
       link: value => {
+        if (!value?.trim() && link.link.trim()) return '링크를 입력해주세요.';
         if (value?.trim() && value.trim() !== link.link.trim() && !isProductLinkUrl(value.trim())) {
           return '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.';
         }

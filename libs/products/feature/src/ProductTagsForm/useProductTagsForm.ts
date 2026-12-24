@@ -57,7 +57,6 @@ export function useProductTagsForm({ slug }: ProductTagsFormProps) {
 
   const [updateProductTags, { loading: isSaving }] = useMutation(UpdateProductTagsOnProductTagFormDocument, {
     refetchQueries: [TempProductBySlugOnProductTagsFormDocument],
-    awaitRefetchQueries: true,
     onError: error => {
       notifications.show({ message: error.message, color: 'red' });
     },

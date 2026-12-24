@@ -32,6 +32,7 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
     if (openModalStack[openModalStack.length - 1] !== stackToken) return;
 
     if (e.key === 'Escape') {
+      if (e.isComposing) return;
       onClose();
       return;
     }

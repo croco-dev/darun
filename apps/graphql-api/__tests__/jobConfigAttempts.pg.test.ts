@@ -1889,6 +1889,41 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       expect(await description.findJobById(job.id)).toEqual(failed);
     });
 
+    it.each(['worker', 'recovery'] as const)(
+      '마지막 시도가 끊긴 작업은 %s가 실패로 닫고 실패했다고 알린다',
+      async closedBy => {
+        const job = await description.createJob({ productId: product.id });
+        await db
+          .update(productDescriptionJobs)
+          .set({
+            status: 'in_progress',
+            message: 'LLM으로 AI 소개를 생성하고 있습니다...',
+            attemptCount: 3,
+            leaseToken: 'lost-worker',
+            leaseUntil: new Date(0),
+            nextDispatchAt: new Date(0),
+            runNotBefore: new Date(0),
+          })
+          .where(eq(productDescriptionJobs.id, job.id));
+
+        if (closedBy === 'worker') {
+          await description.claimJobLease({
+            jobId: job.id,
+            leaseToken: 'next',
+            leaseUntil: new Date(Date.now() + 60_000),
+          });
+        } else {
+          await description.findRecoverableJobs({ now: new Date() });
+        }
+
+        expect(await description.findJobById(job.id)).toMatchObject({
+          status: 'failed',
+          error: 'RETRY_EXHAUSTED',
+          message: 'AI 소개 생성에 실패했습니다.',
+        });
+      }
+    );
+
     it.each(['다른 token', '만료', '완료 여유 부족', '이미 실패'] as const)(
       '%s 상태로 바뀐 lease의 늦은 성공은 오류와 후보를 포함한 행 전체를 바꾸지 않는다',
       async state => {

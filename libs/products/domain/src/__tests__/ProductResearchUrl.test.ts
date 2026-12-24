@@ -20,6 +20,7 @@ describe('suggestSlug/isSafeSlug', () => {
   it('derives ascii slugs and falls back to host labels', () => {
     expect(suggestSlug('Linear', 'linear.app')).toBe('linear');
     expect(suggestSlug('리니어', 'linear.app')).toBe('linear');
+    expect(suggestSlug('리니어', 'www.linear.app')).toBe('linear');
     expect(isSafeSlug('linear-app')).toBe(true);
     expect(isSafeSlug('Linear_App')).toBe(false);
   });

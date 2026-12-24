@@ -8315,6 +8315,21 @@ describe('ProductResearchService.executeResearch', () => {
       promptVersion: 'research-v1',
     });
     expect(officialDraft.identity.name.evidenceType).toBe('INPUT_HOST');
+
+    const documentation = ProductResearchService.buildDraftValidator({
+      raw: official.payload,
+      originalUrl: 'https://linear.app/',
+      sources: official.sources.map(source => ({
+        ...source,
+        url: 'https://docs.linear.app/start',
+        hostname: 'docs.linear.app',
+        relationToInput: 'INPUT_HOST_MATCH' as const,
+      })),
+      categories: [],
+      model: 'test-model',
+      promptVersion: 'research-v1',
+    });
+    expect(documentation.identity.name.evidenceType).toBe('INPUT_HOST');
   });
 
   it('does not block draft creation on an empty category catalog', async () => {

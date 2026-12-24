@@ -1,6 +1,7 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable, type Operation } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { SearchCompaniesOnEditProductCompanyDocument } from '@darun/provider-graphql';
+import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditProductCompany } from '../EditProductCompany';
@@ -191,4 +192,17 @@ describe('회사 연결 초기 조회와 초안', () => {
     fixture.submit();
     expect(fixture.writes).toHaveLength(0);
   });
+});
+
+it('저장 뒤 재조회만 실패하면 저장 실패로 알리지 않는다', async () => {
+  const fixture = setup();
+  await act(async () => fixture.reads[0]!.resolve(product('product-a', 'a')));
+  await chooseB();
+  fixture.submit();
+  await waitFor(() => expect(fixture.reads).toHaveLength(2));
+  await act(async () => fixture.reads[1]!.reject());
+
+  expect(fixture.writes).toHaveLength(1);
+  expect(notifications.show).toHaveBeenCalledWith({ message: '저장되었습니다.', color: 'green' });
+  expect(screen.queryByText('fixture read failed')).toBeNull();
 });

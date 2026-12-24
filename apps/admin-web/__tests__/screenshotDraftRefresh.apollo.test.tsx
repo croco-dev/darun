@@ -991,3 +991,21 @@ it.each(['leaving the route', 'switching products'])(
     expect(writes).toHaveLength(1);
   }
 );
+
+it('편집을 연 뒤 새로 읽은 UI 요소에 고른 항목을 더한다', async () => {
+  const { client, queries, writes, screenshots } = mountSection();
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
+  screenshots[0]!.uiElements = ['BUTTON', 'CARD', 'SEARCH_BAR'];
+  await act(async () => {
+    void client.refetchQueries({ include: [GetProductScreenshotsOnDetailSectionDocument] });
+  });
+  await finishQuery(queries);
+
+  const group = within(screen.getByRole('group', { name: 'UI 요소' }));
+  expect(group.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+  fireEvent.click(group.getByRole('checkbox', { name: '버튼' }));
+  fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
+
+  await waitFor(() => expect(writes[0]).toMatchObject({ uiElements: ['CARD', 'SEARCH_BAR'] }));
+});

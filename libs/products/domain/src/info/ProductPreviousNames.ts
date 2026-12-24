@@ -5,6 +5,16 @@ export function normalizeProductPreviousNames(names: readonly string[]): string[
   return names.map(name => name.trim().replace(/\s+/g, ' '));
 }
 
+function previousNameKey(name: string): string {
+  return normalizeProductPreviousNames([name])[0].toLowerCase();
+}
+
+/** A service that takes back an old name no longer has it as a previous one. */
+export function dropCurrentProductName(previousNames: readonly string[], currentName: string): string[] {
+  const currentKey = previousNameKey(currentName);
+  return previousNames.filter(name => previousNameKey(name) !== currentKey);
+}
+
 export function getProductPreviousNamesError(names: readonly string[], currentName?: string): string | null {
   if (names.length > MAX_PRODUCT_PREVIOUS_NAMES) {
     return `이전 이름은 ${MAX_PRODUCT_PREVIOUS_NAMES}개 이하로 등록해주세요.`;
@@ -22,7 +32,7 @@ export function getProductPreviousNamesError(names: readonly string[], currentNa
   if (new Set(keys).size !== keys.length) {
     return '같은 이전 이름을 두 번 등록할 수 없습니다.';
   }
-  const currentKey = currentName ? normalizeProductPreviousNames([currentName])[0]?.toLowerCase() : undefined;
+  const currentKey = currentName ? previousNameKey(currentName) : undefined;
   if (currentKey && keys.includes(currentKey)) {
     return '현재 이름은 이전 이름으로 등록할 수 없습니다.';
   }

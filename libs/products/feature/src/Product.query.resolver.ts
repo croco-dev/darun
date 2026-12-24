@@ -457,7 +457,7 @@ export class ProductQueryResolver {
 
   /** An empty or missing search index returns no hits without an error, so registered names must stay findable. */
   private async findPublishedProductsByName(query: string): Promise<PublishedProduct[]> {
-    const name = query.trim();
+    const name = query.normalize('NFC').trim();
     if (!name) return [];
     const matched = await this.productRepository.findPublishedByName(name, MAX_SEARCH_RESULTS);
     if (matched.length > 0) console.warn('Product search index missed registered names', { matched: matched.length });

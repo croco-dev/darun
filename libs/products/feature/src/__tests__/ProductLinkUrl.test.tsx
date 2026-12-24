@@ -84,6 +84,16 @@ describe('실제 Mantine 상품 링크 폼 검증', () => {
   });
 });
 
+it.each(['link', 'displayLink'] as const)('수정 폼에서 %s를 비우면 저장하지 않고 그 칸에 알린다', async field => {
+  mutate.mockReset();
+  const { result } = renderHook(useForms);
+  act(() => result.current.edit.form.setValues({ ...values, title: '새 이름', [field]: '  ' }));
+  await act(async () => result.current.edit.form.onSubmit(result.current.edit.submit)());
+
+  expect(result.current.edit.form.errors[field]).toBeTruthy();
+  expect(mutate).not.toHaveBeenCalled();
+});
+
 describe('상품 링크 아이콘 주소', () => {
   it.each(['https://linear.example/logo.png', 'http://linear.example/legacy.png', '/images/link.svg?size=16'])(
     '저장한 아이콘 주소 %s를 그대로 표시한다',

@@ -359,6 +359,21 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         },
       });
       expect(await effects()).toEqual({ intents: [], jobs: [] });
+
+      const manualStatuses = async () => {
+        const review = (await read()).data?.adminProductPublishReview as {
+          translation: Record<'name' | 'summary' | 'description', { status: string }>;
+        };
+        return [review.translation.name.status, review.translation.summary.status];
+      };
+      const summaryHash = createHash('sha256').update('원문 요약').digest('hex');
+      await writer`insert into translation_overrides (entity_type, entity_id, locale, field, source_hash, source_revision, value, revision)
+        values ('Product', ${id}, 'en', 'summary', ${summaryHash}, 0, 'Written by an editor', 1)`;
+      expect(await manualStatuses()).toEqual(['CURRENT', 'CURRENT']);
+      await writer`update translation_overrides set source_revision = 1 where entity_id = ${id}`;
+      expect(await manualStatuses()).toEqual(['CURRENT', 'STALE']);
+      await writer`delete from translation_overrides where entity_id = ${id}`;
+
       const oldToken = (first.data?.adminProductPublishReview as { reviewToken: string }).reviewToken;
       expect((await publish(oldToken, [])).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
       const logoUrl = 'https://example.com/review.png';
@@ -1450,6 +1465,23 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         { input }
       );
 
+    it('예전 이름을 다시 쓰면 수정본 발행과 이력 복원 모두 그 이름을 이전 이름에서 뺀다', async () => {
+      const { id, original, changed, edit, restore } = await contentHistoryFixture();
+      const previousNames = async () => {
+        const [row] = await writer`select previous_names from products where id = ${id}`;
+        return row.previous_names;
+      };
+      await writer`update products set previous_names = ${JSON.stringify([changed.name, '더 옛 이름'])}::json where id = ${id}`;
+
+      expect((await edit(changed)).errors).toBeUndefined();
+      expect(await previousNames()).toEqual(['더 옛 이름']);
+
+      await writer`update products set previous_names = ${JSON.stringify([original.name, '더 옛 이름'])}::json where id = ${id}`;
+      const [current] = await writer`select content_revision from products where id = ${id}`;
+      expect((await restore(String(current.content_revision))).errors).toBeUndefined();
+      expect(await previousNames()).toEqual(['더 옛 이름']);
+    });
+
     async function completedCandidate(productId: string, description: string) {
       const evidence = await new PostgresqlProductDescriptionEvidenceAssembler(drizzle(writer)).assemble(productId);
       const jobId = randomUUID();
@@ -2123,6 +2155,18 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       expect((await read('parent-a')).map(valueOf)).toEqual(['before-a']);
       expect((await read('parent-b')).map(valueOf)).toEqual(['before-b']);
     });
+  });
+
+  it('기능을 고쳐도 공개 목록의 순서가 바뀌지 않는다', async () => {
+    await writer`delete from product_features`;
+    for (const id of ['feature-a', 'feature-b', 'feature-c']) {
+      await writer`insert into product_features (id, product_id, name, emoji, summary) values (${id}, 'parent-a', ${id}, 'x', '')`;
+    }
+    await writer`update product_features set summary = 'edited' where id = 'feature-a'`;
+
+    const features = await new PostgresqlProductFeatureRepository(db).findManyByProductId('parent-a');
+
+    expect(features.map(feature => feature.id)).toEqual(['feature-a', 'feature-b', 'feature-c']);
   });
 
   describe.each(cases.filter(spec => spec.table.includes('screenshots')))('$table 우선순위', spec => {

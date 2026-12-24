@@ -102,11 +102,15 @@ export class MagazineProductsResolver {
     @Info() info: GraphQLResolveInfo
   ): Promise<AdminMagazineProductReference[] | null> {
     try {
-      const ids = await this.loaders(context, info).references.load(magazine.id);
+      const { references, published } = this.loaders(context, info);
+      const ids = await references.load(magazine.id);
       return await Promise.all(
         ids.map(async productId => {
-          const product = await this.products.findOneById(productId);
-          return { productId, name: product?.name ?? null, isPublished: !!product?.publishedAt };
+          const [product, publicProduct] = await Promise.all([
+            this.products.findOneById(productId),
+            published.load(productId),
+          ]);
+          return { productId, name: product?.name ?? null, isPublished: publicProduct !== null };
         })
       );
     } catch {

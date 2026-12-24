@@ -577,7 +577,7 @@ function ScreenshotMetadataEditor({
                   onChange={event => {
                     const selected = event.currentTarget.checked;
                     setEditedUiElements(previous => {
-                      const current = previous ?? screenshot.uiElements;
+                      const current = previous ?? currentUiElements;
                       if (!selected) return current.filter(element => element !== value);
                       return current.length < VISUAL_UI_ELEMENTS_MAX_COUNT ? [...current, value] : previous;
                     });

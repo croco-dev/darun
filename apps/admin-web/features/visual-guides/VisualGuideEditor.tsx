@@ -92,7 +92,8 @@ function GuideForm({ guide }: { guide?: Guide }) {
   const router = useRouter();
   const [save, { loading: saving }] = useMutation(SaveVisualGuideEditorDocument);
   const [unpublish, { loading: unpublishing }] = useMutation(UnpublishVisualGuideEditorDocument);
-  const busy = saving || unpublishing;
+  const [openingSaved, setOpeningSaved] = useState(false);
+  const busy = saving || unpublishing || openingSaved;
   const statusMessage = useRef<HTMLOutputElement>(null);
   const [slug, setSlug] = useState(guide?.slug ?? '');
   const [title, setTitle] = useState(guide?.title ?? '');
@@ -182,7 +183,11 @@ function GuideForm({ guide }: { guide?: Guide }) {
         setPreview(false);
       }
       setNotice(publish ? '자료집을 발행했습니다.' : '자료집을 저장했습니다.');
-      if (!guide) router.replace(`/visual-guides/${slug}`);
+      if (!guide) {
+        // The saved guide opens in a new form, so anything typed here while it loads would be lost.
+        setOpeningSaved(true);
+        router.replace(`/visual-guides/${slug}`);
+      }
     } catch (cause) {
       reportWriteError(cause, '자료집을 저장하지 못했습니다. 입력한 내용은 유지됩니다.');
     }

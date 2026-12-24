@@ -1,5 +1,6 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable, type Operation } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditAlternativeProducts } from '../../EditAlternativeProducts/EditAlternativeProducts';
@@ -146,4 +147,15 @@ describe.each(['tags', 'alternatives'] as const)('%s 편집 초기 조회', kind
     await waitFor(() => expect(fixture.writes).toHaveLength(1));
     await act(async () => fixture.reads.shift()!.resolve({ ...fixture.product, tags: [], manualAlternatives: [] }));
   });
+});
+
+it.each(['tags', 'alternatives'] as const)('%s 저장 뒤 재조회만 실패하면 저장 실패로 알리지 않는다', async kind => {
+  const fixture = setup(kind);
+  await act(async () => fixture.reads[0]!.resolve(fixture.product));
+  fixture.submit();
+  await waitFor(() => expect(fixture.reads).toHaveLength(2));
+  await act(async () => fixture.reads[1]!.reject());
+
+  expect(fixture.writes).toHaveLength(1);
+  expect(vi.mocked(notifications.show).mock.lastCall?.[0]).toMatchObject({ color: 'teal' });
 });
