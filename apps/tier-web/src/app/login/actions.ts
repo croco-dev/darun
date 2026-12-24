@@ -1,6 +1,6 @@
 'use server';
 
-import { getSafeRedirectPath } from '@/utils/auth-redirect';
+import { buildProfileSyncHref, getSafeRedirectPath } from '@/utils/auth-redirect';
 import { ensureUserProfile } from '@/utils/ensure-user-profile';
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
@@ -27,7 +27,7 @@ export async function login(prevState: ActionState, formData: FormData): Promise
   }
 
   if (!authData.user || !(await ensureUserProfile(authData.user))) {
-    redirect('/auth/profile-sync');
+    redirect(buildProfileSyncHref(formData.get('next')));
   }
 
   revalidatePath('/', 'layout');
@@ -89,7 +89,7 @@ export async function signup(prevState: ActionState, formData: FormData): Promis
   };
 }
 
-export async function retryUserProfile(): Promise<ActionState> {
+export async function retryUserProfile(prevState?: ActionState, formData?: FormData): Promise<ActionState> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -102,7 +102,7 @@ export async function retryUserProfile(): Promise<ActionState> {
     return { error: '앱 사용자 정보를 아직 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
   }
   revalidatePath('/', 'layout');
-  redirect('/');
+  redirect(getSafeRedirectPath(formData?.get('next')));
 }
 
 export async function logout(): Promise<ActionState> {

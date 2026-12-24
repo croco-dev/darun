@@ -221,6 +221,20 @@ describe('authentication and application profile recovery', () => {
     expect(rows.has(user.id)).toBe(true);
   });
 
+  it('returns to the requested page after the profile is repaired', async () => {
+    const data = form();
+    data.set('next', '/admin?query=memo');
+    databaseFails = true;
+    await expect(login({}, data)).rejects.toThrow('redirect:/auth/profile-sync?next=%2Fadmin%3Fquery%3Dmemo');
+    const response = await GET(new Request('http://localhost:3003/auth/callback?code=fixture-code&next=/settings'));
+    expect(response.headers.get('location')).toBe('http://localhost:3003/auth/profile-sync?next=%2Fsettings');
+
+    databaseFails = false;
+    await expect(retryUserProfile({}, data)).rejects.toThrow('redirect:/admin?query=memo');
+    data.set('next', '//attacker.invalid');
+    await expect(retryUserProfile({}, data)).rejects.toThrow(/^redirect:\/$/);
+  });
+
   it('does not write a profile after rejected authentication', async () => {
     authFails = true;
     expect(await signup({}, form())).toHaveProperty('error');

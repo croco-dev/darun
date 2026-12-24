@@ -1,4 +1,4 @@
-import { getAuthRedirect } from '@/utils/auth-redirect';
+import { buildProfileSyncHref, getAuthRedirect } from '@/utils/auth-redirect';
 import { ensureUserProfile } from '@/utils/ensure-user-profile';
 import { createClient } from '@/utils/supabase/server';
 import { NextResponse } from 'next/server';
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
       if (!data.user || !(await ensureUserProfile(data.user))) {
-        return NextResponse.redirect(`${origin}/auth/profile-sync`);
+        return NextResponse.redirect(`${origin}${buildProfileSyncHref(next)}`);
       }
       return NextResponse.redirect(getAuthRedirect(next, origin));
     }
