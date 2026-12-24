@@ -34,3 +34,29 @@ it('새 자료집은 입력한 뒤에만 떠나기 전에 확인한다', () => {
   expect(blocksLeaving()).toBe(false);
   client.stop();
 });
+
+it('새 자료집을 저장하고 저장된 자료집을 여는 동안에는 입력을 받지 않는다', async () => {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable(observer => {
+          observer.next({ data: { saveVisualGuide: 1 } });
+          observer.complete();
+        })
+    ),
+  });
+  render(
+    <ApolloProvider client={client}>
+      <VisualGuideEditor />
+    </ApolloProvider>
+  );
+  fireEvent.change(screen.getByLabelText('제목'), { target: { value: '결제 화면 모음' } });
+  fireEvent.change(screen.getByLabelText(/^주소/), { target: { value: 'checkout' } });
+  fireEvent.change(screen.getByLabelText('소개'), { target: { value: '결제 화면을 모았습니다.' } });
+  fireEvent.click(screen.getByRole('button', { name: '초안 저장' }));
+
+  await screen.findByText('자료집을 저장했습니다.');
+  expect(screen.getByLabelText<HTMLInputElement>('제목').readOnly).toBe(true);
+  client.stop();
+});
