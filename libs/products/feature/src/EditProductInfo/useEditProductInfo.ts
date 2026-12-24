@@ -107,7 +107,6 @@ export function useEditProductInfo({ slug, logoOnly = false, onSaved, onSubmit, 
   })();
 
   const [editInformation, { loading }] = useMutation(EditProductOnEditProductInfoDocument, {
-    awaitRefetchQueries: true,
     refetchQueries: ({ data }) => {
       const productId = data?.editProduct?.product?.id;
       if (productId) onSaved?.(productId);

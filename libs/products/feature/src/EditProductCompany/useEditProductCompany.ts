@@ -70,7 +70,6 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
         variables: { slug },
       },
     ],
-    awaitRefetchQueries: true,
     onCompleted: ({ registerProductCompany }) => {
       if (registerProductCompany?.product?.id) {
         notifications.show({ message: '저장되었습니다.', color: 'green' });
