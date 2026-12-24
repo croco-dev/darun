@@ -432,3 +432,27 @@ it('메모 칸은 이 창에서 담은 모든 컬렉션의 메모가 되고, 몇
   expect(memo.getAttribute('aria-describedby')).toBeTruthy();
   expect(screen.getByText('이 창에서 담은 컬렉션 2곳에 함께 저장돼요.')).toBeTruthy();
 });
+
+it('메모를 적고 Escape로 닫아도 담아 둔 항목에 메모를 저장한다', async () => {
+  render(
+    <ToastProvider>
+      <SaveButton item={item} />
+    </ToastProvider>
+  );
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
+  const name = screen.getByRole('textbox', { name: '새 컬렉션 이름' });
+  fireEvent.change(name, { target: { value: '결제 참고' } });
+  await act(async () => void fireEvent.submit(name.closest('form')!));
+  const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+  memo.focus();
+  fireEvent.change(memo, { target: { value: '버튼 위치 확인' } });
+
+  await act(async () => {
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(memo, { key: 'Escape' });
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  });
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(persisted()[0].items[0]).toMatchObject({ id: item.id, memo: '버튼 위치 확인' });
+});
