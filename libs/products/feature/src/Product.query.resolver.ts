@@ -451,7 +451,17 @@ export class ProductQueryResolver {
     const published = products
       .filter((product): product is PublishedProduct => Boolean(product))
       .slice(0, MAX_SEARCH_RESULTS);
-    return { published, searchable };
+    if (published.length > 0) return { published, searchable };
+    return { published: await this.findPublishedProductsByName(query), searchable };
+  }
+
+  /** An empty or missing search index returns no hits without an error, so registered names must stay findable. */
+  private async findPublishedProductsByName(query: string): Promise<PublishedProduct[]> {
+    const name = query.trim();
+    if (!name) return [];
+    const matched = await this.productRepository.findPublishedByName(name, MAX_SEARCH_RESULTS);
+    if (matched.length > 0) console.warn('Product search index missed registered names', { matched: matched.length });
+    return matched;
   }
 
   @Authorized([AuthRole.Admin])
@@ -813,7 +823,8 @@ export class ProductQueryResolver {
     if (!normalized) return [];
     const eligibleProductIds = await this.productRepository.findVisualAppIds();
     const matches = await this.searchProductUseCase.execute({ query: normalized, limit, eligibleProductIds });
-    if (matches.length === 0) return [];
+    if (matches.length === 0)
+      return (await this.productRepository.findVisualApps({ limit, query: normalized })).products;
 
     const apps = await this.productRepository.findVisualAppsByIds(matches.map(match => match.id));
     const eligibleApps = new Map(apps.map(app => [app.id, app]));

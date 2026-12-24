@@ -276,6 +276,11 @@ docker compose -f docker-compose.yml -f docker-compose.search.yml up -d --wait -
 `searchable_products_index`가 `previousNames` 문자열을 검색하도록 mapping을 갱신해야 이전 이름
 검색이 켜집니다. 운영 index mapping 변경은 배포에서 자동 실행하지 않습니다.
 
+색인에서 일치하는 공개 서비스가 하나도 없으면 PostgreSQL에서 이름·slug·이전 이름의 부분 일치로 한 번 더
+찾습니다. 이렇게 찾은 결과가 있으면 API 로그에 `Product search index missed registered names`를 남깁니다. 이
+경고가 계속 나오면 색인이 비었거나 `searchable_products_index`가 없는 상태이므로 색인을 먼저 복구합니다.
+요약·본문·태그·카테고리 검색은 색인만 사용합니다.
+
 로컬 관리자에서 테스트 상품을 발행하고 이름, 본문, 태그에 서로 다른 검색어를 넣은 뒤 아래의
 `pnpm local:sync-search`를 실행합니다. 각 검색어로 다음 GraphQL 요청을 보내 같은 상품의 `slug`가
 나오는지 확인합니다. 일치하지 않는 검색어에는 빈 배열이 반환됩니다. 고정 fixture를 사용하려면
@@ -741,6 +746,7 @@ export PRODUCT_USAGE_CONDITIONS_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0
 export PRODUCT_CANDIDATES_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_product_candidates
 export COMPANY_CORRECTION_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_company_corrections
 export VISUAL_SAVE_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_visual_save
+export VISUAL_APP_SEARCH_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_visual_app_search
 export FLOW_DETAIL_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_flow_detail
 export DESCRIPTION_EVIDENCE_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_description_integrity
 export W4_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55437/darun_lease_integrity
@@ -749,7 +755,7 @@ export W4_PG=1
 reporter="$PWD/apps/graphql-api/scripts/required-postgres-reporter.ts"
 REQUIRED_POSTGRES_GROUP=baseline pnpm --filter graphql-api exec vitest run __tests__/migrationBaseline.pg.test.ts --reporter=default --reporter="$reporter"
 REQUIRED_POSTGRES_GROUP=graphql pnpm --filter graphql-api exec vitest run __tests__/jobConfigAttempts.pg.test.ts __tests__/translationIntegrity.pg.test.ts __tests__/alternativeReplacement.pg.test.ts __tests__/productDetailFreshness.pg.test.ts __tests__/screenshotFlowPagination.pg.test.ts __tests__/adminProductFlowPagination.pg.test.ts __tests__/adminJobHistory.pg.test.ts __tests__/adminProductContentReview.pg.test.ts __tests__/adminProductUsageConditions.pg.test.ts __tests__/existingProductCandidates.pg.test.ts __tests__/adminCompanyCorrections.pg.test.ts --reporter=default --reporter="$reporter"
-REQUIRED_POSTGRES_GROUP=products pnpm --filter @darun/products-datasource exec vitest run src/__tests__/W3AtomicApplyMaterialize.pg.test.ts src/__tests__/descriptionEvidence.postgresql.test.ts src/__tests__/W4JobLeaseRecovery.pg.test.ts src/__tests__/ProductFlowDetail.pg.test.ts src/__tests__/VisualSave.pg.test.ts --reporter=default --reporter="$reporter"
+REQUIRED_POSTGRES_GROUP=products pnpm --filter @darun/products-datasource exec vitest run src/__tests__/W3AtomicApplyMaterialize.pg.test.ts src/__tests__/descriptionEvidence.postgresql.test.ts src/__tests__/W4JobLeaseRecovery.pg.test.ts src/__tests__/ProductFlowDetail.pg.test.ts src/__tests__/VisualSave.pg.test.ts src/__tests__/VisualAppSearch.pg.test.ts --reporter=default --reporter="$reporter"
 ```
 
 PR을 올리기 전에 아래 명령이 모두 통과해야 합니다.

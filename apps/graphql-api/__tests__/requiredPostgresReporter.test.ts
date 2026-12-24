@@ -40,6 +40,7 @@ const urls = {
   DESCRIPTION_EVIDENCE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_description_integrity',
   W4_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_lease_integrity',
   VISUAL_SAVE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_visual_save',
+  VISUAL_APP_SEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_visual_app_search',
   SCREENSHOT_COMPARISON_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_screenshot_comparison',
   VISUAL_GUIDES_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_visual_guides',
   ADMIN_LIST_SEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_admin_list_search',
@@ -85,6 +86,7 @@ const groups = {
     'src/__tests__/W4JobLeaseRecovery.pg.test.ts',
     'src/__tests__/ProductFlowDetail.pg.test.ts',
     'src/__tests__/VisualSave.pg.test.ts',
+    'src/__tests__/VisualAppSearch.pg.test.ts',
   ],
   baseline: ['__tests__/migrationBaseline.pg.test.ts'],
   tier: ['src/remove-duplicates.pg.test.ts'],
@@ -154,6 +156,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['products', 'W4_DATABASE_URL'],
     ['products', 'FLOW_DETAIL_TEST_DATABASE_URL'],
     ['products', 'VISUAL_SAVE_TEST_DATABASE_URL'],
+    ['products', 'VISUAL_APP_SEARCH_TEST_DATABASE_URL'],
     ['baseline', 'MIGRATION_BASELINE_TEST_DATABASE_URL'],
     ['tier', 'DEDUPE_TEST_DATABASE_URL'],
     ['tier-postgrest', 'APP_SEARCH_TEST_DATABASE_URL'],
@@ -213,6 +216,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['products', 'src/__tests__/W4JobLeaseRecovery.pg.test.ts'],
     ['products', 'src/__tests__/ProductFlowDetail.pg.test.ts'],
     ['products', 'src/__tests__/VisualSave.pg.test.ts'],
+    ['products', 'src/__tests__/VisualAppSearch.pg.test.ts'],
   ] as const)('fails when %s omits %s even though its other suites pass', (group, file) => {
     configureGroup(group);
     const reporter = new RequiredPostgresReporter();
