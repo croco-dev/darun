@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminActions } from '../AdminActions';
 import { AdminField } from '../AdminField';
@@ -152,6 +153,23 @@ describe('useUnsavedChangesGuard', () => {
     const savedClose = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(savedClose);
     expect(savedClose.defaultPrevented).toBe(false);
+  });
+
+  it('stops asking as soon as the saved state is on screen', () => {
+    const asked: boolean[] = [];
+    function SavedPage({ unsaved }: { unsaved: boolean }) {
+      const guard = useUnsavedChangesGuard(unsaved);
+      useLayoutEffect(() => {
+        const close = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(close);
+        asked.push(close.defaultPrevented);
+      }, [unsaved]);
+      return guard;
+    }
+    const { rerender } = render(<SavedPage unsaved />);
+    rerender(<SavedPage unsaved={false} />);
+
+    expect(asked.at(-1)).toBe(false);
   });
 });
 

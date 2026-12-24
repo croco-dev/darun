@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AdminConfirmDialog } from './AdminConfirmDialog';
 
 /** A function is read when the user tries to leave, so uncontrolled forms that do not re-render still count. */
@@ -32,7 +32,7 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
   const confirmedLink = useRef<HTMLAnchorElement | null>(null);
   const [pendingLink, setPendingLink] = useState<HTMLAnchorElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     unsavedRef.current = unsaved;
   });
 
