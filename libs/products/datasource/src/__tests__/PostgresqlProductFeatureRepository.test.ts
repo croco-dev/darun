@@ -77,7 +77,9 @@ describe('PostgresqlProductFeatureRepository DataLoader cache invalidation', () 
 
       const mockSelect = vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([insertedRow]),
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([insertedRow]),
+          }),
         }),
       });
       const mockReturning = vi.fn().mockResolvedValue([insertedRow]);
@@ -145,7 +147,9 @@ describe('PostgresqlProductFeatureRepository DataLoader cache invalidation', () 
         selectCallCount += 1;
         return {
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue(selectCallCount === 1 ? [staleRow] : [updatedRow]),
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockResolvedValue(selectCallCount === 1 ? [staleRow] : [updatedRow]),
+            }),
           }),
         };
       });

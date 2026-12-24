@@ -2125,6 +2125,18 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
     });
   });
 
+  it('기능을 고쳐도 공개 목록의 순서가 바뀌지 않는다', async () => {
+    await writer`delete from product_features`;
+    for (const id of ['feature-a', 'feature-b', 'feature-c']) {
+      await writer`insert into product_features (id, product_id, name, emoji, summary) values (${id}, 'parent-a', ${id}, 'x', '')`;
+    }
+    await writer`update product_features set summary = 'edited' where id = 'feature-a'`;
+
+    const features = await new PostgresqlProductFeatureRepository(db).findManyByProductId('parent-a');
+
+    expect(features.map(feature => feature.id)).toEqual(['feature-a', 'feature-b', 'feature-c']);
+  });
+
   describe.each(cases.filter(spec => spec.table.includes('screenshots')))('$table 우선순위', spec => {
     it('삽입 순서와 무관하게 priority DESC·id ASC로 정렬하고 여러 부모를 한 번에 조회한다', async () => {
       await writer`delete from ${writer(spec.table)}`;
