@@ -621,6 +621,19 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       featuredProducts: [{ id: 'mag-p-a' }, { id: 'mag-p-b' }],
     });
 
+    const referenceVisibility = async () => {
+      const { data } = await run(adminRead, true);
+      const magazine = data?.tempMagazineBySlug as {
+        adminProductReferences: { productId: string; isPublished: boolean }[];
+      };
+      return magazine.adminProductReferences.find(reference => reference.productId === 'mag-p-b')?.isPublished;
+    };
+    await client`update products set visibility_paused = true where id = 'mag-p-b'`;
+    expect((await run(publicRead)).data?.magazineBySlug).toMatchObject({ featuredProducts: [{ id: 'mag-p-a' }] });
+    expect(await referenceVisibility()).toBe(false);
+    await client`update products set visibility_paused = false where id = 'mag-p-b'`;
+    expect(await referenceVisibility()).toBe(true);
+
     await client`update products set name = '서비스 이름 변경', slug = 'new-beta', summary = '새 요약' where id = 'mag-p-b'`;
     await client`delete from products where id = 'mag-p-a'`;
     const refreshed = await run(publicRead);
