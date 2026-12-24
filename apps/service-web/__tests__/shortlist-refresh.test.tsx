@@ -62,12 +62,7 @@ it('창으로 돌아왔을 때 다시 읽지 못해도 목록과 입력하던 �
 });
 
 it('URL.parse가 없는 브라우저에서도 서비스 주소로 후보를 더한다', async () => {
-  vi.stubGlobal(
-    'URL',
-    class extends URL {
-      static parse = undefined;
-    }
-  );
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { parse: undefined }));
   await openList();
   fireEvent.change(screen.getByLabelText(text.product), {
     target: { value: 'https://www.darun.io/ko/products/notion' },
