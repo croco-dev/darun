@@ -49,7 +49,7 @@ describe('카테고리 HTML의 내부 route hint', () => {
     expect(response.headers.get('x-middleware-request-x-darun-category-slug')).toBe('%ED%95%9C%EA%B8%80');
   });
 
-  it.each(['actions', 'categories', 'goals/share', 'recent/releases', 'tags/tag-1', 'work-examples'])(
+  it.each(['actions', 'categories', 'goals/share', 'recent/releases', 'search/product', 'tags/tag-1', 'work-examples'])(
     'Markdown이 없는 %s 화면은 Markdown을 먼저 원해도 HTML로 응답한다',
     path => {
       const response = middleware(

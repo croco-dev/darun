@@ -6,7 +6,7 @@ import { appendVary, negotiateRepresentation } from './lib/seo/accept';
 const intlMiddleware = createMiddleware(routing);
 // Pages without a Markdown version answer with HTML even when the client prefers Markdown.
 const htmlOnlyPath =
-  /^\/(?:ko|en)\/(?:actions|categories|feature-discovery|file-formats|goals\/[^/]+|recent(?:\/releases)?|tags\/[^/]+|work-examples)\/?$/;
+  /^\/(?:ko|en)\/(?:actions|categories|feature-discovery|file-formats|goals\/[^/]+|recent(?:\/releases)?|search\/product|tags\/[^/]+|work-examples)\/?$/;
 const magazineDetailPath = /^\/(?:ko|en)\/magazines\/[^/]+\/?$/;
 
 function preserveMagazinePath(response: NextResponse): NextResponse {
