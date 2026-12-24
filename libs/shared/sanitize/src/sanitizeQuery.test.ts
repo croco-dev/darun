@@ -18,4 +18,10 @@ describe('sanitizeQuery', () => {
     expect(sanitized).toBe('a'.repeat(47) + '...');
     expect(sanitized).toHaveLength(50);
   });
+
+  it('자르는 자리에 걸린 이모지는 깨진 글자를 남기지 않고 통째로 뺀다', () => {
+    const sanitized = sanitizeQuery('a'.repeat(46) + '😀' + 'b'.repeat(10));
+
+    expect(sanitized).toBe('a'.repeat(46) + '...');
+  });
 });
