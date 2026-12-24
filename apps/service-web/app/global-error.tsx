@@ -6,7 +6,7 @@ import { Button, focusRingClassName } from '@darun/ui';
 import * as Sentry from '@sentry/nextjs';
 import { useEffect } from 'react';
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     Sentry.captureException(error);
   }, [error]);
@@ -40,7 +40,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
 
           <div className="flex items-center gap-3">
             <Button
-              onClick={() => reset()}
+              onClick={retry}
               variant="shadow"
               color="primary"
               size="md"

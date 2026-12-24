@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SearchProductList } from '../../../libs/search/shell/src/components/SearchProductList/SearchProductList';
 import LocaleError from '../app/[locale]/error';
 import SearchError from '../app/[locale]/search/error';
+import GlobalError from '../app/global-error';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 
@@ -53,6 +54,16 @@ afterEach(() => {
 });
 
 describe('route error recovery', () => {
+  it('앱 전체 오류 화면도 Next의 재조회 retry를 실행한다', () => {
+    const retry = vi.fn();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<GlobalError error={new Error('layout unavailable')} retry={retry} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /다시 시도/ }));
+
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
   it.each(['ko', 'en'])('%s 서버 오류는 Next의 재조회 retry를 실행한다', locale => {
     route.locale = locale;
     const retry = vi.fn();
