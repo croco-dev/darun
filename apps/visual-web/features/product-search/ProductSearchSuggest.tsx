@@ -207,7 +207,7 @@ export function ProductSearchSuggest({
               className={`flex min-h-11 cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-sm select-none transition-colors ${
                 index === activeIndex ? 'bg-muted text-foreground' : 'text-foreground hover:bg-muted'
               }`}
-              onMouseEnter={() => setActiveIndex(index)}
+              onMouseMove={() => setActiveIndex(index)}
               onMouseDown={event => {
                 event.preventDefault();
                 onSelect(suggestion);
