@@ -42,7 +42,7 @@ export function adminListPageSize(first?: number | null): number {
 
 /** Blank searches mean "no search"; the length cap bounds the unindexed substring scan. */
 export function adminListQuery(query?: string | null): string | undefined {
-  const trimmed = query?.trim();
+  const trimmed = query?.normalize('NFC').trim();
   if (!trimmed) return undefined;
   if (trimmed.includes('\0') || Array.from(trimmed).length > MAX_QUERY_LENGTH) {
     throw invalidArgs(`검색어는 ${MAX_QUERY_LENGTH}자 이내로 입력해 주세요.`);

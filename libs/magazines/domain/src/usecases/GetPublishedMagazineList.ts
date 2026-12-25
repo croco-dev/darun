@@ -16,7 +16,7 @@ export class GetPublishedMagazineList {
   ) {}
 
   async searchTitles(query: string) {
-    const titleQuery = query.trim();
+    const titleQuery = query.normalize('NFC').trim();
     if (!titleQuery || titleQuery.length > 100) throw magazineInvalidArgs();
     const page = await this.magazineRepository.findPublishedPage(3, undefined, undefined, undefined, false, titleQuery);
     return page.items.map(item => item.magazine);

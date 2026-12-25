@@ -34,6 +34,22 @@ describe('search synonym dictionary', () => {
     ).toThrow('다른 그룹');
   });
 
+  it('stores decomposed Hangul in the form that search queries use', () => {
+    const { groups } = changeSearchSynonymDictionary(dictionary, {
+      kind: 'create',
+      id: 'figma',
+      terms: ['피그마'.normalize('NFD'), 'figma'],
+    });
+    expect(groups.slice(-1)[0]?.terms).toEqual(['피그마', 'figma']);
+    expect(() =>
+      changeSearchSynonymDictionary(dictionary, {
+        kind: 'create',
+        id: 'figma',
+        terms: ['피그마', '피그마'.normalize('NFD')],
+      })
+    ).toThrow('같은 표현');
+  });
+
   it('rejects stale writes and restores previous terms as a new, reversible revision', () => {
     expect(() =>
       changeSearchSynonymDictionary(dictionary, {

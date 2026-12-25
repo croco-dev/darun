@@ -5,6 +5,7 @@ import type {
   VisualScreenshotWithProduct,
 } from '../repositories/ProductScreenshotRepository';
 import { GetVisualScreenshots, VISUAL_SCREENSHOTS_MAX_FIRST } from '../usecases/GetVisualScreenshots';
+import { normalizeVisualQuery } from '../usecases/ProductScreenshotMetadata';
 
 const createScreenshot = (overrides: Partial<VisualScreenshotWithProduct> = {}): VisualScreenshotWithProduct => ({
   id: '01HW0000000000000000000000',
@@ -67,6 +68,10 @@ describe('GetVisualScreenshots', () => {
     await expect(useCase.execute({ query: '가'.repeat(101), first: 24 })).rejects.toMatchObject({
       code: 'product/invalid-args',
     });
+  });
+
+  it('자모가 나뉜 한글 검색어를 저장된 이름과 같은 표기로 찾는다', () => {
+    expect(normalizeVisualQuery('결제'.normalize('NFD'))).toBe('결제');
   });
 
   it('SQL 필터 뒤 페이지를 자른다: 24건 초과 시 24건만 반환하고 hasNextPage를 알린다', async () => {

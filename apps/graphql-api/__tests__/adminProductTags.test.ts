@@ -55,6 +55,12 @@ describe('product tag dictionary GraphQL access', () => {
     expect(merge).not.toHaveBeenCalled();
   });
 
+  it('finds a tag when the query arrives as decomposed Hangul', async () => {
+    const query = 'query ($query: String!) { adminProductTagSearch(query: $query) { id } }';
+    await run(query, [AuthRole.Admin], { query: '협업'.normalize('NFD') });
+    expect(search).toHaveBeenLastCalledWith('협업');
+  });
+
   it('rejects unreviewed merge input and returns the affected count for a valid Admin request', async () => {
     const bad = await run(mutation, [AuthRole.Admin], { key: 'stale' });
     expect(bad.errors).toMatchObject([{ extensions: { code: 'BAD_USER_INPUT' } }]);

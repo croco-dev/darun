@@ -26,6 +26,12 @@ describe('SynonymExpander', () => {
     );
   });
 
+  it('자모가 나뉜 한글로 저장된 동의어도 적용한다', () => {
+    const expander = new SynonymExpander([['피그마'.normalize('NFD'), 'figma']]);
+    expect(expander.expand('피그마')).toBe('피그마 figma');
+    expect(expander.expand('figma')).toBe('figma 피그마');
+  });
+
   it('공백만 있는 검색어는 빈 문자열을 반환한다', () => {
     expect(new SynonymExpander().expand(' \t\n ')).toBe('');
   });

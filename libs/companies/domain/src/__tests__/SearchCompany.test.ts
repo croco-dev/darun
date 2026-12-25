@@ -23,6 +23,12 @@ describe('SearchCompany', () => {
     expect(mockedMethods(repository).findByName).toHaveBeenCalledWith('다런  스튜디오', 20);
   });
 
+  it('자모가 나뉜 한글 검색어를 저장된 이름과 같은 표기로 찾는다', async () => {
+    const repository = createRepository();
+    await new SearchCompany(repository).execute({ query: '다런'.normalize('NFD') });
+    expect(mockedMethods(repository).findByName).toHaveBeenCalledWith('다런', 20);
+  });
+
   it.each(['', ' \t\n '])('빈 검색어 %j는 저장소를 호출하지 않는다', async query => {
     const repository = createRepository();
     expect(await new SearchCompany(repository).execute({ query })).toEqual([]);

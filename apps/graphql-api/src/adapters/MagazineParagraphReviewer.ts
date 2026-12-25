@@ -163,7 +163,7 @@ export class MagazineParagraphReviewer {
     )
       invalidResponse();
     const reviewed = new Set<number>();
-    return (result.suggestions as unknown[]).map(suggestion => {
+    return (result.suggestions as unknown[]).flatMap(suggestion => {
       if (
         !suggestion ||
         typeof suggestion !== 'object' ||
@@ -196,8 +196,9 @@ export class MagazineParagraphReviewer {
       const proposed = paragraph.parts
         .map(part => (typeof part === 'string' ? part : replacements[part.slot]))
         .join('');
-      if (!proposed.trim() || proposed === paragraph.original) invalidResponse();
+      if (!proposed.trim()) invalidResponse();
       reviewed.add(suggestion.paragraph);
+      if (proposed === paragraph.original) return [];
       let offset = paragraph.start;
       let replacementHtml = '';
       for (const [index, slot] of paragraph.slots.entries()) {

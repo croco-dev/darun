@@ -126,7 +126,7 @@ export function normalizeVisualScreenType(screenType: string | null | undefined)
 }
 
 export function normalizeVisualQuery(query: string | null | undefined): string {
-  const trimmed = typeof query === 'string' ? query.trim() : '';
+  const trimmed = typeof query === 'string' ? query.normalize('NFC').trim() : '';
   if (trimmed.length > VISUAL_QUERY_MAX_LENGTH) {
     throw productInvalidArgs('검색어는 100자 이하로 입력해 주세요.');
   }

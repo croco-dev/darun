@@ -54,7 +54,7 @@ function normalizeTerms(input: string[]): string[] {
   if (input.length < 2 || input.length > 10) {
     throw new SearchSynonymDictionaryError('동의어는 그룹당 2~10개여야 합니다.', 'BAD_USER_INPUT');
   }
-  const terms = input.map(term => term.trim().replace(/\s+/g, ' ').toLowerCase());
+  const terms = input.map(term => term.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase());
   if (terms.some(term => !term || Array.from(term).length > 100)) {
     throw new SearchSynonymDictionaryError('동의어는 빈 표현 없이 각각 100자 이하여야 합니다.', 'BAD_USER_INPUT');
   }

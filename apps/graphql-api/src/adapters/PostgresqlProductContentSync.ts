@@ -113,7 +113,7 @@ export const registerProductContentSync: ProductContentSyncRegistrar['register']
     if (jobIds.length)
       await tx
         .update(translationJobs)
-        .set({ status: 'superseded', updatedAt: new Date() })
+        .set({ status: 'superseded', message: '원문이 변경되어 번역 결과를 폐기했습니다.', updatedAt: new Date() })
         .where(inArray(translationJobs.id, jobIds));
   }
 };
