@@ -75,7 +75,7 @@ function matchedStep(filter: VisualFlowFilter) {
   if (filter.transition) return firstAdjacentScreenStep(filter.transition);
   // A word the title already shows needs no step to explain the match.
   const captionOnly = searchWords(filter.query)
-    .map(containsPattern)
+    .map(word => containsPattern(word))
     .map(pattern => and(notIlike(productFlows.title, pattern), ilike(productFlowSteps.caption, pattern)));
   if (!captionOnly.length) return sql<null>`null`;
   return firstStepWhere(or(...captionOnly)!);

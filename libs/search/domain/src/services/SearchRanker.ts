@@ -32,8 +32,10 @@ const normalizeName = (name: string) => name.normalize('NFC').trim().toLowerCase
 
 /** Names are registered as "네이버 (Naver)"; the whole name, "네이버" and "Naver" all name the same service. */
 function registeredNames(name: string): string[] {
-  const [, main, alias] = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(name) ?? [];
-  return [name, main, alias].filter(part => part !== undefined).map(normalizeName);
+  const whole = normalizeName(name);
+  const aliasStart = whole.lastIndexOf('(');
+  if (aliasStart < 0 || !whole.endsWith(')')) return [whole];
+  return [whole, whole.slice(0, aliasStart).trim(), whole.slice(aliasStart + 1, -1).trim()];
 }
 
 /** 2 for the very name, 1 for a name that differs only in spacing, 0 otherwise. */
