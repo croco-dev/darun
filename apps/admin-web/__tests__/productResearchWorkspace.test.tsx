@@ -1375,6 +1375,22 @@ describe('admin research workspace flow', () => {
     await waitFor(() => expect(navigated()).toEqual(['/products/human-slug']));
   });
 
+  it('미발행 생성 거절 이유는 생성 버튼 옆에 알리고 공식 URL 칸에는 표시하지 않는다', async () => {
+    const race = await renderMaterializeRace();
+    const message = '이미 사용 중인 주소입니다.';
+    race.materializations[0].fail(new GraphQLError(message));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(message);
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' });
+    expect(alert.parentElement!.contains(submit)).toBe(true);
+    const requestForm = document.querySelector<HTMLInputElement>('[name="officialUrl"]')!.closest('form')!;
+    expect(requestForm.contains(alert)).toBe(false);
+    expect(requestForm.textContent).not.toContain(message);
+    expect(submit.disabled).toBe(false);
+    expect((document.querySelector('[name="review-name"]') as HTMLInputElement).value).toBe(race.stored.review.name);
+    expect(navigated()).toEqual([]);
+  });
+
   it('로고 업로드 실패 뒤 모든 검토 입력과 제출을 복구하고 수정한 초안으로 재시도한다', async () => {
     const upload = Promise.withResolvers<Response>();
     vi.stubGlobal(
