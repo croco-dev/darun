@@ -78,8 +78,8 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
   private async ensureConnected(): Promise<void> {
     try {
       await this.connect();
-    } catch {
-      throw new SearchUnavailableError();
+    } catch (error) {
+      throw new SearchUnavailableError(error);
     }
   }
 
@@ -177,13 +177,15 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
       SearchableProductSchema & SearchMatchMetadata & { readonly searchScore?: number }
     >(pipeline);
     if (eligibleProductIds !== undefined) search.option({ maxTimeMS: SCOPED_SEARCH_TIMEOUT_MS });
-    return search.then(products =>
-      products.map(({ highlights, ...product }) => ({
-        ...product,
-        id: product.productId,
-        ...(includeMatch ? { searchMatch: pickProductSearchMatch({ ...product, highlights }) } : {}),
-      }))
-    );
+    // A cached connection reports an outage only when the query itself runs.
+    const products = await search.exec().catch((error: unknown) => {
+      throw new SearchUnavailableError(error);
+    });
+    return products.map(({ highlights, ...product }) => ({
+      ...product,
+      id: product.productId,
+      ...(includeMatch ? { searchMatch: pickProductSearchMatch({ ...product, highlights }) } : {}),
+    }));
   }
   async index(id: string, product: SearchableProduct): Promise<boolean> {
     const revision = searchRevision(product.sourceRevision);

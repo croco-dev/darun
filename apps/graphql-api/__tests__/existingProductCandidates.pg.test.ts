@@ -295,6 +295,27 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     });
   });
 
+  it('finds a registered service by either part of its name and with or without www', async () => {
+    await db`insert into products (id, slug, name, summary, logo_url)
+      values ('paired-name', 'paired-name', 'Harbor (하버)', '', '')`;
+    await db`insert into product_links (id, product_id, title, icon_url, link, display_link)
+      values ('url-paired', 'paired-name', 'Official', '', 'https://www.harbor.example/', 'harbor.example')`;
+    const found = [{ slug: 'paired-name' }];
+    for (const name of ['harbor', '하버', 'Harbor (하버)']) {
+      expect((await query({ name })).data?.existingProductCandidates).toMatchObject({ items: found });
+    }
+    expect((await query({ name: 'Harbo' })).data?.existingProductCandidates).toMatchObject({ items: [] });
+    for (const officialUrl of ['https://harbor.example/', 'https://www.harbor.example/']) {
+      expect((await query({ officialUrl })).data?.existingProductCandidates).toMatchObject({
+        items: [{ slug: 'paired-name', matchesUrl: true }],
+      });
+    }
+    expect((await query({ officialUrl: 'https://harbor.example/pricing' })).data?.existingProductCandidates).toEqual({
+      items: [],
+      hasMore: false,
+    });
+  });
+
   it('returns the same bounded result in stable order, and rejects unauthorized lookups', async () => {
     await db`insert into products (id, slug, name, summary, logo_url)
       select 'echo-' || i, 'echo-' || i, 'Echo', '', '' from generate_series(10, 21) i`;

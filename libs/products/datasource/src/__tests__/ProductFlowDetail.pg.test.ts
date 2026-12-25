@@ -10,6 +10,7 @@ import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { PostgresqlProductFlowRepository } from '../repositories/PostgresqlProductFlowRepository';
+import { PostgresqlProductScreenshotRepository } from '../repositories/PostgresqlProductScreenshotRepository';
 
 const url = process.env.FLOW_DETAIL_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -136,6 +137,33 @@ suite('플로 상세의 PostgreSQL 스냅샷', () => {
     expect(await search('second')).toMatchObject([{ id: flowId, matchedStep: null }]);
     await db.update(products).set({ publishedAt: null }).where(eq(products.id, productId));
     expect(await search('step')).toEqual([]);
+  });
+
+  it('앱 이름과 화면 이름을 함께 입력해도 단어마다 맞는 칸이 있으면 플로를 찾는다', async () => {
+    const search = (query: string, titleOrCaptionOnly = false) =>
+      repo.findManyVisualPublishedByFilterAndAfterIdAndLimit({ query, titleOrCaptionOnly }, 3);
+    expect(await search('product second')).toMatchObject([{ id: flowId, matchedStep: 2 }]);
+    expect(await search('old second')).toMatchObject([{ id: flowId, matchedStep: 2 }]);
+    expect(await search('old title')).toMatchObject([{ id: flowId, matchedStep: null }]);
+    expect(await search('product missing')).toEqual([]);
+    expect(await search('product %')).toEqual([]);
+    expect(await search('product second', true)).toEqual([]);
+    expect(await repo.countVisualPublishedByFilter({ query: 'product second' })).toBe(1);
+  });
+
+  it('앱 이름과 화면 이름을 함께 입력해도 화면을 찾고 전체 건수도 같은 규칙으로 센다', async () => {
+    const screenshots = new PostgresqlProductScreenshotRepository(drizzle(writer));
+    const search = async (query: string) =>
+      (await screenshots.findManyVisualPublishedByFilterAndAfterIdAndLimit({ query }, 3)).map(shot => shot.id);
+    expect(await search('product new')).toEqual([nextShot.id]);
+    expect(await search('new product')).toEqual([nextShot.id]);
+    expect(await search('product screen')).toHaveLength(2);
+    expect(await search('product missing')).toEqual([]);
+    expect(await search('product _')).toEqual([]);
+    expect(await screenshots.countVisualPublishedByFilter({ query: 'product new' })).toBe(1);
+    expect(
+      await screenshots.countVisualPublishedByFilters([{ query: 'product new' }, { query: 'product missing' }])
+    ).toEqual([1, 0]);
   });
 
   async function commitAfterFirstRead<T>(read: () => Promise<T>, commit: () => Promise<unknown>): Promise<T> {

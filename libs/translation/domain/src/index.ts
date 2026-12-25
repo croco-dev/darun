@@ -1,4 +1,6 @@
 export type {
+  ProductNameLookup,
+  ProductNameMatch,
   TranslationRepository,
   TranslationRow,
   UpsertTranslationParams,

@@ -365,7 +365,7 @@ export class ProductQueryResolver {
     @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
     @Info() info?: GraphQLResolveInfo
   ) {
-    const { published } = await this.findPublishedSearchProducts(query);
+    const { published } = await this.findPublishedSearchProducts(query, locale);
     return this.translateProducts(published, locale, selectsProductDescription(info));
   }
 
@@ -377,7 +377,7 @@ export class ProductQueryResolver {
   ): Promise<ProductSearchResult[]> {
     const includeMatch = !info || selectsFieldPath(info, ['match']);
     const includeCover = !info || selectsFieldPath(info, ['coverScreenshot']);
-    const { published, searchable } = await this.findPublishedSearchProducts(query, includeMatch);
+    const { published, searchable } = await this.findPublishedSearchProducts(query, locale, includeMatch);
     const evidenceById = new Map(searchable.map(hit => [hit.id, hit.searchMatch]));
     const currentSources = new Map(published.map(product => [product.id, product]));
     const [translated, categories] = await Promise.all([
@@ -443,16 +443,45 @@ export class ProductQueryResolver {
     return null;
   }
 
-  private async findPublishedSearchProducts(query: string, includeMatch = false) {
-    const searchable = await this.searchProductUseCase.execute(includeMatch ? { query, includeMatch } : { query });
-    const products = (await this.getPublishedProductUseCase.execute({
-      ids: searchable.map(product => product.id),
-    })) as (PublishedProduct | null)[];
-    const published = products
-      .filter((product): product is PublishedProduct => Boolean(product))
-      .slice(0, MAX_SEARCH_RESULTS);
-    if (published.length > 0) return { published, searchable };
-    return { published: await this.findPublishedProductsByName(query), searchable };
+  private async findPublishedSearchProducts(query: string, locale: string, includeMatch = false) {
+    const { hits, outage } = await this.searchIndex(includeMatch ? { query, includeMatch } : { query });
+    const indexed = (await this.findPublishedInOrder(hits.map(hit => hit.id))).slice(0, MAX_SEARCH_RESULTS);
+    const named = indexed.length > 0 ? indexed : await this.findPublishedProductsByName(query);
+    const published = await this.includeTranslatedNames(named, query, this.normalizeLocale(locale));
+    if (outage && published.length === 0) throw outage;
+    return { published, searchable: hits };
+  }
+
+  /** Registered names live in the main database, so callers can still look services up while the index is down. */
+  private async searchIndex(
+    input: Parameters<SearchProduct['execute']>[0]
+  ): Promise<{ hits: Awaited<ReturnType<SearchProduct['execute']>>; outage?: Error }> {
+    try {
+      return { hits: await this.searchProductUseCase.execute(input) };
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'SEARCH_UNAVAILABLE')) throw error;
+      const cause = 'cause' in error && error.cause instanceof Error ? error.cause : error;
+      console.error('Product search index unavailable', cause.name);
+      return { hits: [], outage: error };
+    }
+  }
+
+  private async findPublishedInOrder(ids: string[]): Promise<PublishedProduct[]> {
+    if (ids.length === 0) return [];
+    const products = (await this.getPublishedProductUseCase.execute({ ids })) as (PublishedProduct | null)[];
+    return products.filter((product): product is PublishedProduct => Boolean(product));
+  }
+
+  /** Visitors search for the name their page shows, which the index and the registered names do not hold. */
+  private async includeTranslatedNames(products: PublishedProduct[], query: string, locale: 'ko' | 'en') {
+    const name = query.normalize('NFC').trim();
+    if (locale === 'ko' || !name) return products;
+    const matches = await this.translationService.findProductsByName({ name, locale, limit: MAX_SEARCH_RESULTS });
+    if (matches.length === 0) return products;
+    const translated = await this.findPublishedInOrder(matches.map(match => match.entityId));
+    const exactIds = new Set(matches.filter(match => match.exact).map(match => match.entityId));
+    const ordered = [...translated.filter(product => exactIds.has(product.id)), ...products, ...translated];
+    return [...new Map(ordered.map(product => [product.id, product])).values()].slice(0, MAX_SEARCH_RESULTS);
   }
 
   /** An empty or missing search index returns no hits without an error, so registered names must stay findable. */
@@ -822,9 +851,12 @@ export class ProductQueryResolver {
     const normalized = normalizeVisualQuery(query);
     if (!normalized) return [];
     const eligibleProductIds = await this.productRepository.findVisualAppIds();
-    const matches = await this.searchProductUseCase.execute({ query: normalized, limit, eligibleProductIds });
-    if (matches.length === 0)
-      return (await this.productRepository.findVisualApps({ limit, query: normalized })).products;
+    const { hits: matches, outage } = await this.searchIndex({ query: normalized, limit, eligibleProductIds });
+    if (matches.length === 0) {
+      const { products } = await this.productRepository.findVisualApps({ limit, query: normalized });
+      if (outage && products.length === 0) throw outage;
+      return products;
+    }
 
     const apps = await this.productRepository.findVisualAppsByIds(matches.map(match => match.id));
     const eligibleApps = new Map(apps.map(app => [app.id, app]));

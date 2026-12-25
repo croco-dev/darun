@@ -43,6 +43,7 @@ import {
 import { lockProductSource } from '../../../libs/products/datasource/src/repositories/productSourceMutex';
 import { assertDocumentStructure } from '../../../libs/translation/datasource/src/codecs/htmlPlaceholderCodec';
 import { translationJobs } from '../../../libs/translation/datasource/src/entities/TranslationJobSchema';
+import { translationOverrides } from '../../../libs/translation/datasource/src/entities/TranslationOverrideSchema';
 import { translations } from '../../../libs/translation/datasource/src/entities/TranslationSchema';
 import { TranslationQueryResolver } from '../../../libs/translation/feature/src/Translation.query.resolver';
 import { TranslationQueueService } from '../../../libs/translation/service/src/TranslationQueueService';
@@ -336,6 +337,45 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL result');
     return response.body.singleResult;
   }
+
+  it('finds public products by their translated or corrected English name', async () => {
+    const seeded = await Promise.all([seedProduct(), seedProduct(), seedProduct(), seedProduct()]);
+    const [exact, partial, corrected, draft] = seeded.map(({ product }) => product.id);
+    await db
+      .update(products)
+      .set({ publishedAt: new Date() })
+      .where(inArray(products.id, [exact!, partial!, corrected!]));
+    const nameRow = (entityId: string, value: string) => ({
+      entityType: 'Product',
+      entityId,
+      locale: 'en',
+      field: 'name',
+      value,
+    });
+    await db
+      .insert(translations)
+      .values([
+        nameRow(exact!, 'Quiet Trails'),
+        nameRow(partial!, 'Quiet Trails Desktop'),
+        nameRow(draft!, 'Quiet Trails'),
+        { ...nameRow(corrected!, 'Quiet Trails'), field: 'summary' },
+      ]);
+    const find = (name: string, limit = 10) => repository.findProductsByName({ name, locale: 'en', limit });
+
+    const both = [
+      { entityId: exact, exact: true },
+      { entityId: partial, exact: false },
+    ];
+    expect(await find('quiet trails')).toEqual(both);
+    expect(await find('QuietTrails')).toEqual(both);
+    expect(await find('quiet', 1)).toHaveLength(1);
+    expect(await find('%')).toEqual([]);
+
+    await db
+      .insert(translationOverrides)
+      .values({ ...nameRow(corrected!, 'Hushed Path'), sourceHash: 'fixture', sourceRevision: 0n, revision: 1 });
+    expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
+  });
 
   it('keeps a manual correction through worker commits and applies source and revision checks on the real GraphQL path', async () => {
     const { product } = await seedProduct();

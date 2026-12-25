@@ -63,6 +63,7 @@ import { publicProduct } from './publicProduct';
 import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { matchesScreenshotAssetReference } from './screenshotAssetReference';
+import { searchWords } from './searchWords';
 import { writeVisualSave } from './writeVisualSave';
 
 type ScreenshotRow = Omit<
@@ -152,8 +153,8 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
       conditions.push(and(...elementConditions)!);
     }
   }
-  if (filter.query.length > 0) {
-    const pattern = `%${escapeLikeLiteral(filter.query)}%`;
+  for (const word of searchWords(filter.query)) {
+    const pattern = `%${escapeLikeLiteral(word)}%`;
     conditions.push(
       or(
         sql`${products.name} ILIKE ${pattern} ESCAPE '\\'`,

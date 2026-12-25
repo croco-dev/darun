@@ -1,5 +1,10 @@
 import { Inject, Service } from 'typedi';
-import type { TranslationRepository, UpsertTranslationParams } from '../repositories/TranslationRepository';
+import type {
+  ProductNameLookup,
+  ProductNameMatch,
+  TranslationRepository,
+  UpsertTranslationParams,
+} from '../repositories/TranslationRepository';
 import { TranslationRepositoryToken } from '../repositories/TranslationRepository';
 import { productTranslationFields, selectTranslation } from './productTranslationReview';
 
@@ -31,6 +36,10 @@ export class TranslationService {
 
   async upsertTranslations(paramsList: UpsertTranslationParams[]): Promise<void> {
     await this.translationRepository.upsertMany(paramsList);
+  }
+
+  findProductsByName(params: ProductNameLookup): Promise<ProductNameMatch[]> {
+    return this.translationRepository.findProductsByName(params);
   }
 
   async getTranslation(params: {
