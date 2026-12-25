@@ -101,6 +101,13 @@ it('keeps search and filters when the list has flows but the tab availability is
   expect(screen.queryByRole('search')).not.toBeNull();
 });
 
+it('links back to the first page when a later page of a filtered list is empty', async () => {
+  mountFlows('/flows?platform=IOS&after=cursor-2&trail=cursor-1', 5, 3);
+  await screen.findByText('이 페이지에는 결과가 없어요.');
+  expect(screen.getByRole('link', { name: '첫 페이지로' }).getAttribute('href')).toBe('/flows?platform=IOS');
+  expect(screen.queryByText('조건에 맞는 결과가 없어요.')).toBeNull();
+});
+
 const shot = (id: string) => ({ id, title: id, imageUrl: '/fixture.png', imageAlt: id });
 
 function renderApp(detail: Record<string, unknown>) {

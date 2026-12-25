@@ -118,15 +118,23 @@ export function ExplorerShell({
     body = (
       <EmptyState
         icon={<Search size={22} />}
-        title={state.hasAppliedFilters ? '조건에 맞는 결과가 없어요.' : emptyTitle}
-        description={state.hasAppliedFilters ? emptyDescription : undefined}
+        title={
+          onLaterPage
+            ? '이 페이지에는 결과가 없어요.'
+            : state.hasAppliedFilters
+              ? '조건에 맞는 결과가 없어요.'
+              : emptyTitle
+        }
+        description={state.hasAppliedFilters && !onLaterPage ? emptyDescription : undefined}
         titleAs="p"
         className="rounded-2xl bg-muted"
         action={
           emptyActions || state.hasFilters || backToFirstPage ? (
             <div className="flex flex-col items-center gap-3">
               {emptyActions}
-              {emptyActionsReplaceReset ? null : state.hasFilters ? (
+              {onLaterPage ? (
+                backToFirstPage
+              ) : emptyActionsReplaceReset ? null : state.hasFilters ? (
                 <Button
                   type="button"
                   variant="shadow"
@@ -137,9 +145,7 @@ export function ExplorerShell({
                 >
                   <span className="whitespace-nowrap">검색·필터 초기화</span>
                 </Button>
-              ) : (
-                backToFirstPage
-              )}
+              ) : null}
             </div>
           ) : undefined
         }
