@@ -216,10 +216,22 @@ describe('ProductDescriptionGeneratorImpl', () => {
     });
 
     const generator = new ProductDescriptionGeneratorImpl(llmClient);
-    await expect(generator.generate(mockEvidence)).rejects.toThrow();
+    await expect(generator.generate(mockEvidence)).rejects.toMatchObject({ name: 'RetryableError' });
     // Reviewer must NOT be called if writer fails
     expect(llmClient.completion).toHaveBeenCalledTimes(1);
   });
+
+  it.each([null, '  ', '{"overview": "끊긴 응답', 'null'])(
+    'leaves an unusable answer to the next attempt: %j',
+    async content => {
+      const llmClient = new FakeLlmClient();
+      llmClient.completion.mockResolvedValueOnce({ role: 'assistant', content, refusal: null });
+      await expect(new ProductDescriptionGeneratorImpl(llmClient).generate(mockEvidence)).rejects.toMatchObject({
+        name: 'RetryableError',
+      });
+      expect(llmClient.completion).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('fails if reviewer produces invalid document shape', async () => {
     const llmClient = new FakeLlmClient();

@@ -4,7 +4,7 @@ import {
   type ProductDescriptionGenerator,
   ProductDescriptionGeneratorToken,
 } from '@darun/products-domain';
-import { LlmClient, withAbortableStage, withRetry } from '@darun/utils-llm';
+import { acceptAnswer, LlmClient, RetryableError, withAbortableStage, withRetry } from '@darun/utils-llm';
 import { Inject, Service } from 'typedi';
 import {
   PRODUCT_DESCRIPTION_REVIEWER_PROMPT_VERSION,
@@ -79,11 +79,10 @@ export class ProductDescriptionGeneratorImpl implements ProductDescriptionGenera
 
     const writerContent = writerResponse.content?.trim();
     if (!writerContent) {
-      throw new Error('LLM 초안 생성 응답이 비어 있습니다.');
+      throw new RetryableError('LLM 초안 생성 응답이 비어 있습니다.');
     }
 
-    const writerParsed = parseStrictJson(writerContent);
-    const writerDoc = validateProductDescriptionDocument(writerParsed, evidence);
+    const writerDoc = acceptAnswer(() => validateProductDescriptionDocument(parseStrictJson(writerContent), evidence));
 
     // 2. Pass 2: Reviewer
     const reviewerPrompts = createProductDescriptionReviewerPrompt(evidence, writerDoc);
@@ -116,11 +115,12 @@ export class ProductDescriptionGeneratorImpl implements ProductDescriptionGenera
 
     const reviewerContent = reviewerResponse.content?.trim();
     if (!reviewerContent) {
-      throw new Error('LLM 검수 응답이 비어 있습니다.');
+      throw new RetryableError('LLM 검수 응답이 비어 있습니다.');
     }
 
-    const reviewerParsed = parseStrictJson(reviewerContent);
-    const reviewedDoc = validateProductDescriptionDocument(reviewerParsed, evidence);
+    const reviewedDoc = acceptAnswer(() =>
+      validateProductDescriptionDocument(parseStrictJson(reviewerContent), evidence)
+    );
 
     const candidateHtml = renderProductDescriptionDocument(reviewedDoc);
 

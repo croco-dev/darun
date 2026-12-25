@@ -46,20 +46,21 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('translation job completion reasons', () => {
   it.each([
-    ['stop', null, 'completed'],
-    ['length', null, 'failed'],
-    ['content_filter', null, 'failed'],
-    ['stop', 'I cannot provide that translation.', 'failed'],
+    ['stop', null, 'Translated', 'completed'],
+    ['stop', null, '   ', 'retried'],
+    ['length', null, 'Translated', 'failed'],
+    ['content_filter', null, 'Translated', 'failed'],
+    ['stop', 'I cannot provide that translation.', 'Translated', 'failed'],
   ] as const)(
-    '%s/refusal SDK response has the expected translation job outcome',
-    async (finishReason, refusal, status) => {
+    'a response that ended with %s, refusal %j and text %j leaves the translation job %s',
+    async (finishReason, refusal, content, status) => {
       const fetch = vi.fn().mockImplementation(() =>
         Promise.resolve(
           Response.json({
             choices: [
               {
                 finish_reason: finishReason,
-                message: { role: 'assistant', content: 'Translated', refusal },
+                message: { role: 'assistant', content, refusal },
               },
             ],
           })
@@ -109,6 +110,14 @@ describe('translation job completion reasons', () => {
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(mockedMethods(sourceStore).commit).toHaveBeenCalledOnce();
         expect(mockedMethods(repository).completeJobLease).not.toHaveBeenCalled();
+      } else if (status === 'retried') {
+        expect(mockedMethods(sourceStore).commit).not.toHaveBeenCalled();
+        expect(mockedMethods(repository).completeJobLease).not.toHaveBeenCalled();
+        expect(mockedMethods(repository).retryJobLease).toHaveBeenCalledExactlyOnceWith(
+          'job-1',
+          'attempt-1',
+          expect.any(String)
+        );
       } else {
         expect(fetch).toHaveBeenCalledOnce();
         expect(mockedMethods(sourceStore).commit).not.toHaveBeenCalled();

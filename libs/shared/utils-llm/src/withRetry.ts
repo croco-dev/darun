@@ -19,6 +19,15 @@ export class RetryableError extends Error {
   }
 }
 
+/** A model can answer the same request correctly the next time, so an answer that fails validation is worth another try. */
+export function acceptAnswer<T>(validate: () => T): T {
+  try {
+    return validate();
+  } catch (error) {
+    throw new RetryableError(error instanceof Error ? error.message : String(error), undefined, error);
+  }
+}
+
 export class AbortError extends Error {
   constructor(message = 'Operation was aborted') {
     super(message);
