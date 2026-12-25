@@ -1,6 +1,6 @@
 import { createClient } from '@/utils/supabase/server';
 import { isAuthSessionMissingError } from '@supabase/supabase-js';
-import { redirect, unstable_rethrow } from 'next/navigation';
+import { unstable_rethrow } from 'next/navigation';
 
 export class AdminAccessError extends Error {
   constructor() {
@@ -41,10 +41,4 @@ export async function getAdminAccess(): Promise<AdminAccess> {
 
 export async function checkIsAdmin() {
   return (await getAdminAccess()).status === 'admin';
-}
-
-export async function requireAdmin() {
-  const access = await getAdminAccess();
-  if (access.status !== 'admin') redirect('/');
-  return access.admin;
 }

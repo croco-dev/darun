@@ -26,6 +26,8 @@ const TIER_OPTIONS = [
 
 type SaveResult = 'idle' | 'saved' | 'failed';
 
+const SAVE_FAILED = '티어를 저장하지 못했습니다. 다시 시도하거나 새로고침해 현재 티어를 확인해 주세요.';
+
 export function TierSelect({ appId, appName, assignment, leavesListOnSave = false }: TierSelectProps) {
   // An app without a tier row has not been reviewed yet.
   const initialTier: TierValue = assignment ? assignment.tier : null;
@@ -36,6 +38,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
   const [displayedTier, setDisplayedTier] = useOptimistic<TierValue>(initialTier);
   const [isSaving, startSaving] = useTransition();
   const [result, setResult] = useState<SaveResult>('idle');
+  const [failureMessage, setFailureMessage] = useState(SAVE_FAILED);
   const { addToast } = useToast();
   const hasUnsavedMemo = useIsMemoDirty(appId);
   const blockedByMemo = leavesListOnSave && hasUnsavedMemo;
@@ -45,12 +48,18 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
     startSaving(async () => {
       setDisplayedTier(tier);
       try {
-        await updateTier(appId, tier, draft ? draft.previous : assignment, reason);
+        const outcome = await updateTier(appId, tier, draft ? draft.previous : assignment, reason);
+        if (outcome.status === 'denied') {
+          setFailureMessage(outcome.message);
+          setResult('failed');
+          return;
+        }
         setDraft(null);
         setResult('saved');
         if (leavesListOnSave)
           addToast(`‘${appName}’ 앱을 ${getTierLabel(tier)}${tier === 0 ? '으로' : '로'} 정했습니다.`, 'success');
       } catch {
+        setFailureMessage(SAVE_FAILED);
         setResult('failed');
       }
     });
@@ -152,7 +161,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
       )}
       {!isSaving && result === 'failed' && (
         <p role="alert" className="max-w-xs text-sm text-destructive">
-          티어를 저장하지 못했습니다. 다시 시도하거나 새로고침해 현재 티어를 확인해 주세요.
+          {failureMessage}
         </p>
       )}
     </div>

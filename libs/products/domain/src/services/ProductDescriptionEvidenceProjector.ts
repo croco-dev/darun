@@ -3,6 +3,7 @@ import { BlockList, isIP } from 'node:net';
 import { productInvalidArgs } from '../errors/productError';
 import { PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT } from '../research/ProductResearchLimits';
 import type { ProductUsageConditionsSnapshot } from './ProductUsageConditions';
+import { truncateText } from './truncateText';
 
 export type ProductDescriptionEvidenceItem =
   | {
@@ -179,11 +180,7 @@ export function safeReaderFacingUrl(rawUrl: string): string | null {
 }
 
 export function truncateEvidenceText(text: string, maxLength: number): string {
-  const normalized = normalizeString(text);
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return normalized.slice(0, maxLength).trimEnd();
+  return truncateText(normalizeString(text), maxLength).trimEnd();
 }
 
 export const MAX_EVIDENCE_TAGS = 8;

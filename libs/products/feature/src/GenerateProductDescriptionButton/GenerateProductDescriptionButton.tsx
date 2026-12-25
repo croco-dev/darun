@@ -42,7 +42,8 @@ gql(`
 interface GenerateProductDescriptionButtonProps {
   slug: string;
   descriptionJobId?: string;
-  onJobChange?: (id: string) => void;
+  /** Called without an ID once the candidate in the address has been applied or imported. */
+  onJobChange?: (id: string | undefined) => void;
   onSaved?: (productId: string) => void;
   onEditUsageConditions?: () => void;
   onImportCandidate?: (jobId: string) => Promise<void>;

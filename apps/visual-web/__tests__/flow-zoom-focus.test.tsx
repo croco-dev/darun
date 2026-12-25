@@ -149,3 +149,19 @@ it.each(['loading', 'error'])('현재 이미지가 %s 상태이면 Escape로 닫
   expect(dialog.hasAttribute('open')).toBe(false);
   expect(document.activeElement).toBe(preview);
 });
+
+it('leaves the arrow keys to scrolling while the capture is shown at its real size', () => {
+  const { dialog } = openZoom();
+  const capture = within(dialog).getByRole('img');
+  const pressRight = () => fireEvent.keyDown(capture, { key: 'ArrowRight' });
+  const toggle = within(dialog).getByRole('button', { name: '원본 크기' });
+
+  fireEvent.click(toggle);
+  // An event that no handler prevented makes fireEvent return true, so the browser still scrolls.
+  expect(pressRight()).toBe(true);
+  expect(window.location.search).toBe('');
+
+  fireEvent.click(toggle);
+  pressRight();
+  expect(window.location.search).toBe('?step=2');
+});

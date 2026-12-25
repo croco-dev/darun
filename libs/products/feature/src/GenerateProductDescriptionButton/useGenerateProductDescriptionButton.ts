@@ -100,7 +100,7 @@ export interface CandidateJobInfo {
 export function useGenerateProductDescriptionButton(
   slug: string,
   descriptionJobId?: string,
-  onJobChange?: (id: string) => void,
+  onJobChange?: (id: string | undefined) => void,
   onSaved?: (productId: string) => void
 ) {
   const [loading, setLoading] = useState(false);
@@ -244,6 +244,7 @@ export function useGenerateProductDescriptionButton(
     }
     if (!descriptionJobId) return cancelReopen;
     const startedAt = Date.now();
+    let isKnownRunning = false;
     const resume = async () => {
       setJobIdInput(descriptionJobId);
       setReopening(true);
@@ -252,19 +253,28 @@ export function useGenerateProductDescriptionButton(
       setIsPreviewOpen(false);
       try {
         while (reopenRequestRef.current === requestId) {
-          const response = await getProductDescriptionJob({ variables: { id: descriptionJobId, slug } });
+          const response = await getProductDescriptionJob({ variables: { id: descriptionJobId, slug } }).catch(
+            pollErr => {
+              if (!isKnownRunning) throw pollErr;
+              console.warn('[useGenerateProductDescriptionButton] Polling error:', pollErr);
+              return null;
+            }
+          );
           if (reopenRequestRef.current !== requestId) return;
-          const job = response.data?.productDescriptionJob;
-          if (!job) throw new Error('해당 ID의 후보 작업을 찾지 못했습니다.');
-          if (job.productId !== response.data?.tempProductBySlug?.id)
-            throw new Error('다른 제품의 소개 후보입니다. 해당 제품에서 다시 열어 주세요.');
-          if (job.status === 'completed' && job.candidateHtml) {
-            setCandidate({ job, slug });
-            setIsPreviewOpen(true);
-            return;
+          if (response) {
+            const job = response.data?.productDescriptionJob;
+            if (!job) throw new Error('해당 ID의 후보 작업을 찾지 못했습니다.');
+            if (job.productId !== response.data?.tempProductBySlug?.id)
+              throw new Error('다른 제품의 소개 후보입니다. 해당 제품에서 다시 열어 주세요.');
+            if (job.status === 'completed' && job.candidateHtml) {
+              setCandidate({ job, slug });
+              setIsPreviewOpen(true);
+              return;
+            }
+            if (job.status !== 'pending' && job.status !== 'in_progress')
+              throw new Error(job.error || job.message || `후보를 열 수 없습니다: ${job.status}`);
+            isKnownRunning = true;
           }
-          if (job.status !== 'pending' && job.status !== 'in_progress')
-            throw new Error(job.error || job.message || `후보를 열 수 없습니다: ${job.status}`);
           if (Date.now() - startedAt >= MAX_POLL_TIMEOUT_MS) {
             notifications.show({
               title: '화면 대기 종료',
@@ -290,6 +300,10 @@ export function useGenerateProductDescriptionButton(
     return cancelReopen;
   }, [descriptionJobId, slug, getProductDescriptionJob]);
 
+  const leaveCandidateAddress = (jobId: string) => {
+    if (jobId === descriptionJobId) onJobChange?.(undefined);
+  };
+
   const handleApply = async (importCandidate?: (jobId: string) => Promise<void>) => {
     if (!candidate || isApplyingRef.current || applying) return;
     const applyRequest = ++applyRequestRef.current;
@@ -305,6 +319,7 @@ export function useGenerateProductDescriptionButton(
         setIsPreviewOpen(false);
         setCandidate(null);
         setStaleApplyNotice(null);
+        leaveCandidateAddress(candidate.job.id);
         return;
       }
       const confirmSave = beginProductDescriptionSave(apolloClient, candidate.slug);
@@ -326,6 +341,7 @@ export function useGenerateProductDescriptionButton(
         setIsPreviewOpen(false);
         setCandidate(null);
         setStaleApplyNotice(null);
+        leaveCandidateAddress(candidate.job.id);
       } else {
         notifications.show({
           title: '적용 실패',

@@ -89,8 +89,17 @@ describe('앱 삭제 확인', () => {
     expect(addToast).not.toHaveBeenCalled();
   });
 
+  it('로그인이 만료되면 대화상자 안에 이유를 남긴다', async () => {
+    deleteApp.mockResolvedValueOnce({ status: 'denied', message: '로그인이 만료되었습니다.' });
+    await open();
+    await act(async () => button('삭제').click());
+    expect(dialog().open).toBe(true);
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('로그인이 만료되었습니다.');
+    expect(addToast).not.toHaveBeenCalled();
+  });
+
   it('삭제에 성공하면 대화상자를 닫고 앱 이름으로 알린다', async () => {
-    deleteApp.mockResolvedValueOnce(undefined);
+    deleteApp.mockResolvedValueOnce({ status: 'deleted' });
     await open();
     await act(async () => button('삭제').click());
     expect(deleteApp).toHaveBeenCalledExactlyOnceWith('calendar-app');

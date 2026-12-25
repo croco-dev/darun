@@ -47,8 +47,8 @@ it('uses the collected App Store ID in both links and keeps hostile metadata ins
   expect(container.querySelectorAll('script')).toHaveLength(1);
   const json = JSON.parse(container.querySelector('script')!.textContent!);
   const appStoreLink = container.querySelector('a[href^="https://apps.apple.com/"]');
-  expect(appStoreLink?.getAttribute('href')).toBe('https://apps.apple.com/app/id123456789');
-  expect(json.offers.url).toBe('https://apps.apple.com/app/id123456789');
+  expect(appStoreLink?.getAttribute('href')).toBe('https://apps.apple.com/kr/app/id123456789');
+  expect(json.offers.url).toBe('https://apps.apple.com/kr/app/id123456789');
   expect(json.description).toBe('</script><script>alert(1)</script>');
   expect(container.querySelector('h1')?.textContent).toBe('Example');
   expect(container.textContent).toContain('1티어');

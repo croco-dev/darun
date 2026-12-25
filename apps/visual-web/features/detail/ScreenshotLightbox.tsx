@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, cn, Dialog, focusRingClassName, X, ZoomIn, ZoomOut } from '@darun/ui';
 import { useState } from 'react';
-import { useSwipeNavigation } from './stepNavigation';
+import { useArrowKeyNavigation, useSwipeNavigation } from './stepNavigation';
 
 const CONTROL_CLASS_NAME = cn(
   'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-white px-3 text-sm font-semibold text-dark-900 shadow-elevated transition hover:bg-surface-100 disabled:cursor-not-allowed disabled:opacity-40',
@@ -45,6 +45,13 @@ export function ScreenshotLightbox({
 }: ScreenshotLightboxProps) {
   const [actualSize, setActualSize] = useState(false);
   const swipe = useSwipeNavigation({ onPrevious, onNext });
+  // At its real size the capture scrolls sideways, so the arrow keys belong to scrolling.
+  const canMoveByKey = open && !actualSize;
+  useArrowKeyNavigation({
+    onPrevious: canMoveByKey ? onPrevious : null,
+    onNext: canMoveByKey ? onNext : null,
+    allowedDialogLabelledBy: headingId,
+  });
   const hasStepControls = onPrevious !== undefined || onNext !== undefined;
 
   return (

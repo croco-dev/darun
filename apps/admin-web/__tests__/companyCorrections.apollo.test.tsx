@@ -130,6 +130,7 @@ it('이전 정정 이력 조회에 실패해도 같은 버전에서 재시도하
     const button = await screen.findByRole('button', { name: buttonName });
     const list = screen.getByRole('list');
     expect(list.children).toHaveLength(50);
+    expect(within(list).getAllByText('2026-11-01 09:00 KST')).toHaveLength(50);
     expect(pageRequests).toHaveLength(0);
     fireEvent.click(button);
     expect(await screen.findByText('이전 수정 이력을 불러오지 못했습니다.')).toBeVisible();

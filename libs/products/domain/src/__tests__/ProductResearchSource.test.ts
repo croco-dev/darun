@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { truncateEvidenceText } from '../services/ProductDescriptionEvidenceProjector';
 import {
   hashSourceSnapshot,
   isAnchorExcerptPresent,
@@ -6,6 +7,27 @@ import {
 } from '../services/ProductResearchSource';
 
 describe('normalizeResearchSources', () => {
+  it.each([
+    ['linear.app', 'www.linear.app', 'INPUT_HOST_MATCH'],
+    ['www.linear.app', 'linear.app', 'INPUT_HOST_MATCH'],
+    ['www.linear.app', 'news.linear.app', 'EXTERNAL'],
+    ['docs.linear.app', 'linear.app', 'EXTERNAL'],
+  ])('%s을 입력하면 %s의 자료를 %s로 본다', (inputHostname, sourceHostname, relation) => {
+    const raw = [{ title: 'Linear', url: `https://${sourceHostname}/`, description: '이슈 트래킹 도구' }];
+    expect(normalizeResearchSources(raw, inputHostname)[0]?.relationToInput).toBe(relation);
+  });
+
+  it('긴 제목과 발췌를 자를 때 이모지를 반으로 자르지 않는다', () => {
+    const [source] = normalizeResearchSources(
+      [{ title: `${'가'.repeat(299)}😀끝`, url: 'https://linear.app', description: `${'가'.repeat(699)}😀끝` }],
+      'linear.app'
+    );
+    expect(source?.title).toBe('가'.repeat(299));
+    expect(source?.snippet).toBe('가'.repeat(699));
+    expect(truncateEvidenceText(`${'가'.repeat(299)}😀끝`, 300)).toBe('가'.repeat(299));
+    expect(truncateEvidenceText('가😀끝', 3)).toBe('가😀');
+  });
+
   it('같은 URL의 빈 요약을 후속 발췌로 채우고 중복 없이 인용할 수 있게 보존한다', () => {
     const raw = [
       { title: '공식', url: 'https://linear.app/features/', description: '  ' },
