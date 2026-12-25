@@ -50,7 +50,11 @@ type HtmlNode = DefaultTreeAdapterTypes.ChildNode;
 type HtmlParent = DefaultTreeAdapterTypes.ParentNode;
 type HtmlElement = DefaultTreeAdapterTypes.Element;
 type MarkdownPart = string | { inlineCode: string };
-type MarkdownContext = { mentionUrls?: ReadonlyMap<string, string>; locale: PublicLocale; mode?: 'inline' | 'table' };
+type MarkdownContext = {
+  mentionUrls?: ReadonlyMap<string, string>;
+  locale: PublicLocale;
+  mode?: 'inline' | 'heading' | 'table';
+};
 
 const htmlBlockTags = new Set([
   'p',
@@ -102,6 +106,12 @@ function externalMarkdownLink(rawUrl: string | null | undefined, title?: string 
 function trimMarkdownBlock(content: string): string {
   // A hard break at the end of a Markdown block cannot form a line break.
   return content.replace(/(?:\\\n[ \t]*)+$/, '').trim();
+}
+
+/** Markdown reads a marker next to a space as plain asterisks, so spaces and breaks stay outside the emphasis. */
+function markdownEmphasis(marker: '*' | '**', content: string): string {
+  const [, before = '', body = '', after = ''] = /^((?:\\\n|\s)*)([\s\S]*?)((?:\\\n|\s)*)$/.exec(content) ?? [];
+  return body ? `${before}${marker}${body}${marker}${after}` : content;
 }
 
 function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext): string {
@@ -452,7 +462,8 @@ function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownP
       return destination ? `![${alt}](${destination})` : alt;
     }
     case 'br':
-      return '\\\n';
+      // A heading is one line; a break inside it would push the rest out as a paragraph.
+      return context.mode === 'heading' ? ' ' : '\\\n';
     case 'blockquote':
       return `\n\n${trimMarkdownBlock(renderMarkdownChildren(node, context))
         .split('\n')
@@ -460,15 +471,16 @@ function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownP
         .join('\n')}\n\n`;
     case 'strong':
     case 'b':
-      return `**${renderMarkdownChildren(node, inlineContext)}**`;
+      return markdownEmphasis('**', renderMarkdownChildren(node, inlineContext));
     case 'em':
     case 'i':
-      return `*${renderMarkdownChildren(node, inlineContext)}*`;
+      return markdownEmphasis('*', renderMarkdownChildren(node, inlineContext));
     case 'td':
     case 'th':
       return `${renderMarkdownChildren(node, context)} `;
     default:
-      if (/^h[1-6]$/.test(tag)) return `\n\n### ${trimMarkdownBlock(renderMarkdownChildren(node, inlineContext))}\n\n`;
+      if (/^h[1-6]$/.test(tag))
+        return `\n\n### ${trimMarkdownBlock(renderMarkdownChildren(node, { ...context, mode: 'heading' }))}\n\n`;
       if (htmlBlockTags.has(tag)) {
         return `\n\n${trimMarkdownBlock(renderMarkdownChildren(node, context))}\n\n`;
       }
@@ -614,7 +626,7 @@ export function buildProductMarkdown(params: {
   }
 
   if (product.tags && product.tags.length > 0) {
-    lines.push('', `Tags: ${product.tags.map(t => escapeMarkdown(t.name)).join(', ')}`);
+    lines.push('', `Tags: ${product.tags.map(t => markdownText(t.name)).join(', ')}`);
   }
 
   if (product.description) {
@@ -625,8 +637,8 @@ export function buildProductMarkdown(params: {
     lines.push('', isKo ? '## 주요 기능' : '## Features', '');
     for (const feat of product.features) {
       const emojiPrefix = feat.emoji ? `${feat.emoji} ` : '';
-      const summaryText = feat.summary ? `: ${escapeMarkdown(feat.summary)}` : '';
-      lines.push(`- ${emojiPrefix}**${escapeMarkdown(feat.name)}**${summaryText}`);
+      const summaryText = feat.summary ? `: ${markdownText(feat.summary)}` : '';
+      lines.push(`- ${emojiPrefix}**${markdownText(feat.name)}**${summaryText}`);
     }
   }
 
@@ -918,10 +930,10 @@ export function buildMagazineMarkdown(params: {
   const { locale, magazine, featuredProducts } = params;
   const canonicalUrl = magazineCanonicalUrl(magazine.slug);
 
-  const lines: string[] = [`# ${escapeMarkdown(magazine.title)}`, '', `Canonical URL: ${canonicalUrl}`];
+  const lines: string[] = [`# ${markdownText(magazine.title)}`, '', `Canonical URL: ${canonicalUrl}`];
 
   if (magazine.authorName) {
-    lines.push(`Author: ${escapeMarkdown(magazine.authorName)}`);
+    lines.push(`Author: ${markdownText(magazine.authorName)}`);
   }
 
   if (magazine.publishedAt) {
@@ -943,7 +955,7 @@ export function buildMagazineMarkdown(params: {
   }
 
   if (featuredProducts?.products.length) {
-    lines.push('', `## ${escapeMarkdown(featuredProducts.title)}`, '');
+    lines.push('', `## ${markdownText(featuredProducts.title)}`, '');
     for (const { name, slug } of featuredProducts.products) {
       const url = absolutePublicUrl(locale, `/products/${encodeURIComponent(slug)}`);
       lines.push(`- [${markdownText(name, { keepNonBreakingSpaces: true })}](${markdownDestination(url)})`);

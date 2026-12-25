@@ -245,6 +245,22 @@ describe('markdown-builder helpers', () => {
       expect(rendered).toBe('<h3><code>&lt;img src=x onerror=alert(1)&gt;</code></h3>\n');
     });
 
+    it('제목 안의 줄바꿈이 제목을 끊지 않는다', () => {
+      const rendered = new MarkdownIt().render(
+        htmlToMarkdown('<h2>빠르게<br><strong>시작<br>하기</strong></h2><p>본문</p>')
+      );
+      expect(rendered).toBe('<h3>빠르게 <strong>시작 하기</strong></h3>\n<p>본문</p>\n');
+    });
+
+    it.each([
+      ['<p><strong>장점 </strong>빠릅니다</p>', '<p><strong>장점</strong> 빠릅니다</p>'],
+      ['<p>이 서비스는<em> 무료</em>입니다</p>', '<p>이 서비스는 <em>무료</em>입니다</p>'],
+      ['<p><strong>요약<br></strong>설명</p>', '<p><strong>요약</strong><br>\n설명</p>'],
+      ['<p>앞<strong> </strong>뒤</p>', '<p>앞 뒤</p>'],
+    ])('강조 안쪽 가장자리의 공백이 별표를 드러내지 않는다: %s', (html, expected) => {
+      expect(new MarkdownIt().render(htmlToMarkdown(html)).trim()).toBe(expected);
+    });
+
     it('인라인 부모 안의 블록 코드를 코드와 원래 링크 목적지로 보존한다', () => {
       const html =
         '<h6><a href="https://example.com"><strong><pre><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></pre></strong></a></h6>';
@@ -373,6 +389,28 @@ describe('buildProductAlternativesMarkdown', () => {
     expect(markdown).toContain('**Why we picked it:** &lt;example&gt; &amp; overview');
     expect(markdown).toContain(String.raw`**How it differs:** One workspace \[Separate file\]\(example\)`);
     expect(markdown.match(/Why we picked it/g)).toHaveLength(1);
+  });
+
+  it('태그·기능·매거진 제목과 저자에 든 HTML 모양 글자를 태그로 내보내지 않는다', () => {
+    const product = buildProductMarkdown({
+      locale: 'ko',
+      product: {
+        slug: 'editor',
+        name: 'Editor',
+        tags: [{ name: '<video>' }],
+        features: [{ name: '<dialog> 지원', summary: '<b>굵게</b> 표시' }],
+      },
+    });
+    const magazine = buildMagazineMarkdown({
+      locale: 'ko',
+      magazine: { slug: 'html', title: '<details> 태그 쓰는 법', authorName: '<i>다런</i>' },
+    });
+    const rendered = new MarkdownIt({ html: true }).render(`${product}\n\n${magazine}`);
+    expect(rendered).not.toMatch(/<(?:video|dialog|b|details|i)>/);
+    expect(rendered).toContain('&lt;video&gt;');
+    expect(rendered).toContain('<strong>&lt;dialog&gt; 지원</strong>: &lt;b&gt;굵게&lt;/b&gt; 표시');
+    expect(rendered).toContain('<h1>&lt;details&gt; 태그 쓰는 법</h1>');
+    expect(rendered).toContain('&lt;i&gt;다런&lt;/i&gt;');
   });
 
   it('대안 서비스 목록과 canonical URL을 생성한다', () => {
