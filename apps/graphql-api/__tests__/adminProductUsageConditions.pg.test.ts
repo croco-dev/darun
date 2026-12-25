@@ -235,14 +235,14 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
     expect((await run(candidateReview, variables)).data).toEqual(reviewed.data);
   });
 
-  it('검색 근거의 길이 제한에서 잘린 유니코드도 생성 당시 값 그대로 저장하고 조회한다', async () => {
-    const prefix = '가'.repeat(119);
+  it('이전 조사에 반쪽만 남은 이모지가 있어도 생성 당시 값 그대로 저장하고 조회한다', async () => {
+    const title = '가'.repeat(119) + '\ud83d';
     const result = JSON.stringify({
       version: 1,
       sources: [
         {
           id: 'unicode',
-          title: prefix + '😀',
+          title,
           snippet: '검토에 사용한 검색 결과',
           hostname: 'example.test',
           url: 'https://example.test/research',
@@ -258,9 +258,7 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
     expect(reviewed.data).toMatchObject({
       productDescriptionCandidateReview: {
         snapshot: {
-          evidence: expect.arrayContaining([
-            { id: 'research:unicode', kind: 'research', text: null, title: prefix + '\ud83d' },
-          ]),
+          evidence: expect.arrayContaining([{ id: 'research:unicode', kind: 'research', text: null, title }]),
         },
       },
     });
