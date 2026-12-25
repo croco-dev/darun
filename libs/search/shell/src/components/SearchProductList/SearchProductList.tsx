@@ -86,7 +86,7 @@ function SearchProductMatches({ query, locale }: { query: string; locale: string
   // The notices often load while the results are still hydrating. An urgent prop change would make React drop the
   // server-rendered results and show the skeleton, so the results receive it as a deferred one.
   const emptyState = useDeferredValue<EmptyProductSearchState>(
-    loading ? 'loading' : error || notices?.length ? 'hidden' : 'no-matches'
+    loading ? 'loading' : notices?.length ? 'hidden' : 'no-matches'
   );
 
   return (

@@ -68,7 +68,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   let root: Root;
   let container: HTMLDivElement;
   let client: ApolloClient;
-  let notices: { slug: string; name: string }[];
+  let notices: { slug: string; name: string }[] | null;
   const requests: {
     name: string;
     query?: string;
@@ -88,6 +88,10 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
         operation =>
           new Observable(observer => {
             if (operation.operationName === 'SearchDiscontinuationNotices') {
+              if (!notices) {
+                observer.error(new Error('private network failure'));
+                return;
+              }
               observer.next({ data: { searchProductDiscontinuationNotices: notices } });
               observer.complete();
               return;
@@ -177,6 +181,21 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     const lookup = requests.find(request => request.name === 'LookupOfficialUrl');
     expect(lookup?.query).toBe('https://notion.so');
     expect(container.querySelector<HTMLInputElement>('input[inputmode=url]')?.value).toBe('https://notion.so');
+  });
+
+  it.each(['notion.so?ref=1', 'notion.so#pricing', 'localhost.dev:8080/app'])(
+    '경로 없이 물음표·샵·포트가 붙은 주소도 조회한다: %s',
+    async query => {
+      await render(0, query);
+      expect(requests.find(request => request.name === 'LookupOfficialUrl')?.query).toBe(`https://${query}`);
+    }
+  );
+
+  it('종료 안내를 읽지 못해도 결과가 없다고 알리고 다음 방법을 보여 준다', async () => {
+    notices = null;
+    await render();
+    expect(container.textContent).toContain('list.discontinuationError');
+    expectStaticResults();
   });
 
   it.each([
