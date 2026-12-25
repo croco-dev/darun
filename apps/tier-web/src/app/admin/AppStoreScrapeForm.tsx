@@ -24,7 +24,7 @@ export function AppStoreScrapeForm() {
   const [isAdding, startAdding] = useTransition();
   const router = useRouter();
   const [preview, previewAction, isSearching] = useActionState(
-    async (previousState: AppStorePreviewState, formData: FormData) => {
+    async (previousState: AppStorePreviewState, formData: FormData): Promise<AppStorePreviewState> => {
       setSelectedIds(new Set());
       setAddResult(null);
       try {
