@@ -656,10 +656,12 @@ function RegisteredFeatureRows({
   const [first, second] = use(pending);
   // With one side unknown, an empty cell would read as a missing feature.
   if (!first || !second) return null;
-  const [left, right] = [first, second].map(column =>
-    column.features.filter(feature => !shownFeatureIds.has(feature.id))
-  );
-  const { shared, leftOnly, rightOnly } = pairFeaturesByName(left, right);
+  // Pair before leaving out shown features: one side of a pair may already appear under a criterion.
+  const pairs = pairFeaturesByName(first.features, second.features);
+  const isUnshown = (feature: { id: string }) => !shownFeatureIds.has(feature.id);
+  const shared = pairs.shared.filter(pair => isUnshown(pair.left) || isUnshown(pair.right));
+  const leftOnly = pairs.leftOnly.filter(isUnshown);
+  const rightOnly = pairs.rightOnly.filter(isUnshown);
   const describe = (feature: { summary?: string | null }) => feature.summary || labels.available;
   // Two copies of the same sentence hold no difference, so those pairs are read once in a row of their own.
   const same = shared.filter(

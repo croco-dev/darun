@@ -250,6 +250,31 @@ it('puts features with the same name in one row and lists the rest under the ser
   }
 });
 
+it('does not call a feature one-sided when a criterion row already shows it for the other service', async () => {
+  featureComparison.current = [
+    {
+      criterionId: 'c1',
+      label: '협업',
+      definition: '함께 쓰기',
+      features: [{ id: 'a1', name: 'Share', summary: null }],
+    },
+  ];
+  columns[product1.slug] = { links: [], features: [{ id: 'a1', name: 'Share', summary: null }] };
+  columns[product2.slug] = { links: [], features: [{ id: 'b1', name: 'share', summary: 'Share spaces' }] };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+    expect(markup).not.toContain('compare-row-registered-features');
+    expect(rowHeaders(markup)).toContain('기능 · Share');
+    expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-2"[^>]*>Share spaces</);
+  } finally {
+    featureComparison.current = [];
+    delete columns[product1.slug];
+    delete columns[product2.slug];
+  }
+});
+
 it('reads a feature both services describe in the same words once instead of twice', async () => {
   columns[product1.slug] = {
     links: [],
