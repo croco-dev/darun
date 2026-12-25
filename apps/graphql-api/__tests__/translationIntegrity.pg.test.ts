@@ -20,7 +20,7 @@ import {
 } from '@darun/translation-domain';
 import { TranslationJobService } from '@darun/translation-service';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
-import type { LlmClient } from '@darun/utils-llm';
+import { JOB_MAX_ATTEMPTS, type LlmClient } from '@darun/utils-llm';
 import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -1909,8 +1909,15 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       await db.update(magazines).set({ content: changed }).where(eq(magazines.id, fixture.entityId));
     else await db.update(products).set({ description: changed }).where(eq(products.id, fixture.entityId));
     const job = await jobs.createJob(fixture);
-    await referenceService(failure).executeTranslationJob(job.id, fixture);
-    expect((await jobs.findJobById(job.id))?.status).toBe('failed');
+    const attempts = failure === 'reviewer failure' ? 1 : JOB_MAX_ATTEMPTS;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      await db
+        .update(translationJobs)
+        .set({ runNotBefore: new Date(0) })
+        .where(eq(translationJobs.id, job.id));
+      await referenceService(failure).executeTranslationJob(job.id, fixture);
+      expect((await jobs.findJobById(job.id))?.status).toBe(attempt < attempts ? 'pending' : 'failed');
+    }
     expect(await repository.findByEntity({ ...fixture, locale: 'en' })).toEqual(prior);
     expect(
       await repository.findByEntity({
