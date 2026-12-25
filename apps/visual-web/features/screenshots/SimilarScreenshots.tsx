@@ -70,17 +70,23 @@ async function rankScreenshots(
   let best: Result[] = [];
   let checked = 0;
   let skipped = 0;
-  for await (const { cards, totalCount } of publicPages(client, signal)) {
-    for (let i = 0; i < cards.length; i += 4) {
-      setMessage(`공개 화면 ${totalCount}개 중 ${checked}개 확인 중…`);
-      const batch = await Promise.all(cards.slice(i, i + 4).map(card => compareCard(card, reference, signal)));
-      signal.throwIfAborted();
-      const matches = batch.filter(match => match !== null);
-      checked += batch.length;
-      skipped += batch.length - matches.length;
-      best = [...best, ...matches].sort((a, b) => b.score - a.score).slice(0, 12);
+  try {
+    for await (const { cards, totalCount } of publicPages(client, signal)) {
+      for (let i = 0; i < cards.length; i += 4) {
+        setMessage(`공개 화면 ${totalCount}개 중 ${checked}개 확인 중…`);
+        const batch = await Promise.all(cards.slice(i, i + 4).map(card => compareCard(card, reference, signal)));
+        signal.throwIfAborted();
+        const matches = batch.filter(match => match !== null);
+        checked += batch.length;
+        skipped += batch.length - matches.length;
+        best = [...best, ...matches].sort((a, b) => b.score - a.score).slice(0, 12);
+      }
+      setResults(best);
     }
-    setResults(best);
+  } catch (error) {
+    if (signal.aborted || !best.length) throw error;
+    setMessage(`일부 화면을 불러오지 못해 ${checked}개까지만 비교했어요. 파일을 다시 선택하면 처음부터 비교해요.`);
+    return;
   }
   if (!signal.aborted) setMessage(resultMessage(best.length, skipped));
 }
