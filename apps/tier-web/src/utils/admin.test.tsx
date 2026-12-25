@@ -5,7 +5,7 @@ import { AuthSessionMissingError } from '@supabase/supabase-js';
 import { DynamicServerError } from 'next/dist/client/components/hooks-server-context';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkIsAdmin, requireAdmin } from './admin';
+import { checkIsAdmin } from './admin';
 
 const fixture = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -85,11 +85,9 @@ describe('관리자 권한 조회와 장애 복구', () => {
 
   it('정상 관리자만 허용하고 비관리자와 없는 프로필은 차단한다', async () => {
     expect(await checkIsAdmin()).toBe(true);
-    await expect(requireAdmin()).resolves.toBeDefined();
     for (const data of [{ id: 'member', is_admin: false }, null]) {
       fixture.profile.mockResolvedValue({ data, error: null });
       expect(await checkIsAdmin()).toBe(false);
-      await expect(requireAdmin()).rejects.toThrow('REDIRECT:/');
     }
   });
 
@@ -99,7 +97,6 @@ describe('관리자 권한 조회와 장애 복구', () => {
       error: new AuthSessionMissingError(),
     });
     expect(await checkIsAdmin()).toBe(false);
-    await expect(requireAdmin()).rejects.toThrow('REDIRECT:/');
     expect(fixture.profile).not.toHaveBeenCalled();
   });
 
@@ -117,7 +114,6 @@ describe('관리자 권한 조회와 장애 복구', () => {
     else fixture.profile.mockRejectedValue(new Error(providerFailure.message));
 
     await expect(checkIsAdmin()).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
-    await expect(requireAdmin()).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     expect(fixture.redirect).not.toHaveBeenCalled();
     expect(fixture.write).not.toHaveBeenCalled();
     expect(fixture.rpc).not.toHaveBeenCalled();
@@ -190,8 +186,18 @@ describe('관리자 권한 조회와 장애 복구', () => {
 
   it('같은 이메일의 다른 UID에는 관리자 티어 변경 권한을 주지 않는다', async () => {
     fixture.getUser.mockResolvedValue({ data: { user: { id: 'other', email: 'admin@example.invalid' } }, error: null });
-    await expect(updateTier('app-1', 2, null, '')).rejects.toThrow('REDIRECT:/');
+    await expect(updateTier('app-1', 2, null, '')).resolves.toMatchObject({ status: 'denied' });
     expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
+  it('로그인이 만료된 티어 변경과 앱 삭제는 화면을 옮기지 않고 이유를 돌려준다', async () => {
+    fixture.getUser.mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() });
+    const denied = { status: 'denied', message: expect.stringContaining('로그인이 만료되었습니다') };
+    await expect(updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편')).resolves.toEqual(denied);
+    await expect(deleteApp('app-1')).resolves.toEqual(denied);
+    expect(fixture.redirect).not.toHaveBeenCalled();
+    expect(fixture.rpc).not.toHaveBeenCalled();
+    expect(fixture.write).not.toHaveBeenCalled();
   });
 
   it('장애 복구 후 같은 티어 변경은 확인된 관리자로 한 번만 저장한다', async () => {

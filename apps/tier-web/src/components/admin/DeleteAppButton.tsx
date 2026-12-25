@@ -5,6 +5,8 @@ import { Notice } from '@/components/Notice';
 import { Button, Dialog, Loader2, Trash2, useToast } from '@darun/ui';
 import { useId, useState } from 'react';
 
+const DELETE_FAILED = '앱을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+
 interface DeleteAppButtonProps {
   appId: string;
   appName: string;
@@ -13,27 +15,31 @@ interface DeleteAppButtonProps {
 export function DeleteAppButton({ appId, appName }: DeleteAppButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const { addToast } = useToast();
   const titleId = useId();
 
   const close = () => {
     if (isDeleting) return;
     setIsOpen(false);
-    setFailed(false);
+    setFailure(null);
   };
 
   const handleDelete = async () => {
     setIsDeleting(true);
-    setFailed(false);
+    setFailure(null);
     try {
-      await deleteApp(appId);
+      const outcome = await deleteApp(appId);
+      if (outcome.status === 'denied') {
+        setFailure(outcome.message);
+        return;
+      }
       setIsOpen(false);
       addToast(`‘${appName}’ 앱을 삭제했습니다.`, 'success');
     } catch (error) {
       console.error('Failed to delete app:', error);
       // The modal sits above the toast layer, so the failure is shown inside the dialog.
-      setFailed(true);
+      setFailure(DELETE_FAILED);
     } finally {
       setIsDeleting(false);
     }
@@ -58,9 +64,9 @@ export function DeleteAppButton({ appId, appName }: DeleteAppButtonProps) {
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             이 앱의 티어와 메모도 함께 삭제되며, 삭제한 뒤에는 되돌릴 수 없습니다.
           </p>
-          {failed && (
+          {failure && (
             <Notice tone="error" className="mt-3">
-              앱을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.
+              {failure}
             </Notice>
           )}
           <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">

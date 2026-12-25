@@ -96,7 +96,7 @@ describe('관리자 티어 선택값', () => {
     expectTier(2);
     expect(trigger().getAttribute('aria-label')).toBe('Calendar 티어');
 
-    const request = Promise.withResolvers<void>();
+    const request = Promise.withResolvers<{ status: 'saved' }>();
     fixture.updateTier.mockReturnValueOnce(request.promise);
     await choose(1);
     expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith(
@@ -109,14 +109,14 @@ describe('관리자 티어 선택값', () => {
     expect(trigger().disabled).toBe(true);
     expect(status()).toBe('저장 중…');
     await render(1);
-    await act(async () => request.resolve());
+    await act(async () => request.resolve({ status: 'saved' }));
     expectTier(1);
     expect(trigger().disabled).toBe(false);
     expect(status()).toBe('저장됨');
   });
 
   it('저장 중 도착한 다른 서버 티어를 늦은 성공 응답이 되돌리지 않는다', async () => {
-    const request = Promise.withResolvers<void>();
+    const request = Promise.withResolvers<{ status: 'saved' }>();
     fixture.updateTier.mockReturnValueOnce(request.promise);
     await render(1);
     await choose(3);
@@ -124,13 +124,13 @@ describe('관리자 티어 선택값', () => {
     await render(2);
     expectTier(3);
     expect(trigger().disabled).toBe(true);
-    await act(async () => request.resolve());
+    await act(async () => request.resolve({ status: 'saved' }));
     expectTier(2);
     expect(trigger().disabled).toBe(false);
   });
 
   it('성공 직후의 서버 재검증과 티어 없음도 선택값과 일치한다', async () => {
-    fixture.updateTier.mockResolvedValueOnce(undefined);
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
     await render(1);
     await choose(3);
     await render(3);
@@ -147,7 +147,7 @@ describe('관리자 티어 선택값', () => {
   });
 
   it('실패하면 최신 서버 티어와 오류를 유지하고 다시 선택할 수 있다', async () => {
-    const request = Promise.withResolvers<void>();
+    const request = Promise.withResolvers<{ status: 'saved' }>();
     fixture.updateTier.mockReturnValueOnce(request.promise);
     await render(1);
     await choose(3);
@@ -159,7 +159,7 @@ describe('관리자 티어 선택값', () => {
     expect(container.textContent).not.toContain('fixture-only failure');
     expect(trigger().disabled).toBe(false);
 
-    fixture.updateTier.mockResolvedValueOnce(undefined);
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
     await choose(1);
     await render(1);
     expectTier(1);
@@ -170,8 +170,22 @@ describe('관리자 티어 선택값', () => {
     ]);
   });
 
+  it('로그인이 만료되면 이유를 알리고 고른 티어의 공개 사유를 그대로 둔다', async () => {
+    fixture.updateTier.mockResolvedValueOnce({ status: 'denied', message: '로그인이 만료되었습니다.' });
+    await render(1);
+    await choose(3);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('로그인이 만료되었습니다.');
+    expect(container.querySelector('textarea')?.value).toBe('검색 개선');
+    expectTier(1);
+
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await act(async () => container.querySelector('form')!.requestSubmit());
+    expect(fixture.updateTier).toHaveBeenLastCalledWith('calendar-app', 3, { tier: 1, assigned_at: null }, '검색 개선');
+    expect(status()).toBe('저장됨');
+  });
+
   it('일반 목록에서는 저장 성공을 행 안에만 표시하고 알림을 띄우지 않는다', async () => {
-    fixture.updateTier.mockResolvedValueOnce(undefined);
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
     await render(0);
     await choose(2);
     expect(status()).toBe('저장됨');
@@ -201,14 +215,14 @@ describe('검토 전 목록', () => {
   });
 
   it('행이 목록에서 빠져도 남는 알림으로 저장 결과를 알린다', async () => {
-    fixture.updateTier.mockResolvedValueOnce(undefined);
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
     await render(null, {});
     await choose(3);
     expect(fixture.addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 3티어로 정했습니다.', 'success');
   });
 
   it('검토 전 앱은 선택할 수 없는 검토 전 값으로 보이고, 티어 없음도 판정으로 저장한다', async () => {
-    fixture.updateTier.mockResolvedValueOnce(undefined);
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
     await render(null, {});
     expect(trigger().value).toBe('');
     expect(trigger().selectedOptions[0].textContent).toBe('검토 전');

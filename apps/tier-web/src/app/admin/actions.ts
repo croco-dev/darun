@@ -1,6 +1,6 @@
 'use server';
 
-import { AdminAccessError, getAdminAccess, requireAdmin } from '@/utils/admin';
+import { AdminAccessError, getAdminAccess } from '@/utils/admin';
 import { createAdminClient, createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
@@ -11,16 +11,26 @@ import {
   parseAppStoreKeyword,
 } from './app-store-search';
 
+type AdminDenied = { status: 'denied'; message: string };
+
+/** Explains a refusal in place; redirecting would throw away what the admin has typed on the page. */
+function denialMessage(status: 'signed-out' | 'forbidden'): string {
+  return status === 'signed-out'
+    ? '로그인이 만료되었습니다. 새 탭에서 다시 로그인한 뒤 이 화면에서 다시 시도해 주세요.'
+    : '관리자만 할 수 있습니다. 관리자 계정으로 로그인했는지 확인해 주세요.';
+}
+
 export async function updateTier(
   appId: string,
   tier: number,
   previous: { tier: number; assigned_at: string | null } | null,
   reason: string
-) {
+): Promise<{ status: 'saved' } | AdminDenied> {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
     throw new Error('티어는 0부터 3까지의 정수여야 합니다.');
   }
-  const admin = await requireAdmin();
+  const access = await getAdminAccess();
+  if (access.status !== 'admin') return { status: 'denied', message: denialMessage(access.status) };
   const trimmed = reason.trim();
   if (previous && previous.tier !== tier && (!trimmed || trimmed.length > 160)) {
     throw new Error('공개할 변경 이유를 160자 이내로 입력해 주세요.');
@@ -28,7 +38,7 @@ export async function updateTier(
   const supabase = await createAdminClient();
   const { error } = await supabase.rpc('assign_app_tier', {
     p_app: appId,
-    p_admin: admin.id,
+    p_admin: access.admin.id,
     p_tier: tier,
     p_previous: previous?.tier ?? null,
     p_assigned_at: previous?.assigned_at ?? null,
@@ -43,6 +53,7 @@ export async function updateTier(
   revalidatePath('/');
   revalidatePath('/apps');
   revalidatePath('/apps/[id]', 'page');
+  return { status: 'saved' };
 }
 
 export type AppStoreCandidate = AppStoreApp & { registered: boolean };
@@ -52,13 +63,9 @@ export type AppStorePreviewState =
   | { status: 'error'; message: string }
   | { status: 'results'; keyword: string; apps: AppStoreCandidate[] };
 
-/** Explains a refusal in place; redirecting would throw away what the admin has typed on the page. */
 async function getAdminDenial(): Promise<string | null> {
   const { status } = await getAdminAccess();
-  if (status === 'admin') return null;
-  return status === 'signed-out'
-    ? '로그인이 만료되었습니다. 새 탭에서 다시 로그인한 뒤 이 화면에서 다시 시도해 주세요.'
-    : '관리자만 할 수 있습니다. 관리자 계정으로 로그인했는지 확인해 주세요.';
+  return status === 'admin' ? null : denialMessage(status);
 }
 
 const APP_STORE_SEARCH_FAILED = '앱 스토어 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.';
@@ -181,7 +188,7 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
   }
 }
 
-export type UpdateAppMemoResult = { status: 'saved'; content: string } | { status: 'denied'; message: string };
+export type UpdateAppMemoResult = { status: 'saved'; content: string } | AdminDenied;
 
 export async function updateAppMemo(appId: string, content: string): Promise<UpdateAppMemoResult> {
   const denial = await getAdminDenial();
@@ -210,8 +217,9 @@ export async function updateAppMemo(appId: string, content: string): Promise<Upd
   return { status: 'saved', content: trimmedContent };
 }
 
-export async function deleteApp(appId: string) {
-  await requireAdmin();
+export async function deleteApp(appId: string): Promise<{ status: 'deleted' } | AdminDenied> {
+  const denial = await getAdminDenial();
+  if (denial) return { status: 'denied', message: denial };
   const supabase = await createClient();
 
   const { error } = await supabase.from('apps').delete().eq('id', appId);
@@ -226,4 +234,5 @@ export async function deleteApp(appId: string) {
   revalidatePath('/');
   revalidatePath('/apps');
   revalidatePath('/apps/[id]', 'page');
+  return { status: 'deleted' };
 }
