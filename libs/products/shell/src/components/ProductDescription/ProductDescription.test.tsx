@@ -101,6 +101,27 @@ describe('ProductDescription', () => {
     expect(container.querySelectorAll('li')).toHaveLength(1);
   });
 
+  it.each(['Consistent design', 'Console access', 'Prospects', 'Prospering teams'])(
+    'does not highlight "%s", which only starts with the letters of a label',
+    title => {
+      act(() => {
+        root?.render(<ProductDescription.ViewComponent description={`<h2>${title}</h2><ul><li>Item</li></ul>`} />);
+      });
+      expect(container.querySelector('[data-highlight]')).toBeNull();
+    }
+  );
+
+  it.each([
+    ['Pros and highlights', 'recommend'],
+    ['Cons:', 'regret'],
+    ['장점은 이렇습니다', 'recommend'],
+  ])('still highlights "%s"', (title, kind) => {
+    act(() => {
+      root?.render(<ProductDescription.ViewComponent description={`<h2>${title}</h2><ul><li>Item</li></ul>`} />);
+    });
+    expect(container.querySelector(`[data-highlight="${kind}"]`)).not.toBeNull();
+  });
+
   it('ends an unlisted highlight at a top-level rule or the next heading', () => {
     act(() => {
       root?.render(

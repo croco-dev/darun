@@ -35,7 +35,7 @@ gql`
 export function officialUrlFromInput(value: string) {
   const trimmed = value.trim();
   if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
-  if (/^[\p{L}\d-]+(\.[\p{L}\d-]+)*\.[\p{L}]{2,}(\/\S*)?$/u.test(trimmed)) return `https://${trimmed}`;
+  if (/^[\p{L}\d-]+(\.[\p{L}\d-]+)*\.[\p{L}]{2,}(:\d+)?([/?#]\S*)?$/u.test(trimmed)) return `https://${trimmed}`;
   return null;
 }
 
@@ -47,7 +47,7 @@ const FILE_SUFFIXES = new Set(['js', 'jsx', 'ts', 'tsx', 'py', 'rb', 'rs', 'md',
 export function officialUrlFromQuery(query: string) {
   const trimmed = query.trim();
   if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
-  const host = /^[a-z\d-]+(?:\.[a-z\d-]+)*\.([a-z]{2,})(?:\/\S*)?$/i.exec(trimmed);
+  const host = /^[a-z\d-]+(?:\.[a-z\d-]+)*\.([a-z]{2,})(?::\d+)?(?:[/?#]\S*)?$/i.exec(trimmed);
   if (!host || FILE_SUFFIXES.has(host[1].toLowerCase())) return null;
   return `https://${trimmed}`;
 }
