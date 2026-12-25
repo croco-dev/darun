@@ -11,7 +11,7 @@ import {
 import { ProductDescriptionContent } from '@darun/products-shell';
 import { Button, Pencil } from '@darun/ui';
 import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
-import { useReplaceSearchParams, useRouter, usePathname, useSearchParams } from '@darun/utils-router';
+import { useReplaceSearchParams, useRouter, useSearchParams } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
@@ -35,7 +35,6 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   const refreshTranslation = useRefreshTranslationFreshness();
   const refreshProductTranslation = (productId: string) => refreshTranslation({ productId });
   const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
   const replaceParams = useReplaceSearchParams();
   // The page header edits the name and summary in this same editor and asks for it through the address.
@@ -47,12 +46,8 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   };
   const descriptionJobId = params.get('descriptionJobId') ?? undefined;
   const onJobChange = useCallback(
-    (id: string) => {
-      const next = new URLSearchParams(params.toString());
-      next.set('descriptionJobId', id);
-      router.replace(`${pathname}?${next}`, { scroll: false });
-    },
-    [params, pathname, router]
+    (id: string) => replaceParams(search => search.set('descriptionJobId', id)),
+    [replaceParams]
   );
   const draftStateError = contentDraft.error && (
     <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
