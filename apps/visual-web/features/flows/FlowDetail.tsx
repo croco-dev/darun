@@ -112,10 +112,11 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     () => (activeStepNumber < end ? () => goToStep(activeStepNumber + 1) : null),
     [activeStepNumber, goToStep, end]
   );
+  // The zoomed viewer handles the keys itself.
+  const canMoveByKey = !studying && zoomedFlowId !== detail?.id;
   useArrowKeyNavigation({
-    onPrevious: studying ? null : goToPreviousStep,
-    onNext: studying ? null : goToNextStep,
-    allowedDialogLabelledBy: FLOW_ZOOM_HEADING_ID,
+    onPrevious: canMoveByKey ? goToPreviousStep : null,
+    onNext: canMoveByKey ? goToNextStep : null,
   });
   const swipe = useSwipeNavigation({ onPrevious: goToPreviousStep, onNext: goToNextStep });
 
