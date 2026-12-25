@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@darun/ui';
+import { cn, getMonogram } from '@darun/ui';
 import { useEffect, useRef, useState } from 'react';
 
 const sizeClassNames = {
@@ -60,7 +60,7 @@ export function AppIcon({ src, name, alt = '', size = 'md', lazy = false }: AppI
         'flex select-none items-center justify-center bg-muted font-semibold text-muted-foreground'
       )}
     >
-      {name.trim().charAt(0).toUpperCase()}
+      {getMonogram(name)}
     </span>
   );
 }

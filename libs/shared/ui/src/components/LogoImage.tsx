@@ -3,6 +3,7 @@
 import Image, { type ImageProps } from 'next/image';
 import { useState } from 'react';
 import { canOptimizeImage } from '../lib/image-optimization';
+import { getMonogram } from '../lib/monogram';
 import { cn } from '../lib/utils';
 
 type LogoImageProps = Pick<ImageProps, 'alt' | 'width' | 'height' | 'className' | 'aria-hidden'> & {
@@ -20,7 +21,7 @@ export function LogoImage({ src, fallbackSrc, fallbackLabel, ...props }: LogoIma
     setHasError(false);
   }
   const usesFallback = !src || hasError;
-  const monogram = fallbackLabel?.trim().charAt(0).toUpperCase();
+  const monogram = fallbackLabel && getMonogram(fallbackLabel);
 
   if (usesFallback && monogram) {
     return (

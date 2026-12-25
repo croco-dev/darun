@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Calendar, EmptyState, focusRingClassName, PageHeading } from '@darun/ui';
+import { BookOpen, Calendar, EmptyState, focusRingClassName, getMonogram, PageHeading } from '@darun/ui';
 import DOMPurify from 'isomorphic-dompurify';
 import Image from 'next/image';
 import { useEffect, useRef } from 'react';
@@ -55,7 +55,7 @@ export function MagazineArticle({
     target.focus({ preventScroll: true });
   }, [content, showContents]);
   const { authorName, formattedDate, publishedAt } = publication ?? {};
-  const authorInitial = authorName ? authorName.trim().charAt(0).toUpperCase() : null;
+  const authorInitial = authorName ? getMonogram(authorName) : null;
 
   return (
     <>
