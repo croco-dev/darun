@@ -125,3 +125,25 @@ it('pauses adding while memo drafts are unsaved because the list below would ref
   }
   expect(button('선택한 1개 추가').disabled).toBe(false);
 });
+
+it('keeps the page and the keyword when the search request itself is lost', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  previewAppStoreApps.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  expect(input().value).toBe('생산성 앱');
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('다시 시도');
+});
+
+it('keeps the selection when the add request itself is lost', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  await act(async () => checkbox('id3').click());
+  addAppStoreApps.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await act(async () => button('선택한 1개 추가').click());
+  expect(checkbox('id3').checked).toBe(true);
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('다시 시도');
+  expect(push).not.toHaveBeenCalled();
+});
