@@ -213,3 +213,22 @@ it('React가 연결되기 전에 다 받은 이미지도 확대할 수 있다', 
 
   expect(screen.getByRole('button', { name: '확대' })).toBeTruthy();
 });
+
+it.each(['detail', 'step'] as const)('offers a retry for a %s image that failed before React connected', variant => {
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  render(<ScreenshotImage src="/screen-a.png" alt="검색 화면" variant={variant} />);
+  vi.restoreAllMocks();
+
+  expect(screen.getByRole('button', { name: '이미지 다시 시도' })).toBeTruthy();
+});
+
+it('tries the original before giving up on a card image that failed before React connected', () => {
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  render(<ScreenshotImage src="https://res.cloudinary.com/darun/image/upload/v1/screen.png" alt="검색 화면" />);
+  vi.restoreAllMocks();
+
+  const image = screen.getByRole('img', { name: '검색 화면' });
+  expect(image.hasAttribute('srcset')).toBe(false);
+  fireEvent.error(image);
+  expect(screen.getByRole('button', { name: '이미지 다시 시도' })).toBeTruthy();
+});

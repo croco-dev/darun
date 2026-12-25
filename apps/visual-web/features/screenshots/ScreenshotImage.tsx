@@ -45,9 +45,12 @@ function ImageRequest({
   const imageRef = useRef<HTMLImageElement>(null);
   const retryControlRef = useRef<HTMLButtonElement | null>(null);
   const isCard = variant === 'card';
-  // A server-rendered image can finish loading before React listens for its load event.
+  // A server-rendered image can finish loading or fail before React listens for its events.
   useEffect(() => {
-    if (imageRef.current?.complete && imageRef.current.naturalWidth > 0) setStatus('loaded');
+    const image = imageRef.current;
+    if (!image?.complete) return;
+    if (image.naturalWidth > 0) setStatus('loaded');
+    else image.dispatchEvent(new Event('error'));
   }, []);
   const pendingRetry = attempt > 0 && status === 'loading';
   const imageProps = {
