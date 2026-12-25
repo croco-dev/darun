@@ -1,4 +1,5 @@
 import { formatTierParam, parseTierParam, type TierValue } from '@/utils/tier';
+import { normalizeAppsSearchTerm } from '../apps/app-list';
 
 const ADMIN_BASE_PATH = '/admin';
 
@@ -49,7 +50,7 @@ function getSingleParamValue(value: AdminSearchParamValue): string | undefined {
 }
 
 export function normalizeAdminPageState(searchParams: AdminPageSearchParams): AdminPageState {
-  const normalizedQuery = (getSingleParamValue(searchParams.query) ?? '').trim();
+  const normalizedQuery = normalizeAppsSearchTerm(getSingleParamValue(searchParams.query) ?? '');
   const rawPage = getSingleParamValue(searchParams.page);
   const parsedPage = Number.parseInt(rawPage ?? '', 10);
 
@@ -117,7 +118,7 @@ export function buildAdminPageHref({
   sort?: AdminSort;
 }) {
   const params = new URLSearchParams();
-  const normalizedQuery = query?.trim() ?? '';
+  const normalizedQuery = normalizeAppsSearchTerm(query ?? '');
   const normalizedPage = page && page > 1 ? page : 1;
 
   if (normalizedQuery) {

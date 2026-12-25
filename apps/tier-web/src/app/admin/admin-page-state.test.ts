@@ -19,6 +19,12 @@ describe('normalizeAdminPageState', () => {
     });
   });
 
+  test('composes a query typed as separate Hangul letters', () => {
+    const query = '토스'.normalize('NFD');
+    expect(normalizeAdminPageState({ query }).query).toBe('토스');
+    expect(buildAdminPageHref({ query })).toBe(buildAdminPageHref({ query: '토스' }));
+  });
+
   test('ignores array search params', () => {
     expect(normalizeAdminPageState({ query: ['foo'], page: ['3'], filter: ['all'], sort: ['recent'] })).toEqual({
       query: '',

@@ -5,6 +5,7 @@ import { inputClassName } from '@/components/styles';
 import { Button, Search } from '@darun/ui';
 import { usePathname, useRouter, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
+import { normalizeAppsSearchTerm } from '../apps/app-list';
 
 interface AdminSearchInputProps {
   initialQuery: string;
@@ -23,7 +24,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
   const currentQuery = searchParams.get('query') ?? '';
 
   useEffect(() => {
-    const normalizedCurrentQuery = currentQuery.trim();
+    const normalizedCurrentQuery = normalizeAppsSearchTerm(currentQuery);
     const pendingQuery = pendingQueryRef.current;
     pendingQueryRef.current = null;
 
@@ -35,8 +36,8 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
   }, [currentQuery]);
 
   useEffect(() => {
-    const normalizedValue = value.trim();
-    const normalizedCurrentQuery = currentQuery.trim();
+    const normalizedValue = normalizeAppsSearchTerm(value);
+    const normalizedCurrentQuery = normalizeAppsSearchTerm(currentQuery);
 
     if (normalizedValue === normalizedCurrentQuery || unsavedMemoCount > 0) {
       return;
@@ -64,7 +65,8 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     };
   }, [currentQuery, pathname, router, searchParams, unsavedMemoCount, value]);
 
-  const searchBlocked = unsavedMemoCount > 0 && value.trim() !== currentQuery.trim();
+  const searchBlocked =
+    unsavedMemoCount > 0 && normalizeAppsSearchTerm(value) !== normalizeAppsSearchTerm(currentQuery);
 
   return (
     <div>

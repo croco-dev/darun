@@ -50,7 +50,7 @@ export function mapAppListRow(app: AppListRow): AppListItem {
 }
 
 export function normalizeAppsSearchTerm(value: string) {
-  return value.trim();
+  return value.normalize('NFC').trim();
 }
 
 export function escapeAppsSearchQuery(value: string) {
