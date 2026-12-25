@@ -73,8 +73,8 @@ const job = {
 };
 createServer(async (request, response) => {
   if (request.url?.split('?')[0] === '/monitoring') {
-    request.resume();
-    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    // Answering before the whole report has arrived can reset the connection of a large one.
+    request.resume().on('end', () => response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}'));
     return;
   }
   const origin = request.headers.origin;
