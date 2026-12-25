@@ -156,6 +156,34 @@ describe('adding services to compare', () => {
     expect(mockTrack).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      'the tray',
+      () => click(tray()!.querySelector<HTMLButtonElement>('button[aria-label="Name of paper 비교에서 빼기"]')),
+    ],
+    [
+      'another tab',
+      () =>
+        act(() => {
+          localStorage.removeItem(STORAGE_KEY);
+          window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
+        }),
+    ],
+  ])('withdraws the limit notice once %s makes room, and does not bring it back', (_where, makeRoom) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(['paper', 'notes']));
+    render(<Page slugs={['third', 'paper', 'notes']} />);
+    const notice = () => container.querySelector('[data-slug="third"] [role="status"]');
+    click(addButton('third'));
+    expect(notice()).not.toBeNull();
+
+    makeRoom();
+    expect(notice()).toBeNull();
+
+    for (const slug of ['paper', 'notes']) if (!stored()?.includes(slug)) click(addButton(slug));
+    expect(stored()).toHaveLength(2);
+    expect(notice()).toBeNull();
+  });
+
   it('leaves the list unchanged and says so when the browser refuses the write', () => {
     render(<Page slugs={['paper']} />);
     const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {

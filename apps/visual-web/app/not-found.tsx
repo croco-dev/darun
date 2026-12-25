@@ -1,6 +1,9 @@
 import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import type { Metadata } from 'next';
 import { VisualLayout } from './VisualLayout';
+
+export const metadata: Metadata = { title: '페이지를 찾을 수 없어요 — 다른 Visual' };
 
 export default function NotFound() {
   return (

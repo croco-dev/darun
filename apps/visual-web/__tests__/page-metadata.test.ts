@@ -5,6 +5,7 @@ import * as collections from '../app/collections/page';
 import * as comparisons from '../app/comparisons/page';
 import * as flows from '../app/flows/page';
 import * as guides from '../app/guides/page';
+import * as notFound from '../app/not-found';
 import { generateMetadata } from '../app/page';
 import * as saves from '../app/saves/page';
 import * as similar from '../app/similar/page';
@@ -35,4 +36,8 @@ it('화면 유형을 고른 주소의 제목에는 화면 유형의 한국어 �
   expect(metadata.title).toBe('회원가입 화면 모음 — 다른 Visual');
   expect(metadata.openGraph?.title).toBe(metadata.title);
   expect(await generateMetadata({ searchParams: Promise.resolve({ screenType: '없는 유형' }) })).toEqual({});
+});
+
+it('없는 주소의 탭 제목은 홈이 아니라 찾을 수 없음을 알린다', () => {
+  expect(notFound.metadata.title).toBe('페이지를 찾을 수 없어요 — 다른 Visual');
 });

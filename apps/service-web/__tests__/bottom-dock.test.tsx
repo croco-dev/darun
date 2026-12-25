@@ -62,6 +62,32 @@ it('stacks the toasts above the compare tray and the scroll-to-top button above 
   }
 });
 
+it.each([
+  [false, 'smooth'],
+  [true, 'instant'],
+])('moves focus to the top of the content when going back up (reduced motion: %s)', (matches, behavior) => {
+  const scrollTo = vi.fn();
+  vi.stubGlobal('scrollTo', scrollTo);
+  vi.stubGlobal('matchMedia', () => ({ matches }));
+  try {
+    render(
+      <NextIntlClientProvider locale="ko" messages={ko}>
+        <Layout>
+          <a href="/first">첫 링크</a>
+        </Layout>
+      </NextIntlClientProvider>
+    );
+    const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${ko.Layout.scrollToTop}"]`)!;
+    button.focus();
+    button.click();
+
+    expect(document.activeElement?.id).toBe('main-content');
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('publishes the toast stack height while a toast is shown and clears it afterwards', () => {
   const observers: { notify: () => void }[] = [];
   vi.stubGlobal(

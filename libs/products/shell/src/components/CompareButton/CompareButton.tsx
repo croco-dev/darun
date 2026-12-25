@@ -18,7 +18,9 @@ type CompareButtonProps = {
 export const CompareButton = ({ slug, name, source = 'direct', className }: CompareButtonProps) => {
   const t = useTranslations('ProductDetail.compareButton');
   const [notice, setNotice] = useState<'limit' | 'storageError' | null>(null);
-  const isAdded = useCompareList().includes(slug);
+  const comparedSlugs = useCompareList();
+  const isAdded = comparedSlugs.includes(slug);
+  if (notice === 'limit' && comparedSlugs.length < MAX_COMPARE_ITEMS) setNotice(null);
 
   const updateCompareList = (formData: FormData) => {
     const intent = formData.get('intent') === 'remove' ? 'remove' : 'add';
