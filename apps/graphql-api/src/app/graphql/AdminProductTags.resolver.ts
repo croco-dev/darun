@@ -102,7 +102,7 @@ export class AdminProductTagsResolver {
   @Query(() => [TagSearchResult], { name: 'adminProductTagSearch' })
   async search(@Arg('query', () => String) query: string): Promise<TagSearchResult[]> {
     validateText(query, 100);
-    return this.tags.search(query.trim());
+    return this.tags.search(query.normalize('NFC').trim());
   }
 
   @Authorized([AuthRole.Admin])

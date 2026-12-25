@@ -126,7 +126,7 @@ export class ProductDiscontinuationNoticeResolver {
 
   @Query(() => [DiscontinuationProductLink])
   searchProductDiscontinuationNotices(@Arg('query', () => String) query: string) {
-    const name = query.trim();
+    const name = query.normalize('NFC').trim();
     return validText(name, 255) ? this.notices.search(name) : [];
   }
 
