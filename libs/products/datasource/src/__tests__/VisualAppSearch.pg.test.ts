@@ -22,6 +22,10 @@ const fixtures = [
   { id: '526-g', name: '와일드카드 대조', slug: 'literalXYtool' },
   { id: '526-h', name: 'name%_\\literal', slug: 'name-literal' },
   { id: '526-i', name: 'nameXYliteral', slug: 'name-wildcard-control' },
+  { id: '526-j', name: '바다플러스 스토어', slug: 'bada-store' },
+  { id: '526-k', name: '바다 (Bada)', slug: 'ocean', previousNames: ['푸른 물결 (Blue Wave)'] },
+  { id: '526-l', name: '바다 지도 (Bada Map)', slug: 'bada-map' },
+  { id: '526-m', name: '바다지도', slug: 'sea-chart' },
 ];
 const ids = fixtures.map(row => row.id);
 
@@ -111,6 +115,25 @@ suite('Visual 앱 이름·slug 검색 (격리 PostgreSQL 필요)', () => {
     expect(await slugs('calendar', 1)).toHaveLength(1);
     expect(await slugs('%_\\')).toEqual(expect.arrayContaining(['literal%_\\tool', 'name-literal']));
     expect(await slugs('%_\\')).toHaveLength(2);
+  });
+
+  it.each(['바다', 'bada', 'BADA', 'ocean', 'Blue Wave'])(
+    '「한글 (영문)」으로 등록한 이름의 한쪽만 입력해도 그 서비스를 맨 앞에 둔다: %s',
+    async query => {
+      const [first] = await repo.findPublishedByName(query, 24);
+      expect(first?.slug).toBe('ocean');
+    }
+  );
+
+  it.each([
+    ['바다지도', ['sea-chart', 'bada-map']],
+    ['바다 지도', ['bada-map', 'sea-chart']],
+    ['ba da', ['ocean']],
+    ['푸른물결', ['ocean']],
+    ['달력도구', ['calendar-tool']],
+  ])('띄어쓰기가 달라도 찾고 똑같이 적은 이름을 먼저 둔다: %s', async (query, expected) => {
+    const matched = await repo.findPublishedByName(query, 24);
+    expect(matched.map(product => product.slug).slice(0, expected.length)).toEqual(expected);
   });
 
   it('공개·화면 존재 조건과 내림차순 페이지 경계를 목록·전체 건수에 유지한다', async () => {

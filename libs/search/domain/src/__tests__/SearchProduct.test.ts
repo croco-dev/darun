@@ -48,6 +48,31 @@ describe('SearchProduct', () => {
     expect(candidates.map(p => p.votes)).toEqual([900, 0]);
   });
 
+  it.each([
+    ['바다', '바다 (Bada)'],
+    ['bada', '바다 (Bada)'],
+    ['ocean', '바다 (Bada)'],
+    ['푸른 물결', '바다 (Bada)'],
+    ['바다지도', '바다 지도'],
+  ])('이름이 검색어와 같은 서비스를 점수가 높은 다른 서비스보다 먼저 둔다: %s', async (query, expected) => {
+    const popular = new SearchableProduct({
+      ...createProduct('popular', 9),
+      name: '바다플러스 스토어',
+      createdAt: NOW,
+    });
+    const named = new SearchableProduct({
+      ...createProduct('named', 1),
+      slug: 'ocean',
+      name: '바다 (Bada)',
+      previousNames: ['푸른 물결'],
+    });
+    const spaced = new SearchableProduct({ ...createProduct('spaced', 1), name: '바다 지도' });
+    const useCase = createUseCase(createRepository([popular, named, spaced]));
+
+    expect((await useCase.execute({ query }))[0]?.name).toBe(expected);
+    expect((await useCase.execute({ query: '스토어' }))[0]?.name).toBe('바다플러스 스토어');
+  });
+
   it('자모가 나뉜 한글 검색어도 합쳐진 글자로 찾는다', async () => {
     const repository = createRepository([createProduct('a', 5)]);
 

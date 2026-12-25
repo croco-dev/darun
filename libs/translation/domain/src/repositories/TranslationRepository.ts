@@ -26,6 +26,17 @@ export interface UpsertTranslationParams {
   promptVersion: string;
 }
 
+export interface ProductNameLookup {
+  name: string;
+  locale: string;
+  limit: number;
+}
+
+export interface ProductNameMatch {
+  entityId: string;
+  exact: boolean;
+}
+
 export interface TranslationRepository {
   findOne(params: {
     entityType: string;
@@ -42,6 +53,8 @@ export interface TranslationRepository {
     }>;
   }): Promise<TranslationRow[]>;
   findProductOverrides(entities: Array<{ entityId: string; field: string }>): Promise<ProductTranslationOverride[]>;
+  /** Public products whose name reads like this in the locale; `exact` ones carry that very name and come first. */
+  findProductsByName(params: ProductNameLookup): Promise<ProductNameMatch[]>;
   upsert(params: UpsertTranslationParams): Promise<TranslationRow>;
   upsertMany(rows: UpsertTranslationParams[]): Promise<TranslationRow[]>;
   findByEntity(params: { entityType: string; entityId: string; locale: string }): Promise<TranslationRow[]>;

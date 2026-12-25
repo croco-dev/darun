@@ -13,7 +13,7 @@ import {
   productIdempotencyKeyConflict,
 } from '@darun/products-domain';
 import { containsPattern, Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, count, desc, eq, gt, ilike, inArray, lt, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, inArray, lt, ne, notIlike, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
 import { ulid } from 'ulid';
@@ -28,6 +28,7 @@ import { beginProductContentWrite } from './productContentSync';
 import { publicProduct } from './publicProduct';
 import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
+import { searchWords } from './searchWords';
 import { writeVisualSave } from './writeVisualSave';
 
 type FlowRow = typeof productFlows.$inferSelect;
@@ -36,9 +37,9 @@ type ScreenshotRow = typeof productScreenshots.$inferSelect;
 
 type Tx = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
 
-function firstCaptionStep(query: string) {
+function firstStepWhere(condition: SQLWrapper) {
   return sql<number | null>`(select min(${productFlowSteps.position}) + 1 from ${productFlowSteps}
- where ${productFlowSteps.flowId} = ${productFlows.id} and ${ilike(productFlowSteps.caption, containsPattern(query))})`;
+ where ${productFlowSteps.flowId} = ${productFlows.id} and ${condition})`;
 }
 
 const fromShot = alias(productScreenshots, 'from_shot');
@@ -72,10 +73,12 @@ function firstAdjacentScreenStep(transition: NonNullable<VisualFlowFilter['trans
 
 function matchedStep(filter: VisualFlowFilter) {
   if (filter.transition) return firstAdjacentScreenStep(filter.transition);
-  if (!filter.query) return sql<null>`null`;
-  return sql<
-    number | null
-  >`case when ${ilike(productFlows.title, containsPattern(filter.query))} then null else ${firstCaptionStep(filter.query)} end`;
+  // A word the title already shows needs no step to explain the match.
+  const captionOnly = searchWords(filter.query)
+    .map(word => containsPattern(word))
+    .map(pattern => and(notIlike(productFlows.title, pattern), ilike(productFlowSteps.caption, pattern)));
+  if (!captionOnly.length) return sql<null>`null`;
+  return firstStepWhere(or(...captionOnly)!);
 }
 
 function toDomain(flow: FlowRow, steps: StepRow[]): ProductFlow {
@@ -135,15 +138,15 @@ function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
       sql`${firstAdjacentScreenStep(filter.transition)} is not null`
     );
   }
-  if (filter.query.length > 0) {
-    const pattern = containsPattern(filter.query);
+  for (const word of searchWords(filter.query)) {
+    const pattern = containsPattern(word);
     conditions.push(
       or(
         ilike(productFlows.title, pattern),
         filter.titleOrCaptionOnly
           ? undefined
           : or(ilike(products.name, pattern), ilike(products.slug, pattern), ilike(productFlows.description, pattern)),
-        sql`${firstCaptionStep(filter.query)} is not null`
+        sql`${firstStepWhere(ilike(productFlowSteps.caption, pattern))} is not null`
       )!
     );
   }

@@ -28,6 +28,25 @@ type RerankQualitySummary = {
   topResultCombinedScore: number;
 };
 
+const normalizeName = (name: string) => name.normalize('NFC').trim().toLowerCase();
+
+/** Names are registered as "네이버 (Naver)"; the whole name, "네이버" and "Naver" all name the same service. */
+function registeredNames(name: string): string[] {
+  const whole = normalizeName(name);
+  const aliasStart = whole.lastIndexOf('(');
+  if (aliasStart < 0 || !whole.endsWith(')')) return [whole];
+  return [whole, whole.slice(0, aliasStart).trim(), whole.slice(aliasStart + 1, -1).trim()];
+}
+
+/** 2 for the very name, 1 for a name that differs only in spacing, 0 otherwise. */
+function nameMatch({ name, slug, previousNames }: SearchableProduct, query: string): number {
+  if (!query) return 0;
+  const names = [slug, name, ...(previousNames ?? [])].flatMap(registeredNames);
+  if (names.includes(query)) return 2;
+  const spaceless = (text: string) => text.replace(/\s+/g, '');
+  return Number(names.some(candidate => spaceless(candidate) === spaceless(query)));
+}
+
 @Service()
 export class SearchRanker {
   constructor(
@@ -35,7 +54,7 @@ export class SearchRanker {
     private readonly rankingService: RankingService = new RankingService(clock)
   ) {}
 
-  rank(products: readonly RankableProduct[]): SearchableProduct[] {
+  rank(products: readonly RankableProduct[], query = ''): SearchableProduct[] {
     if (products.length === 0) {
       return [];
     }
@@ -54,7 +73,12 @@ export class SearchRanker {
     const normalizedSearchScores = this.normalizeWithStats(searchScores, searchStats);
     const normalizedRankingScores = this.normalizeWithStats(rankingScores, rankingStats);
 
-    const result = this.sortByCombinedScore(products, normalizedSearchScores, normalizedRankingScores);
+    const result = this.sortByCombinedScore(
+      products,
+      normalizedSearchScores,
+      normalizedRankingScores,
+      normalizeName(query)
+    );
 
     const rerankLatencyMs = performance.now() - start;
     console.info({
@@ -135,15 +159,16 @@ export class SearchRanker {
   private sortByCombinedScore(
     products: readonly RankableProduct[],
     normalizedSearchScores: number[],
-    normalizedRankingScores: number[]
+    normalizedRankingScores: number[],
+    name: string
   ): SearchableProduct[] {
     return [...products]
       .map((product, i) => ({
         product,
-        normalizedSearch: normalizedSearchScores[i],
+        named: nameMatch(product, name),
         combinedScore: this.combinedScore(normalizedSearchScores[i], normalizedRankingScores[i]),
       }))
-      .sort((a, b) => b.combinedScore - a.combinedScore)
+      .sort((a, b) => b.named - a.named || b.combinedScore - a.combinedScore)
       .map(({ product }) => product);
   }
 }

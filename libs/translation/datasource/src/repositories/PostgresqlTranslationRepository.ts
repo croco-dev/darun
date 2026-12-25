@@ -1,6 +1,13 @@
-import { isPublicProductId, productContentFieldRevision } from '@darun/products-datasource';
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import {
+  isPublicProductId,
+  isRegisteredName,
+  productContentFieldRevision,
+  withoutSpaces,
+} from '@darun/products-datasource';
+import { containsPattern, Drizzle, DrizzleToken } from '@darun/provider-database';
+import {
+  type ProductNameLookup,
+  type ProductNameMatch,
   type TranslationRepository,
   type TranslationRow,
   type UpsertTranslationParams,
@@ -8,7 +15,7 @@ import {
   productTranslationFields,
 } from '@darun/translation-domain';
 import DataLoader from 'dataloader';
-import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { translationOverrides } from '../entities/TranslationOverrideSchema';
 import { translations } from '../entities/TranslationSchema';
@@ -122,6 +129,23 @@ export class PostgresqlTranslationRepository implements TranslationRepository {
           or(...selection)
         )
       );
+  }
+
+  async findProductsByName({ name, locale, limit }: ProductNameLookup): Promise<ProductNameMatch[]> {
+    const spaceless = name.replace(/\s+/g, '');
+    const nameIn = (table: typeof translations | typeof translationOverrides) =>
+      sql`select ${table.entityId}, ${table.value} from ${table}
+        where ${table.entityType} = 'Product' and ${table.locale} = ${locale} and ${table.field} = 'name'`;
+    const entityId = sql<string>`names.entity_id`;
+    const value = sql`names.value`;
+    const exact = sql<boolean>`bool_or(${isRegisteredName(value, spaceless, withoutSpaces)})`;
+    return this.db
+      .select({ entityId, exact })
+      .from(sql`(${nameIn(translations)} union all ${nameIn(translationOverrides)}) as names(entity_id, value)`)
+      .where(and(sql`${withoutSpaces(value)} ilike ${containsPattern(spaceless)}`, isPublicProductId(entityId)))
+      .groupBy(entityId)
+      .orderBy(desc(exact), entityId)
+      .limit(limit);
   }
 
   async upsert(params: UpsertTranslationParams): Promise<TranslationRow> {

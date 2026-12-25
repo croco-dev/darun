@@ -45,6 +45,7 @@ import {
   ne,
   or,
   getTableColumns,
+  type SQL,
   sql,
   type SQLWrapper,
 } from 'drizzle-orm';
@@ -64,6 +65,7 @@ import { nextProductPresentationRevision } from './productPublicRevision';
 import { productPublishReviewToken } from './productPublishReviewToken';
 import { lockCategoryMembership, lockCompanyMembership, lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
+import { isRegisteredName, withoutSpaces } from './registeredName';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
 function matchesCategoryIds(currentIds: ReadonlySet<string>, ids: readonly string[]) {
@@ -93,6 +95,13 @@ export async function findProductsLinkedToCompany(companyId: string, reader: Pic
     .from(products)
     .where(eq(products.ownedCompanyId, companyId))
     .orderBy(asc(products.name), asc(products.id));
+}
+
+function anyPreviousName(matches: (name: SQL) => SQL) {
+  return sql`exists (
+    select 1 from json_array_elements_text(${products.previousNames}) as previous(name)
+    where ${matches(sql`previous.name`)}
+  )`;
 }
 
 @Service(ProductRepositoryToken)
@@ -492,21 +501,26 @@ export class PostgresqlProductRepository implements ProductRepository {
   }
 
   async findPublishedByName(query: string, limit: number): Promise<Product[]> {
-    const pattern = containsPattern(query);
-    const prefix = pattern.slice(1);
-    const previousName = sql`exists (
-      select 1 from json_array_elements_text(${products.previousNames}) as previous(name)
-      where previous.name ilike ${pattern}
-    )`;
+    const spaceless = query.replace(/\s+/g, '');
+    const prefix = containsPattern(query).slice(1);
+    const contains = (value: string, normalize = (text: SQLWrapper) => sql`${text}`) => {
+      const pattern = containsPattern(value);
+      return sql`(${normalize(products.name)} ilike ${pattern} or ${products.slug} ilike ${pattern}
+        or ${anyPreviousName(name => sql`${normalize(name)} ilike ${pattern}`)})`;
+    };
     return this.db
       .select()
       .from(products)
-      .where(and(publicProduct, or(ilike(products.name, pattern), ilike(products.slug, pattern), previousName)))
+      .where(and(publicProduct, contains(spaceless, withoutSpaces)))
       .orderBy(
         sql`case
-          when lower(${products.name}) = lower(${query}) then 0
-          when ${products.name} ilike ${prefix} or ${products.slug} ilike ${prefix} then 1
-          else 2
+          when ${isRegisteredName(products.name, query)} or lower(${products.slug}) = lower(${query})
+            or ${anyPreviousName(name => isRegisteredName(name, query))} then 0
+          when ${isRegisteredName(products.name, spaceless, withoutSpaces)}
+            or ${anyPreviousName(name => isRegisteredName(name, spaceless, withoutSpaces))} then 1
+          when ${products.name} ilike ${prefix} or ${products.slug} ilike ${prefix} then 2
+          when ${contains(query)} then 3
+          else 4
         end`,
         asc(products.name),
         asc(products.id)

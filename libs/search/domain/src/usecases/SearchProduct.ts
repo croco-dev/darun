@@ -65,7 +65,7 @@ export class SearchProduct {
       votes: counts.get(product.id) ?? 0,
     }));
 
-    const ranked = this.searchRanker.rank(currentProducts);
+    const ranked = this.searchRanker.rank(currentProducts, query);
     return { expandedQuery, products: limit !== undefined ? ranked.slice(0, limit) : ranked };
   }
 }

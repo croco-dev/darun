@@ -15,6 +15,7 @@ describe('TranslationService', () => {
       upsert: vi.fn(),
       upsertMany: vi.fn(),
       findProductOverrides: vi.fn<TranslationRepository['findProductOverrides']>().mockResolvedValue([]),
+      findProductsByName: vi.fn<TranslationRepository['findProductsByName']>().mockResolvedValue([]),
       findByEntity: vi.fn(),
     };
     service = new TranslationService(repository);

@@ -257,6 +257,7 @@ const createTranslationRepository = (overrides: Partial<TranslationRepository> =
   upsert: vi.fn<TranslationRepository['upsert']>(),
   upsertMany: vi.fn<TranslationRepository['upsertMany']>().mockResolvedValue([]),
   findProductOverrides: vi.fn<TranslationRepository['findProductOverrides']>().mockResolvedValue([]),
+  findProductsByName: vi.fn<TranslationRepository['findProductsByName']>().mockResolvedValue([]),
   findByEntity: vi.fn<TranslationRepository['findByEntity']>().mockResolvedValue([]),
   ...overrides,
 });
@@ -436,6 +437,70 @@ describe('ProductQueryResolver', () => {
       expect(result).toMatchObject({ product: { slug: 'figma' }, match: null });
       // Search terms can contain personal text, so only the count is logged.
       expect(JSON.stringify(logged.mock.calls)).not.toContain('figma');
+    });
+
+    it('keeps registered names searchable while the search index is down, and reports the outage otherwise', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      warn();
+      const outage = Object.assign(new Error('search store unreachable'), { code: 'SEARCH_UNAVAILABLE' });
+      const repository = createProductRepository({
+        findPublishedByName: vi.fn(async (name: string) => (name === 'figma' ? [figma] : [])),
+      });
+      const execute = vi.fn().mockRejectedValue(outage);
+      const resolver = createProductQueryResolver({
+        productRepository: repository,
+        searchProductUseCase: { execute } as unknown as SearchProduct,
+      });
+
+      const [result] = await resolver.productSearchResults('figma', 'ko');
+      expect(result).toMatchObject({ product: { slug: 'figma' }, match: null });
+      expect(logged).toHaveBeenCalledOnce();
+      await expect(resolver.productSearchResults('collaboration', 'ko')).rejects.toBe(outage);
+
+      const defect = new Error('ranking failed');
+      execute.mockRejectedValue(defect);
+      await expect(resolver.productSearchResults('figma', 'ko')).rejects.toBe(defect);
+    });
+
+    it('suggests visual apps by name while the search index is down', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const outage = Object.assign(new Error('search store unreachable'), { code: 'SEARCH_UNAVAILABLE' });
+      const findVisualApps = vi.fn().mockResolvedValue({ products: [figma], total: 1 });
+      const resolver = createProductQueryResolver({
+        productRepository: createProductRepository({ findVisualApps }),
+        searchProductUseCase: { execute: vi.fn().mockRejectedValue(outage) } as unknown as SearchProduct,
+      });
+
+      expect((await resolver.visualAppSuggestions('figma', 5)).map(app => app.slug)).toEqual(['figma']);
+      findVisualApps.mockResolvedValue({ products: [], total: 0 });
+      await expect(resolver.visualAppSuggestions('missing', 5)).rejects.toBe(outage);
+    });
+
+    it('finds a service by the name shown on the English page', async () => {
+      const named = (id: string) =>
+        new DomainProduct({ id, name: id, slug: id, summary: '', logoUrl: '', publishedAt: new Date('2026-01-01') });
+      const catalog = new Map(['trail', 'trail-map', 'other'].map(id => [id, named(id)]));
+      const translationService = createTranslationService();
+      const lookup = vi.spyOn(translationService, 'findProductsByName').mockResolvedValue([
+        { entityId: 'trail', exact: true },
+        { entityId: 'trail-map', exact: false },
+      ]);
+      const search = (hits: { id: string }[]) =>
+        createProductQueryResolver({
+          productRepository: createProductRepository({
+            findPublishedByIds: vi.fn(async (ids: string[]) => ids.flatMap(id => catalog.get(id) ?? [])),
+          }),
+          searchProductUseCase: searchProductUseCase(hits),
+          translationService,
+        });
+      const slugs = async (hits: { id: string }[], locale: string) =>
+        (await search(hits).searchProducts('Footprints', locale)).map(product => product.slug);
+
+      expect(await slugs([], 'en')).toEqual(['trail', 'trail-map']);
+      expect(await slugs([{ id: 'other' }], 'en')).toEqual(['trail', 'other', 'trail-map']);
+      lookup.mockClear();
+      expect(await slugs([{ id: 'other' }], 'ko')).toEqual(['other']);
+      expect(lookup).not.toHaveBeenCalled();
     });
 
     it('leaves indexed results and blank searches to the search index', async () => {

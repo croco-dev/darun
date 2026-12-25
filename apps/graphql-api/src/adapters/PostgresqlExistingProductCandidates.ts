@@ -8,6 +8,7 @@ import { isIP } from 'node:net';
 import { productLinks } from '../../../../libs/products/datasource/src/entities/ProductLinksSchema';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
 import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
+import { isRegisteredName } from '../../../../libs/products/datasource/src/repositories/registeredName';
 import { officialUrlSuggestions as suggestions } from './SearchCandidatesSchema';
 
 const candidateLimit = 10;
@@ -30,7 +31,7 @@ type QueryExecutor = Pick<Drizzle, 'execute'>;
 type CatalogLink = { id: string; linkId: string; link: string; byName: boolean };
 
 function candidateNameMatches(name: string | null) {
-  return sql`coalesce(lower(btrim(p.name)) = lower(${name}), false)`;
+  return isRegisteredName(sql`p.name`, name);
 }
 
 function comparableUrl(value: string) {
@@ -85,8 +86,9 @@ function catalogLinks(hostnames: readonly string[]) {
 
 async function matchingCatalogLinks(db: QueryExecutor, name: string | null, officialUrl: string, deadline: number) {
   const hostname = new URL(officialUrl).hostname;
-  const target = comparableUrl(officialUrl);
+  const target = sameSiteUrl(officialUrl);
   if (!target) return [];
+  const site = siteHostname(hostname);
   const byName = candidateNameMatches(name);
 
   const hits = new Map<string, string>();
@@ -99,13 +101,13 @@ async function matchingCatalogLinks(db: QueryExecutor, name: string | null, offi
     const links = await db.execute<CatalogLink>(sql`
       select p.id, l.id as "linkId", l.link, ${byName} as "byName"
       from ${products} p
-      join ${catalogLinks([hostname])} on l.product_id = p.id
+      join ${catalogLinks([site, `www.${site}`])} on l.product_id = p.id
       ${after}
       order by "byName" desc, p.id desc, l.id desc
       limit ${linkBatchSize}
     `);
     for (const row of links) {
-      if (hits.has(row.id) || comparableUrl(row.link) !== target) continue;
+      if (hits.has(row.id) || sameSiteUrl(row.link) !== target) continue;
       hits.set(row.id, row.linkId);
       if (hits.size > candidateLimit) break;
     }
