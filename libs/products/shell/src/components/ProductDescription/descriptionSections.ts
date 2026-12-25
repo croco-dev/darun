@@ -30,11 +30,15 @@ const REGRET_KEYWORDS = [
 
 type ClassifyTitle = (title: string) => DescriptionSection['type'];
 
+// Korean attaches particles to a word ("장점은"), but an English keyword must end where the word does ("Consistent").
+const openingPattern = (keywords: readonly string[]) =>
+  new RegExp(String.raw`^(?:${keywords.join('|')})(?![a-z])`, 'i');
+const RECOMMEND_OPENING = openingPattern(RECOMMEND_KEYWORDS);
+const REGRET_OPENING = openingPattern(REGRET_KEYWORDS);
+
 const classifyByOpening: ClassifyTitle = title => {
-  const opening = title.toLowerCase();
-  if (RECOMMEND_KEYWORDS.some(kw => opening.startsWith(kw.toLowerCase()))) return 'recommend';
-  if (REGRET_KEYWORDS.some(kw => opening.startsWith(kw.toLowerCase()))) return 'regret';
-  return 'default';
+  if (RECOMMEND_OPENING.test(title)) return 'recommend';
+  return REGRET_OPENING.test(title) ? 'regret' : 'default';
 };
 
 // The label must stand alone, because words after it can reverse the meaning ("Pros – Cons").
