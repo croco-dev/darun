@@ -406,3 +406,46 @@ it.each(['닫기', '사유 편집'])('최신 상태 확인 중 %s 뒤에는 이�
     client.stop();
   }
 });
+
+it('공개 상태를 읽지 못하면 이유를 알리고 다시 불러온다', async () => {
+  let fails = true;
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable(observer => {
+          if (fails) {
+            observer.error(new Error('network'));
+            return;
+          }
+          observer.next({
+            data: {
+              adminProductVisibility: {
+                __typename: 'AdminProductVisibility',
+                productId: 'fixture',
+                revision: '1',
+                publishedAt: '2026-01-01T00:00:00.000Z',
+                paused: false,
+                canChange: true,
+                pauseReason: null,
+                searchStatus: 'synced',
+              },
+            },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  render(
+    <ApolloProvider client={client}>
+      <ProductVisibilityControl slug="fixture" />
+    </ApolloProvider>
+  );
+  expect((await screen.findByRole('alert')).textContent).toContain('공개 상태를 불러오지 못했습니다');
+  fails = false;
+  fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+  await screen.findByText('공개 중');
+  expect(screen.queryByRole('alert')).toBeNull();
+  cleanup();
+  client.stop();
+});

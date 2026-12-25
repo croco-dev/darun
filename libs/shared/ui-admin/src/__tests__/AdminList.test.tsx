@@ -120,6 +120,33 @@ describe('AdminListSearch', () => {
     expect(input).toHaveProperty('value', 'figma');
   });
 
+  it('clears a search that was sent but has not reached the URL yet', () => {
+    const onSearch = vi.fn();
+    const { rerender } = render(<AdminListSearch value="" onSearch={onSearch} label="서비스 검색" />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fig' } });
+    act(() => vi.advanceTimersByTime(300));
+    fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(onSearch.mock.calls).toEqual([['fig'], ['']]);
+
+    rerender(<AdminListSearch value="fig" onSearch={onSearch} label="서비스 검색" />);
+    rerender(<AdminListSearch value="" onSearch={onSearch} label="서비스 검색" />);
+    expect(screen.getByRole('searchbox')).toHaveProperty('value', '');
+  });
+
+  it('searches the same term again after it was cleared elsewhere', () => {
+    const onSearch = vi.fn();
+    const { rerender } = render(<AdminListSearch value="" onSearch={onSearch} label="서비스 검색" />);
+    const type = () => {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fig' } });
+      act(() => vi.advanceTimersByTime(300));
+    };
+    type();
+    rerender(<AdminListSearch value="fig" onSearch={onSearch} label="서비스 검색" />);
+    rerender(<AdminListSearch value="" onSearch={onSearch} label="서비스 검색" />);
+    type();
+    expect(onSearch.mock.calls).toEqual([['fig'], ['fig']]);
+  });
+
   it('shows a search that changed elsewhere, such as "조건 지우기"', () => {
     const { rerender } = render(<AdminListSearch value="fig" onSearch={vi.fn()} label="서비스 검색" />);
     rerender(<AdminListSearch value="" onSearch={vi.fn()} label="서비스 검색" />);

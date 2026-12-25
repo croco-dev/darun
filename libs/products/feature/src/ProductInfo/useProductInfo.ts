@@ -10,6 +10,7 @@ gql`
       slug
       summary
       logoUrl
+      previousNames
     }
   }
 `;

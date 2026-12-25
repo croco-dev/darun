@@ -28,6 +28,7 @@ gql`
         name
         summary
         logoUrl
+        previousNames
       }
     }
   }

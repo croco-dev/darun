@@ -58,7 +58,13 @@ export function ProductVisibilityControl({
   slug: string;
   onChanged?: (productId: string) => void;
 }) {
-  const { data, refetch, startPolling, stopPolling } = useQuery(AdminProductVisibilityDocument, {
+  const {
+    data,
+    error: loadError,
+    refetch,
+    startPolling,
+    stopPolling,
+  } = useQuery(AdminProductVisibilityDocument, {
     variables: { slug },
     fetchPolicy: 'network-only',
   });
@@ -94,7 +100,23 @@ export function ProductVisibilityControl({
     return stopPolling;
   }, [searchPollInterval, startPolling, stopPolling]);
 
-  if (!visibility) return null;
+  if (!visibility) {
+    if (!loadError) return null;
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+        공개 상태를 불러오지 못했습니다.
+        <Button
+          type="button"
+          size="sm"
+          variant="contained"
+          color="secondary"
+          onClick={() => void refetch().catch(() => {})}
+        >
+          다시 불러오기
+        </Button>
+      </div>
+    );
+  }
 
   function replaceDraft(value: SetAdminProductVisibilityInput | null) {
     refreshRequest.current = null;

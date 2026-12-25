@@ -229,12 +229,14 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                     .refetch()
                     .then(result => {
                       if (result.error || !result.data) return;
-                      setDraft(
-                        beginDraft(
-                          productId,
-                          result.data.adminScreenshotComparisonEditor.groups.find(row => row.id === draft.id)
-                        )
+                      const latest = result.data.adminScreenshotComparisonEditor.groups.find(
+                        row => row.id === draft.id
                       );
+                      if (!latest && draft.expectedRevision === 0) {
+                        setFailure('아직 저장된 묶음이 없습니다. 입력한 내용은 그대로 있으니 다시 저장해 주세요.');
+                        return;
+                      }
+                      setDraft(beginDraft(productId, latest));
                       setFailure('');
                     })
                     .catch(() => undefined);
