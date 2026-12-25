@@ -3,8 +3,9 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
-import { verifyInitialSchema } from './verify-initial-schema';
+import { join, resolve } from 'path';
+import { parseArgs } from 'util';
+import { findSchemaDifferences, verifyInitialSchema } from './verify-initial-schema';
 
 export type JournalEntry = {
   idx: number;
@@ -74,34 +75,106 @@ async function verifyAppliedHistory(
   }
 }
 
+/** The latest migration whose resulting schema is present; later ones would be silently skipped if recorded too early. */
+async function findAppliedTag(
+  client: postgres.Sql,
+  entries: JournalEntry[],
+  migrationsFolder: string
+): Promise<string | undefined> {
+  for (const { tag } of [...entries].reverse()) {
+    if (!(await findSchemaDifferences(client, migrationsFolder, tag)).length) return tag;
+  }
+  return undefined;
+}
+
+type MigrationOptions = {
+  migrationsFolder: string;
+  /** Record only the initial migration after verifying it. */
+  baselineInitial: boolean;
+  /** Record every migration up to this tag after verifying that the database is exactly there. */
+  baselineThrough?: string;
+  /** Name the detected migration when an unrecorded database is refused. */
+  detectApplied: boolean;
+};
+
+function readOptions(): MigrationOptions {
+  const { values } = parseArgs({
+    options: {
+      'baseline-initial': { type: 'boolean', default: false },
+      'baseline-through': { type: 'string' },
+      'migrations-folder': { type: 'string' },
+    },
+  });
+  const folder = values['migrations-folder'];
+  if (values['baseline-initial'] && values['baseline-through'] !== undefined) {
+    throw new Error('Use either --baseline-initial or --baseline-through <tag>');
+  }
+  return {
+    migrationsFolder: folder ? resolve(folder) : join(__dirname, 'migrations'),
+    baselineInitial: values['baseline-initial'],
+    baselineThrough: values['baseline-through'],
+    detectApplied: folder !== undefined,
+  };
+}
+
+async function refuseUnrecordedSchema(
+  client: postgres.Sql,
+  entries: JournalEntry[],
+  { migrationsFolder, detectApplied }: MigrationOptions
+): Promise<void> {
+  const tables = await client`
+    SELECT 1 FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f') LIMIT 1
+  `;
+  if (!tables.length) return;
+  if (!detectApplied) {
+    throw new Error(
+      'Unrecorded existing schema: inspect it and explicitly run migrate --baseline-initial; no baseline recorded'
+    );
+  }
+  const applied = await findAppliedTag(client, entries, migrationsFolder);
+  if (applied) {
+    throw new Error(
+      `Unrecorded existing schema: it matches "${applied}". Back up the database, then explicitly run migrate --baseline-through ${applied}; no baseline recorded`
+    );
+  }
+  const differences = await findSchemaDifferences(client, migrationsFolder, entries[0]!.tag);
+  throw new Error(
+    `Unrecorded existing schema matches no migration; no baseline recorded. Differences from "${entries[0]!.tag}":\n${differences.join('\n')}`
+  );
+}
+
+/** Returns the migrations to record as already applied. Nothing is written here. */
 async function verifyBaselineRequest(
   client: postgres.Sql,
-  initialEntry: JournalEntry,
-  migrationsFolder: string,
-  baselineInitial: boolean
-): Promise<void> {
+  entries: JournalEntry[],
+  options: MigrationOptions
+): Promise<JournalEntry[]> {
+  const { migrationsFolder, baselineInitial, baselineThrough } = options;
+  const initialEntry = entries[0]!;
   const [journalTable] = await client`SELECT to_regclass('drizzle.__drizzle_migrations') AS name`;
   const recorded = journalTable?.['name'] ? await client`SELECT created_at FROM "drizzle"."__drizzle_migrations"` : [];
-  const hasInitial = recorded.some(row => Number(row['created_at']) === initialEntry.when);
-  if (baselineInitial && recorded.length > 0) {
+  if ((baselineInitial || baselineThrough !== undefined) && recorded.length > 0) {
     throw new Error('Baseline requires an unrecorded legacy database; existing migration history is unchanged');
   }
-  if (!hasInitial) {
-    if (baselineInitial) {
-      await verifyInitialSchema(client, migrationsFolder, initialEntry.tag);
-    } else {
-      const tables = await client`
-        SELECT 1 FROM pg_catalog.pg_class c
-        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f') LIMIT 1
-      `;
-      if (tables.length) {
-        throw new Error(
-          'Unrecorded existing schema: inspect it and explicitly run migrate --baseline-initial; no baseline recorded'
-        );
-      }
-    }
+  if (baselineInitial) {
+    await verifyInitialSchema(client, migrationsFolder, initialEntry.tag);
+    return [initialEntry];
   }
+  if (baselineThrough !== undefined) {
+    const applied = await findAppliedTag(client, entries, migrationsFolder);
+    if (applied !== baselineThrough) {
+      throw new Error(
+        `Requested baseline does not match the database, which is at "${applied ?? 'no known migration'}"; no baseline recorded`
+      );
+    }
+    return entries.slice(0, entries.findIndex(entry => entry.tag === applied) + 1);
+  }
+  if (!recorded.some(row => Number(row['created_at']) === initialEntry.when)) {
+    await refuseUnrecordedSchema(client, entries, options);
+  }
+  return [];
 }
 
 async function runMigrations(): Promise<void> {
@@ -111,11 +184,8 @@ async function runMigrations(): Promise<void> {
     process.exit(1);
   }
 
-  const args = process.argv.slice(2);
-  if (args.some(arg => arg !== '--baseline-initial') || args.length > 1) {
-    throw new Error('Usage: migrate [--baseline-initial]');
-  }
-  const baselineInitial = args.includes('--baseline-initial');
+  const options = readOptions();
+  const { migrationsFolder } = options;
   console.log('Starting database migrations');
 
   const client = postgres(databaseUrl, { prepare: false, max: 1 });
@@ -123,7 +193,6 @@ async function runMigrations(): Promise<void> {
 
   try {
     await client`SET search_path TO public`;
-    const migrationsFolder = join(__dirname, 'migrations');
     const journalPath = join(migrationsFolder, 'meta', '_journal.json');
 
     if (!existsSync(journalPath)) {
@@ -135,8 +204,7 @@ async function runMigrations(): Promise<void> {
 
     await verifyAppliedHistory(client, journal.entries, migrationsFolder);
 
-    const initialEntry = journal.entries[0]!;
-    await verifyBaselineRequest(client, initialEntry, migrationsFolder, baselineInitial);
+    const baseline = await verifyBaselineRequest(client, journal.entries, options);
 
     await client`CREATE SCHEMA IF NOT EXISTS "drizzle"`;
     await client`
@@ -146,14 +214,15 @@ async function runMigrations(): Promise<void> {
         created_at bigint
       )
     `;
-    if (baselineInitial) {
-      const initialSql = readFileSync(join(migrationsFolder, `${initialEntry.tag}.sql`), 'utf8');
-      const initialHash = createHash('sha256').update(initialSql).digest('hex');
-      await client`
-        INSERT INTO "drizzle"."__drizzle_migrations" ("hash", "created_at")
-        VALUES (${initialHash}, ${initialEntry.when})
-      `;
-      console.log(`Baselined verified initial schema: ${initialEntry.tag}`);
+    if (baseline.length) {
+      const rows = baseline.map(entry => ({
+        hash: createHash('sha256')
+          .update(readFileSync(join(migrationsFolder, `${entry.tag}.sql`), 'utf8'))
+          .digest('hex'),
+        created_at: entry.when,
+      }));
+      await client`INSERT INTO "drizzle"."__drizzle_migrations" ${client(rows, 'hash', 'created_at')}`;
+      console.log(`Baselined verified schema: ${baseline.map(entry => entry.tag).join(', ')}`);
     }
 
     const beforeMigrations = await client`

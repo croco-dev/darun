@@ -1,0 +1,188 @@
+import postgres from 'postgres';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const databaseUrl = process.env.TIER_MIGRATION_TEST_DATABASE_URL;
+const appDir = fileURLToPath(new URL('..', import.meta.url));
+const read = (path: string) => readFileSync(new URL(`../drizzle/${path}`, import.meta.url), 'utf8');
+const entries = (JSON.parse(read('meta/_journal.json')) as { entries: { tag: string; when: number }[] }).entries;
+const tags = entries.map(entry => entry.tag);
+const [initial, memos, atomicTiers, atomicMemos, tierChanges] = tags;
+const supabaseRoles = ['anon', 'authenticated', 'service_role'];
+const admin = '00000000-0000-0000-0000-000000000001';
+const calendar = '00000000-0000-0000-0000-000000000002';
+
+function connect(url: string) {
+  return postgres(url, { max: 1, onnotice: () => {} });
+}
+
+/** Reproduces the manual procedure: each file is sent whole and committed once. */
+async function applyByHand(sql: postgres.Sql, through: string) {
+  for (const tag of tags.slice(0, tags.indexOf(through) + 1)) await sql.unsafe(`${read(`${tag}.sql`)}; COMMIT;`);
+}
+
+async function withDatabase(run: (sql: postgres.Sql, url: string) => Promise<void>) {
+  const url = new URL(databaseUrl!);
+  const cluster = connect(databaseUrl!);
+  const name = `tier_migration_${randomUUID().replaceAll('-', '')}`;
+  await cluster.unsafe(`CREATE DATABASE ${name}`);
+  url.pathname = `/${name}`;
+  const sql = connect(url.toString());
+  try {
+    await run(sql, url.toString());
+  } finally {
+    await sql.end();
+    await cluster.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
+    await cluster.end();
+  }
+}
+
+function migrate(url: string, ...args: string[]) {
+  return new Promise<{ status: number; output: string }>(resolve => {
+    const child = execFile(
+      'pnpm',
+      ['run', 'migrate', ...args],
+      { cwd: appDir, env: { ...process.env, NODE_ENV: 'development', DATABASE_URL: url }, timeout: 60_000 },
+      (_error, stdout, stderr) => resolve({ status: child.exitCode ?? -1, output: stdout + stderr })
+    );
+  });
+}
+
+async function recordedTags(sql: postgres.Sql) {
+  const [table] = await sql`SELECT to_regclass('drizzle.__drizzle_migrations') AS name`;
+  if (!table.name) return [];
+  const rows = await sql`SELECT created_at FROM drizzle.__drizzle_migrations ORDER BY created_at`;
+  return rows.map(row => entries.find(entry => entry.when === Number(row.created_at))?.tag);
+}
+
+async function seedCalendar(sql: postgres.Sql) {
+  await sql`INSERT INTO users (id, email) VALUES (${admin}, 'test@example.invalid')`;
+  await sql`INSERT INTO apps (id, app_store_id, name) VALUES (${calendar}, '1', '달력')`;
+}
+
+describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)', { timeout: 120_000 }, () => {
+  const createdRoles: string[] = [];
+
+  beforeAll(async () => {
+    const target = new URL(databaseUrl!);
+    if (target.hostname !== '127.0.0.1' || target.pathname !== '/darun_tier_migrations') {
+      throw new Error('Use a dedicated local darun_tier_migrations database');
+    }
+    const cluster = connect(databaseUrl!);
+    for (const role of supabaseRoles) {
+      const [existing] = await cluster`SELECT 1 FROM pg_roles WHERE rolname = ${role}`;
+      if (existing) continue;
+      await cluster.unsafe(`CREATE ROLE ${role}`);
+      createdRoles.push(role);
+    }
+    await cluster.end();
+  });
+
+  afterAll(async () => {
+    const cluster = connect(databaseUrl!);
+    for (const role of createdRoles) await cluster.unsafe(`DROP ROLE ${role}`);
+    await cluster.end();
+  });
+
+  it('빈 DB에 모든 SQL을 적용하고, 다시 실행하면 아무것도 바꾸지 않는다', async () => {
+    await withDatabase(async (sql, url) => {
+      const first = await migrate(url);
+      expect(first.status, first.output).toBe(0);
+      expect(await recordedTags(sql)).toEqual(tags);
+      const again = await migrate(url);
+      expect(again.status, again.output).toBe(0);
+      expect(again.output).toContain('Pending migrations (0): none');
+      expect(await recordedTags(sql)).toEqual(tags);
+    });
+  });
+
+  it.each(tags)('%s까지 수동 적용한 DB는 멈춰서 단계를 알리고, 그 단계를 지정하면 나머지만 적용한다', async applied => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, applied);
+      const automatic = await migrate(url);
+      expect(automatic.status, automatic.output).toBe(1);
+      expect(automatic.output).toContain(`--baseline-through ${applied}`);
+      expect(await recordedTags(sql)).toEqual([]);
+
+      const baseline = await migrate(url, '--baseline-through', applied);
+      expect(baseline.status, baseline.output).toBe(0);
+      expect(baseline.output).toContain(`Pending migrations (${tags.length - tags.indexOf(applied) - 1})`);
+      expect(await recordedTags(sql)).toEqual(tags);
+    });
+  });
+
+  it('실제와 다른 단계를 지정하면 이력도 schema도 바꾸지 않는다', async () => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, atomicTiers);
+      for (const wrong of [initial, memos, atomicMemos, tierChanges, 'unknown', '']) {
+        const result = await migrate(url, `--baseline-through=${wrong}`);
+        expect(result.status, result.output).toBe(1);
+        expect(result.output).toContain(`which is at "${atomicTiers}"`);
+      }
+      expect(await recordedTags(sql)).toEqual([]);
+      expect(await sql`SELECT to_regclass('public.tier_changes') AS name`).toEqual([{ name: null }]);
+    });
+  });
+
+  it('중복 티어는 단계를 지정한 실행에서만 최신 한 건으로 정리한다', async () => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, memos);
+      await seedCalendar(sql);
+      await sql`INSERT INTO tiers (app_id, assigned_by, tier, assigned_at) VALUES
+        (${calendar}, ${admin}, 3, '2026-01-01'), (${calendar}, ${admin}, 1, '2026-02-01')`;
+      expect((await migrate(url)).status).toBe(1);
+      expect(await sql`SELECT tier FROM tiers`).toHaveLength(2);
+      const baseline = await migrate(url, '--baseline-through', memos);
+      expect(baseline.status, baseline.output).toBe(0);
+      expect(await sql`SELECT tier FROM tiers`).toEqual([{ tier: 1 }]);
+    });
+  });
+
+  it('중복 메모는 지우지 않고 0003에서 멈추며, 정리한 뒤 다시 실행하면 이어서 적용한다', async () => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, memos);
+      await seedCalendar(sql);
+      await sql`INSERT INTO memos (app_id, content) VALUES (${calendar}, '첫 메모'), (${calendar}, '둘째 메모')`;
+      const stopped = await migrate(url, '--baseline-through', memos);
+      expect(stopped.status, stopped.output).toBe(1);
+      expect(await recordedTags(sql)).toEqual([initial, memos, atomicTiers]);
+      expect(await sql`SELECT content FROM memos`).toHaveLength(2);
+
+      await sql`DELETE FROM memos WHERE content = '첫 메모'`;
+      const resumed = await migrate(url);
+      expect(resumed.status, resumed.output).toBe(0);
+      expect(await recordedTags(sql)).toEqual(tags);
+    });
+  });
+
+  it.each([
+    ['함수', 'DROP FUNCTION public.assign_app_tier'],
+    ['공개 읽기 정책', 'DROP POLICY tier_changes_read ON public.tier_changes'],
+    ['RLS', 'ALTER TABLE public.tier_changes DISABLE ROW LEVEL SECURITY'],
+    ['직접 쓰기 차단', 'GRANT UPDATE ON public.tiers TO authenticated'],
+    ['함수 실행 권한 제한', 'GRANT EXECUTE ON FUNCTION public.assign_app_tier TO anon'],
+    ['티어 범위 제약', 'ALTER TABLE public.tiers DROP CONSTRAINT tiers_tier_range'],
+  ])('0004를 적용했어도 %s이(가) 빠지면 완료로 기록하지 않는다', async (_label, change) => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, tierChanges);
+      await sql.unsafe(change);
+      const result = await migrate(url, '--baseline-through', tierChanges);
+      expect(result.status, result.output).toBe(1);
+      expect(await recordedTags(sql)).toEqual([]);
+    });
+  });
+
+  it('어느 단계와도 맞지 않는 DB는 차이를 알리고 바꾸지 않는다', async () => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, memos);
+      await sql`ALTER TABLE apps DROP COLUMN icon_url`;
+      const result = await migrate(url);
+      expect(result.status, result.output).toBe(1);
+      expect(result.output).toContain('apps.icon_url: missing column');
+      expect(await recordedTags(sql)).toEqual([]);
+    });
+  });
+});

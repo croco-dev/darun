@@ -1,13 +1,47 @@
 name: TierWeb
 
 on:
+  push:
+    branches:
+      - trunk
+    # Everything the Tier Worker is built from, plus the migration runner it deploys with.
+    paths:
+      - "apps/tier-web/**"
+      - "libs/shared/ui/**"
+      - "libs/shared/utils-router/**"
+      - "libs/shared/utils-tsconfig/**"
+      - "apps/graphql-api/scripts/migrate.ts"
+      - "apps/graphql-api/scripts/verify-initial-schema.ts"
+      - ".github/workflows/TierWeb.yaml"
+      - ".npmrc"
+      - ".nvmrc"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tailwind.config.ts"
+      - "tsconfig.json"
+      - "turbo.json"
   workflow_dispatch:
     inputs:
       deploy:
-        description: "Deploy to Cloudflare Workers production after build (keeps existing vars)"
+        description: "Apply Tier migrations and deploy trunk to Cloudflare Workers production"
         required: false
         default: false
         type: boolean
+      baseline_through:
+        description: "First deployment only: last migration already applied by hand (the failed run names it). Back up the Tier DB first"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+# Production runs finish one at a time in trunk order. A revision check would drop changes instead:
+# later commits outside the paths above never start a replacement run.
+concurrency:
+  group: ${{ (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -25,8 +59,8 @@ jobs:
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       # Build-only runs use CI fixtures; a production request still requires real variables.
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || (inputs.deploy == false && 'https://supabase.invalid') || '' }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || (inputs.deploy == false && 'sb_publishable_ci_build_only') || '' }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || (github.event_name == 'workflow_dispatch' && !inputs.deploy && 'https://supabase.invalid') || '' }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || (github.event_name == 'workflow_dispatch' && !inputs.deploy && 'sb_publishable_ci_build_only') || '' }}
       NEXT_PUBLIC_SITE_URL: https://tier.darun.io
     steps:
       - uses: actions/checkout@v6
@@ -47,12 +81,17 @@ jobs:
       - name: Test
         run: pnpm --filter tier-web run test
       - name: Create isolated Tier PostgreSQL database
-        run: docker exec "${{ job.services.tier-postgres.id }}" psql -U sync -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE darun_tier_dedupe'
+        run: docker exec "${{ job.services.tier-postgres.id }}" psql -U sync -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE darun_tier_dedupe' -c 'CREATE DATABASE darun_tier_migrations'
       - name: Verify Tier duplicate cleanup without skipped tests
         env:
           REQUIRED_POSTGRES_GROUP: tier
           DEDUPE_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_tier_dedupe
         run: pnpm --filter tier-web exec vitest run src/remove-duplicates.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify Tier migrations and manual history without skipped tests
+        env:
+          REQUIRED_POSTGRES_GROUP: tier-migrations
+          TIER_MIGRATION_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_tier_migrations
+        run: pnpm --filter tier-web exec vitest run src/migrate.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify Tier CI prerequisites
         run: pnpm --filter graphql-api run test __tests__/requiredPostgresReporter.test.ts __tests__/tierDedupeCi.test.ts
       - name: Verify Tier search, memos, and profiles through PostgREST
@@ -67,7 +106,7 @@ jobs:
   deploy:
     name: deploy
     needs: build
-    if: ${{ inputs.deploy == true }}
+    if: ${{ github.ref == 'refs/heads/trunk' && (github.event_name == 'push' || inputs.deploy) }}
     runs-on: ubuntu-latest
     environment:
       name: tier-web-prod
@@ -87,15 +126,36 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.TIER_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TIER_CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.TIER_DATABASE_URL }}
         run: |
           test -n "$NEXT_PUBLIC_SUPABASE_URL" || { echo "Missing NEXT_PUBLIC_SUPABASE_URL variable"; exit 1; }
           test -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" || { echo "Missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY variable"; exit 1; }
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing TIER_CLOUDFLARE_API_TOKEN secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing TIER_CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+          test -n "$DATABASE_URL" || { echo "Missing TIER_DATABASE_URL secret"; exit 1; }
+      # The running web reads the new schema until the deploy below finishes, so anything that
+      # can fail without the database runs before the migration.
+      - name: Build Worker
+        run: pnpm --filter tier-web run cloudflare:build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SITE_URL: https://tier.darun.io
+      - name: Check Cloudflare access
+        # The listing names deployers, so keep it out of the log.
+        run: pnpm --filter tier-web exec wrangler deployments list > /dev/null
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.TIER_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.TIER_CLOUDFLARE_ACCOUNT_ID }}
+      - name: Apply Tier migrations
+        run: pnpm --filter tier-web run migrate ${BASELINE_THROUGH:+"--baseline-through=$BASELINE_THROUGH"}
+        env:
+          DATABASE_URL: ${{ secrets.TIER_DATABASE_URL }}
+          BASELINE_THROUGH: ${{ inputs.baseline_through }}
       - name: Deploy
         # --keep-vars preserves existing Worker variables. Server-only Supabase
         # secrets remain on the Worker; public client values must exist at build.
-        run: pnpm --filter tier-web run deploy
+        run: pnpm --filter tier-web exec opennextjs-cloudflare deploy -- --keep-vars
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}

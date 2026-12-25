@@ -15,6 +15,7 @@ const urls = {
   FEATURE_RESEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_research',
   LLM_SETTING_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_llm_settings',
   DEDUPE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_tier_dedupe',
+  TIER_MIGRATION_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_tier_migrations',
   APP_SEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_app_search',
   APP_SEARCH_TEST_POSTGREST_URL: 'http://127.0.0.1:3001',
   MEMO_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_memo_integrity',
@@ -90,6 +91,7 @@ const groups = {
   ],
   baseline: ['__tests__/migrationBaseline.pg.test.ts'],
   tier: ['src/remove-duplicates.pg.test.ts'],
+  'tier-migrations': ['src/migrate.pg.test.ts'],
   'tier-postgrest': [
     'src/app/apps/app-search.pg.test.ts',
     'src/app/admin/app-memo.pg.test.ts',
@@ -159,6 +161,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['products', 'VISUAL_APP_SEARCH_TEST_DATABASE_URL'],
     ['baseline', 'MIGRATION_BASELINE_TEST_DATABASE_URL'],
     ['tier', 'DEDUPE_TEST_DATABASE_URL'],
+    ['tier-migrations', 'TIER_MIGRATION_TEST_DATABASE_URL'],
     ['tier-postgrest', 'APP_SEARCH_TEST_DATABASE_URL'],
     ['tier-postgrest', 'APP_SEARCH_TEST_POSTGREST_URL'],
     ['tier-postgrest', 'MEMO_TEST_DATABASE_URL'],

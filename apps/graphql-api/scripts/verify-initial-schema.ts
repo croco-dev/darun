@@ -1,5 +1,5 @@
 import type postgres from 'postgres';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 type Column = { name: string; type: string; notNull: boolean; primaryKey: boolean; default?: string | number };
@@ -7,6 +7,7 @@ type InitialTable = {
   name: string;
   columns: Record<string, Column>;
   uniqueConstraints: Record<string, { columns: string[] }>;
+  checkConstraints?: Record<string, { name: string }>;
   foreignKeys: Record<
     string,
     { tableTo: string; columnsFrom: string[]; columnsTo: string[]; onDelete: string; onUpdate: string }
@@ -43,8 +44,29 @@ function normalize(value: string): string {
   );
 }
 
-/** Read only: no DDL, journal creation, or writes are performed before this passes. */
-export async function verifyInitialSchema(client: postgres.Sql, migrationsFolder: string, tag: string): Promise<void> {
+/** Snapshots omit functions, policies and grants, so a folder may hold read-only queries returning a `problem` per row. */
+async function findUnsnapshottedDifferences(
+  client: postgres.Sql,
+  migrationsFolder: string,
+  tag: string
+): Promise<string[]> {
+  const folder = join(migrationsFolder, 'baseline');
+  if (!existsSync(folder)) return [];
+  const differences: string[] = [];
+  for (const file of readdirSync(folder).sort()) {
+    if (file > `${tag}.sql`) continue;
+    const rows = await client.unsafe<{ problem: string }[]>(readFileSync(join(folder, file), 'utf8'));
+    differences.push(...rows.map(row => row.problem));
+  }
+  return differences;
+}
+
+/** Read only: compares the database with the schema that the given migration leaves behind. */
+export async function findSchemaDifferences(
+  client: postgres.Sql,
+  migrationsFolder: string,
+  tag: string
+): Promise<string[]> {
   const snapshot = JSON.parse(
     readFileSync(join(migrationsFolder, 'meta', `${tag.split('_')[0]}_snapshot.json`), 'utf8')
   ) as {
@@ -61,7 +83,8 @@ export async function verifyInitialSchema(client: postgres.Sql, migrationsFolder
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
   `;
   const constraints = await client<CatalogConstraint[]>`
-    SELECT c.relname AS table_name, pg_get_constraintdef(k.oid) AS definition,
+    SELECT c.relname AS table_name, k.conname AS constraint_name, k.contype AS type,
+      pg_get_constraintdef(k.oid) AS definition,
       k.convalidated AS validated, k.condeferrable AS deferrable
     FROM pg_catalog.pg_constraint k
     JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
@@ -80,6 +103,13 @@ export async function verifyInitialSchema(client: postgres.Sql, migrationsFolder
   const differences = Object.values(snapshot.tables).flatMap(table =>
     compareTable(table, columns, constraints, indexes)
   );
+  // The queries may read objects that only exist once every table matches.
+  return differences.length ? differences : findUnsnapshottedDifferences(client, migrationsFolder, tag);
+}
+
+/** Read only: no DDL, journal creation, or writes are performed before this passes. */
+export async function verifyInitialSchema(client: postgres.Sql, migrationsFolder: string, tag: string): Promise<void> {
+  const differences = await findSchemaDifferences(client, migrationsFolder, tag);
   if (differences.length) {
     throw new Error(`Initial schema is incompatible; no baseline recorded:\n${differences.join('\n')}`);
   }
@@ -92,7 +122,14 @@ type CatalogColumn = {
   not_null: boolean;
   default_value: string | null;
 };
-type CatalogConstraint = { table_name: string; definition: string; validated: boolean; deferrable: boolean };
+type CatalogConstraint = {
+  table_name: string;
+  constraint_name: string;
+  type: string;
+  definition: string;
+  validated: boolean;
+  deferrable: boolean;
+};
 type CatalogIndex = { table_name: string; index_name: string; definition: string; valid: boolean; ready: boolean };
 
 function compareColumn(table: string, column: Column, found: CatalogColumn | undefined): string[] {
@@ -107,6 +144,27 @@ function compareColumn(table: string, column: Column, found: CatalogColumn | und
   return differences;
 }
 
+// PostgreSQL omits the default action and prints the others in upper case.
+function referentialAction(event: 'DELETE' | 'UPDATE', action: string): string {
+  return action === 'no action' ? '' : ` ON ${event} ${action.toUpperCase()}`;
+}
+
+// PostgreSQL rewrites check expressions, so only the name and validation state are comparable.
+function compareChecks(table: InitialTable, constraints: CatalogConstraint[]): string[] {
+  return Object.values(table.checkConstraints ?? {})
+    .filter(
+      check =>
+        !constraints.some(
+          row =>
+            row['table_name'] === table.name &&
+            row['type'] === 'c' &&
+            row['constraint_name'] === check.name &&
+            row['validated']
+        )
+    )
+    .map(check => `${table.name}.${check.name}: missing or unvalidated check`);
+}
+
 // The caller pins search_path to public, so constraint targets in public are unqualified.
 // Preserve catalog definitions verbatim: qualifier text may occur inside quoted identifiers.
 function compareConstraints(table: InitialTable, constraints: CatalogConstraint[]): string[] {
@@ -118,7 +176,7 @@ function compareConstraints(table: InitialTable, constraints: CatalogConstraint[
     ...Object.values(table.uniqueConstraints).map(key => `UNIQUE (${key.columns.join(',')})`),
     ...Object.values(table.foreignKeys).map(
       key =>
-        `FOREIGN KEY (${key.columnsFrom.join(',')}) REFERENCES ${key.tableTo}(${key.columnsTo.join(',')}) ON DELETE ${key.onDelete} ON UPDATE ${key.onUpdate}`
+        `FOREIGN KEY (${key.columnsFrom.join(',')}) REFERENCES ${key.tableTo}(${key.columnsTo.join(',')}) ${referentialAction('DELETE', key.onDelete)}${referentialAction('UPDATE', key.onUpdate)}`
     ),
   ];
   return required
@@ -179,6 +237,7 @@ function compareTable(
       )
     ),
     ...compareConstraints(table, constraints),
+    ...compareChecks(table, constraints),
     ...compareIndexes(table, indexes),
   ];
 }

@@ -8,6 +8,7 @@
     "cloudflare:build": "opennextjs-cloudflare build",
     "deploy": "pnpm cloudflare:build && opennextjs-cloudflare deploy -- --keep-vars",
     "dev": "next dev --port 3003",
+    "migrate": "pnpm --dir ../graphql-api run migrate --migrations-folder ../tier-web/drizzle",
     "preview": "pnpm cloudflare:build && opennextjs-cloudflare preview",
     "start": "next start --port 3003",
     "test": "vitest run",

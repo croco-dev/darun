@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,13 +8,15 @@ import { join, resolve } from 'node:path';
 const { parse } = createRequire(import.meta.url)('yaml');
 const root = resolve(__dirname, '../../..');
 interface Step {
+  name?: string;
   run?: string;
   env?: Record<string, string>;
   if?: string;
   'continue-on-error'?: boolean;
 }
 interface Workflow {
-  on: Record<string, unknown>;
+  on: Record<string, unknown> & { push?: { branches: string[]; paths?: string[] } };
+  concurrency?: { group: string; 'cancel-in-progress': boolean };
   jobs: Record<
     string,
     {
@@ -78,11 +80,84 @@ describe('Tier database CI prerequisites', () => {
     expect(build.steps.indexOf(gate!)).toBeLessThan(build.steps.indexOf(buildStep!));
   });
 
+  it.each(['PullRequest.yaml', 'TierWeb.yaml'])('%s verifies Tier migrations without skipped tests', name => {
+    const gate = workflow(name).jobs[gateJobs[name]!]!.steps.find(
+      step => step.env?.REQUIRED_POSTGRES_GROUP === 'tier-migrations'
+    );
+    expect(gate?.if).toBeUndefined();
+    expect(gate?.['continue-on-error']).not.toBe(true);
+    expect(gate?.env?.TIER_MIGRATION_TEST_DATABASE_URL).toMatch(/\/darun_tier_migrations$/);
+    expect(gate?.run).toContain('src/migrate.pg.test.ts');
+    expect(gate?.run).toContain('required-postgres-reporter.ts');
+  });
+
   it('keeps the gate on PRs and requires a successful build before deployment', () => {
     expect(workflow('PullRequest.yaml').on).toHaveProperty('pull_request');
     const deploy = workflow('TierWeb.yaml').jobs.deploy;
     expect(deploy.needs).toBe('build');
-    expect(deploy.if).toBe('${{ inputs.deploy == true }}');
+    // The job holds the production database URL, so other branches never reach it.
+    expect(deploy.if).toBe("${{ github.ref == 'refs/heads/trunk' && (github.event_name == 'push' || inputs.deploy) }}");
+  });
+
+  it('deploys trunk changes to anything the Tier Worker is built from', () => {
+    const push = workflow('TierWeb.yaml').on.push;
+    expect(push?.branches).toEqual(['trunk']);
+    const directories = new Map(
+      readdirSync(join(root, 'libs/shared')).flatMap(directory => {
+        const manifest = join(root, 'libs/shared', directory, 'package.json');
+        return existsSync(manifest)
+          ? [[JSON.parse(readFileSync(manifest, 'utf8')).name, `libs/shared/${directory}`]]
+          : [];
+      })
+    );
+    const sources = new Set(['apps/tier-web']);
+    for (const source of sources) {
+      const { dependencies = {} } = JSON.parse(readFileSync(join(root, source, 'package.json'), 'utf8'));
+      for (const [name, version] of Object.entries<string>(dependencies)) {
+        if (!version.startsWith('workspace:')) continue;
+        expect(directories.get(name), name).toBeDefined();
+        sources.add(directories.get(name)!);
+      }
+    }
+    expect(sources.size).toBeGreaterThan(1);
+    for (const source of sources) expect(push?.paths).toContain(`${source}/**`);
+  });
+
+  it('finishes production runs one at a time without cancelling a migration', () => {
+    expect(workflow('TierWeb.yaml').concurrency).toEqual({
+      group:
+        "${{ (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}",
+      'cancel-in-progress': false,
+    });
+  });
+
+  it('changes the production database only after everything that can fail without it, then deploys that build', () => {
+    const runs = workflow('TierWeb.yaml').jobs.deploy.steps.flatMap(step => (step.run ? [step.run] : []));
+    const order = [
+      'Missing TIER_DATABASE_URL',
+      'run cloudflare:build',
+      'wrangler deployments list > /dev/null',
+      'tier-web run migrate',
+      'opennextjs-cloudflare deploy -- --keep-vars',
+    ].map(command => runs.findIndex(run => run.includes(command)));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((left, right) => left - right));
+    expect(order.at(-1)).toBe(runs.length - 1);
+  });
+
+  it.each([
+    ['', []],
+    ['0001_orange_queen_noir', ['--baseline-through=0001_orange_queen_noir']],
+    ['0001; echo injected', ['--baseline-through=0001; echo injected']],
+  ])('passes the baseline %j to the migration as a single argument', (baseline, expected) => {
+    const step = workflow('TierWeb.yaml').jobs.deploy.steps.find(({ run }) => run?.includes('tier-web run migrate'))!;
+    expect(step.env?.BASELINE_THROUGH).toBe('${{ inputs.baseline_through }}');
+    const result = spawnSync('/bin/bash', ['-ec', `pnpm() { printf '%s\\n' "\${@:5}"; }\n${step.run}`], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, BASELINE_THROUGH: baseline },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.split('\n').filter(Boolean)).toEqual(expected);
   });
 
   it('limits synthetic public configuration to build-only runs and keeps deployment on real values', () => {
@@ -92,7 +167,7 @@ describe('Tier database CI prerequisites', () => {
       ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_ci_build_only'],
     ]) {
       expect(config.jobs.build.env?.[name]).toBe(
-        `\${{ vars.${name} || (inputs.deploy == false && '${fallback}') || '' }}`
+        `\${{ vars.${name} || (github.event_name == 'workflow_dispatch' && !inputs.deploy && '${fallback}') || '' }}`
       );
       const deploymentCheck = config.jobs.deploy.steps.find(step =>
         step.run?.includes('Missing TIER_CLOUDFLARE_API_TOKEN')
