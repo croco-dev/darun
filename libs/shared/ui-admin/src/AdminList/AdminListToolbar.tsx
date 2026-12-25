@@ -28,7 +28,7 @@ export function AdminListSearch({ value, onSearch, label, placeholder }: SearchP
   const id = useId();
   const [draft, setDraft] = useState(value);
   const [applied, setApplied] = useState(value);
-  // The search this input last sent; its echo from the URL must not overwrite what was typed since.
+  // The search this input sent that the URL does not show yet; its echo must not overwrite what was typed since.
   const [sent, setSent] = useState<string | null>(null);
   const composing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -36,13 +36,14 @@ export function AdminListSearch({ value, onSearch, label, placeholder }: SearchP
   if (value !== applied) {
     setApplied(value);
     if (value !== sent) setDraft(value);
+    setSent(null);
   }
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const apply = (next: string) => {
     clearTimeout(timer.current);
-    if (next.trim() === value) return;
+    if (next.trim() === (sent ?? value)) return;
     setSent(next.trim());
     onSearch(next);
   };
