@@ -63,7 +63,7 @@ export function useProductPreviousNamesForm({ slug }: ProductPreviousNamesFormPr
           message: '이전 이름을 저장했어요. 검색 반영에는 잠시 걸릴 수 있어요.',
           color: 'teal',
         });
-        setPreviousNames(data.editProduct.product.previousNames ?? []);
+        setDraft(null);
       }
     },
   });

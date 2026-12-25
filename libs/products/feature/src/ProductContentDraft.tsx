@@ -48,7 +48,7 @@ gql(`
   }
   mutation PublishProductContentDraft($input: AdminProductContentDraftRevisionInput!) {
     publishAdminProductContentDraft(input: $input) {
-      id slug name summary description
+      id slug name summary description previousNames
     }
   }
 `);
