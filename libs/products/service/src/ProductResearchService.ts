@@ -14,6 +14,7 @@ import {
   productIdempotencyKeyConflict,
   productInvalidArgs,
   suggestSlug,
+  truncateText,
   type CategoryRepository,
   type NormalizedResearchSource,
   type ProductResearchDraftV1,
@@ -614,10 +615,6 @@ function toFailureCode(code: string): ProductResearchFailureCode {
   return 'SEARCH_UNAVAILABLE';
 }
 
-function truncate(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max) : text;
-}
-
 function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -1038,7 +1035,7 @@ export class ProductResearchService {
   ): ProductResearchSupplementResult {
     const unresolved = (reason: string) => ({ answer: null, unresolvedReason: reason, anchors: [], sources });
     if (typeof raw.unresolvedReason === 'string' && raw.unresolvedReason.trim()) {
-      return unresolved(jsonbResearchText(truncate(raw.unresolvedReason.trim(), 1000)));
+      return unresolved(jsonbResearchText(truncateText(raw.unresolvedReason.trim(), 1000)));
     }
     if (
       raw.unresolvedReason !== null ||
@@ -2398,7 +2395,7 @@ export class ProductResearchService {
               ? [
                   {
                     url: jsonbResearchText(url.sanitizedUrl),
-                    title: jsonbResearchText(truncate(result.title.trim(), 300)),
+                    title: jsonbResearchText(truncateText(result.title.trim(), 300)),
                     description: jsonbResearchText(result.description),
                     extraSnippets: (result.extraSnippets ?? []).map(jsonbResearchText),
                     ...(result.passagesTruncated ? { passagesTruncated: true as const } : {}),
@@ -2494,10 +2491,10 @@ export class ProductResearchService {
           categoryOptions: categories.map(category => ({ id: category.id, label: category.labelKo })),
           sources: sources.map(source => ({
             id: source.id,
-            title: truncate(source.title, 300),
+            title: truncateText(source.title, 300),
             url: source.url,
             hostname: source.hostname,
-            snippet: truncate(source.snippet, 700),
+            snippet: truncateText(source.snippet, 700),
             extraSnippets: source.extraSnippets.slice(0, 3),
             relationToInput: source.relationToInput,
           })),

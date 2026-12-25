@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ResearchSource } from '../entities/ProductResearchJobEntity';
+import { truncateText } from './truncateText';
 
 const MAX_SOURCE_SNIPPET_CHARS = 700;
 const MAX_EXTRA_SNIPPETS_PER_SOURCE = 3;
@@ -58,7 +59,7 @@ function hostnameOf(url: string): string | null {
 export function isSameHostOrSubdomain(candidateHostname: string, inputHostname: string): boolean {
   const candidate = candidateHostname.toLowerCase();
   const input = inputHostname.toLowerCase();
-  if (candidate === input) {
+  if (candidate === input || `www.${candidate}` === input) {
     return true;
   }
   return candidate.endsWith(`.${input}`);
@@ -94,7 +95,7 @@ export function normalizeResearchSources(
       }
       source = {
         id: `s${collected.length + 1}`,
-        title: raw.title.trim().slice(0, 300),
+        title: truncateText(raw.title.trim(), 300),
         url: canonical,
         hostname,
         snippet: '',
@@ -106,7 +107,7 @@ export function normalizeResearchSources(
     }
 
     for (const excerpt of [raw.description, ...(raw.extraSnippets ?? [])]) {
-      const snippet = excerpt.trim().slice(0, MAX_SOURCE_SNIPPET_CHARS);
+      const snippet = truncateText(excerpt.trim(), MAX_SOURCE_SNIPPET_CHARS);
       const normalized = normalizeWhitespace(snippet);
       if (
         !normalized ||
