@@ -988,6 +988,37 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     ]);
   });
 
+  it.each(['worker', 'recovery', 'retry'] as const)(
+    '시도를 모두 쓴 번역 작업은 %s가 실패로 닫고 실패했다고 알린다',
+    async closedBy => {
+      const { product } = await seedProduct();
+      const job = await jobs.findOrCreateActiveJob({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+      await db
+        .update(translationJobs)
+        .set({
+          status: 'in_progress',
+          message: 'LLM으로 영문 번역을 생성하고 있습니다...',
+          attemptCount: 3,
+          leaseToken: 'last-attempt',
+          leaseUntil: closedBy === 'retry' ? new Date(Date.now() + 60_000) : new Date(0),
+          nextDispatchAt: new Date(0),
+          runNotBefore: new Date(0),
+          updatedAt: new Date(0),
+        })
+        .where(eq(translationJobs.id, job.id));
+
+      if (closedBy === 'worker') {
+        await jobs.claimJobLease({ jobId: job.id, leaseToken: 'next', leaseUntil: new Date(Date.now() + 60_000) });
+      } else if (closedBy === 'recovery') {
+        await jobs.findRecoverableJobs({ now: new Date() });
+      } else {
+        await jobs.retryJobLease(job.id, 'last-attempt', 'LLM_UNAVAILABLE');
+      }
+
+      expect(await jobs.findJobById(job.id)).toMatchObject({ status: 'failed', message: '번역에 실패했습니다.' });
+    }
+  );
+
   it('수동 활성 작업이 있어도 새 canonical revision의 자동 번역 등록과 supersede를 유지한다', async () => {
     const { product } = await seedProduct();
     const fields = ['name', 'summary', 'description', 'features'];
@@ -1032,6 +1063,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     expect(latest.translationJobId).not.toBe(first!.translationJobId);
     expect(await jobs.findJobById(first!.translationJobId!)).toMatchObject({
       status: 'superseded',
+      message: '원문이 변경되어 번역 결과를 폐기했습니다.',
     });
     expect(await jobs.findJobById(latest.translationJobId!)).toMatchObject({
       status: 'pending',

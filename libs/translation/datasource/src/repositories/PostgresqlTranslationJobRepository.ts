@@ -223,7 +223,14 @@ export class PostgresqlTranslationJobRepository implements TranslationJobReposit
       if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
         await tx
           .update(translationJobs)
-          .set({ status: 'failed', error: 'RETRY_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
+          .set({
+            status: 'failed',
+            error: 'RETRY_EXHAUSTED',
+            message: '번역에 실패했습니다.',
+            leaseToken: null,
+            leaseUntil: null,
+            updatedAt: now,
+          })
           .where(eq(translationJobs.id, row.id));
         return null;
       }
@@ -354,13 +361,14 @@ export class PostgresqlTranslationJobRepository implements TranslationJobReposit
         .for('update');
       const now = await this.dbNow(tx);
       if (!row || !row.leaseUntil || row.leaseUntil <= now) return null;
+      const exhausted = row.attemptCount >= JOB_MAX_ATTEMPTS;
       const retryAt = new Date(now.getTime() + jobRetryDelay(row.attemptCount));
       const [updated] = await tx
         .update(translationJobs)
         .set({
-          status: row.attemptCount >= JOB_MAX_ATTEMPTS ? 'failed' : 'pending',
+          status: exhausted ? 'failed' : 'pending',
           error,
-          message: '번역 작업을 재시도합니다.',
+          message: exhausted ? '번역에 실패했습니다.' : '번역 작업을 재시도합니다.',
           leaseToken: null,
           leaseUntil: null,
           runNotBefore: retryAt,
@@ -399,7 +407,14 @@ export class PostgresqlTranslationJobRepository implements TranslationJobReposit
         if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
           await tx
             .update(translationJobs)
-            .set({ status: 'failed', error: 'RETRY_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
+            .set({
+              status: 'failed',
+              error: 'RETRY_EXHAUSTED',
+              message: '번역에 실패했습니다.',
+              leaseToken: null,
+              leaseUntil: null,
+              updatedAt: now,
+            })
             .where(eq(translationJobs.id, row.id));
           continue;
         }
