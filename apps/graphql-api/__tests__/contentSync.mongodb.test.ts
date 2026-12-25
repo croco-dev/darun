@@ -41,7 +41,7 @@ import {
   type TranslationRow,
 } from '@darun/translation-domain';
 import { TranslationJobService } from '@darun/translation-service';
-import { LlmClient } from '@darun/utils-llm';
+import { JOB_MAX_ATTEMPTS, LlmClient } from '@darun/utils-llm';
 import type { APIGatewayProxyHandlerV2, Handler, SQSHandler } from 'aws-lambda';
 import { and, eq, ne } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
@@ -2303,7 +2303,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
   );
 
   it.each(['structure', 'tokens', 'failure'] as const)(
-    '참조 번역 Reviewer %s 실패는 durable job만 실패하고 기존 영어/provenance·과거 job·stale fallback을 보존한다',
+    '참조 번역 Reviewer %s 실패는 재시도를 마친 뒤 durable job만 실패하고 기존 영어/provenance·과거 job·stale fallback을 보존한다',
     async failure => {
       let damageReview = false;
       await withOfflineTranslationWorker(
@@ -2323,10 +2323,19 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
           const changed = original.replace('/old>', '/new>');
           const { registered, translation } = await pendingDescriptionEdit(previous, changed, modelCalls);
           damageReview = true;
-          await runTranslation(translation.translationJobId!, product.id);
-          expect(
-            (await db.select().from(translationJobs).where(eq(translationJobs.id, translation.translationJobId!)))[0]
-          ).toMatchObject({ status: 'failed', attemptCount: 1 });
+          const editedJob = eq(translationJobs.id, translation.translationJobId!);
+          const attempts = failure === 'failure' ? 1 : JOB_MAX_ATTEMPTS;
+          for (let attempt = 1; attempt <= attempts; attempt++) {
+            await db
+              .update(translationJobs)
+              .set({ runNotBefore: new Date(0) })
+              .where(editedJob);
+            await runTranslation(translation.translationJobId!, product.id);
+            expect((await db.select().from(translationJobs).where(editedJob))[0]).toMatchObject({
+              status: attempt < attempts ? 'pending' : 'failed',
+              attemptCount: attempt,
+            });
+          }
           expect(await storedTranslations(product.id)).toEqual(priorRows);
           expect((await db.select().from(translationJobs).where(eq(translationJobs.id, firstId)))[0]).toEqual(firstJob);
           await expectPublicDescription(product, changed, changed);
