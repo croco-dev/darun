@@ -46,7 +46,8 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   };
   const descriptionJobId = params.get('descriptionJobId') ?? undefined;
   const onJobChange = useCallback(
-    (id: string) => replaceParams(search => search.set('descriptionJobId', id)),
+    (id: string | undefined) =>
+      replaceParams(search => (id ? search.set('descriptionJobId', id) : search.delete('descriptionJobId'))),
     [replaceParams]
   );
   const draftStateError = contentDraft.error && (

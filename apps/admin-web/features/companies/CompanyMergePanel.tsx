@@ -17,6 +17,7 @@ import { Button, formatCalendarDate } from '@darun/ui';
 import { AdminField, AdminInput, AdminPanel, AdminSectionBody, AdminSectionHeader, AdminSelect } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useState, type FormEvent } from 'react';
+import { formatAsKst } from '../../lib/datetime';
 
 gql`
   fragment CompanyMergeReceiptFields on AdminCompanyMergeReceipt {
@@ -138,10 +139,7 @@ export function CompanyMergeHistory({ receipt }: { receipt: CompanyMergeReceiptF
           로 통합되었습니다. 새 서비스는 대표 회사에 연결할 수 있습니다.
         </p>
         <p className="break-all text-sm text-muted-foreground">
-          {new Intl.DateTimeFormat('ko', { dateStyle: 'medium', timeStyle: 'short' }).format(
-            new Date(receipt.mergedAt)
-          )}{' '}
-          · 관리자 {receipt.actorId}
+          {formatAsKst(receipt.mergedAt, 'YYYY-MM-DD HH:mm [KST]')} · 관리자 {receipt.actorId}
         </p>
         <h3 className="text-sm font-semibold text-foreground">통합 전 회사 정보</h3>
         <CompanyFacts company={receipt.sourceFacts} id={receipt.sourceId} />

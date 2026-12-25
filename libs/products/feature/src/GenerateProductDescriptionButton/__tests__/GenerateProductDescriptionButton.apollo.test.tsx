@@ -100,7 +100,7 @@ function finishApply(request: Request, ending: ApplyEnding, id = 'A') {
 
 // Keep the shared component mounted as a Next.js query/slug prop update would.
 // onJobChange changes both the address and the actual descriptionJobId prop.
-function Route({ onJobChange }: { onJobChange: (id: string) => void }) {
+function Route({ onJobChange }: { onJobChange: (id: string | undefined) => void }) {
   const [address, setAddress] = useState(() => window.location.pathname + window.location.search);
   useEffect(() => {
     const updateAddress = () => setAddress(window.location.pathname + window.location.search);
@@ -114,7 +114,8 @@ function Route({ onJobChange }: { onJobChange: (id: string) => void }) {
       descriptionJobId={url.searchParams.get('descriptionJobId') ?? undefined}
       onJobChange={id => {
         onJobChange(id);
-        url.searchParams.set('descriptionJobId', id);
+        if (id) url.searchParams.set('descriptionJobId', id);
+        else url.searchParams.delete('descriptionJobId');
         window.history.replaceState(null, '', url.pathname + url.search);
         setAddress(url.pathname + url.search);
       }}
@@ -157,7 +158,7 @@ function setup(address = '/products/sample?descriptionJobId=A'): Fixture {
   const mount = () =>
     render(
       <ApolloProvider client={client}>
-        <Route onJobChange={id => jobChanges.push(id)} />
+        <Route onJobChange={id => id && jobChanges.push(id)} />
       </ApolloProvider>
     );
   let view = mount();
@@ -1348,11 +1349,12 @@ describe('candidate reopen authority through the shared component and real Apoll
     await flush(() => fireEvent.change(input(), { target: { value: 'failed-input-kept' } }));
     const currentApply = await startApply(fixture, 'A');
     await flush(() => finishApply(currentApply, ending));
-    expect(window.location.search).toBe('?descriptionJobId=A');
+    const finished = ending === 'success' || ending === 'alreadyApplied';
+    expect(window.location.search).toBe(finished ? '' : '?descriptionJobId=A');
     expect(input().value).toBe('failed-input-kept');
     expect(input().disabled).toBe(false);
     expect(generating().disabled).toBe(false);
-    if (ending === 'success' || ending === 'alreadyApplied') {
+    if (finished) {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(notices()).toContainEqual(
         expect.objectContaining({

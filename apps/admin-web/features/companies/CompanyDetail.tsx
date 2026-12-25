@@ -14,7 +14,7 @@ import {
   type CompanyCorrectionFieldsFragment,
   type CompanyMergeReceiptFieldsFragment,
 } from '@darun/provider-graphql';
-import { Button, formatCalendarDate, formatDate } from '@darun/ui';
+import { Button, formatCalendarDate } from '@darun/ui';
 import {
   AdminActions,
   AdminEmptyState,
@@ -31,6 +31,7 @@ import {
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState, type FormEvent } from 'react';
+import { formatAsKst } from '../../lib/datetime';
 import { CompanyMergeHistory, CompanyMergePanel } from './CompanyMergePanel';
 
 gql`
@@ -580,7 +581,6 @@ function CompanyCorrectionHistory({
   const recordsByVersion = new Map(history?.records);
   for (const correction of recent) recordsByVersion.set(correction.version, correction);
   const records = [...recordsByVersion.values()].sort((a, b) => b.version - a.version);
-  const timeFormatter = new Intl.DateTimeFormat('ko', { timeStyle: 'short' });
 
   async function loadOlder() {
     if (beforeVersion === undefined || loadingOlder.current) return;
@@ -626,7 +626,7 @@ function CompanyCorrectionHistory({
               <li key={correction.version} className="space-y-2 py-3.5 first:pt-0 last:pb-0">
                 <div>
                   <p className="text-xs font-semibold tabular-nums text-foreground">
-                    {formatDate(correction.correctedAt)} · {timeFormatter.format(new Date(correction.correctedAt))}
+                    {formatAsKst(correction.correctedAt, 'YYYY-MM-DD HH:mm [KST]')}
                   </p>
                   <p className="break-all text-xs text-muted-foreground">관리자 {correction.actorId}</p>
                 </div>

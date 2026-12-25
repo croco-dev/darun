@@ -582,6 +582,111 @@ describe('useGenerateProductDescriptionButton', () => {
     );
   });
 
+  describe('waiting again for the job in the address', () => {
+    const response = (status: string) => ({
+      data: {
+        tempProductBySlug: { id: 'prod-1' },
+        productDescriptionJob: { id: 'job-1', productId: 'prod-1', status, candidateHtml: '<p>후보</p>' },
+      },
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      return () => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      };
+    });
+
+    it('opens the candidate when one status check fails and the next one finds it completed', async () => {
+      lazyQueryFn
+        .mockResolvedValueOnce(response('in_progress'))
+        .mockRejectedValueOnce(new Error('Failed to fetch'))
+        .mockResolvedValue(response('completed'));
+      const { result } = renderHook(() => useGenerateProductDescriptionButton(defaultSlug, 'job-1'));
+
+      await act(() => vi.advanceTimersByTimeAsync(4_000));
+
+      expect(result.current.isPreviewOpen).toBe(true);
+      expect(result.current.candidateJob?.id).toBe('job-1');
+      expect(notifications.show).not.toHaveBeenCalled();
+    });
+
+    it('stops with a notice when every later status check fails until the waiting time ends', async () => {
+      lazyQueryFn.mockResolvedValueOnce(response('pending')).mockRejectedValue(new Error('Failed to fetch'));
+      const { result } = renderHook(() => useGenerateProductDescriptionButton(defaultSlug, 'job-1'));
+
+      await act(() => vi.advanceTimersByTimeAsync(178_000));
+      expect(result.current.isReopening).toBe(true);
+      await act(() => vi.advanceTimersByTimeAsync(4_000));
+
+      expect(result.current.isReopening).toBe(false);
+      expect(notifications.show).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: '화면 대기 종료' }));
+      const checks = lazyQueryFn.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(lazyQueryFn).toHaveBeenCalledTimes(checks);
+    });
+
+    it('still reports a failed job at once', async () => {
+      lazyQueryFn.mockResolvedValue(response('failed'));
+      renderHook(() => useGenerateProductDescriptionButton(defaultSlug, 'job-1'));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(lazyQueryFn).toHaveBeenCalledTimes(1);
+      expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ title: '후보 다시 열기 실패' }));
+    });
+  });
+
+  describe('the finished candidate in the address', () => {
+    const openCandidate = async () => {
+      lazyQueryFn.mockResolvedValue({
+        data: {
+          tempProductBySlug: { id: 'prod-1' },
+          productDescriptionJob: {
+            id: 'job-1',
+            productId: 'prod-1',
+            status: 'completed',
+            candidateHtml: '<p>후보</p>',
+          },
+        },
+      });
+      const onJobChange = vi.fn();
+      const { result } = renderHook(() => useGenerateProductDescriptionButton(defaultSlug, 'job-1', onJobChange));
+      await act(async () => {});
+      expect(result.current.isPreviewOpen).toBe(true);
+      return { result, onJobChange };
+    };
+
+    it('leaves the address once it is applied', async () => {
+      applyMutateFn.mockResolvedValue({
+        data: {
+          applyProductDescriptionCandidate: {
+            alreadyApplied: false,
+            product: { id: 'prod-1', name: 'Test', description: '<p>후보</p>' },
+            job: { id: 'job-1', status: 'completed' },
+          },
+        },
+      });
+      const { result, onJobChange } = await openCandidate();
+      await act(() => result.current.handleApply());
+      expect(onJobChange).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it('leaves the address once it is imported into the draft', async () => {
+      const { result, onJobChange } = await openCandidate();
+      await act(() => result.current.handleApply(async () => {}));
+      expect(onJobChange).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it('stays in the address when it is closed without applying or cannot be applied', async () => {
+      const { result, onJobChange } = await openCandidate();
+      applyMutateFn.mockRejectedValue(new Error('network'));
+      await act(() => result.current.handleApply());
+      act(() => result.current.closePreview());
+      expect(onJobChange).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not reinterpret a message-only error as STALE_CANDIDATE', async () => {
     generateMutateFn.mockResolvedValue({
       data: {
