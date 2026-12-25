@@ -218,7 +218,7 @@ describe('Tier database CI prerequisites', () => {
     });
   });
 
-  it('changes the production database only after everything that can fail without it, then deploys that build', () => {
+  it('changes the production database only after the build and the Cloudflare token check, then deploys that build', () => {
     const runs = workflow('TierWeb.yaml').jobs.deploy.steps.flatMap(step => (step.run ? [step.run] : []));
     const order = [
       'Missing TIER_DATABASE_URL',

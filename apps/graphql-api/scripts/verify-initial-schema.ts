@@ -1,7 +1,6 @@
 import type postgres from 'postgres';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 
 type Column = { name: string; type: string; notNull: boolean; primaryKey: boolean; default?: string | number };
 type InitialTable = {
@@ -69,17 +68,30 @@ function readSnapshotTables(migrationsFolder: string, tag: string): InitialTable
   return Object.values(snapshot.tables);
 }
 
-/** Read only: migrations that leave the schema as it was, such as row updates, and have no query to tell whether they ran. */
+/** What compareTable looks for. It ignores leftovers, check expressions and row level security, so they are absent here. */
+function requirements(table: InitialTable): string[] {
+  return [
+    ...Object.values(table.columns).map(
+      column => `${column.name} ${column.type} ${column.notNull} ${String(column.default ?? '')}`
+    ),
+    ...requiredConstraints(table),
+    ...Object.values(table.checkConstraints ?? {}).map(check => `CHECK ${check.name}`),
+    ...Object.values(table.indexes).map(index => indexDefinition(table, index)),
+  ].map(requirement => `${table.name}: ${normalize(requirement)}`);
+}
+
+/**
+ * Read only: migrations that ask nothing new of the schema, such as row updates or drops, and have no query to tell
+ * whether they ran. The database before one of these also matches the snapshot after it.
+ */
 export function findUndetectableMigrations(migrationsFolder: string, tags: string[]): string[] {
-  return tags.filter(
-    (tag, index) =>
-      index > 0 &&
-      !existsSync(join(migrationsFolder, 'baseline', `${tag}.sql`)) &&
-      isDeepStrictEqual(
-        readSnapshotTables(migrationsFolder, tag),
-        readSnapshotTables(migrationsFolder, tags[index - 1]!)
-      )
-  );
+  return tags.filter((tag, index) => {
+    if (index === 0 || existsSync(join(migrationsFolder, 'baseline', `${tag}.sql`))) return false;
+    const previous = new Set(readSnapshotTables(migrationsFolder, tags[index - 1]!).flatMap(requirements));
+    return readSnapshotTables(migrationsFolder, tag)
+      .flatMap(requirements)
+      .every(requirement => previous.has(requirement));
+  });
 }
 
 function objectNames(tables: InitialTable[]): string[] {
@@ -229,12 +241,11 @@ function compareChecks(table: InitialTable, constraints: CatalogConstraint[]): s
 }
 
 // The caller pins search_path to public, so constraint targets in public are unqualified.
-// Preserve catalog definitions verbatim: qualifier text may occur inside quoted identifiers.
-function compareConstraints(table: InitialTable, constraints: CatalogConstraint[]): string[] {
+function requiredConstraints(table: InitialTable): string[] {
   const primary = Object.values(table.columns)
     .filter(column => column.primaryKey)
     .map(column => column.name);
-  const required = [
+  return [
     `PRIMARY KEY (${primary.join(',')})`,
     ...Object.values(table.uniqueConstraints).map(key => `UNIQUE (${key.columns.join(',')})`),
     ...Object.values(table.foreignKeys).map(
@@ -242,7 +253,11 @@ function compareConstraints(table: InitialTable, constraints: CatalogConstraint[
         `FOREIGN KEY (${key.columnsFrom.join(',')}) REFERENCES ${key.tableTo}(${key.columnsTo.join(',')}) ${referentialAction('DELETE', key.onDelete)}${referentialAction('UPDATE', key.onUpdate)}`
     ),
   ];
-  return required
+}
+
+// Preserve catalog definitions verbatim: qualifier text may occur inside quoted identifiers.
+function compareConstraints(table: InitialTable, constraints: CatalogConstraint[]): string[] {
+  return requiredConstraints(table)
     .filter(
       definition =>
         !constraints.some(
@@ -264,22 +279,26 @@ function indexColumn(column: InitialTable['indexes'][string]['columns'][number])
   return `${column.expression}${direction}${nulls}`;
 }
 
+// pg_get_indexdef always qualifies the indexed table with its schema.
+function indexDefinition(table: InitialTable, index: InitialTable['indexes'][string]): string {
+  const expressions = index.columns.map(indexColumn);
+  const unique = index.isUnique ? 'UNIQUE ' : '';
+  return `CREATE ${unique}INDEX ${index.name} ON public.${table.name} USING ${index.method} (${expressions.join(',')})`;
+}
+
 function compareIndexes(table: InitialTable, indexes: CatalogIndex[]): string[] {
   return Object.values(table.indexes)
-    .filter(index => {
-      const expressions = index.columns.map(indexColumn);
-      const unique = index.isUnique ? 'UNIQUE ' : '';
-      // pg_get_indexdef always qualifies the indexed table with its schema.
-      const expected = `CREATE ${unique}INDEX ${index.name} ON public.${table.name} USING ${index.method} (${expressions.join(',')})`;
-      return !indexes.some(
-        row =>
-          row['table_name'] === table.name &&
-          row['index_name'] === index.name &&
-          row['valid'] &&
-          row['ready'] &&
-          normalize(row['definition']) === normalize(expected)
-      );
-    })
+    .filter(
+      index =>
+        !indexes.some(
+          row =>
+            row['table_name'] === table.name &&
+            row['index_name'] === index.name &&
+            row['valid'] &&
+            row['ready'] &&
+            normalize(row['definition']) === normalize(indexDefinition(table, index))
+        )
+    )
     .map(index => `${table.name}.${index.name}: missing or incompatible index`);
 }
 

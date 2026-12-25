@@ -137,7 +137,7 @@ REQUIRED_POSTGRES_GROUP=tier DEDUPE_TEST_DATABASE_URL=<isolated-db-url> pnpm --f
 
 - SQL이 웹보다 먼저 적용된다. 새 SQL은 **지금 운영 중인 웹이 그대로 동작하는 변경**이어야 한다. 이름 변경·삭제·제약 강화처럼 옛 웹이 깨지는 변경은 새 웹을 먼저 배포한 다음 PR에서 적용한다.
 - 배포가 실패해도 적용된 SQL은 되돌리지 않는다. 후속 migration으로 고친다.
-- 함수·정책·권한이나 행처럼 Drizzle snapshot에 없는 것을 바꾸는 SQL은 `drizzle/baseline/<같은 이름>.sql`에 빠진 것을 찾는 읽기 전용 조회를 함께 둔다. schema를 바꾸지 않는 SQL에 이 조회가 없으면 적용 여부를 알 수 없어 이력 등록을 거부한다.
+- 함수·정책·권한·RLS·행을 바꾸거나, 지우기만 하거나, CHECK 식만 바꾸는 SQL은 `drizzle/baseline/<같은 이름>.sql`에 덜 적용된 것을 찾는 읽기 전용 조회를 함께 둔다. schema 비교는 필요한 열·제약·index가 있는지만 본다. 새로 요구하는 것이 없는 SQL에 이 조회가 없으면 적용 여부를 알 수 없어 이력 등록을 거부한다.
 
 #### 처음 한 번: 수동 적용 이력 등록
 
