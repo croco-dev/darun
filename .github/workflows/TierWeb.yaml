@@ -37,10 +37,10 @@ on:
 permissions:
   contents: read
 
-# Production runs never overlap, and a waiting run gives way to a newer one. A revision check would
-# drop changes instead: later commits outside the paths above never start a replacement run.
+# Production runs never overlap, and a waiting run gives way to a newer one. Runs that cannot deploy
+# stay out of the group so they never replace a waiting deployment.
 concurrency:
-  group: ${{ (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}
+  group: ${{ github.ref == 'refs/heads/trunk' && (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -112,6 +112,28 @@ jobs:
       name: tier-web-prod
     steps:
       - uses: actions/checkout@v6
+      # Re-running an old run, or two merges queued out of order, would put older code in production.
+      # Only the paths above count: later commits outside them never start a replacement run.
+      - name: Refuse a commit that a newer Tier change has replaced
+        run: |
+          git fetch --quiet --no-tags --depth=1 origin trunk
+          git diff --quiet HEAD FETCH_HEAD -- \
+            'apps/tier-web/**' \
+            'libs/shared/ui/**' \
+            'libs/shared/utils-router/**' \
+            'libs/shared/utils-tsconfig/**' \
+            'apps/graphql-api/scripts/migrate.ts' \
+            'apps/graphql-api/scripts/verify-initial-schema.ts' \
+            '.github/workflows/TierWeb.yaml' \
+            '.npmrc' \
+            '.nvmrc' \
+            'package.json' \
+            'pnpm-lock.yaml' \
+            'pnpm-workspace.yaml' \
+            'tailwind.config.ts' \
+            'tsconfig.json' \
+            'turbo.json' \
+            || { echo "trunk has a newer Tier change. If its run is not queued or running, start a new run from trunk with deploy=true"; exit 1; }
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -133,8 +155,8 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing TIER_CLOUDFLARE_API_TOKEN secret"; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing TIER_CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
           test -n "$DATABASE_URL" || { echo "Missing TIER_DATABASE_URL secret"; exit 1; }
-      # The running web reads the new schema until the deploy below finishes, so anything that
-      # can fail without the database runs before the migration.
+      # The running web reads the new schema until the deploy below finishes, so the build and the
+      # token check run before the migration. The R2 cache upload still happens inside the deploy.
       - name: Build Worker
         run: pnpm --filter tier-web run cloudflare:build
         env:

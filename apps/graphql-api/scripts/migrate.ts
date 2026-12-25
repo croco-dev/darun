@@ -5,7 +5,12 @@ import { createHash } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { parseArgs } from 'util';
-import { findLaterObjects, findSchemaDifferences, verifyInitialSchema } from './verify-initial-schema';
+import {
+  findLaterObjects,
+  findSchemaDifferences,
+  findUndetectableMigrations,
+  verifyInitialSchema,
+} from './verify-initial-schema';
 
 export type JournalEntry = {
   idx: number;
@@ -89,7 +94,14 @@ async function findAppliedState(
   const tags = entries.map(entry => entry.tag);
   for (const tag of [...tags].reverse()) {
     if ((await findSchemaDifferences(client, migrationsFolder, tag)).length) continue;
-    const laterTags = tags.slice(tags.indexOf(tag) + 1);
+    const appliedCount = tags.indexOf(tag) + 1;
+    const undetectable = findUndetectableMigrations(migrationsFolder, tags.slice(0, appliedCount));
+    if (undetectable.length) {
+      throw new Error(
+        `Cannot tell from the schema whether these migrations ran; no baseline recorded. Add a read-only query that reports what is missing: ${undetectable.map(name => `baseline/${name}.sql`).join(', ')}`
+      );
+    }
+    const laterTags = tags.slice(appliedCount);
     return { tag, laterObjects: await findLaterObjects(client, migrationsFolder, tag, laterTags) };
   }
   return undefined;

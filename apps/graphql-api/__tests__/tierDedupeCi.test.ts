@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const { parse } = createRequire(import.meta.url)('yaml');
 const root = resolve(__dirname, '../../..');
@@ -95,7 +104,7 @@ describe('Tier database CI prerequisites', () => {
     expect(workflow('PullRequest.yaml').on).toHaveProperty('pull_request');
     const deploy = workflow('TierWeb.yaml').jobs.deploy;
     expect(deploy.needs).toBe('build');
-    // The job holds the production database URL, so other branches never reach it.
+    // A branch can edit this condition; the trunk-only rule on the tier-web-prod environment guards its secrets.
     expect(deploy.if).toBe("${{ github.ref == 'refs/heads/trunk' && (github.event_name == 'push' || inputs.deploy) }}");
   });
 
@@ -126,8 +135,86 @@ describe('Tier database CI prerequisites', () => {
   it('finishes production runs one at a time without cancelling a migration', () => {
     expect(workflow('TierWeb.yaml').concurrency).toEqual({
       group:
-        "${{ (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}",
+        "${{ github.ref == 'refs/heads/trunk' && (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}",
       'cancel-in-progress': false,
+    });
+  });
+
+  it('keeps runs that cannot deploy from replacing a waiting deployment', () => {
+    const { concurrency, jobs } = workflow('TierWeb.yaml');
+    const deployCondition = jobs.deploy.if!.replace(/^\$\{\{ | \}\}$/g, '');
+    expect(concurrency?.group).toContain(`\${{ ${deployCondition} && 'tier-web-prod' ||`);
+  });
+
+  describe('a commit that trunk has moved past', () => {
+    const steps = () => workflow('TierWeb.yaml').jobs.deploy.steps.filter(step => step.run);
+    const guard = () => steps().find(step => step.run?.includes('git diff --quiet'))!;
+
+    function deployAfter(changes: Record<string, string | null>) {
+      const directory = mkdtempSync(join(tmpdir(), 'darun-tier-guard-'));
+      const run = (cwd: string, command: string, ...args: string[]) =>
+        spawnSync(command, args, {
+          cwd,
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+        });
+      const commit = (cwd: string) => {
+        for (const args of [
+          ['add', '--all'],
+          ['-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', 'commit', '--quiet', '--message', 'change'],
+        ]) {
+          const result = run(cwd, 'git', ...args);
+          expect(result.status, result.stderr).toBe(0);
+        }
+      };
+      const write = (path: string, content: string) => {
+        mkdirSync(dirname(join(origin, path)), { recursive: true });
+        writeFileSync(join(origin, path), content);
+      };
+      const origin = join(directory, 'origin');
+      try {
+        mkdirSync(origin);
+        run(origin, 'git', 'init', '--quiet', '--initial-branch=trunk');
+        write('apps/tier-web/src/app/page.tsx', 'first');
+        write('apps/service-web/page.tsx', 'first');
+        commit(origin);
+        run(directory, 'git', 'clone', '--quiet', '--depth=1', `file://${origin}`, 'checkout');
+        for (const [path, content] of Object.entries(changes)) {
+          if (content === null) rmSync(join(origin, path));
+          else write(path, content);
+        }
+        if (Object.keys(changes).length) commit(origin);
+        return run(join(directory, 'checkout'), '/bin/bash', '-ec', guard().run!);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    }
+
+    it.each([
+      ['nothing newer', {}],
+      ['a newer commit outside Tier', { 'apps/service-web/page.tsx': 'second' }],
+    ])('deploys with %s', (_label, changes) => {
+      const result = deployAfter(changes);
+      expect(result.status, result.stderr).toBe(0);
+    });
+
+    it.each([
+      ['edits a nested Tier file', { 'apps/tier-web/src/app/page.tsx': 'second' }],
+      ['adds a Tier migration', { 'apps/tier-web/drizzle/0005_next.sql': 'SELECT 1' }],
+      ['deletes a Tier file', { 'apps/tier-web/src/app/page.tsx': null }],
+      ['changes the lockfile', { 'pnpm-lock.yaml': 'second' }],
+    ])('stops when a newer commit %s', (_label, changes) => {
+      const result = deployAfter(changes);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('deploy=true');
+    });
+
+    it('is compared on every path that starts a deployment, before anything reaches production', () => {
+      const compared = [...guard().run!.matchAll(/^\s*'([^']+)'/gm)].map(match => match[1]);
+      expect(compared).toEqual(workflow('TierWeb.yaml').on.push?.paths);
+      expect(guard().if).toBeUndefined();
+      expect(guard()['continue-on-error']).not.toBe(true);
+      expect(steps()[0]).toEqual(guard());
     });
   });
 

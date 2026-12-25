@@ -1,6 +1,7 @@
 import type postgres from 'postgres';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 type Column = { name: string; type: string; notNull: boolean; primaryKey: boolean; default?: string | number };
 type InitialTable = {
@@ -66,6 +67,19 @@ function readSnapshotTables(migrationsFolder: string, tag: string): InitialTable
     readFileSync(join(migrationsFolder, 'meta', `${tag.split('_')[0]}_snapshot.json`), 'utf8')
   ) as { tables: Record<string, InitialTable> };
   return Object.values(snapshot.tables);
+}
+
+/** Read only: migrations that leave the schema as it was, such as row updates, and have no query to tell whether they ran. */
+export function findUndetectableMigrations(migrationsFolder: string, tags: string[]): string[] {
+  return tags.filter(
+    (tag, index) =>
+      index > 0 &&
+      !existsSync(join(migrationsFolder, 'baseline', `${tag}.sql`)) &&
+      isDeepStrictEqual(
+        readSnapshotTables(migrationsFolder, tag),
+        readSnapshotTables(migrationsFolder, tags[index - 1]!)
+      )
+  );
 }
 
 function objectNames(tables: InitialTable[]): string[] {

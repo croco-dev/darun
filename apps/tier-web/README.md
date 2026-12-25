@@ -34,7 +34,7 @@ pnpm exec turbo run cloudflare:build --filter=tier-web
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (서버 전용, 가입 후 `users` 동기화 등)
 - `NEXT_PUBLIC_SITE_URL` (기본 `https://tier.darun.io`, 메타데이터/robots/sitemap 기준)
-- `DATABASE_URL` (수동 DB 도구 `scripts/*` 전용)
+- `DATABASE_URL` (수동 DB 도구 `scripts/*`와 `migrate` 전용. 웹은 읽지 않는다)
 
 ## Supabase/DB 전제
 
@@ -137,27 +137,28 @@ REQUIRED_POSTGRES_GROUP=tier DEDUPE_TEST_DATABASE_URL=<isolated-db-url> pnpm --f
 
 - SQL이 웹보다 먼저 적용된다. 새 SQL은 **지금 운영 중인 웹이 그대로 동작하는 변경**이어야 한다. 이름 변경·삭제·제약 강화처럼 옛 웹이 깨지는 변경은 새 웹을 먼저 배포한 다음 PR에서 적용한다.
 - 배포가 실패해도 적용된 SQL은 되돌리지 않는다. 후속 migration으로 고친다.
-- 함수·정책·권한처럼 Drizzle snapshot에 없는 것을 만드는 SQL은 `drizzle/baseline/<같은 이름>.sql`에 빠진 것을 찾는 읽기 전용 조회를 함께 둔다.
+- 함수·정책·권한이나 행처럼 Drizzle snapshot에 없는 것을 바꾸는 SQL은 `drizzle/baseline/<같은 이름>.sql`에 빠진 것을 찾는 읽기 전용 조회를 함께 둔다. schema를 바꾸지 않는 SQL에 이 조회가 없으면 적용 여부를 알 수 없어 이력 등록을 거부한다.
 
 #### 처음 한 번: 수동 적용 이력 등록
 
 SQL을 손으로 적용해 온 DB에는 이력이 없다. 이때 자동 배포는 SQL도 웹도 바꾸지 않고 멈추며, 실제 schema와 맞는 마지막 SQL 이름을 `--baseline-through <이름>`으로 log에 남긴다. 다음 순서로 한 번만 등록한다.
 
-1. 관리자 편집을 멈추고 Tier DB를 백업한다. `0002`가 적용되지 않았다면 같은 앱의 이전 티어 행이 지워지므로 `tiers` 전체를 따로 보관한다.
-2. SQL Editor에서 아래 두 조회가 모두 0행인지 확인한다. 행이 나오면 `0002`나 `0003`이 중간에 멈추므로 먼저 정리한다.
+1. Cloudflare dashboard에서 Worker `darun-tier`의 Settings → Builds를 열어 옛 저장소 `croco-dev/darun-tier` 연결을 끊는다(Disconnect). 연결이 남아 있으면 그쪽 push가 새 웹을 옛 웹으로 덮는다. 옛 웹은 새 schema를 읽지 못해 티어를 「티어 없음」으로 보이고 관리자 저장도 실패한다.
+2. 관리자 편집을 멈추고 Tier DB를 백업한다. `0002`가 적용되지 않았다면 같은 앱의 이전 티어 행이 지워지므로 `tiers` 전체를 따로 보관한다.
+3. SQL Editor에서 아래 두 조회가 모두 0행인지 확인한다. 행이 나오면 `0002`나 `0003`이 중간에 멈추므로 먼저 정리한다.
 
    ```sql
    SELECT app_id, count(*) FROM public.memos GROUP BY app_id HAVING count(*) > 1;
    SELECT id, tier FROM public.tiers WHERE tier NOT BETWEEN 0 AND 3;
    ```
 
-3. log가 알려 준 이름으로 실행한다. 이름이 실제 schema와 다르면 아무것도 기록하지 않고 실패한다. 어떤 SQL이 일부만 적용된 DB면 log가 이름 대신 이미 있는 것과 빠진 것을 알려 주므로, 빠진 것을 먼저 맞추고 다시 실행한다.
+4. log가 알려 준 이름으로 실행한다. 이름이 실제 schema와 다르면 아무것도 기록하지 않고 실패한다. 어떤 SQL이 일부만 적용된 DB면 log가 이름 대신 이미 있는 것과 빠진 것을 알려 주므로, 빠진 것을 먼저 맞추고 다시 실행한다.
 
    ```bash
    gh workflow run TierWeb.yaml --repo croco-dev/darun --ref trunk -f deploy=true -f baseline_through=<이름>
    ```
 
-4. 배포가 끝나면 `/apps`의 티어와 `/changes`를 확인하고 관리자 편집을 다시 연다.
+5. 배포가 끝나면 `/apps`의 티어와 `/changes`를 확인하고 관리자 편집을 다시 연다.
 
 `0002`는 PostgREST의 `tiers` 응답을 배열에서 객체로 바꾼다. 모노레포 이전의 웹은 배열만 읽으므로, SQL 적용부터 새 웹 배포가 끝날 때까지 티어가 「티어 없음」으로 보일 수 있다. `0002`가 적용된 뒤 실행이 실패하면 이 상태가 이어진다. 원인을 고치고 `baseline_through` 없이 `deploy=true`로 다시 실행하면 남은 SQL부터 이어서 배포한다.
 
@@ -198,13 +199,24 @@ pnpm --filter tier-web cloudflare:build
 pnpm --filter tier-web preview
 ```
 
-다른티어에 영향을 주는 변경이 trunk에 merge되면 `.github/workflows/TierWeb.yaml`이 검사를 마친 뒤 자동으로 배포한다. 순서는 Worker 빌드 → Cloudflare 접근 확인 → [운영 DB 변경](#운영-db-변경) → 배포이며, 앞 단계가 실패하면 뒤 단계는 실행하지 않는다. 대상 경로는 workflow의 `paths`가 정한다. 운영 배포는 한 번에 하나씩 실행하고, 대기 중인 실행은 더 새로운 실행으로 바뀐다. 다시 배포하려면 trunk에서 `deploy=true`로 새로 실행한다. 지난 실행을 GitHub에서 다시 실행하면 그때의 옛 코드가 배포되므로 쓰지 않는다. trunk가 아닌 branch에서는 `deploy=true`여도 배포하지 않는다.
+다른티어에 영향을 주는 변경이 trunk에 merge되면 `.github/workflows/TierWeb.yaml`이 검사를 마친 뒤 자동으로 배포한다. 순서는 Worker 빌드 → Cloudflare 접근 확인 → [운영 DB 변경](#운영-db-변경) → 배포이며, 앞 단계가 실패하면 뒤 단계는 실행하지 않는다. 대상 경로는 workflow의 `paths`가 정한다. 운영 배포는 한 번에 하나씩 실행하고, 대기 중인 실행은 더 새로운 실행으로 바뀐다. 실행한 commit 뒤로 trunk에서 대상 경로가 바뀌었으면 옛 코드가 새 배포를 덮지 않도록 DB와 웹을 바꾸기 전에 실패한다. 지난 실행을 GitHub에서 다시 실행해도 같다. 다시 배포하려면 trunk에서 `deploy=true`로 새로 실행한다. trunk가 아닌 branch에서는 `deploy=true`여도 배포하지 않는다.
 
 `deploy`와 `upload`는 실제 Cloudflare 리소스를 변경하는 명령이므로 로컬에서는 별도 배포 승인이 있을 때만 실행한다. `deploy`는 DB를 바꾸지 않는다. `deploy`의 `--keep-vars`는 기존 Worker 환경 변수를 유지한다. 서버 전용 `SUPABASE_SERVICE_ROLE_KEY`는 Worker에 설정하며 브라우저 번들에 넣지 않는다.
 
 로컬 `.env.local`의 사이트 URL로 배포하지 않도록, 승인된 운영 배포 시에는 `NEXT_PUBLIC_SITE_URL=https://tier.darun.io pnpm --filter tier-web deploy`로 빌드 URL을 지정한다.
 
-`NEXT_PUBLIC_*`는 빌드 시 번들에 고정되므로 배포 빌드에는 실제 publishable URL/키가 필요하다. `.github/workflows/TierWeb.yaml`은 저장소 변수 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`를 요구한다. 실제 배포에는 `tier-web-prod` 환경의 secret `TIER_CLOUDFLARE_API_TOKEN`, `TIER_CLOUDFLARE_ACCOUNT_ID`, `TIER_DATABASE_URL`이 필요하다. `TIER_DATABASE_URL`은 Supabase의 Session pooler 연결 문자열이며, 끝에 `?sslmode=require`를 붙인다. 붙이지 않으면 TLS 없이 연결한다. 직접 연결 주소는 IPv4 add-on이 없으면 IPv6만 받아 IPv4만 쓰는 GitHub runner에서 닿지 않고, Transaction pooler는 migration 도구의 session 설정을 유지하지 않는다. Cloudflare token은 「Edit Cloudflare Workers」 template으로 만들고 `darun.io` zone과 Worker가 있는 계정만 허용한다. 배포 전 접근 확인은 읽기 권한만 검사한다. PR CI의 빌드 전용 기본값은 배포에 사용하지 않는다.
+`NEXT_PUBLIC_*`는 빌드 시 번들에 고정되므로 배포 빌드에는 실제 publishable URL/키가 필요하다. PR CI의 빌드 전용 기본값은 배포에 사용하지 않는다. 배포에 필요한 값은 GitHub 저장소 Settings에서 다음 순서로 등록한다.
+
+1. Environments에서 `tier-web-prod`를 만들고 Deployment branches and tags를 「Selected branches and tags」로 바꿔 `trunk` branch만 추가한다. 제한이 없으면 이 저장소에 push할 수 있는 사람이 자기 branch의 workflow로 아래 secret을 읽을 수 있다. 아래 명령이 `trunk`만 출력해야 한다.
+
+   ```bash
+   gh api repos/croco-dev/darun/environments/tier-web-prod/deployment-branch-policies --jq '.branch_policies[].name'
+   ```
+
+2. 저장소 secret이 아니라 `tier-web-prod`의 environment secret으로 `TIER_CLOUDFLARE_API_TOKEN`, `TIER_CLOUDFLARE_ACCOUNT_ID`, `TIER_DATABASE_URL`을 등록한다.
+3. 저장소 변수 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`를 등록한다. 변수를 먼저 등록하면 build가 통과해, 배포 job이 제한 없는 `tier-web-prod`를 자동으로 만들 수 있다.
+
+`TIER_DATABASE_URL`은 Supabase의 Session pooler 연결 문자열이며, 끝에 `?sslmode=require`를 붙인다. 붙이지 않으면 TLS 없이 연결한다. 직접 연결 주소는 IPv4 add-on이 없으면 IPv6만 받아 IPv4만 쓰는 GitHub runner에서 닿지 않고, Transaction pooler는 migration 도구의 session 설정을 유지하지 않는다. Cloudflare token은 「Edit Cloudflare Workers」 template으로 만들고 `darun.io` zone과 Worker가 있는 계정만 허용한다. 배포 전 접근 확인은 읽기 권한만 검사한다. R2 cache 업로드는 SQL 적용 뒤 배포 단계에서 실행하므로, R2 쓰기 권한이 없으면 SQL만 적용된 채 실패한다.
 
 검색 입력을 지웠을 때 이전 검색 응답이 목록을 덮어쓰지 않는 동작은 `AppsClient.test.tsx`로 검증한다. DB 변경이 필요한 가입·관리자 쓰기 작업은 자동 검증에서 실행하지 않는다.
 

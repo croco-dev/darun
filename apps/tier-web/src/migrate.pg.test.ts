@@ -2,7 +2,9 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const databaseUrl = process.env.TIER_MIGRATION_TEST_DATABASE_URL;
@@ -217,6 +219,40 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
       expect(baseline.status, baseline.output).toBe(1);
       expect(await recordedTags(sql)).toEqual([]);
     });
+  });
+
+  it('행만 바꾸는 SQL은 적용 여부를 알 수 없어 조회가 없으면 등록하지 않는다', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'tier-migrations-'));
+    try {
+      cpSync(fileURLToPath(new URL('../drizzle', import.meta.url)), folder, { recursive: true });
+      const next = '0005_rename_calendar';
+      const journal = JSON.parse(read('meta/_journal.json'));
+      const last = journal.entries.at(-1);
+      journal.entries.push({ ...last, idx: last.idx + 1, when: last.when + 1, tag: next });
+      writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
+      writeFileSync(join(folder, 'meta/0005_snapshot.json'), read('meta/0004_snapshot.json'));
+      writeFileSync(join(folder, `${next}.sql`), "UPDATE apps SET name = '새 달력' WHERE name = '달력'");
+      await withDatabase(async (sql, url) => {
+        await applyByHand(sql, tierChanges);
+        await seedCalendar(sql);
+        for (const args of [[], ['--baseline-through', next], ['--baseline-through', tierChanges]]) {
+          const result = await migrate(url, '--migrations-folder', folder, ...args);
+          expect(result.status, result.output).toBe(1);
+          expect(result.output).toContain(`baseline/${next}.sql`);
+        }
+        expect(await recordedTags(sql)).toEqual([]);
+
+        writeFileSync(
+          join(folder, 'baseline', `${next}.sql`),
+          "SELECT 'apps: calendar keeps its old name' AS problem FROM apps WHERE name = '달력'"
+        );
+        const baseline = await migrate(url, '--migrations-folder', folder, '--baseline-through', tierChanges);
+        expect(baseline.status, baseline.output).toBe(0);
+        expect(await sql`SELECT name FROM apps`).toEqual([{ name: '새 달력' }]);
+      });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('Tier SQL과 무관한 public 테이블이 있어도 단계를 찾는다', async () => {
