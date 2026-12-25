@@ -48,9 +48,10 @@ export async function MagazineReadingNavigation({ locale, slug }: { locale: 'ko'
   const t = await getTranslations({ locale, namespace: 'Magazine.reading' });
   const { series, otherArticles, hasMoreArticles, authorId } = result.data.magazineReading;
   const articleHref = (item: ArticleLink) => magazineArticlePath(item.slug);
+  const firstIsLinkedElsewhere = series?.first.slug === slug || series?.first.slug === series?.previous?.slug;
   const seriesLinks = series
     ? [
-        { label: t('first'), article: series.first.slug !== slug ? series.first : null },
+        { label: t('first'), article: firstIsLinkedElsewhere ? null : series.first },
         { label: t('previous'), article: series.previous },
         { label: t('next'), article: series.next },
       ]
