@@ -63,7 +63,7 @@ function createSynonymsByTerm(groups: readonly (readonly string[])[]): ReadonlyM
   const synonymsByTerm = new Map<string, string[]>();
 
   for (const group of groups) {
-    const terms = group.map(term => term.trim().replace(/\s+/g, ' '));
+    const terms = group.map(term => term.normalize('NFC').trim().replace(/\s+/g, ' '));
 
     for (const term of terms) {
       synonymsByTerm.set(
