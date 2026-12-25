@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/utils/admin';
+import { getAdminAccess } from '@/utils/admin';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -7,7 +7,7 @@ import { updateAppMemo } from './actions';
 import AdminPage from './page';
 
 const fixture = vi.hoisted(() => ({ client: undefined as unknown, fetch: vi.fn() }));
-vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn() }));
+vi.mock('@/utils/admin', () => ({ getAdminAccess: vi.fn() }));
 vi.mock('@/utils/supabase/server', () => ({ createClient: () => fixture.client }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@darun/ui', async importOriginal => ({
@@ -22,6 +22,7 @@ vi.mock('./TierSelect', () => ({ TierSelect: () => null }));
 describe('app memo action transport', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getAdminAccess).mockResolvedValue({ status: 'admin', admin: { id: 'admin', is_admin: true } });
     fixture.fetch.mockResolvedValue(new Response(null, { status: 204 }));
     fixture.client = createSupabaseClient('http://localhost:4630', 'fixture-only', {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -30,7 +31,7 @@ describe('app memo action transport', () => {
   });
 
   it('saves trimmed content with the app identity as conflict target in one request', async () => {
-    expect(await updateAppMemo('app-463', '  Updated memo  ')).toBe('Updated memo');
+    expect(await updateAppMemo('app-463', '  Updated memo  ')).toEqual({ status: 'saved', content: 'Updated memo' });
     expect(fixture.fetch).toHaveBeenCalledTimes(1);
     const [input, init] = fixture.fetch.mock.calls[0];
     expect(new URL(input).searchParams.get('on_conflict')).toBe('app_id');
@@ -41,12 +42,12 @@ describe('app memo action transport', () => {
       content: 'Updated memo',
       updated_at: expect.any(String),
     });
-    expect(requireAdmin).toHaveBeenCalledOnce();
+    expect(getAdminAccess).toHaveBeenCalledOnce();
     expect(revalidatePath).toHaveBeenCalledWith('/apps/[id]', 'page');
   });
 
   it('deletes by app identity without first reading a memo row', async () => {
-    expect(await updateAppMemo('app-463', ' \n ')).toBe('');
+    expect(await updateAppMemo('app-463', ' \n ')).toEqual({ status: 'saved', content: '' });
     expect(fixture.fetch).toHaveBeenCalledTimes(1);
     const [input, init] = fixture.fetch.mock.calls[0];
     expect(init.method).toBe('DELETE');
@@ -64,8 +65,21 @@ describe('app memo action transport', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['signed-out', '다시 로그인'],
+    ['forbidden', '관리자'],
+  ] as const)('explains a %s refusal instead of leaving the page', async (status, expected) => {
+    vi.mocked(getAdminAccess).mockResolvedValue({ status });
+    expect(await updateAppMemo('app-463', 'Memo')).toEqual({
+      status: 'denied',
+      message: expect.stringContaining(expected),
+    });
+    expect(fixture.fetch).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
   it('rejects a denied administrator before sending a memo request', async () => {
-    vi.mocked(requireAdmin).mockRejectedValue(new Error('Unauthorized'));
+    vi.mocked(getAdminAccess).mockRejectedValue(new Error('Unauthorized'));
     await expect(updateAppMemo('app-463', 'Memo')).rejects.toThrow('Unauthorized');
     expect(fixture.fetch).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();

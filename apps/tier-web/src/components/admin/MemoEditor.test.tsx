@@ -86,7 +86,7 @@ describe('메모의 서버 기준값과 초안', () => {
     { draft: '  Trimmed memo\n ', saved: 'Trimmed memo' },
     { draft: ' \n ', saved: '' },
   ])('성공 응답으로 표시와 기준을 맞추고 오래된 props로 되돌리지 않는다: $saved', async ({ draft, saved }) => {
-    updateAppMemo.mockResolvedValueOnce(saved);
+    updateAppMemo.mockResolvedValueOnce({ status: 'saved', content: saved });
     await render('Original memo');
     await edit(draft);
     await act(async () => save().click());
@@ -107,7 +107,7 @@ describe('메모의 서버 기준값과 초안', () => {
   });
 
   it('저장 중 재조회가 와도 중복 입력을 막고 성공한 값으로 기준을 확정한다', async () => {
-    const request = Promise.withResolvers<string>();
+    const request = Promise.withResolvers<{ status: 'saved'; content: string }>();
     updateAppMemo.mockReturnValueOnce(request.promise);
     await render('Original memo');
     await edit('  My saved memo  ');
@@ -116,7 +116,7 @@ describe('메모의 서버 기준값과 초안', () => {
 
     expect(input().disabled).toBe(true);
     expect(save().disabled).toBe(true);
-    await act(async () => request.resolve('My saved memo'));
+    await act(async () => request.resolve({ status: 'saved', content: 'My saved memo' }));
     expect(input().value).toBe('My saved memo');
     expect(input().disabled).toBe(false);
     expect(save().disabled).toBe(true);
@@ -125,7 +125,9 @@ describe('메모의 서버 기준값과 초안', () => {
 
   it('저장 실패는 초안과 변경 경고를 보존하고 같은 내용으로 재시도한다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    updateAppMemo.mockRejectedValueOnce(new Error('Fixture save failure')).mockResolvedValueOnce('My draft');
+    updateAppMemo
+      .mockRejectedValueOnce(new Error('Fixture save failure'))
+      .mockResolvedValueOnce({ status: 'saved', content: 'My draft' });
     await render('Original memo');
     await edit('My draft');
     await render('Other editor memo');
@@ -147,9 +149,20 @@ describe('메모의 서버 기준값과 초안', () => {
 });
 
 describe('저장하지 않은 메모 보호', () => {
+  it('로그인이 만료돼 저장하지 못하면 이유를 알리고 초안을 남긴다', async () => {
+    updateAppMemo.mockResolvedValueOnce({ status: 'denied', message: '로그인이 만료되었습니다.' });
+    await render('Original memo');
+    await edit('My draft');
+    await act(async () => save().click());
+
+    expect(input().value).toBe('My draft');
+    expect(save().disabled).toBe(false);
+    expect(addToast).toHaveBeenCalledExactlyOnceWith('로그인이 만료되었습니다.', 'error');
+  });
+
   it('편집 중인 행을 저장하지 않은 메모로 세고 저장하면 해제한다', async () => {
     const { countUnsavedMemos } = await import('./unsaved-memos');
-    updateAppMemo.mockResolvedValue('Edited memo');
+    updateAppMemo.mockResolvedValue({ status: 'saved', content: 'Edited memo' });
     await render('Original memo');
     await edit('Edited memo');
     expect(countUnsavedMemos()).toBe(1);

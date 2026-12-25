@@ -51,7 +51,12 @@ export function MemoEditor({ appId, appName, initialContent }: MemoEditorProps) 
     if (isSaving || !isDirty) return;
     setIsSaving(true);
     try {
-      const savedContent = await updateAppMemo(appId, memo.content);
+      const result = await updateAppMemo(appId, memo.content);
+      if (result.status === 'denied') {
+        addToast(result.message, 'error');
+        return;
+      }
+      const savedContent = result.content;
       setMemo(current => ({
         ...current,
         savedContent,

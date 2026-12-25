@@ -7,7 +7,10 @@ const fixture = vi.hoisted(() => ({
   client: undefined as unknown,
   fetch: vi.fn(),
 }));
-vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn(async () => ({ id: 'fixture-admin' })) }));
+vi.mock('@/utils/admin', () => ({
+  getAdminAccess: async () => ({ status: 'admin' }),
+  requireAdmin: vi.fn(async () => ({ id: 'fixture-admin' })),
+}));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => fixture.client,
   createAdminClient: () => fixture.client,
