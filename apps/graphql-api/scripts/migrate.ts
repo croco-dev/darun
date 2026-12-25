@@ -5,7 +5,7 @@ import { createHash } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { parseArgs } from 'util';
-import { findSchemaDifferences, verifyInitialSchema } from './verify-initial-schema';
+import { findLaterObjects, findSchemaDifferences, verifyInitialSchema } from './verify-initial-schema';
 
 export type JournalEntry = {
   idx: number;
@@ -75,14 +75,22 @@ async function verifyAppliedHistory(
   }
 }
 
-/** The latest migration whose resulting schema is present; later ones would be silently skipped if recorded too early. */
-async function findAppliedTag(
+type AppliedState = { tag: string; laterObjects: string[] };
+
+/**
+ * The latest migration whose resulting schema is present. Objects of later migrations mean that one was applied
+ * only in part: recording either side of it would skip or replay SQL.
+ */
+async function findAppliedState(
   client: postgres.Sql,
   entries: JournalEntry[],
   migrationsFolder: string
-): Promise<string | undefined> {
-  for (const { tag } of [...entries].reverse()) {
-    if (!(await findSchemaDifferences(client, migrationsFolder, tag)).length) return tag;
+): Promise<AppliedState | undefined> {
+  const tags = entries.map(entry => entry.tag);
+  for (const tag of [...tags].reverse()) {
+    if ((await findSchemaDifferences(client, migrationsFolder, tag)).length) continue;
+    const laterTags = tags.slice(tags.indexOf(tag) + 1);
+    return { tag, laterObjects: await findLaterObjects(client, migrationsFolder, tag, laterTags) };
   }
   return undefined;
 }
@@ -133,10 +141,17 @@ async function refuseUnrecordedSchema(
       'Unrecorded existing schema: inspect it and explicitly run migrate --baseline-initial; no baseline recorded'
     );
   }
-  const applied = await findAppliedTag(client, entries, migrationsFolder);
+  const applied = await findAppliedState(client, entries, migrationsFolder);
+  if (applied?.laterObjects.length) {
+    const next = entries[entries.findIndex(entry => entry.tag === applied.tag) + 1]!.tag;
+    const missing = await findSchemaDifferences(client, migrationsFolder, next);
+    throw new Error(
+      `Unrecorded existing schema is between migrations: it matches "${applied.tag}" but already has ${applied.laterObjects.join(', ')}. Repair it first; no baseline recorded. Differences from "${next}":\n${missing.join('\n')}`
+    );
+  }
   if (applied) {
     throw new Error(
-      `Unrecorded existing schema: it matches "${applied}". Back up the database, then explicitly run migrate --baseline-through ${applied}; no baseline recorded`
+      `Unrecorded existing schema: it matches "${applied.tag}". Back up the database, then explicitly run migrate --baseline-through ${applied.tag}; no baseline recorded`
     );
   }
   const differences = await findSchemaDifferences(client, migrationsFolder, entries[0]!.tag);
@@ -163,13 +178,16 @@ async function verifyBaselineRequest(
     return [initialEntry];
   }
   if (baselineThrough !== undefined) {
-    const applied = await findAppliedTag(client, entries, migrationsFolder);
-    if (applied !== baselineThrough) {
+    const applied = await findAppliedState(client, entries, migrationsFolder);
+    if (applied?.tag !== baselineThrough || applied.laterObjects.length) {
+      const parts = applied?.laterObjects.length
+        ? ` with parts of later migrations: ${applied.laterObjects.join(', ')}`
+        : '';
       throw new Error(
-        `Requested baseline does not match the database, which is at "${applied ?? 'no known migration'}"; no baseline recorded`
+        `Requested baseline does not match the database, which is at "${applied?.tag ?? 'no known migration'}"${parts}; no baseline recorded`
       );
     }
-    return entries.slice(0, entries.findIndex(entry => entry.tag === applied) + 1);
+    return entries.slice(0, entries.findIndex(entry => entry.tag === applied.tag) + 1);
   }
   if (!recorded.some(row => Number(row['created_at']) === initialEntry.when)) {
     await refuseUnrecordedSchema(client, entries, options);

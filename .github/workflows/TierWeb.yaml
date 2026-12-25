@@ -37,8 +37,8 @@ on:
 permissions:
   contents: read
 
-# Production runs finish one at a time in trunk order. A revision check would drop changes instead:
-# later commits outside the paths above never start a replacement run.
+# Production runs never overlap, and a waiting run gives way to a newer one. A revision check would
+# drop changes instead: later commits outside the paths above never start a replacement run.
 concurrency:
   group: ${{ (github.event_name == 'push' || inputs.deploy) && 'tier-web-prod' || format('tier-web-build-{0}', github.run_id) }}
   cancel-in-progress: false

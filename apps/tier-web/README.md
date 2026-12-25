@@ -151,7 +151,7 @@ SQL을 손으로 적용해 온 DB에는 이력이 없다. 이때 자동 배포�
    SELECT id, tier FROM public.tiers WHERE tier NOT BETWEEN 0 AND 3;
    ```
 
-3. log가 알려 준 이름으로 실행한다. 이름이 실제 schema와 다르면 아무것도 기록하지 않고 실패한다.
+3. log가 알려 준 이름으로 실행한다. 이름이 실제 schema와 다르면 아무것도 기록하지 않고 실패한다. 어떤 SQL이 일부만 적용된 DB면 log가 이름 대신 이미 있는 것과 빠진 것을 알려 주므로, 빠진 것을 먼저 맞추고 다시 실행한다.
 
    ```bash
    gh workflow run TierWeb.yaml --repo croco-dev/darun --ref trunk -f deploy=true -f baseline_through=<이름>
@@ -198,7 +198,7 @@ pnpm --filter tier-web cloudflare:build
 pnpm --filter tier-web preview
 ```
 
-다른티어에 영향을 주는 변경이 trunk에 merge되면 `.github/workflows/TierWeb.yaml`이 검사를 마친 뒤 자동으로 배포한다. 순서는 Worker 빌드 → Cloudflare 접근 확인 → [운영 DB 변경](#운영-db-변경) → 배포이며, 앞 단계가 실패하면 뒤 단계는 실행하지 않는다. 대상 경로는 workflow의 `paths`가 정한다. 운영 배포는 한 번에 하나씩 실행하고, 대기 중인 실행은 더 새로운 실행으로 바뀐다. 다시 배포하려면 `deploy=true`로 수동 실행한다. trunk가 아닌 branch에서는 `deploy=true`여도 배포하지 않는다.
+다른티어에 영향을 주는 변경이 trunk에 merge되면 `.github/workflows/TierWeb.yaml`이 검사를 마친 뒤 자동으로 배포한다. 순서는 Worker 빌드 → Cloudflare 접근 확인 → [운영 DB 변경](#운영-db-변경) → 배포이며, 앞 단계가 실패하면 뒤 단계는 실행하지 않는다. 대상 경로는 workflow의 `paths`가 정한다. 운영 배포는 한 번에 하나씩 실행하고, 대기 중인 실행은 더 새로운 실행으로 바뀐다. 다시 배포하려면 trunk에서 `deploy=true`로 새로 실행한다. 지난 실행을 GitHub에서 다시 실행하면 그때의 옛 코드가 배포되므로 쓰지 않는다. trunk가 아닌 branch에서는 `deploy=true`여도 배포하지 않는다.
 
 `deploy`와 `upload`는 실제 Cloudflare 리소스를 변경하는 명령이므로 로컬에서는 별도 배포 승인이 있을 때만 실행한다. `deploy`는 DB를 바꾸지 않는다. `deploy`의 `--keep-vars`는 기존 Worker 환경 변수를 유지한다. 서버 전용 `SUPABASE_SERVICE_ROLE_KEY`는 Worker에 설정하며 브라우저 번들에 넣지 않는다.
 

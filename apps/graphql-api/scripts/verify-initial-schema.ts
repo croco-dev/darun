@@ -61,17 +61,68 @@ async function findUnsnapshottedDifferences(
   return differences;
 }
 
+function readSnapshotTables(migrationsFolder: string, tag: string): InitialTable[] {
+  const snapshot = JSON.parse(
+    readFileSync(join(migrationsFolder, 'meta', `${tag.split('_')[0]}_snapshot.json`), 'utf8')
+  ) as { tables: Record<string, InitialTable> };
+  return Object.values(snapshot.tables);
+}
+
+function objectNames(tables: InitialTable[]): string[] {
+  return tables.flatMap(table => [
+    table.name,
+    ...[
+      ...Object.values(table.columns).map(column => column.name),
+      ...Object.keys(table.uniqueConstraints),
+      ...Object.keys(table.checkConstraints ?? {}),
+      ...Object.keys(table.indexes),
+    ].map(name => `${table.name}.${name}`),
+  ]);
+}
+
+/** Read only: names what later migrations create but the database already has, so replaying them would fail. */
+export async function findLaterObjects(
+  client: postgres.Sql,
+  migrationsFolder: string,
+  tag: string,
+  laterTags: string[]
+): Promise<string[]> {
+  const current = new Set(objectNames(readSnapshotTables(migrationsFolder, tag)));
+  // A later table is enough to name; its own columns and constraints add nothing.
+  const later = new Set(
+    laterTags
+      .flatMap(laterTag => objectNames(readSnapshotTables(migrationsFolder, laterTag)))
+      .filter(name => !current.has(name) && (!name.includes('.') || current.has(name.split('.')[0]!)))
+  );
+  const existing = await client<{ name: string }[]>`
+    WITH tables AS (
+      SELECT c.oid, c.relname FROM pg_catalog.pg_class c
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+    )
+    SELECT relname AS name FROM tables
+    UNION
+    SELECT t.relname || '.' || a.attname FROM tables t
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+    UNION
+    SELECT t.relname || '.' || k.conname FROM tables t
+    JOIN pg_catalog.pg_constraint k ON k.conrelid = t.oid
+    UNION
+    SELECT t.relname || '.' || i.relname FROM tables t
+    JOIN pg_catalog.pg_index x ON x.indrelid = t.oid
+    JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
+    ORDER BY name
+  `;
+  return existing.map(row => row.name).filter(name => later.has(name));
+}
+
 /** Read only: compares the database with the schema that the given migration leaves behind. */
 export async function findSchemaDifferences(
   client: postgres.Sql,
   migrationsFolder: string,
   tag: string
 ): Promise<string[]> {
-  const snapshot = JSON.parse(
-    readFileSync(join(migrationsFolder, 'meta', `${tag.split('_')[0]}_snapshot.json`), 'utf8')
-  ) as {
-    tables: Record<string, InitialTable>;
-  };
+  const tables = readSnapshotTables(migrationsFolder, tag);
   const columns = await client<CatalogColumn[]>`
     SELECT c.relname AS table_name, a.attname AS column_name,
       format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS not_null,
@@ -100,9 +151,7 @@ export async function findSchemaDifferences(
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public'
   `;
-  const differences = Object.values(snapshot.tables).flatMap(table =>
-    compareTable(table, columns, constraints, indexes)
-  );
+  const differences = tables.flatMap(table => compareTable(table, columns, constraints, indexes));
   // The queries may read objects that only exist once every table matches.
   return differences.length ? differences : findUnsnapshottedDifferences(client, migrationsFolder, tag);
 }

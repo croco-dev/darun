@@ -169,9 +169,61 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
     await withDatabase(async (sql, url) => {
       await applyByHand(sql, tierChanges);
       await sql.unsafe(change);
-      const result = await migrate(url, '--baseline-through', tierChanges);
-      expect(result.status, result.output).toBe(1);
+      const automatic = await migrate(url);
+      expect(automatic.status, automatic.output).toBe(1);
+      expect(automatic.output).not.toContain('--baseline-through');
+      for (const tag of [tierChanges, atomicMemos]) {
+        const result = await migrate(url, '--baseline-through', tag);
+        expect(result.status, result.output).toBe(1);
+      }
       expect(await recordedTags(sql)).toEqual([]);
+    });
+  });
+
+  it.each([
+    [
+      '0004의 함수만 빠진 DB',
+      tierChanges,
+      'DROP FUNCTION public.assign_app_tier',
+      atomicMemos,
+      ['tier_changes', 'assign_app_tier: missing function'],
+    ],
+    [
+      '메모 복구 도구로 memos를 만든 DB',
+      memos,
+      `ALTER TABLE public.memos DROP CONSTRAINT memos_app_id_apps_id_fk;
+       ALTER TABLE public.memos ADD CONSTRAINT memos_app_id_apps_id_fk
+         FOREIGN KEY (app_id) REFERENCES public.apps(id) ON DELETE CASCADE;
+       ALTER TABLE public.memos ADD CONSTRAINT memos_app_id_unique UNIQUE (app_id)`,
+      initial,
+      ['memos', 'memos: missing or incompatible FOREIGN KEY'],
+    ],
+    [
+      '0003의 유일 제약만 먼저 만든 DB',
+      memos,
+      'ALTER TABLE public.memos ADD CONSTRAINT memos_app_id_unique UNIQUE (app_id)',
+      memos,
+      ['memos.memos_app_id_unique'],
+    ],
+  ])('%s는 두 단계 사이라고 알리고 앞 단계로도 등록하지 않는다', async (_label, through, change, before, reported) => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, through);
+      await sql.unsafe(change);
+      const automatic = await migrate(url);
+      expect(automatic.status, automatic.output).toBe(1);
+      expect(automatic.output).not.toContain('--baseline-through');
+      for (const text of [before, ...reported]) expect(automatic.output).toContain(text);
+      const baseline = await migrate(url, '--baseline-through', before);
+      expect(baseline.status, baseline.output).toBe(1);
+      expect(await recordedTags(sql)).toEqual([]);
+    });
+  });
+
+  it('Tier SQL과 무관한 public 테이블이 있어도 단계를 찾는다', async () => {
+    await withDatabase(async (sql, url) => {
+      await applyByHand(sql, memos);
+      await sql`CREATE TABLE unrelated (id uuid PRIMARY KEY)`;
+      expect((await migrate(url)).output).toContain(`--baseline-through ${memos}`);
     });
   });
 
