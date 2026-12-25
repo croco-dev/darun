@@ -11,6 +11,7 @@ import { ReactNode } from 'react';
 import { routing } from '../../i18n/routing';
 import { buildRootLayoutMetadata } from '../../lib/seo/metadata';
 import { normalizeLocale } from '../../lib/seo/url';
+import { AdSenseScript } from '../AdSenseScript';
 import { ClientRootProvider } from '../client';
 import { requireCategory } from '../getCategory';
 import { ServerRootProvider } from '../server';
@@ -78,11 +79,7 @@ export default async function RootLayout({ children, params }: LayoutProps) {
         <NextIntlClientProvider messages={messages}>
           <CookiesProvider>{content}</CookiesProvider>
         </NextIntlClientProvider>
-        <script
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8177584316528588"
-          crossOrigin="anonymous"
-          async
-        />
+        <AdSenseScript />
         <script src="https://analytics.ahrefs.com/analytics.js" async data-key="19qS6SoXo5c041VRvZmh7g" />
       </body>
     </html>
