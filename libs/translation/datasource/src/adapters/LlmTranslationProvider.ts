@@ -9,7 +9,7 @@ import {
   type TranslationProvider,
   TranslationProviderToken,
 } from '@darun/translation-domain';
-import { LlmClient, withAbortableStage, withRetry } from '@darun/utils-llm';
+import { acceptAnswer, LlmClient, RetryableError, withAbortableStage, withRetry } from '@darun/utils-llm';
 import { Inject, Service } from 'typedi';
 import { assertDocumentStructure, decodeHtml, encodeHtml, type HtmlCodecResult } from '../codecs/htmlPlaceholderCodec';
 import {
@@ -61,7 +61,7 @@ export class LlmTranslationProvider implements TranslationProvider {
       { maxRetries: 1, baseDelay: 1000, maxDelay: 5000, signal, deadline }
     );
     const content = response.content?.trim();
-    if (!content) throw new Error('LLM 번역 또는 검토 결과가 비어 있습니다.');
+    if (!content) throw new RetryableError('LLM 번역 또는 검토 결과가 비어 있습니다.');
     return content;
   }
 
@@ -99,8 +99,13 @@ export class LlmTranslationProvider implements TranslationProvider {
       request.deadline
     );
     // Validate the writer before reviewer so a reviewer cannot conceal structural damage.
-    if (encoded) this.decode(request.koreanText, candidate, encoded);
-    else validateTranslationText(request.koreanText, candidate, request.field);
+    const accept = (answer: string) =>
+      acceptAnswer(() =>
+        encoded
+          ? this.decode(request.koreanText, answer, encoded)
+          : validateTranslationText(request.koreanText, answer, request.field)
+      );
+    accept(candidate);
     if (request.entityType === 'Magazine' || request.mode === 'editorial' || request.mode === 'product_copy') {
       candidate = await this.completion(
         model,
@@ -110,11 +115,8 @@ export class LlmTranslationProvider implements TranslationProvider {
         request.deadline
       );
     }
-    const translatedText = encoded
-      ? this.decode(request.koreanText, candidate, encoded)
-      : validateTranslationText(request.koreanText, candidate, request.field);
     return {
-      translatedText,
+      translatedText: accept(candidate),
       sourceHash: computeSourceHash(request.koreanText, request.field),
       model,
       promptVersion: TRANSLATION_PROMPT_VERSION,
@@ -159,7 +161,7 @@ export class LlmTranslationProvider implements TranslationProvider {
       assertDocumentStructure(request.description.trim() ? request.description : '', result.product.description);
       return result;
     };
-    decodeBundle(writer);
+    acceptAnswer(() => decodeBundle(writer));
     const reviewer = await this.completion(
       model,
       TRANSLATION_AUDIT_SYSTEM_PROMPT,
@@ -168,7 +170,7 @@ export class LlmTranslationProvider implements TranslationProvider {
       request.deadline,
       120_000
     );
-    const validated = decodeBundle(reviewer);
+    const validated = acceptAnswer(() => decodeBundle(reviewer));
     return {
       product: {
         ...validated.product,

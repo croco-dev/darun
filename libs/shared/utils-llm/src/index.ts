@@ -11,7 +11,7 @@ export {
   normalizeLlmEndpointBase,
   resolveLlmEndpointKey,
 } from './libs/LlmEndpointKeyPolicy';
-export { withRetry, RetryableError, AbortError, isAbortError, isRetryableError } from './withRetry';
+export { withRetry, acceptAnswer, RetryableError, AbortError, isAbortError, isRetryableError } from './withRetry';
 export type { RetryOptions } from './withRetry';
 export { withTimeout, withAbortableStage } from './withTimeout';
 export type { AbortableStageOptions } from './withTimeout';
