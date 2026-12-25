@@ -1,5 +1,5 @@
 import { type VariantProps, cva } from 'class-variance-authority';
-import { ButtonHTMLAttributes, ElementType, ReactNode } from 'react';
+import { ButtonHTMLAttributes, ElementType, ReactNode, Ref } from 'react';
 
 import { cn, focusRingClassName } from '../lib/utils';
 
@@ -115,6 +115,7 @@ export type ButtonKind = 'text' | 'textActive' | 'primary';
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   as?: ElementType;
+  ref?: Ref<HTMLButtonElement>;
   children?: ReactNode;
   href?: string;
   target?: string;

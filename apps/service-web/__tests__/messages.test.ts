@@ -6,6 +6,14 @@ import enMessages from '../messages/en.json';
 import koMessages from '../messages/ko.json';
 
 describe('messages i18n formatting', () => {
+  it('names the magazine after the brand in both languages', () => {
+    const badge = 'info.badge';
+    expect(createTranslator({ locale: 'en', messages: enMessages, namespace: 'Magazine' })(badge)).toBe(
+      'Darun Magazine'
+    );
+    expect(createTranslator({ locale: 'ko', messages: koMessages, namespace: 'Magazine' })(badge)).toBe('다른 매거진');
+  });
+
   it('en search resultTitle interpolates query parameter correctly', () => {
     const t = createTranslator({ locale: 'en', messages: enMessages });
     const formatted = t('Search.page.resultTitle', { query: 'test-query' });

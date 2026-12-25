@@ -14,7 +14,7 @@ import {
 } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const historyKey = 'darun.recentProducts.v1';
 const categoryKey = 'darun.savedCategories.v1';
@@ -335,6 +335,7 @@ export function useSavedCategory(category: Omit<Category, 'checked'>, locale: st
   const { items, failed, update } = useDeviceList(categoryKey, readCategories);
   const [openedAt] = useState(Date.now);
   const saved = items.find(item => item.slug === category.slug);
+  const saveButton = useRef<HTMLButtonElement>(null);
   function save() {
     update(list => [
       { ...category, checked: Math.max(openedAt, list.find(item => item.slug === category.slug)?.checked ?? 0) },
@@ -346,7 +347,7 @@ export function useSavedCategory(category: Omit<Category, 'checked'>, locale: st
     openedAt,
     controls: (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-row-reverse">
-        <Button variant="shadow" color="secondary" size="sm" className="gap-1.5" onClick={save}>
+        <Button ref={saveButton} variant="shadow" color="secondary" size="sm" className="gap-1.5" onClick={save}>
           <Bookmark size={16} aria-hidden="true" className={cn('shrink-0', saved && 'fill-current')} />
           {saved ? t('markSeen') : t('save')}
         </Button>
@@ -358,7 +359,10 @@ export function useSavedCategory(category: Omit<Category, 'checked'>, locale: st
             <button
               type="button"
               className={savedControlClassName}
-              onClick={() => update(list => list.filter(item => item.slug !== category.slug))}
+              onClick={() => {
+                update(list => list.filter(item => item.slug !== category.slug));
+                saveButton.current?.focus();
+              }}
             >
               {t('unsave')}
             </button>

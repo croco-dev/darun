@@ -12,7 +12,7 @@ import {
 import { Button, EmptyState, focusRingClassName, LogoImage, SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { type Ref, useRef, useState } from 'react';
 import { AlternativeDescription } from '../../components/AlternativeDescription';
 
 gql`
@@ -94,9 +94,11 @@ function RouteDetails({ from, route }: { from?: string; route: MigrationRouteFra
 
 function SourceSearch({
   slug,
+  inputRef,
   onSelect,
 }: {
   slug: string;
+  inputRef: Ref<HTMLInputElement>;
   onSelect: (source: { slug: string; name: string }) => void;
 }) {
   const t = useTranslations('Alternative.migration');
@@ -120,6 +122,7 @@ function SourceSearch({
         }}
       >
         <input
+          ref={inputRef}
           type="search"
           name="service"
           required
@@ -161,6 +164,17 @@ export function MigrationAlternatives({ slug }: { slug: string }) {
   const t = useTranslations('Alternative.migration');
   const locale = useLocale();
   const [other, setOther] = useState<{ slug: string; name: string }>();
+  const pairChanged = useRef(false);
+  const changePair = (source?: { slug: string; name: string }) => {
+    pairChanged.current = true;
+    setOther(source);
+  };
+  // Choosing or removing a service replaces the pressed button, so focus moves to the control that takes its place.
+  const focusAfterPairChange = (control: HTMLElement | null) => {
+    if (!control || !pairChanged.current) return;
+    pairChanged.current = false;
+    control.focus();
+  };
   const { data, loading, error, refetch } = useQuery(MigrationCandidatesDocument, {
     variables: { slug, other: other?.slug ?? '', paired: Boolean(other), locale },
     fetchPolicy: 'no-cache',
@@ -234,7 +248,13 @@ export function MigrationAlternatives({ slug }: { slug: string }) {
       )}
       {other ? (
         <div>
-          <Button type="button" variant="shadow" color="secondary" onClick={() => setOther(undefined)}>
+          <Button
+            ref={focusAfterPairChange}
+            type="button"
+            variant="shadow"
+            color="secondary"
+            onClick={() => changePair()}
+          >
             {t('remove', { name: other.name })}
           </Button>
         </div>
@@ -242,7 +262,7 @@ export function MigrationAlternatives({ slug }: { slug: string }) {
         <div className="mt-4 flex flex-col gap-3 border-t border-border pt-6">
           <SectionHeader size="sm" title={t('pairTitle')} />
           <p className="text-sm text-muted-foreground">{t('pairDescription')}</p>
-          <SourceSearch slug={slug} onSelect={setOther} />
+          <SourceSearch slug={slug} inputRef={focusAfterPairChange} onSelect={changePair} />
         </div>
       )}
     </section>

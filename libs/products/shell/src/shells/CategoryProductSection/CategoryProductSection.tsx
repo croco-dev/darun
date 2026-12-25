@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { Breadcrumb, Button, Chip, EmptyState, PageHeading, SectionWrapper, pageFrameClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Link, useExpandedList } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ProductCard } from '../../components';
@@ -155,6 +155,25 @@ function useCollectionProducts(locale: string, collection: Collection) {
 
   const page = data[pageKey];
   if (!page) throw new Error('Missing product collection');
+  const appendPage = (nextPage: ProductPage, after?: string | null) =>
+    client.cache.updateQuery<CollectionQueryData>({ query, variables }, previous => {
+      const previousPage = previous?.[pageKey];
+      if (!previousPage || (after && previousPage.pageInfo.endCursor !== after)) return previous;
+      const existingIds = new Set(previousPage.edges.map(edge => edge.node.id));
+      return {
+        ...previous,
+        [pageKey]: {
+          ...nextPage,
+          edges: [...previousPage.edges, ...nextPage.edges.filter(edge => !existingIds.has(edge.node.id))],
+        },
+      };
+    });
+  const rememberPage = useExpandedList<ProductPage>({
+    list: `${collection.kind}:${locale}:${isCategory ? collection.slug : collection.id}`,
+    firstCursor: page.pageInfo.endCursor,
+    rowCount: page.edges.length,
+    restore: pages => pages.forEach(saved => appendPage(saved)),
+  });
   const loadMore = async (event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
     const after = page.pageInfo.endCursor;
@@ -179,18 +198,8 @@ function useCollectionProducts(locale: string, collection: Collection) {
         focusProduct.current =
           (nextPage.edges.find(edge => !shownIds.has(edge.node.id)) ?? page.edges.at(-1))?.node.id ?? null;
       }
-      client.cache.updateQuery<CollectionQueryData>({ query, variables }, previous => {
-        const previousPage = previous?.[pageKey];
-        if (previousPage?.pageInfo.endCursor !== after) return previous;
-        const existingIds = new Set(previousPage.edges.map(edge => edge.node.id));
-        return {
-          ...next,
-          [pageKey]: {
-            ...nextPage,
-            edges: [...previousPage.edges, ...nextPage.edges.filter(edge => !existingIds.has(edge.node.id))],
-          },
-        };
-      });
+      appendPage(nextPage, after);
+      rememberPage(nextPage, new Set([...page.edges, ...nextPage.edges].map(edge => edge.node.id)).size);
     } catch {
       if (pendingRequest.current === request) setPageError(true);
     } finally {

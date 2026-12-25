@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { NextIntlClientProvider } from 'next-intl';
 import type { ComponentProps } from 'react';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { Header } from '../../../libs/shared/ui-layout/src/libs/Header';
@@ -32,6 +34,35 @@ it.each([
     expect(markup).not.toMatch(/로그인|Sign in|Log in/i);
   }
 );
+
+it('returns to the search field after its text is cleared', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="ko" messages={ko}>
+          <Header />
+        </NextIntlClientProvider>
+      )
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'figma');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const clear = container.querySelector<HTMLButtonElement>(`button[aria-label="${ko.Layout.header.clearSearch}"]`)!;
+    clear.focus();
+    await act(async () => clear.click());
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
 
 it('leaves the header search out on pages that open with their own search field', () => {
   const render = (hideSearch: boolean) =>

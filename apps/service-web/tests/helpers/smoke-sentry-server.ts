@@ -8,8 +8,8 @@ createServer((request, response) => {
     return;
   }
   if (request.method === 'POST' && pathname === '/monitoring') {
-    request.resume();
-    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+    // Answering before the whole report has arrived can reset the connection of a large one.
+    request.resume().on('end', () => response.writeHead(200, { 'Content-Type': 'application/json' }).end('{}'));
     return;
   }
   response.writeHead(404).end();

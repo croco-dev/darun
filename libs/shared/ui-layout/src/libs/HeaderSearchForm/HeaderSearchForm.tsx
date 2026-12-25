@@ -57,7 +57,10 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
       {query ? (
         <button
           type="button"
-          onClick={() => setQuery('')}
+          onClick={() => {
+            setQuery('');
+            inputRef.current?.focus();
+          }}
           className={`${focusRingClassName} mr-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none`}
           aria-label={t('clearSearch')}
         >

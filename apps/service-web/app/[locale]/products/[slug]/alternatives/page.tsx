@@ -7,7 +7,7 @@ import { Metadata } from 'next';
 import { cache } from 'react';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { JsonLd } from '../../../../../lib/seo/json-ld';
-import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
+import { defaultShareImages, getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
 import { getClient } from '../../../../getServerClient';
 
@@ -79,7 +79,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     return notFound();
   }
 
-  const { name, summary, logoUrl } = data.productBySlug;
+  const { name } = data.productBySlug;
   const empty = data.productBySlug.alternativeDetails?.length === 0;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
@@ -96,7 +96,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     includeMarkdownAlternate: true,
   });
   const canonicalUrl = alternates.canonical;
-  const ogImageUrl = createOgImageUrl({ name, summary, logoUrl });
+  const images = defaultShareImages(currentLocale);
 
   return {
     title: pageTitle,
@@ -109,33 +109,16 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       url: canonicalUrl,
       siteName: getSiteName(currentLocale),
       locale: getOgLocale(currentLocale),
-      images: [
-        {
-          url: ogImageUrl,
-          width: 1200,
-          height: 630,
-          alt: description,
-        },
-      ],
+      images,
     },
     twitter: {
       card: 'summary_large_image',
       title: pageTitle,
       description,
-      images: [ogImageUrl],
+      images: images.map(image => image.url),
     },
   };
 }
-
-const createOgImageUrl = ({ name, summary, logoUrl }: { name: string; summary?: string; logoUrl?: string }) => {
-  const url = new URL('https://darun-image.doda.dev/');
-  url.searchParams.set('format', 'png');
-  url.searchParams.set('type', 'service');
-  url.searchParams.set('name', name);
-  if (summary) url.searchParams.set('desc', summary);
-  if (logoUrl) url.searchParams.set('logo', logoUrl);
-  return url.toString();
-};
 
 export default async function ProductAlternativePageWrapper({ params, searchParams }: Props) {
   const resolvedParams = await params;

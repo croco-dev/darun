@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { buildAlternates, type PublicLocale, PUBLIC_ORIGIN } from './url';
 
 const SITE_NAME = '다른(darun)';
-const OG_IMAGE_URL = 'https://darun-image.doda.dev/?format=png';
 
 const LOCALE_TO_OG_LOCALE: Record<PublicLocale, string> = {
   ko: 'ko_KR',
@@ -64,7 +63,9 @@ export function getOgLocale(locale: PublicLocale): string {
 }
 
 export function defaultShareImages(locale: PublicLocale) {
-  return [{ url: OG_IMAGE_URL, width: 1200, height: 630, alt: SITE_COPY[locale].ogImageAlt }];
+  return [
+    { url: `${PUBLIC_ORIGIN}/images/share-${locale}.png`, width: 1200, height: 630, alt: SITE_COPY[locale].ogImageAlt },
+  ];
 }
 
 /** Next replaces the layout's openGraph and twitter objects as a whole, so a page that sets a title needs all of them. */

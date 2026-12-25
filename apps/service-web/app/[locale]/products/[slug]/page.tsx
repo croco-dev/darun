@@ -7,7 +7,7 @@ import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense } from 'react';
 import { JsonLd } from '../../../../lib/seo/json-ld';
-import { buildShareMetadata, getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
+import { buildShareMetadata, defaultShareImages, getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RecordView } from '../../../ResumeDiscovery';
@@ -103,7 +103,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const name = product.name;
   const summary = product.summary;
-  const logoUrl = product.logoUrl;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const pageTitle = `${name} - ${titleSuffix}`;
@@ -119,7 +118,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     includeMarkdownAlternate: true,
   });
   const canonicalUrl = alternates.canonical;
-  const ogImageUrl = createOgImageUrl({ name, summary, logoUrl });
+  const images = defaultShareImages(currentLocale);
 
   return {
     title: pageTitle,
@@ -132,33 +131,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: getSiteName(currentLocale),
       type: 'website',
       locale: getOgLocale(currentLocale),
-      images: [
-        {
-          url: ogImageUrl,
-          width: 1200,
-          height: 630,
-          alt: description,
-        },
-      ],
+      images,
     },
     twitter: {
       card: 'summary_large_image',
       title: pageTitle,
       description,
-      images: [ogImageUrl],
+      images: images.map(image => image.url),
     },
   };
 }
-
-const createOgImageUrl = ({ name, summary, logoUrl }: { name: string; summary?: string; logoUrl?: string }) => {
-  const url = new URL('https://darun-image.doda.dev/');
-  url.searchParams.set('format', 'png');
-  url.searchParams.set('type', 'service');
-  url.searchParams.set('name', name);
-  if (summary) url.searchParams.set('desc', summary);
-  if (logoUrl) url.searchParams.set('logo', logoUrl);
-  return url.toString();
-};
 
 async function ProductStructuredData({
   product,

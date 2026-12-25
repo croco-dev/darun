@@ -3,6 +3,7 @@
 import { useApolloClient } from '@apollo/client/react';
 import { CompareButton } from '@darun/products-shell';
 import { Button, EmptyState, focusRingClassName } from '@darun/ui';
+import { useExpandedList } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { ProductsByFeatureOnDiscoveryQuery } from '../../../../../libs/__generated__/graphql';
@@ -32,6 +33,12 @@ export function FeatureDiscoveryProducts({
   const nextAfter = pages.at(-1)?.nextAfter;
   const receivedEmptyPage = additionalPages.at(-1)?.products.length === 0;
   const products = pages.flatMap(page => page.products);
+  const rememberPage = useExpandedList<ProductPage>({
+    list: `feature:${locale}:${criterionId}`,
+    firstCursor: initialPage.nextAfter,
+    rowCount: products.length,
+    restore: setAdditionalPages,
+  });
 
   useEffect(() => {
     const index = nextFocusIndex.current;
@@ -59,7 +66,9 @@ export function FeatureDiscoveryProducts({
       if (document.activeElement === currentTarget) {
         nextFocusIndex.current = products.length;
       }
-      setAdditionalPages(current => [...current, data.productsByFeatureCriterion]);
+      const page = data.productsByFeatureCriterion;
+      setAdditionalPages(current => [...current, page]);
+      rememberPage(page, products.length + page.products.length);
     } catch {
       setLoadError(true);
     } finally {

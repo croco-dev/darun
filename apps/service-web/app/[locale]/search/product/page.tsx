@@ -20,11 +20,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
   const sanitizedQuery = query && !/^https?:\/\//i.test(query) ? sanitizeQuery(query) : undefined;
 
+  const titleSuffix = currentLocale === 'en' ? ' Search Results - Darun' : ' 검색 결과 - 다른';
   const title = sanitizedQuery
-    ? (currentLocale === 'en'
-        ? `${sanitizedQuery} Search Results - Darun`
-        : `${sanitizedQuery} 검색 결과 - 다른`
-      ).slice(0, TITLE_MAX_LENGTH)
+    ? `${sanitizeQuery(sanitizedQuery, TITLE_MAX_LENGTH - titleSuffix.length)}${titleSuffix}`
     : copy.searchTitle;
 
   const description = sanitizedQuery

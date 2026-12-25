@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { NO_INDEX_ROBOTS } from '../lib/seo/indexability';
 import {
@@ -7,6 +8,7 @@ import {
   getSiteName,
   SITE_COPY,
 } from '../lib/seo/metadata';
+import middleware from '../middleware';
 
 describe('SEO Metadata Helpers', () => {
   describe('Site identity and copy', () => {
@@ -77,6 +79,14 @@ describe('SEO Metadata Helpers', () => {
       expect(metadata.openGraph?.url).toBe('https://www.darun.io/en');
       expect(metadata.openGraph?.siteName).toBe('Darun');
     });
+  });
+
+  it('leaves hreflang to each page so that pages kept out of search are not advertised', () => {
+    for (const path of ['/en/magazines', '/ko/search/product', '/ko/products/notion']) {
+      const response = middleware(new NextRequest(`https://www.darun.io${path}`));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('link')).toBeNull();
+    }
   });
 
   describe('Indexability constants', () => {

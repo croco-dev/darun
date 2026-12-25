@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ResumeDiscovery } from '../app/ResumeDiscovery';
+import { ResumeDiscovery, useSavedCategory } from '../app/ResumeDiscovery';
 import ko from '../messages/ko.json';
 
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
@@ -132,4 +132,29 @@ describe('recently viewed services on the home page', () => {
     expect(view.textContent).toContain('최근 본 서비스를 불러오지 못했습니다.');
     expect([...view.querySelectorAll('button')].map(button => button.textContent)).toContain('다시 시도');
   });
+});
+
+function SavedCategoryControls() {
+  return useSavedCategory({ slug: 'design', labelKo: '디자인', labelEn: 'Design' }, 'ko').controls;
+}
+
+it('keeps focus on the save action after a category is unsaved', async () => {
+  container = document.createElement('main');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () =>
+    root!.render(
+      <NextIntlClientProvider locale="ko" messages={ko} timeZone="Asia/Seoul">
+        <SavedCategoryControls />
+      </NextIntlClientProvider>
+    )
+  );
+  const save = container.querySelector('button')!;
+  await act(async () => save.click());
+  const unsave = [...container.querySelectorAll('button')].at(-1)!;
+  expect(unsave.textContent).toBe(ko.ResumeDiscovery.savedCategory.unsave);
+  unsave.focus();
+  await act(async () => unsave.click());
+  expect(container.querySelectorAll('button')).toHaveLength(1);
+  expect(document.activeElement).toBe(save);
 });
