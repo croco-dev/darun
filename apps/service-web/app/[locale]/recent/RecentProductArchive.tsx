@@ -3,6 +3,7 @@
 import { useApolloClient } from '@apollo/client/react';
 import { ProductRow, ProductRowList } from '@darun/products-shell';
 import { Button, EmptyState } from '@darun/ui';
+import { useExpandedList } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
 import { type MouseEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -48,6 +49,13 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
     }
   }
 
+  const rememberPage = useExpandedList<ProductPage>({
+    list: `recent:${locale}`,
+    firstCursor: initialPage.nextCursor,
+    rowCount: seen.size,
+    restore: setAdditionalPages,
+  });
+
   const monthFormat = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' });
   const dayFormat = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'Asia/Seoul' });
 
@@ -74,6 +82,7 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
         setAdditionalPages(previous => [...previous, page]);
         setLoading(false);
       });
+      rememberPage(page, new Set([...seen, ...page.products.map(product => product.id)]).size);
     } catch {
       flushSync(() => {
         setFailed(true);

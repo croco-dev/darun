@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     execArgv: ['--no-experimental-webstorage'],
+    // next-intl's middleware imports next/server without a file extension, which only the bundler resolves.
+    server: { deps: { inline: ['next-intl'] } },
     include: ['__tests__/**/*.test.{ts,tsx}', '../../scripts/vitest/sentry-initialization.test.mjs'],
   },
 

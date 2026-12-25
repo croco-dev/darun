@@ -102,6 +102,7 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     ),
   });
   const container = document.createElement('div');
+  document.body.append(container);
   const root = createRoot(container);
   const choose = async (name: string) => {
     container.querySelector('input')!.value = name;
@@ -129,6 +130,7 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     // The page heading already names the source service, so a single source is not repeated on each card.
     expect(container.querySelector('article h4')).toBeNull();
     await choose('Notes');
+    expect(document.activeElement?.textContent).toBe('Remove Notes');
     expect(container.querySelectorAll('article')).toHaveLength(1);
     expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');
     const [first, second] = container.querySelectorAll('article section');
@@ -150,11 +152,13 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     expect(second.querySelectorAll('dl')).toHaveLength(1);
     expect(second.querySelector('a')).toBeNull();
     await act(async () => container.querySelector('button')!.click());
+    expect(document.activeElement).toBe(container.querySelector('input'));
     await choose('Photos');
     expect(container.textContent).toContain('No common tools');
     expect(container.querySelector('article')).toBeNull();
   } finally {
     await act(async () => root.unmount());
+    container.remove();
     client.stop();
   }
 });

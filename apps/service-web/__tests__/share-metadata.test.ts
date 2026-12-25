@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as aboutPage from '../app/[locale]/about/page';
 import * as actionsPage from '../app/[locale]/actions/page';
 import * as categoriesPage from '../app/[locale]/categories/page';
@@ -14,6 +16,7 @@ import * as recentPage from '../app/[locale]/recent/page';
 import * as recentReleasesPage from '../app/[locale]/recent/releases/page';
 import * as searchProductPage from '../app/[locale]/search/product/page';
 import * as workExamplesPage from '../app/[locale]/work-examples/page';
+import { defaultShareImages } from '../lib/seo/metadata';
 import ko from '../messages/ko.json';
 
 vi.mock('../app/getServerClient', () => ({ getClient: vi.fn() }));
@@ -51,5 +54,32 @@ describe('공유 미리보기', () => {
       expect(preview?.images).toHaveLength(1);
     }
     expect(metadata.openGraph?.siteName).toBe('다른(darun)');
+  });
+
+  it.each(['ko', 'en'] as const)('%s 기본 공유 이미지를 사이트가 직접 제공한다', locale => {
+    const [{ url, width, height }] = defaultShareImages(locale);
+    const { origin, pathname } = new URL(url);
+    expect(origin).toBe('https://www.darun.io');
+    const png = readFileSync(join(__dirname, '../public', pathname));
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([width, height]);
+  });
+
+  it.each([
+    ['en', 'project management for remote design teams that work at night', ' Search Results - Darun'],
+    [
+      'ko',
+      '원격으로 일하는 디자인 팀이 함께 쓰는 프로젝트 관리 도구를 찾고 있는데 추천하는 서비스가 있을까',
+      ' 검색 결과 - 다른',
+    ],
+  ])('%s 검색어가 길어도 제목 끝의 사이트 이름을 남긴다', async (locale, query, suffix) => {
+    const { title } = await searchProductPage.generateMetadata({
+      params: Promise.resolve({ locale }),
+      searchParams: Promise.resolve({ query }),
+    });
+    expect(title).toMatch(new RegExp(`^${query.slice(0, 20)}.*\\.\\.\\.${suffix}$`));
+    expect(title).toHaveProperty(
+      'length',
+      expect.toSatisfy((length: number) => length <= 60)
+    );
   });
 });

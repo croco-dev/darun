@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 // @vitest-environment jsdom
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { RecentProductArchive } from '../app/[locale]/recent/RecentProductArchive';
 
@@ -37,6 +37,8 @@ const product = (id: string) => ({
   publishedAt: '2026-12-06T15:00:00.000Z',
   tags: [],
 });
+
+afterEach(() => window.history.replaceState(null, ''));
 
 it('preserves newer focus and rejects another activation of the finished cursor', async () => {
   const response = Promise.withResolvers<{
@@ -77,6 +79,43 @@ it('preserves newer focus and rejects another activation of the finished cursor'
     root.unmount();
     container.remove();
     otherAction.remove();
+  }
+});
+
+it('shows the services added before the visitor left when they come back, unless the first page has moved', async () => {
+  query.mockResolvedValue({ data: { recentProductsPage: { products: [product('second')], nextCursor: null } } });
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  const container = document.createElement('main');
+  document.body.append(container);
+  const visit = async (nextCursor: string) => {
+    const root = createRoot(container);
+    flushSync(() =>
+      root.render(<RecentProductArchive initialPage={{ products: [product('first')], nextCursor }} locale="en" />)
+    );
+    await nextTurn();
+    return root;
+  };
+  const names = () => [...container.querySelectorAll('a')].map(link => link.textContent);
+
+  try {
+    const first = await visit('page-two');
+    container.querySelector('button')!.click();
+    await nextTurn();
+    await nextTurn();
+    expect(names()).toEqual(['first', 'second']);
+    first.unmount();
+
+    const returned = await visit('page-two');
+    expect(names()).toEqual(['first', 'second']);
+    expect(scrollTo).toHaveBeenCalled();
+    returned.unmount();
+
+    const changed = await visit('moved-page-two');
+    expect(names()).toEqual(['first']);
+    changed.unmount();
+  } finally {
+    scrollTo.mockRestore();
+    container.remove();
   }
 });
 

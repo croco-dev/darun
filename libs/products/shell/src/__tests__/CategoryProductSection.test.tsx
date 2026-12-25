@@ -16,7 +16,8 @@ vi.mock('next-intl', () => ({
   useLocale: () => state.locale,
   useTranslations: () => (key: string) => key,
 }));
-vi.mock('@darun/utils-router', () => ({
+vi.mock('@darun/utils-router', async () => ({
+  ...(await import('../../../../shared/utils-router/src/libs/useExpandedList')),
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('../components', () => ({
@@ -70,6 +71,7 @@ afterEach(async () => {
     document.body.replaceChildren();
   } finally {
     vi.useRealTimers();
+    window.history.replaceState(null, '');
   }
 });
 
@@ -161,6 +163,58 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
     expect(classes?.some(name => /^(\w+:)?py-/.test(name))).toBe(false);
     expect(host.querySelector('section nav')).not.toBeNull();
     client.stop();
+  });
+
+  it('뒤로 돌아오면 펼친 서비스와 위치를 되살리고, 새로 들어오면 첫 페이지부터 보인다', async () => {
+    state.locale = 'ko';
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(640);
+    const open = async () => {
+      const client = new ApolloClient({
+        cache: new InMemoryCache(),
+        link: new SchemaLink({
+          schema,
+          rootValue: {
+            categoryBySlug: () => category('design'),
+            productsByCategory: ({ after }: { after?: string }) => page(after),
+          },
+        }),
+      });
+      const host = document.createElement('div');
+      document.body.replaceChildren(host);
+      root = createRoot(host);
+      await act(async () =>
+        root?.render(
+          <ApolloProvider client={client}>
+            <Suspense fallback={<p>loading</p>}>
+              <CategoryProductSection slug="design" />
+            </Suspense>
+          </ApolloProvider>
+        )
+      );
+      return host;
+    };
+    const services = (host: HTMLElement) => host.querySelectorAll('[role="group"] a').length;
+    try {
+      const visited = await open();
+      await act(async () => visited.querySelector<HTMLButtonElement>('button')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(services(visited)).toBe(25);
+      visited.querySelector<HTMLAnchorElement>('[role="group"] a')!.click();
+      await act(async () => root?.unmount());
+
+      const returned = await open();
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(services(returned)).toBe(25);
+      expect(returned.querySelector('button')).toBeNull();
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 640);
+      await act(async () => root?.unmount());
+
+      window.history.replaceState(null, '');
+      expect(services(await open())).toBe(24);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('최초 조회 실패는 빈 목록으로 숨기지 않고 route 오류 경계에 전달한다', async () => {

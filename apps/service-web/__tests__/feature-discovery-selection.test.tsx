@@ -18,6 +18,7 @@ vi.mock('../i18n/navigation', () => ({ Link: (props: ComponentProps<'a'>) => <a 
 vi.mock('@darun/utils-router', () => ({
   Link: ({ prefetch: _prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
   usePathname: () => '/ko/feature-discovery',
+  useExpandedList: () => () => undefined,
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
