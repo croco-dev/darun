@@ -15,7 +15,7 @@ import AdminPage from './page';
 const databaseUrl = process.env.MEMO_TEST_DATABASE_URL;
 const restUrl = process.env.MEMO_TEST_POSTGREST_URL;
 const fixture = vi.hoisted(() => ({ client: undefined as unknown }));
-vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn() }));
+vi.mock('@/utils/admin', () => ({ getAdminAccess: async () => ({ status: 'admin' }) }));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => fixture.client,
 }));

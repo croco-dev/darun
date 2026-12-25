@@ -1,6 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
-import { buildAppsSearchFilter, fetchAppsPage, fetchTierCounts, mapAppListRow } from './app-list';
+import {
+  buildAppsSearchFilter,
+  fetchAppsPage,
+  fetchTierCounts,
+  mapAppListRow,
+  normalizeAppsSearchTerm,
+} from './app-list';
 
 it.each([
   ['Hello, world (beta)', 'name.ilike."%Hello, world (beta)%",description.ilike."%Hello, world (beta)%"'],
@@ -126,4 +132,8 @@ it('continues with the apps waiting for review when the tier relation is read as
   });
 
   expect((await fetchAppsPage(client)).nextCursor).toEqual({ id: '23', name: 'App 23', pending: true });
+});
+
+it('finds composed names from a term typed as separate Hangul letters', () => {
+  expect(normalizeAppsSearchTerm(` ${'토스'.normalize('NFD')} `)).toBe('토스');
 });

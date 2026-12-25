@@ -1,6 +1,6 @@
 'use server';
 
-import { AdminAccessError, requireAdmin } from '@/utils/admin';
+import { AdminAccessError, getAdminAccess, requireAdmin } from '@/utils/admin';
 import { createAdminClient, createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
@@ -52,6 +52,15 @@ export type AppStorePreviewState =
   | { status: 'error'; message: string }
   | { status: 'results'; keyword: string; apps: AppStoreCandidate[] };
 
+/** Explains a refusal in place; redirecting would throw away what the admin has typed on the page. */
+async function getAdminDenial(): Promise<string | null> {
+  const { status } = await getAdminAccess();
+  if (status === 'admin') return null;
+  return status === 'signed-out'
+    ? '로그인이 만료되었습니다. 새 탭에서 다시 로그인한 뒤 이 화면에서 다시 시도해 주세요.'
+    : '관리자만 할 수 있습니다. 관리자 계정으로 로그인했는지 확인해 주세요.';
+}
+
 const APP_STORE_SEARCH_FAILED = '앱 스토어 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.';
 
 export async function previewAppStoreApps(
@@ -59,7 +68,8 @@ export async function previewAppStoreApps(
   formData: FormData
 ): Promise<AppStorePreviewState> {
   try {
-    await requireAdmin();
+    const denial = await getAdminDenial();
+    if (denial) return { status: 'error', message: denial };
   } catch (error) {
     if (!(error instanceof AdminAccessError)) throw error;
     return { status: 'error', message: error.message };
@@ -113,7 +123,8 @@ export type AddAppStoreAppsResult =
 
 export async function addAppStoreApps(request: unknown): Promise<AddAppStoreAppsResult> {
   try {
-    await requireAdmin();
+    const denial = await getAdminDenial();
+    if (denial) return { status: 'error', message: denial };
   } catch (error) {
     if (!(error instanceof AdminAccessError)) throw error;
     return { status: 'error', message: error.message };
@@ -170,8 +181,11 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
   }
 }
 
-export async function updateAppMemo(appId: string, content: string) {
-  await requireAdmin();
+export type UpdateAppMemoResult = { status: 'saved'; content: string } | { status: 'denied'; message: string };
+
+export async function updateAppMemo(appId: string, content: string): Promise<UpdateAppMemoResult> {
+  const denial = await getAdminDenial();
+  if (denial) return { status: 'denied', message: denial };
   const supabase = await createClient();
   const trimmedContent = content.trim();
 
@@ -193,7 +207,7 @@ export async function updateAppMemo(appId: string, content: string) {
   revalidatePath('/apps/[id]', 'page');
   revalidatePath('/admin');
   revalidatePath('/admin/tiers');
-  return trimmedContent;
+  return { status: 'saved', content: trimmedContent };
 }
 
 export async function deleteApp(appId: string) {

@@ -24,10 +24,15 @@ export function AppStoreScrapeForm() {
   const [isAdding, startAdding] = useTransition();
   const router = useRouter();
   const [preview, previewAction, isSearching] = useActionState(
-    async (previousState: AppStorePreviewState, formData: FormData) => {
+    async (previousState: AppStorePreviewState, formData: FormData): Promise<AppStorePreviewState> => {
       setSelectedIds(new Set());
       setAddResult(null);
-      return previewAppStoreApps(previousState, formData);
+      try {
+        return await previewAppStoreApps(previousState, formData);
+      } catch (error) {
+        console.error('Failed to search the App Store:', error);
+        return { status: 'error', message: '앱 스토어를 검색하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+      }
     },
     initialState
   );
@@ -52,7 +57,10 @@ export function AppStoreScrapeForm() {
   const addSelected = (apps: AppStoreCandidate[]) => {
     const ids = apps.filter(app => selectedIds.has(app.app_store_id)).map(app => app.app_store_id);
     startAdding(async () => {
-      const result = await addAppStoreApps({ ids });
+      const result = await addAppStoreApps({ ids }).catch((error: unknown): AddAppStoreAppsResult => {
+        console.error('Failed to add App Store apps:', error);
+        return { status: 'error', message: '앱을 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+      });
       setAddResult(result);
       if (result.status === 'success') {
         setDismissedPreview(preview);

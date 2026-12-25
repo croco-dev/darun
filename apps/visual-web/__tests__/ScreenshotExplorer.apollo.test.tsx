@@ -1020,7 +1020,7 @@ it('앱 자동완성에서 화면이 있는 동명 상품을 선택하고 새로
     { id: 'extended-9', name: '합성 서비스 Plus', slug: 'extended-service' },
   ];
   const requests = mount('/apps?q=이전검색&after=old-cursor', 'apps', undefined, undefined, apps);
-  await screen.findByText(EMPTY_RESULTS);
+  await screen.findByText('이 페이지에는 결과가 없어요.');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const search = screen.getByLabelText<HTMLInputElement>('앱 검색');
   fireEvent.change(search, { target: { value: '합성' } });

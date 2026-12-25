@@ -6,11 +6,14 @@ import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { isAuthUnavailable } from './auth-errors';
 
 interface ActionState {
   error?: string;
   message?: string;
 }
+
+const AUTH_UNAVAILABLE_MESSAGE = '로그인 서버가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.';
 
 export async function login(prevState: ActionState, formData: FormData): Promise<ActionState> {
   const supabase = await createClient();
@@ -23,6 +26,7 @@ export async function login(prevState: ActionState, formData: FormData): Promise
   const { data: authData, error } = await supabase.auth.signInWithPassword(data);
 
   if (error) {
+    if (isAuthUnavailable(error)) return { error: AUTH_UNAVAILABLE_MESSAGE };
     return { error: '로그인하지 못했습니다. 이메일과 비밀번호, 이메일 인증 여부를 확인해 주세요.' };
   }
 
@@ -74,6 +78,7 @@ export async function signup(prevState: ActionState, formData: FormData): Promis
   const { data: authData, error } = await supabase.auth.signUp(data);
 
   if (error) {
+    if (isAuthUnavailable(error)) return { error: AUTH_UNAVAILABLE_MESSAGE };
     return { error: '회원가입을 완료하지 못했습니다. 이메일과 비밀번호를 확인한 뒤 다시 시도해 주세요.' };
   }
 
@@ -95,6 +100,7 @@ export async function retryUserProfile(prevState?: ActionState, formData?: FormD
     data: { user },
     error,
   } = await supabase.auth.getUser();
+  if (error && isAuthUnavailable(error)) return { error: AUTH_UNAVAILABLE_MESSAGE };
   if (error || !user) {
     return { error: '이메일 인증을 마친 뒤 같은 계정으로 로그인해 주세요. 계정을 다시 만들 필요는 없습니다.' };
   }

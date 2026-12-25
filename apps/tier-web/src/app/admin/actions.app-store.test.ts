@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addAppStoreApps, previewAppStoreApps } from './actions';
 
 const fixture = vi.hoisted(() => ({ client: undefined as unknown, apple: vi.fn(), database: vi.fn() }));
-vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn() }));
+vi.mock('@/utils/admin', () => ({ getAdminAccess: async () => ({ status: 'admin' }) }));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => fixture.client,
   createAdminClient: () => fixture.client,

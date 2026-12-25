@@ -40,6 +40,7 @@ const session = { access_token: jwt, refresh_token: 'fixture-refresh', expires_i
 const rows = new Map<string, { id: string; email: string; is_admin: boolean }>();
 let databaseFails = false;
 let authFails = false;
+let authStatus: number | null = null;
 let logoutStatus = 204;
 let logoutNetworkFails = false;
 let logoutScope: string | null;
@@ -72,6 +73,7 @@ beforeEach(() => {
   requests.length = 0;
   databaseFails = false;
   authFails = false;
+  authStatus = null;
   logoutStatus = 204;
   logoutNetworkFails = false;
   logoutScope = null;
@@ -92,6 +94,8 @@ beforeEach(() => {
         : json({ msg: 'fixture private provider detail' }, logoutStatus);
     }
     if (url.pathname.startsWith('/auth/')) {
+      if (authStatus === 0) throw new TypeError('fixture private network detail');
+      if (authStatus) return json({ msg: 'fixture private provider detail' }, authStatus);
       if (authFails) return json({ msg: 'fixture authentication failure', code: 'invalid_credentials' }, 400);
       if (url.pathname.endsWith('/signup')) return json(signupHasSession ? session : { user: signupUser });
       if (url.pathname.endsWith('/token')) return json(session);
@@ -233,6 +237,24 @@ describe('authentication and application profile recovery', () => {
     await expect(retryUserProfile({}, data)).rejects.toThrow('redirect:/admin?query=memo');
     data.set('next', '//attacker.invalid');
     await expect(retryUserProfile({}, data)).rejects.toThrow(/^redirect:\/$/);
+  });
+
+  it.each([
+    ['is overloaded', 429],
+    ['is down', 503],
+    ['cannot be reached', 0],
+  ])('does not blame the email or password when the provider %s', async (_label, status) => {
+    await expect(login({}, form())).rejects.toThrow('redirect:/');
+    authStatus = status;
+    for (const result of [await login({}, form()), await signup({}, form()), await retryUserProfile()]) {
+      expect(result.error).toContain('잠시 후 다시 시도');
+      expect(result.error).not.toMatch(/비밀번호|인증을 마친|private/);
+    }
+  });
+
+  it('still asks to check the email and password when they are rejected', async () => {
+    authFails = true;
+    expect((await login({}, form())).error).toContain('비밀번호');
   });
 
   it('does not write a profile after rejected authentication', async () => {

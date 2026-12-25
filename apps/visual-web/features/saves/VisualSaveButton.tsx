@@ -2,7 +2,7 @@
 
 import { Bookmark, Button, cn, focusRingClassName, useToast, withObjectParticle } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { LoginPromptDialog } from './LoginPromptDialog';
 import { useVisualSaveButton } from './useVisualSaveButton';
 
@@ -50,6 +50,14 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
     toggle();
   };
 
+  const retrySave = useCallback(
+    (goal: boolean) => {
+      pendingToast.current = goal;
+      retry();
+    },
+    [retry]
+  );
+
   // Feedback follows the server's answer, not the click, so a failed write never reads as saved.
   const toastedToggle = useRef(false);
   useEffect(() => {
@@ -64,7 +72,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
     if (toggleError) {
       if (isCard) {
         addToast(`${withObjectParticle(kindLabel)} 저장하지 못했어요.`, 'error', {
-          action: { label: '다시 시도', onClick: retry },
+          action: { label: '다시 시도', onClick: () => retrySave(goal) },
         });
       }
       return;
@@ -76,7 +84,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
         goal ? { action: { label: '저장함 보기', onClick: () => navigate('/saves') } } : undefined
       );
     }
-  }, [isToggling, toggleError, saved, isCard, kindLabel, addToast, retry, navigate]);
+  }, [isToggling, toggleError, saved, isCard, kindLabel, addToast, retrySave, navigate]);
 
   const ready = status === 'ready';
   const busy = !needsLogin && (status === 'loading' || isToggling);
@@ -142,7 +150,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
       {toggleError && (
         <div role="alert" className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-destructive">저장하지 못했어요.</span>
-          <Button type="button" variant="shadow" size="sm" onClick={retry} className="min-h-11">
+          <Button type="button" variant="shadow" size="sm" onClick={() => retrySave(!saved)} className="min-h-11">
             다시 시도
           </Button>
         </div>

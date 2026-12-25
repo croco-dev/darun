@@ -1,3 +1,4 @@
+import { AuthSessionMissingError } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { getPasswordUpdateErrorMessage } from './password-errors';
 
@@ -8,6 +9,10 @@ describe('getPasswordUpdateErrorMessage', () => {
     ['session_not_found', '다시 로그인'],
   ])('explains %s in Korean', (code, expected) => {
     expect(getPasswordUpdateErrorMessage({ code })).toContain(expected);
+  });
+
+  it('asks to sign in again when the client library reports a missing session', () => {
+    expect(getPasswordUpdateErrorMessage(new AuthSessionMissingError())).toContain('다시 로그인');
   });
 
   it('falls back to a generic message without exposing provider text', () => {

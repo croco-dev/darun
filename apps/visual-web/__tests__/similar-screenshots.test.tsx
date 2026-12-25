@@ -133,3 +133,41 @@ it('searches with an image dropped on the drop area', async () => {
   await screen.findByText(/10MB 이하/);
   client.stop();
 });
+
+it('keeps the screens already compared when a later page cannot be loaded', async () => {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.variables.after) {
+            observer.error(new Error('page unavailable'));
+            return;
+          }
+          const product = { id: 'app', name: 'App', slug: 'app' };
+          observer.next({
+            data: {
+              visualScreenshots: {
+                totalCount: 2,
+                edges: [{ node: { id: 'first', title: 'first', imageUrl: '/first', product } }],
+                pageInfo: { hasNextPage: true, endCursor: 'first' },
+              },
+            },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  vi.stubGlobal('fetch', async () => ({ ok: true, blob: async () => new Blob(['screen'], { type: 'image/png' }) }));
+  render(
+    <ApolloProvider client={client}>
+      <SimilarScreenshots />
+    </ApolloProvider>
+  );
+  fireEvent.change(screen.getByLabelText('이미지 선택'), {
+    target: { files: [new File(['ref'], 'ref.png', { type: 'image/png' })] },
+  });
+  await screen.findByText(/1개까지만 비교했어요/);
+  expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/screenshots/first']);
+  client.stop();
+});

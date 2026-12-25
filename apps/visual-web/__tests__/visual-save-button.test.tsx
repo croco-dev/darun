@@ -292,6 +292,24 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
 });
 
 describe('save feedback', () => {
+  it.each(['saved', 'failed'] as const)('reports a retry from a card toast that %s', async outcome => {
+    await act(async () =>
+      root.render(
+        createElement(ToastProvider, null, createElement(VisualSaveButton, { ...props, appearance: 'card' as const }))
+      )
+    );
+    await signIn('account-A');
+    await act(async () => requests[0].respond(false));
+    await act(async () => button().click());
+    await act(async () => requests[1].fail());
+    const retry = [...host.querySelectorAll('button')].find(item => item.textContent === '다시 시도')!;
+    await act(async () => retry.click());
+    expect(requests).toHaveLength(3);
+    await vi.waitFor(() => expect(host.textContent).not.toContain('저장하지 못했어요'));
+    await act(async () => (outcome === 'saved' ? requests[2].respond(true) : requests[2].fail()));
+    expect(host.textContent).toContain(outcome === 'saved' ? '저장함에 저장했어요' : '저장하지 못했어요');
+  });
+
   it.each([
     ['screenshot', '화면을 저장함에 저장했어요.'],
     ['flow', '플로우를 저장함에 저장했어요.'],
