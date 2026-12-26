@@ -7392,6 +7392,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         [
           { title: 'Linear', url: 'https://support.linear.app/start', description: 'Linear는 이슈 트래킹 도구입니다' },
           { title: 'Linear', url: 'https://notlinear.app/', description: '빠르게 이슈를 관리합니다' },
+          { title: 'Pricing', url: 'https://linear.app/pricing', description: '요금 안내' },
         ],
         new URL(originalUrl).hostname
       );
@@ -7400,6 +7401,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         identity,
         summary,
         features,
+        warnings,
       } = ProductResearchService.buildDraftValidator({
         raw: llmPayload('s2'),
         originalUrl,
@@ -7408,11 +7410,16 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         model: 'test',
         promptVersion: 'research-v1',
       });
-      return { classified, identity, summary, features };
+      return { classified, identity, summary, features, warnings };
     };
     const withWww = build('https://www.linear.app/');
     expect(withWww).toEqual(build('https://linear.app/'));
-    expect(withWww.classified.map(item => item.relationToInput)).toEqual(['INPUT_HOST_MATCH', 'EXTERNAL']);
+    expect(withWww.classified.map(item => item.relationToInput)).toEqual([
+      'INPUT_HOST_MATCH',
+      'EXTERNAL',
+      'INPUT_HOST_MATCH',
+    ]);
+    expect(withWww.warnings).toContain('AMBIGUOUS_PRODUCT');
     expect(withWww.identity.name.evidenceType).toBe('INPUT_HOST');
   });
 

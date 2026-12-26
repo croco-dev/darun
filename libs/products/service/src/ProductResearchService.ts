@@ -1959,7 +1959,8 @@ export class ProductResearchService {
     if (
       sources.some(
         source =>
-          source.hostname === inputHostname && (new URL(source.url).pathname.replace(/\/$/, '') || '/') !== inputPath
+          hostnameWithoutWww(source.hostname) === hostnameWithoutWww(inputHostname) &&
+          (new URL(source.url).pathname.replace(/\/$/, '') || '/') !== inputPath
       )
     ) {
       warnings.add('AMBIGUOUS_PRODUCT');
