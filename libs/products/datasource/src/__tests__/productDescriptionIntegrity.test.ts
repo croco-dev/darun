@@ -1,9 +1,11 @@
 import {
   projectProductDescriptionEvidence,
+  readReviewableProductDescriptionCandidate,
   safeEvidenceUrl,
   safeReaderFacingUrl,
   type ProductDescriptionEvidenceSources,
   type ProductDescriptionEvidence,
+  type ProductDescriptionJobEntity,
 } from '@darun/products-domain';
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -200,5 +202,78 @@ describe('description integrity contracts', () => {
     const first = projectProductDescriptionEvidence({ ...sources, links });
     const changed = links.map(link => (link.id === 'd' ? { ...link, displayLink: '미채택 변경' } : link));
     expect(projectProductDescriptionEvidence({ ...sources, links: changed }).evidenceHash).toBe(first.evidenceHash);
+  });
+
+  describe('쓸 수 없는 자료까지 세어 기본 근거를 정한 후보', () => {
+    const flow = (id: string, description: string) => ({ id, title: id, description, platform: 'WEB', steps: [] });
+    const flowSources = { ...sources, flows: [flow('a', ''), flow('b', ''), flow('c', '문서에 댓글을 남긴다')] };
+    const storedHash = createHash('sha256')
+      .update(
+        JSON.stringify({
+          productId: 'p',
+          productName: '메모',
+          summary: '문서를 저장합니다.',
+          categories: [],
+          features: [],
+          tags: [],
+          links: [],
+          screenshots: [],
+          flows: [],
+          research: [],
+        })
+      )
+      .digest('hex');
+
+    function review(current: ProductDescriptionEvidenceSources, overrides: Partial<ProductDescriptionJobEntity> = {}) {
+      const job: ProductDescriptionJobEntity = {
+        id: 'j',
+        productId: 'p',
+        status: 'completed',
+        evidenceHashVersion: 'v2',
+        evidenceHash: storedHash,
+        baseDescriptionHash: projectProductDescriptionEvidence(sources).baseDescriptionHash,
+        candidateHtml: '<p>후보</p>',
+        createdAt: new Date('2026-01-01'),
+        updatedAt: new Date('2026-01-01'),
+        ...overrides,
+      };
+      return readReviewableProductDescriptionCandidate(
+        {
+          findJob: async () => job,
+          assembleLocked: async (_productId, selection, defaults) =>
+            projectProductDescriptionEvidence(current, selection, defaults),
+        },
+        'p',
+        'j'
+      );
+    }
+
+    it.each(['v2', null])('상품이 그대로면 계속 적용할 수 있다 (해시 버전 %s)', async evidenceHashVersion => {
+      await expect(review(flowSources, { evidenceHashVersion })).resolves.toMatchObject({
+        candidateHtml: '<p>후보</p>',
+      });
+    });
+
+    it.each([
+      ['상품 요약이 바뀌면', { ...flowSources, product: { ...sources.product, summary: '다른 요약' } }],
+      [
+        '만들 때 자리를 차지한 플로에 설명이 생기면',
+        { ...flowSources, flows: [flow('a', '가입한다'), ...flowSources.flows.slice(1)] },
+      ],
+      ['기존 소개가 바뀌면', { ...flowSources, product: { ...sources.product, description: '<p>사람 편집</p>' } }],
+    ])('%s 적용하지 않는다', async (_, current) => {
+      await expect(review(current)).rejects.toMatchObject({ code: 'STALE_CANDIDATE' });
+    });
+
+    it('직접 고른 근거는 그 선택으로만 판단한다', async () => {
+      const evidenceSelection = { version: 1 as const, ids: ['flow:c'] };
+      await expect(review(flowSources, { evidenceSelection })).rejects.toMatchObject({ code: 'STALE_CANDIDATE' });
+      await expect(
+        review(flowSources, {
+          evidenceSelection,
+          evidenceHash: projectProductDescriptionEvidence(flowSources, evidenceSelection).evidenceHash,
+        })
+      ).resolves.toMatchObject({ candidateHtml: '<p>후보</p>' });
+    });
   });
 });

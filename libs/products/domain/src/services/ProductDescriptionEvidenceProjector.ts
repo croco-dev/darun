@@ -242,11 +242,29 @@ export function normalizeProductDescriptionEvidenceSelection(
 
 function evidenceOptions(sources: ProductDescriptionEvidenceSources, explicit: boolean) {
   return {
-    link: collectLinkItems(sources.links, explicit),
-    screenshot: collectScreenshotItems(sources.screenshots, explicit),
-    flow: collectFlowItems(sources.flows, explicit),
+    link: collectLinkItems(sources.links),
+    screenshot: collectScreenshotItems(sources.screenshots),
+    flow: collectFlowItems(sources.flows),
     research: collectResearchItems(sources.researchSources, explicit ? sources.product.id : undefined),
   };
+}
+
+/**
+ * `usable-first` skips unusable rows before applying the limit. `cap-first` let them use up the limit; candidates
+ * generated that way are still checked against it.
+ */
+export type ProductDescriptionEvidenceDefaults = 'usable-first' | 'cap-first';
+
+function defaultEvidenceOptions<Option extends EvidenceOption<unknown>>(
+  options: Option[],
+  limit: number,
+  defaults: ProductDescriptionEvidenceDefaults
+): Option[] {
+  const candidates = options.filter(option => !option.requiresSelection);
+  const isUsable = (option: Option) => option.evidence != null;
+  return defaults === 'usable-first'
+    ? candidates.filter(isUsable).slice(0, limit)
+    : candidates.slice(0, limit).filter(isUsable);
 }
 
 export function prepareProductDescriptionEvidence(
@@ -257,13 +275,17 @@ export function prepareProductDescriptionEvidence(
     const limit = evidenceSelectionLimits[kind];
     const counts = new Map<string, number>();
     for (const option of options[kind]) counts.set(option.id, (counts.get(option.id) ?? 0) + 1);
+    const selectable: EvidenceOption<SelectableEvidenceItem>[] = options[kind].map(option => ({
+      ...option,
+      evidence: counts.get(option.id) === 1 ? option.evidence : null,
+    }));
+    const included = new Set(defaultEvidenceOptions(selectable, limit, 'usable-first'));
     return {
       kind,
       limit,
-      options: options[kind].map((option, index) => {
-        const evidence = counts.get(option.id) === 1 ? option.evidence : null;
-        const { requiresSelection, ...display } = option;
-        return { ...display, evidence, includedByDefault: !requiresSelection && evidence != null && index < limit };
+      options: selectable.map(option => {
+        const { requiresSelection: _requiresSelection, ...display } = option;
+        return { ...display, includedByDefault: included.has(option) };
       }),
     };
   });
@@ -272,9 +294,14 @@ export function prepareProductDescriptionEvidence(
 function selectEvidenceItems<Item extends SelectableEvidenceItem>(
   options: EvidenceOption<Item>[],
   selectedIds: readonly string[] | undefined,
-  kind: Item['kind']
+  kind: Item['kind'],
+  defaults: ProductDescriptionEvidenceDefaults
 ): Item[] {
-  if (!selectedIds) return options.flatMap(option => (option.evidence ? [option.evidence] : []));
+  if (!selectedIds) {
+    return defaultEvidenceOptions(options, evidenceSelectionLimits[kind], defaults).flatMap(option =>
+      option.evidence ? [option.evidence] : []
+    );
+  }
 
   const byId = new Map<string, Item | null>();
   for (const option of options) {
@@ -377,7 +404,8 @@ type CanonicalEvidenceData = {
  */
 export function projectProductDescriptionEvidence(
   sources: ProductDescriptionEvidenceSources,
-  selection?: ProductDescriptionEvidenceSelection | null
+  selection?: ProductDescriptionEvidenceSelection | null,
+  defaults: ProductDescriptionEvidenceDefaults = 'usable-first'
 ): AssembledProductDescriptionEvidence {
   const normalizedProductName = normalizeString(sources.product.name);
   const normalizedProductSummary = normalizeString(sources.product.summary);
@@ -426,10 +454,10 @@ export function projectProductDescriptionEvidence(
   const tagItems = collectTagItems(sources.tags);
   const selectedIds = selection == null ? undefined : normalizeProductDescriptionEvidenceSelection(selection).ids;
   const options = evidenceOptions(sources, selectedIds !== undefined);
-  const linkItems = selectEvidenceItems(options.link, selectedIds, 'link');
-  const screenshotItems = selectEvidenceItems(options.screenshot, selectedIds, 'screenshot');
-  const flowItems = selectEvidenceItems(options.flow, selectedIds, 'flow');
-  const researchItems = selectEvidenceItems(options.research, selectedIds, 'research');
+  const linkItems = selectEvidenceItems(options.link, selectedIds, 'link', defaults);
+  const screenshotItems = selectEvidenceItems(options.screenshot, selectedIds, 'screenshot', defaults);
+  const flowItems = selectEvidenceItems(options.flow, selectedIds, 'flow', defaults);
+  const researchItems = selectEvidenceItems(options.research, selectedIds, 'research', defaults);
   items.push(...tagItems, ...linkItems, ...screenshotItems, ...flowItems, ...researchItems);
 
   const canonicalEvidenceData: CanonicalEvidenceData = {
@@ -510,11 +538,10 @@ function collectTagItems(tagNames: string[]): Extract<ProductDescriptionEvidence
 }
 
 function collectLinkItems(
-  links: ProductDescriptionEvidenceSources['links'],
-  all: boolean
+  links: ProductDescriptionEvidenceSources['links']
 ): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'link' }>>[] {
   const ordered = [...links].sort((a, b) => a.id.localeCompare(b.id));
-  return (all ? ordered : ordered.slice(0, MAX_EVIDENCE_LINKS)).map(link => {
+  return ordered.map(link => {
     const id = `link:${link.id}` as const;
     const safeUrl = safeEvidenceUrl(link.link);
     const title = normalizeString(link.title || link.displayLink || safeUrl || '');
@@ -530,11 +557,10 @@ function collectLinkItems(
 }
 
 function collectScreenshotItems(
-  screenshots: ProductDescriptionEvidenceSources['screenshots'],
-  all: boolean
+  screenshots: ProductDescriptionEvidenceSources['screenshots']
 ): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'screenshot' }>>[] {
   const ordered = [...screenshots].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id));
-  return (all ? ordered : ordered.slice(0, MAX_EVIDENCE_SCREENSHOTS)).map(screenshot => {
+  return ordered.map(screenshot => {
     const id = `screenshot:${screenshot.id}` as const;
     const alt = normalizeString(screenshot.imageAlt || screenshot.title || '');
     const title = screenshot.title ? normalizeString(screenshot.title) : undefined;
@@ -556,11 +582,10 @@ function collectScreenshotItems(
 }
 
 function collectFlowItems(
-  flows: ProductDescriptionEvidenceSources['flows'],
-  all: boolean
+  flows: ProductDescriptionEvidenceSources['flows']
 ): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'flow' }>>[] {
   const ordered = [...flows].sort((a, b) => a.id.localeCompare(b.id));
-  return (all ? ordered : ordered.slice(0, MAX_EVIDENCE_FLOWS)).map(flow => {
+  return ordered.map(flow => {
     const id = `flow:${flow.id}` as const;
     const title = normalizeString(flow.title);
     const description = normalizeString(flow.description);
@@ -592,9 +617,7 @@ function collectResearchItems(
   selectionProductId: string | undefined
 ): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'research' }>>[] {
   const ordered =
-    selectionProductId === undefined
-      ? researchSources.filter(source => !source.supplementId).slice(0, MAX_EVIDENCE_RESEARCH_SOURCES)
-      : researchSources;
+    selectionProductId === undefined ? researchSources.filter(source => !source.supplementId) : researchSources;
   return ordered.map((source, index) => {
     const title = normalizeString(source.title);
     const snippet = normalizeString([source.snippet, ...(source.extraSnippets ?? [])].filter(Boolean).join(' '));

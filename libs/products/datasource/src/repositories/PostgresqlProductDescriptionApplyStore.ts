@@ -46,8 +46,12 @@ export function productDescriptionCandidateReader(
       const [row] = await (lock ? query.for('update') : query);
       return row ? toJobEntity(row) : null;
     },
-    assembleLocked: async (productId, selection) =>
-      projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId), selection),
+    assembleLocked: async (productId, selection, defaults) =>
+      projectProductDescriptionEvidence(
+        await readProductDescriptionEvidenceSources(tx, productId),
+        selection,
+        defaults
+      ),
   };
 }
 

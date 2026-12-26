@@ -5,6 +5,7 @@ import { productDescriptionStaleCandidate } from '../errors/productDescriptionEr
 import { ProductError, productContentDraftRequired, productInvalidArgs, productNotFound } from '../errors/productError';
 import type {
   AssembledProductDescriptionEvidence,
+  ProductDescriptionEvidenceDefaults,
   ProductDescriptionEvidenceSelection,
 } from '../services/ProductDescriptionEvidenceProjector';
 
@@ -18,7 +19,8 @@ export interface ProductDescriptionApplySession {
   findLockedProduct(productId: string): Promise<Product | null>;
   assembleLocked(
     productId: string,
-    selection?: ProductDescriptionEvidenceSelection
+    selection?: ProductDescriptionEvidenceSelection,
+    defaults?: ProductDescriptionEvidenceDefaults
   ): Promise<AssembledProductDescriptionEvidence>;
   applyLocked(input: { productId: string; candidateHtml: string; editorId?: string }): Promise<Product>;
   markAppliedLocked(jobId: string, appliedAt: Date): Promise<ProductDescriptionJobEntity>;
@@ -37,6 +39,20 @@ export type ApplyProductDescriptionCandidateResult = {
   job: ProductDescriptionJobEntity;
   alreadyApplied: boolean;
 };
+
+function matchesCandidate(snapshot: AssembledProductDescriptionEvidence, job: ProductDescriptionJobEntity) {
+  const evidenceMatches =
+    job.evidenceHashVersion === 'v2'
+      ? snapshot.evidenceHash === job.evidenceHash
+      : job.evidenceHashVersion == null &&
+        !snapshot.evidence.items.some(item => item.kind === 'link') &&
+        snapshot.legacyEvidenceHash === job.evidenceHash;
+  return (
+    evidenceMatches &&
+    snapshot.baseDescriptionHash === job.baseDescriptionHash &&
+    snapshot.usageConditions?.revision === job.usageConditions?.revision
+  );
+}
 
 export async function readReviewableProductDescriptionCandidate(
   store: Pick<ProductDescriptionApplySession, 'findJob' | 'assembleLocked'>,
@@ -60,19 +76,10 @@ export async function readReviewableProductDescriptionCandidate(
     }
     throw error;
   });
-  const evidenceMatches =
-    job.evidenceHashVersion === 'v2'
-      ? snapshot.evidenceHash === job.evidenceHash
-      : job.evidenceHashVersion == null &&
-        !snapshot.evidence.items.some(item => item.kind === 'link') &&
-        snapshot.legacyEvidenceHash === job.evidenceHash;
-  if (
-    !evidenceMatches ||
-    snapshot.baseDescriptionHash !== job.baseDescriptionHash ||
-    snapshot.usageConditions?.revision !== job.usageConditions?.revision
-  ) {
-    throw productDescriptionStaleCandidate();
-  }
+  if (matchesCandidate(snapshot, job)) return { job, candidateHtml: job.candidateHtml };
+  // The job does not record which default rule picked its evidence.
+  const capFirst = job.evidenceSelection == null ? await store.assembleLocked(productId, undefined, 'cap-first') : null;
+  if (!capFirst || !matchesCandidate(capFirst, job)) throw productDescriptionStaleCandidate();
   return { job, candidateHtml: job.candidateHtml };
 }
 

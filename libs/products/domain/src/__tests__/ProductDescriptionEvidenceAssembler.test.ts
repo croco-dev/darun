@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
+  prepareProductDescriptionEvidence,
   projectProductDescriptionEvidence,
   type ProductDescriptionEvidenceSources,
 } from '../services/ProductDescriptionEvidenceProjector';
@@ -266,6 +267,85 @@ describe('pure description evidence projection', () => {
         categories: [{ id: 'b', labelKo: ' ', labelEn: '' }, source.categories[1]!],
       })
     ).toThrow('Category label is empty');
+  });
+
+  describe('기본 근거', () => {
+    const flow = (id: string, title: string, description: string) => ({ ...source.flows[0]!, id, title, description });
+
+    function defaultEvidence(sources: ProductDescriptionEvidenceSources) {
+      const withoutId = ({ id: _id, ...content }: { id: string }) => content;
+      const picked = prepareProductDescriptionEvidence(sources).flatMap(group =>
+        group.options.flatMap(option => (option.includedByDefault && option.evidence ? [option.evidence] : []))
+      );
+      const optionalKinds = new Set(['link', 'screenshot', 'flow', 'research']);
+      const generated = projectProductDescriptionEvidence(sources).evidence.items.filter(item =>
+        optionalKinds.has(item.kind)
+      );
+      // Research IDs are positional in a default run and bound to the source URL in the picker.
+      expect(picked.map(withoutId)).toEqual(generated.map(withoutId));
+      return generated;
+    }
+
+    it('설명이 없는 플로가 앞에 있어도 설명이 있는 플로를 쓴다', () => {
+      const items = defaultEvidence({
+        ...source,
+        flows: [
+          flow('a', '가입하기', ''),
+          flow('b', '문서 만들기', ' '),
+          flow('c', '댓글 남기기', '문서에 댓글을 남긴다'),
+          flow('d', '공유하기', '문서를 공유한다'),
+          flow('e', '내보내기', '문서를 내보낸다'),
+        ],
+      });
+      expect(items.filter(item => item.kind === 'flow').map(item => item.id)).toEqual(['flow:c', 'flow:d']);
+    });
+
+    it('쓸 수 없는 링크·화면·출처는 개수 제한에 세지 않고 순서를 지킨다', () => {
+      const items = defaultEvidence({
+        ...source,
+        links: ['a', 'b', 'c', 'd', 'e'].map(id => ({
+          ...source.links[0]!,
+          id,
+          link: id === 'a' ? 'javascript:alert(1)' : `https://example.com/${id}`,
+        })),
+        screenshots: ['a', 'b', 'c', 'd', 'e'].map((id, index) => ({
+          id,
+          title: null,
+          imageAlt: id === 'a' ? ' ' : id,
+          priority: 5 - index,
+        })),
+        researchSources: ['a', 'b', 'c', 'd', 'e'].map(id => ({
+          ...source.researchSources[0]!,
+          id,
+          title: id,
+          url: `https://example.com/${id}`,
+          snippet: id === 'a' ? '' : id,
+        })),
+      });
+      expect(items.map(item => item.id)).toEqual([
+        'link:b',
+        'link:c',
+        'link:d',
+        'screenshot:b',
+        'screenshot:c',
+        'screenshot:d',
+        'flow:flow',
+        'research:b',
+        'research:c',
+        'research:d',
+      ]);
+    });
+
+    it('보충 조사는 직접 고를 때만 쓴다', () => {
+      const items = defaultEvidence({
+        ...source,
+        researchSources: [
+          { ...source.researchSources[0]!, snippet: '' },
+          { ...source.researchSources[0]!, id: 's', supplementId: 'supplement', url: 'https://example.com/more' },
+        ],
+      });
+      expect(items.filter(item => item.kind === 'research')).toEqual([]);
+    });
   });
 
   it('keeps the original quotas and deterministic screenshot priority', () => {

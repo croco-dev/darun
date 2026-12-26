@@ -67,6 +67,7 @@ import { categories } from '../entities/CategorySchema';
 import { productContentSyncIntents } from '../entities/ProductContentSyncIntentSchema';
 import { productDescriptionJobs } from '../entities/ProductDescriptionJobSchema';
 import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { productFlows } from '../entities/ProductFlowsSchema';
 import { productLinks } from '../entities/ProductLinksSchema';
 import { productResearchJobs } from '../entities/ProductResearchJobSchema';
 import { products } from '../entities/ProductSchema';
@@ -1530,6 +1531,26 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     expect((await db.select().from(products).where(eq(products.id, product.id)))[0]?.description).toBe(
       job.candidateHtml
     );
+  });
+
+  it('기본 근거에 들지 않던 플로만 늘어난 후보는 계속 적용한다', async () => {
+    const product = await seed();
+    const addFlow = (id: string, description: string) =>
+      db.insert(productFlows).values({
+        id: `default-flow-${id}`,
+        productId: product.id,
+        title: id,
+        description,
+        platform: 'WEB',
+        flowType: 'OTHER',
+      });
+    await addFlow('a', '');
+    await addFlow('b', '');
+    const job = await candidate(product.id);
+    await addFlow('c', '문서에 댓글을 남긴다');
+    const current = await new PostgresqlProductDescriptionEvidenceAssembler(db as never).assemble(product.id);
+    expect(current.evidence.items.filter(item => item.kind === 'flow')).toHaveLength(1);
+    expect((await apply().execute({ jobId: job.id })).product.description).toBe(job.candidateHtml);
   });
 
   it('preserves committed human edits and rejects stale base hashes', async () => {
