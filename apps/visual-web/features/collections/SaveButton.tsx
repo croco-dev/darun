@@ -9,6 +9,7 @@ import {
   createCollection,
   normalizeCollectionMemo,
   removeFromCollection,
+  type SavedItem,
   updateCollectionMemo,
   useCollections,
 } from './collectionStore';
@@ -33,6 +34,9 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   // each of them gets its value, and the field says how many collections share it. Maps each collection
   // saved in this dialog to the memo this dialog stored there.
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
+  // Unchecking a collection deletes the item's memo there, so checking it again before the dialog closes
+  // puts the same item back where it was.
+  const [removedHere, setRemovedHere] = useState<ReadonlyMap<string, { item: SavedItem; position: number }>>(new Map());
   const titleId = useId();
   const memoId = useId();
   const memoRef = useRef<HTMLTextAreaElement>(null);
@@ -40,6 +44,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
 
   const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
   const isSaved = savedCount > 0;
+  const canRestoreMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
 
   const rememberSaved = (collectionId: string, storedMemo: string | null) =>
     setSavedHere(current => {
@@ -52,8 +57,43 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const openDialog = () => {
     setMemo('');
     setSavedHere(new Map());
+    setRemovedHere(new Map());
     setSaveError(null);
     setOpen(true);
+  };
+
+  const rememberRemoved = (collectionId: string, removed: { item: SavedItem; position: number } | null) =>
+    setRemovedHere(current => {
+      const next = new Map(current);
+      if (removed) next.set(collectionId, removed);
+      else next.delete(collectionId);
+      return next;
+    });
+
+  const save = async (collectionId: string) => {
+    const removed = removedHere.get(collectionId);
+    const restoresMemo = Boolean(removed?.item.memo) && normalizeCollectionMemo(memo) === '';
+    const toSave = removed && restoresMemo ? removed.item : { ...item, memo };
+    const result = await addToCollection(collectionId, toSave, removed?.position);
+    if (result === 'saved') {
+      rememberRemoved(collectionId, null);
+      if (!restoresMemo) rememberSaved(collectionId, normalizeCollectionMemo(memo));
+    }
+    if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
+    if (result === 'collection-removed') {
+      setSaveError(
+        restoresMemo ? '컬렉션이 삭제되어 항목을 되돌리지 못했습니다.' : '컬렉션이 삭제되어 항목을 저장하지 못했습니다.'
+      );
+    }
+    if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
+  };
+
+  const remove = async (collectionId: string) => {
+    const items = collections.find(c => c.id === collectionId)?.items ?? [];
+    const position = items.findIndex(i => i.kind === item.kind && i.id === item.id);
+    const removed = await removeFromCollection(collectionId, item.kind, item.id);
+    if (removed && position >= 0) rememberRemoved(collectionId, { item: items[position], position });
+    rememberSaved(collectionId, null);
   };
 
   const create = async () => {
@@ -78,16 +118,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
     setWriting(true);
     try {
       setSaveError(null);
-      if (checked) {
-        const result = await addToCollection(collectionId, { ...item, memo });
-        if (result === 'saved') rememberSaved(collectionId, normalizeCollectionMemo(memo));
-        if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
-        if (result === 'collection-removed') setSaveError('컬렉션이 삭제되어 항목을 저장하지 못했습니다.');
-        if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
-      } else {
-        await removeFromCollection(collectionId, item.kind, item.id);
-        rememberSaved(collectionId, null);
-      }
+      await (checked ? save(collectionId) : remove(collectionId));
     } finally {
       setWriting(false);
     }
@@ -182,6 +213,9 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               })}
             </ul>
           )}
+          <output className="block px-1 text-xs text-muted-foreground">
+            {canRestoreMemo && '메모도 함께 지웠어요. 이 창을 닫기 전에 다시 체크하면 메모와 순서가 돌아와요.'}
+          </output>
           <div className="mt-3">
             <label htmlFor={memoId} className="text-xs font-medium text-foreground">
               메모 (선택)
