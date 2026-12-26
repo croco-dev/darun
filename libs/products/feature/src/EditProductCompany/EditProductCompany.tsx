@@ -100,6 +100,9 @@ const EditProductCompanyForm = bind(
                 value={searchValue}
                 disabled={isBusy}
                 onChange={e => handleSearchChange(e.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') event.preventDefault();
+                }}
               />
               <CompanySearchFeedback status={searchStatus} onRetry={retrySearch} />
               <AdminSelect

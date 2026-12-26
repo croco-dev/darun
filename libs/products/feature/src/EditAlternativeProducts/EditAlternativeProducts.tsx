@@ -112,6 +112,9 @@ export const EditAlternativeProducts = bind(
                 placeholder="예: 토스"
                 onChange={updateQuery}
                 disabled={disabled}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') event.preventDefault();
+                }}
                 onKeyDownCapture={event => {
                   if (event.key !== 'Escape') return;
                   // Next renders the React root on document, where the modal also listens; only a capture-phase stop keeps

@@ -3,6 +3,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pressEnter } from '../../__tests__/fixtures/pressEnter';
 import { EditAlternativeProducts } from '../EditAlternativeProducts';
 
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
@@ -93,6 +94,7 @@ function renderEditor({ onSavingChange }: { onSavingChange?: (saving: boolean) =
     unmount: view.unmount,
     save: () => fireEvent.submit(view.container.querySelector('form')!),
     finishSave: () => finishSave?.(),
+    hasSaved: () => finishSave !== undefined,
     search: (query: string) =>
       fireEvent.change(screen.getByRole('textbox'), {
         target: { value: query },
@@ -189,5 +191,27 @@ describe('대안 편집의 Apollo 검색', () => {
     await act(async () => editor.request('recovered').succeed('복구된 결과'));
     expect(screen.getByRole('button', { name: '복구된 결과 추가' })).toBeTruthy();
     expect(notifications.show).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['Enter', { keyCode: 13 }],
+    ['한글을 조합하는 중의 Enter', { isComposing: true, keyCode: 229 }],
+    ['조합을 확정하는 Enter', { isComposing: false, keyCode: 229 }],
+  ])('대안을 빼고 검색칸에서 %s를 눌러도 저장하지 않고 고르던 목록을 남긴다', async (_, key) => {
+    const editor = renderEditor();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole('button', { name: '기존 선택 제거' }));
+    editor.search('notion');
+    await act(async () => editor.request('notion').succeed('노션'));
+
+    await act(async () => pressEnter(screen.getByRole('textbox'), key));
+    expect(editor.hasSaved()).toBe(false);
+    expect(screen.getByRole('button', { name: '기존 선택 제거 취소' })).toBeTruthy();
+
+    const add = screen.getByRole('button', { name: '노션 추가' });
+    expect(fireEvent.keyDown(add, { key: 'Enter', keyCode: 13 })).toBe(true);
+    fireEvent.click(add);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '저장' })));
+    expect(editor.hasSaved()).toBe(true);
   });
 });
