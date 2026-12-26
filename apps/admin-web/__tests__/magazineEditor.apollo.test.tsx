@@ -1122,4 +1122,49 @@ describe('독자 질문 검토', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await fixture.take('MagazineQuestionInbox');
   });
+
+  it('연결을 해제해도 다듬은 질문을 남겨 다른 답변 글에 바로 연결한다', async () => {
+    const fixture = await openInbox();
+    const linked = { ...question, publicQuestion: '다듬은 질문', answerSlug: 'wrong-answer', revision: 1 };
+    const list = await fixture.take('MagazineQuestionInbox');
+    await flush(() => list.resolve(inbox(false, linked)));
+    const unlink = () => fireEvent.click(screen.getByRole('button', { name: '연결 해제' }));
+
+    unlink();
+    const rejected = await fixture.take('ReviewReaderQuestion');
+    await flush(rejected.conflict);
+    expect(screen.getByRole('alert').textContent).toContain('연결 상태를 확인하지 못했습니다.');
+    expect(publicQuestion().value).toBe('다듬은 질문');
+    expect(screen.getByText('연결됨 · wrong-answer')).toBeTruthy();
+    expect(fixture.requests).toHaveLength(0);
+
+    fireEvent.change(publicQuestion(), { target: { value: ' 한 번 더 다듬은 질문 ' } });
+    unlink();
+    const review = await fixture.take('ReviewReaderQuestion');
+    expect(review.variables.input).toEqual({
+      id: 'question-2',
+      expectedRevision: 1,
+      publicQuestion: '한 번 더 다듬은 질문',
+      answerSlug: null,
+    });
+    await flush(() => review.resolve({ reviewMagazineQuestion: true }));
+    const reloaded = await fixture.take('MagazineQuestionInbox');
+    await flush(() =>
+      reloaded.resolve(
+        inbox(false, { ...question, publicQuestion: '한 번 더 다듬은 질문', answerSlug: null, revision: 2 })
+      )
+    );
+    await screen.findByText('검토 대기');
+    expect(publicQuestion().value).toBe('한 번 더 다듬은 질문');
+    expect(screen.queryByRole('button', { name: '연결 해제' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('발행한 답변 글의 주소'), { target: { value: 'right-answer' } });
+    fireEvent.click(screen.getByRole('button', { name: '답변 글 연결' }));
+    expect((await fixture.take('ReviewReaderQuestion')).variables.input).toEqual({
+      id: 'question-2',
+      expectedRevision: 2,
+      publicQuestion: '한 번 더 다듬은 질문',
+      answerSlug: 'right-answer',
+    });
+  });
 });

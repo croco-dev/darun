@@ -51,7 +51,7 @@ function ReviewForm({
       unsavedItems.delete(item.id);
     };
   }, [edited, item.id, unsavedItems]);
-  async function update(remove: boolean) {
+  async function update(unlink: boolean) {
     setFailed(false);
     try {
       const result = await save({
@@ -59,8 +59,8 @@ function ReviewForm({
           input: {
             id: item.id,
             expectedRevision: item.revision,
-            publicQuestion: remove ? null : question.trim(),
-            answerSlug: remove ? null : slug.trim(),
+            publicQuestion: question.trim() || null,
+            answerSlug: unlink ? null : slug.trim(),
           },
         },
       });

@@ -188,10 +188,31 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       await client`update magazine_questions set answer_id='m-0260' where id=${id}`;
       expect(await run(answers)).toEqual({ data: { magazineAnswers: [] } });
       await client`update magazine_questions set answer_id='m-0002' where id=${id}`;
-      expect(await run(review, { id, expectedRevision: 1, publicQuestion: null, answerSlug: null }, true)).toEqual({
+      const reviewed = '{adminMagazineQuestions(magazineId:"m-0001"){items{publicQuestion answerSlug revision}}}';
+      const unlink = { ...link, expectedRevision: 1, answerSlug: null };
+      for (const invalid of [{ publicQuestion: ' ' }, { publicQuestion: '가'.repeat(301) }])
+        expect((await run(review, { ...unlink, ...invalid }, true)).errors).toBeDefined();
+      expect(await run(review, unlink, true)).toEqual({ data: { reviewMagazineQuestion: true } });
+      expect(await run(answers)).toEqual({ data: { magazineAnswers: [] } });
+      expect(await run(reviewed, undefined, true)).toEqual({
+        data: {
+          adminMagazineQuestions: {
+            items: [{ publicQuestion: link.publicQuestion, answerSlug: null, revision: 2 }],
+          },
+        },
+      });
+      const relink = { ...link, expectedRevision: 2, answerSlug: 'article-3' };
+      expect(await run(review, relink, true)).toEqual({ data: { reviewMagazineQuestion: true } });
+      expect(await run(answers)).toEqual({
+        data: { magazineAnswers: [{ question: link.publicQuestion, title: 'Article 3', slug: 'article-3' }] },
+      });
+      expect(await run(review, { id, expectedRevision: 3, publicQuestion: null, answerSlug: null }, true)).toEqual({
         data: { reviewMagazineQuestion: true },
       });
       expect(await run(answers)).toEqual({ data: { magazineAnswers: [] } });
+      expect(await run(reviewed, undefined, true)).toEqual({
+        data: { adminMagazineQuestions: { items: [{ publicQuestion: null, answerSlug: null, revision: 4 }] } },
+      });
       const burst = await Promise.all(
         Array.from({ length: 11 }, () => run(submit, { ...input, requestId: randomUUID() }, false, '192.0.2.3'))
       );
