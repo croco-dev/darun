@@ -262,6 +262,46 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.click(save);
     expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).not.toHaveProperty('changeReason');
   });
+
+  it('발행 글은 변경 이유만 적어도 저장하고, 저장하기 전에는 떠나기 전에 묻는다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    const article = { ...draft, publishedAt: '2026-01-01T00:00:00Z', revision: 1 };
+    await flush(() => query.resolve({ tempMagazineBySlug: article }));
+    const reason = screen.getByLabelText<HTMLInputElement>(/공개할 변경 이유/);
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+    const list = screen.getByRole('link', { name: '목록' });
+    const followed = vi.fn();
+    list.addEventListener('click', event => {
+      if (!event.defaultPrevented) followed();
+      event.preventDefault();
+    });
+
+    fireEvent.change(reason, { target: { value: '   ' } });
+    expect(save.disabled).toBe(true);
+    expect(blocksLeaving()).toBe(false);
+
+    fireEvent.change(reason, { target: { value: ' 요금제 변경 ' } });
+    expect(save.disabled).toBe(false);
+    expect(blocksLeaving()).toBe(true);
+    fireEvent.click(list);
+    const dialog = screen.getByRole('dialog', { name: '저장하지 않고 나갈까요?' });
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '계속 수정' }));
+    expect(reason.value).toBe(' 요금제 변경 ');
+
+    fireEvent.click(save);
+    const edit = await fixture.take('EditMagazineOnAdminEditor');
+    expect(edit.variables.input).toEqual({ expectedRevision: 1, changeReason: '요금제 변경' });
+    await flush(() => edit.resolve({ editMagazine: { magazine: { ...article, revision: 2 } } }));
+    expect(reason.value).toBe('');
+    expect(save.disabled).toBe(true);
+    expect(blocksLeaving()).toBe(false);
+    fireEvent.click(list);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(followed).toHaveBeenCalledOnce();
+  });
+
   it('참고문헌을 별도로 저장하고 삭제할 때 빈 목록을 전송한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');

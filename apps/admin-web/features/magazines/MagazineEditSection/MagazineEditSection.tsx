@@ -237,8 +237,16 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const citationsDirty = JSON.stringify(values.citations) !== JSON.stringify(saved.citations);
   const usageDirty = usageFields.some(key => values.usageRecord[key] !== saved.usageRecord[key]);
   const usageRecord = usageFields.some(key => values.usageRecord[key] !== '') ? values.usageRecord : null;
+  const publicChangeReason = changeReason.trim();
   const dirty =
-    citationsDirty || linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty || usageDirty;
+    citationsDirty ||
+    linksDirty ||
+    textDirty ||
+    backgroundDirty ||
+    productsDirty ||
+    seriesDirty ||
+    usageDirty ||
+    publicChangeReason !== '';
   const leaveGuard = useUnsavedChangesGuard(dirty);
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
@@ -340,7 +348,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(textDirty && { title: title.trim(), summary, content }),
             ...(backgroundDirty && { backgroundImageUrl }),
             ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
-            ...(changeReason.trim() && { changeReason: changeReason.trim() }),
+            ...(publicChangeReason && { changeReason: publicChangeReason }),
             ...(citationsDirty && { citations }),
             ...(linksDirty && { prerequisites }),
             ...(seriesDirty && { series }),
