@@ -444,7 +444,10 @@ it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList', 
         '/ko/products/old-pay?from=search'
       );
       expect(screen.queryByRole('alert')).toBeNull();
-      expect(calls.slice(previous)).toEqual([target]);
+      // Recovered product results also look up whether the query names a category.
+      const categoryLookup =
+        target === 'SearchProductsOnSearchProductList' ? ['CompactCategoriesForSearchProductList'] : [];
+      expect(calls.slice(previous)).toEqual([target, ...categoryLookup]);
     } finally {
       cleanup();
       client.stop();

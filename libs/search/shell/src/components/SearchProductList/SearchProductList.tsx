@@ -182,24 +182,31 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
   const t = useTranslations('Search');
   const locale = useLocale();
 
-  const [showScreens, setShowScreens] = useState(false);
+  const [screenView, setScreenView] = useState(false);
+  const hasScreens = products.some(product => product.coverScreenshot?.imageUrl);
+  const showScreens = screenView && hasScreens;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span role="status" aria-live="polite" className="text-sm text-muted-foreground">
-          {t('list.resultCount', { count: products.length })}
-        </span>
-        <Button
-          type="button"
-          size="sm"
-          variant="shadow"
-          color={showScreens ? 'primary' : 'secondary'}
-          aria-pressed={showScreens}
-          onClick={() => setShowScreens(current => !current)}
-        >
-          {t('list.screenView')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span role="status" aria-live="polite" className="text-sm text-muted-foreground">
+            {t('list.resultCount', { count: products.length })}
+          </span>
+          <NamedCategoryLink query={query} />
+        </div>
+        {hasScreens && (
+          <Button
+            type="button"
+            size="sm"
+            variant="shadow"
+            color={showScreens ? 'primary' : 'secondary'}
+            aria-pressed={showScreens}
+            onClick={() => setScreenView(current => !current)}
+          >
+            {t('list.screenView')}
+          </Button>
+        )}
       </div>
       <div
         role="group"
@@ -247,15 +254,46 @@ const ALL_CATEGORIES = 50;
 const SHOWN_CATEGORIES = 8;
 const HANGUL = /\p{Script=Hangul}/u;
 
+function useAllCategories(locale: string) {
+  return useQuery(CompactCategoriesForSearchProductListDocument, {
+    // The whole short list is read so a query that names a category can lead to it.
+    variables: { first: ALL_CATEGORIES, locale },
+  });
+}
+
+function findNamedCategory<T extends { labelKo: string; labelEn: string }>(categories: readonly T[], query: string) {
+  return categories.find(category =>
+    [category.labelKo, category.labelEn].some(label => label.toLowerCase() === query.toLowerCase())
+  );
+}
+
+function NamedCategoryLink({ query }: Readonly<{ query: string }>) {
+  const t = useTranslations('Search');
+  const locale = useLocale();
+  const category = findNamedCategory(useAllCategories(locale).data?.categories ?? [], query);
+  if (!category) return null;
+  return (
+    <Link
+      href={`/${locale}/categories/${encodeURIComponent(category.slug)}`}
+      className={cn(
+        focusRingClassName,
+        'inline-flex min-h-10 items-center rounded-md text-sm font-semibold text-foreground underline underline-offset-4 pointer-fine:min-h-0'
+      )}
+      {...trackShortcutActivation(() =>
+        track(AnalyticsEvents.CATEGORY_CHIP_CLICKED, { categorySlug: category.slug, source: 'search-results' })
+      )}
+    >
+      {t('list.empty.openCategory', { name: locale === 'ko' ? category.labelKo : category.labelEn })}
+    </Link>
+  );
+}
+
 function EmptySearchResults({ query }: { query: string }) {
   const t = useTranslations('Search');
   const locale = useLocale();
   const candidate = convertKoreanKeyboard(query);
   const officialUrl = officialUrlFromQuery(query);
-  const categoriesQuery = useQuery(CompactCategoriesForSearchProductListDocument, {
-    // The whole short list is read so a query that names a category can lead to it.
-    variables: { first: ALL_CATEGORIES, locale },
-  });
+  const categoriesQuery = useAllCategories(locale);
   const trendingQuery = useQuery(CompactTrendingPreviewForSearchProductListDocument, {
     fetchPolicy: 'no-cache',
     context: { queryDeduplication: false },
@@ -263,9 +301,7 @@ function EmptySearchResults({ query }: { query: string }) {
   });
 
   const allCategories = categoriesQuery.data?.categories ?? [];
-  const namedCategory = allCategories.find(category =>
-    [category.labelKo, category.labelEn].some(label => label.toLowerCase() === query.toLowerCase())
-  );
+  const namedCategory = findNamedCategory(allCategories, query);
   const categories = [
     ...(namedCategory ? [namedCategory] : []),
     ...allCategories.filter(category => category !== namedCategory),
