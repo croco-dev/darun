@@ -110,6 +110,7 @@ describe('LlmJobListSection', () => {
 
     render(<LlmJobListSection />);
     expect(screen.getByText('불러오는 중...')).toBeDefined();
+    expect(screen.getByRole('group', { name: '작업 상태 필터' })).toBeDefined();
   });
 
   it('에러 발생 시 에러 상태와 다시 시도 버튼을 렌더링한다', () => {
@@ -119,6 +120,7 @@ describe('LlmJobListSection', () => {
     expect(screen.getByText('문제가 발생했습니다.')).toBeDefined();
     expect(screen.getByText('Failed to fetch jobs')).toBeDefined();
     expect(screen.getByText('다시 시도')).toBeDefined();
+    expect(screen.getByRole('group', { name: '작업 상태 필터' })).toBeDefined();
 
     fireEvent.click(screen.getByText('다시 시도'));
     expect(mockReadPage).toHaveBeenCalledWith(expect.objectContaining({ query: GetTranslationJobsOnAdminDocument }));

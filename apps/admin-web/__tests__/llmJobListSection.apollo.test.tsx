@@ -956,3 +956,71 @@ describe('filters kept in the address', () => {
     expect(pressed('실패')).toBe('true');
   });
 });
+
+describe('목록을 불러오는 동안과 실패한 뒤의 필터', () => {
+  const filter = (name: string) => screen.getByRole('button', { name });
+  const statusFilters = () => screen.getByRole('group', { name: '작업 상태 필터' });
+  const typeFilters = () => screen.getByRole('group', { name: '작업 유형 필터' });
+
+  it('처음 화면을 열 때도 필터를 보여 주고 목록 자리에만 로딩을 표시한다', async () => {
+    const fixture = setup();
+    expect(statusFilters()).toBeTruthy();
+    expect(typeFilters()).toBeTruthy();
+    expect(screen.getByText('불러오는 중...')).toBeTruthy();
+    expect(screen.queryByText('등록된 LLM 작업이 없습니다.')).toBeNull();
+    await fixture.lists();
+    expect(screen.queryByText('불러오는 중...')).toBeNull();
+  });
+
+  it('상태 필터를 누르면 필터와 누른 버튼의 초점을 유지하고 목록 자리에만 로딩을 표시한다', async () => {
+    const fixture = setup();
+    await fixture.lists([translationRow(0)]);
+    const row = statusFilters();
+    const failed = within(row).getByRole('button', { name: '실패' });
+    failed.focus();
+    await flush(() => fireEvent.click(failed));
+
+    expect(screen.getByText('불러오는 중...')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(statusFilters()).toBe(row);
+    expect(document.activeElement).toBe(failed);
+    expect(failed.getAttribute('aria-pressed')).toBe('true');
+
+    const translations = await fixture.take('GetTranslationJobsOnAdmin');
+    const descriptions = await fixture.take('GetProductDescriptionJobsOnAdmin');
+    await flush(() => {
+      translations.resolve({ translationJobs: [translationRow(5, 'failed')] });
+      descriptions.resolve({ productDescriptionJobs: [] });
+    });
+    await waitFor(() => expect(screen.getByTitle('Product: entity-5')).toBeTruthy());
+    expect(document.activeElement).toBe(failed);
+  });
+
+  it('조회에 실패해도 다른 상태와 작업 종류를 바로 고를 수 있다', async () => {
+    const fixture = setup();
+    await fixture.lists([translationRow(0)]);
+    await flush(() => fireEvent.click(filter('실패')));
+    const translations = await fixture.take('GetTranslationJobsOnAdmin');
+    const descriptions = await fixture.take('GetProductDescriptionJobsOnAdmin');
+    await flush(() => {
+      translations.network();
+      descriptions.network();
+    });
+    await waitFor(() => expect(screen.getByText('합성 네트워크 실패')).toBeTruthy());
+    expect(screen.getAllByRole('button', { name: '다시 시도' })).toHaveLength(1);
+    expect(screen.queryByText('등록된 LLM 작업이 없습니다.')).toBeNull();
+
+    await flush(() => fireEvent.click(filter('영문 번역')));
+    await flush(() => fireEvent.click(filter('완료')));
+    await waitFor(() =>
+      expect(fixture.log.at(-1)).toMatchObject({
+        name: 'GetTranslationJobsOnAdmin',
+        variables: { status: 'completed', first: 100 },
+      })
+    );
+    const completed = fixture.log.at(-1)!;
+    await flush(() => completed.resolve({ translationJobs: [translationRow(8)] }));
+    await waitFor(() => expect(screen.getByTitle('Product: entity-8')).toBeTruthy());
+    expect(screen.queryByText('합성 네트워크 실패')).toBeNull();
+  });
+});

@@ -407,20 +407,36 @@ export function LlmJobListSection() {
     }
   };
 
-  if (isLoading && jobs.length === 0) {
-    return <AdminLoadingState />;
-  }
-
-  if (queryError && jobs.length === 0) {
-    return (
-      <AdminErrorState
-        error={queryError}
-        action={
-          <Button type="button" onClick={() => void refetchAll()} variant="contained" color="primary">
-            <span className="whitespace-nowrap">다시 시도</span>
-          </Button>
+  let listWithoutJobs = (
+    <AdminPanel className="p-8">
+      <AdminEmptyState
+        title="등록된 LLM 작업이 없습니다."
+        description={
+          statusFilter !== 'all'
+            ? `'${STATUS_FILTERS.find(f => f.value === statusFilter)?.label}' 상태인 작업이 없습니다.`
+            : '서비스 상세 등에서 영문 번역이나 AI 소개 생성을 요청하면 작업이 등록됩니다.'
         }
       />
+    </AdminPanel>
+  );
+  if (isLoading) {
+    listWithoutJobs = (
+      <AdminPanel>
+        <AdminLoadingState />
+      </AdminPanel>
+    );
+  } else if (queryError) {
+    listWithoutJobs = (
+      <AdminPanel>
+        <AdminErrorState
+          error={queryError}
+          action={
+            <Button type="button" onClick={() => void refetchAll()} variant="contained" color="primary">
+              <span className="whitespace-nowrap">다시 시도</span>
+            </Button>
+          }
+        />
+      </AdminPanel>
     );
   }
 
@@ -519,16 +535,7 @@ export function LlmJobListSection() {
 
       {/* Jobs table */}
       {jobs.length === 0 ? (
-        <AdminPanel className="p-8">
-          <AdminEmptyState
-            title="등록된 LLM 작업이 없습니다."
-            description={
-              statusFilter !== 'all'
-                ? `'${STATUS_FILTERS.find(f => f.value === statusFilter)?.label}' 상태인 작업이 없습니다.`
-                : '서비스 상세 등에서 영문 번역이나 AI 소개 생성을 요청하면 작업이 등록됩니다.'
-            }
-          />
-        </AdminPanel>
+        listWithoutJobs
       ) : (
         <AdminPanel className="overflow-hidden">
           <div className="overflow-x-auto">
