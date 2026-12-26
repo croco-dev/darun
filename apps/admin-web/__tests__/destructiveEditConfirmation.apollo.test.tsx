@@ -235,7 +235,6 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       ['추론 강도', 'high', { thinkingLevel: 'high' }],
       ['기본 모델', 'openai/gpt-4o-mini', { model: 'openai/gpt-4o-mini' }],
       ['API 엔드포인트 URL', 'https://openrouter.ai/api/v1/', { endpoint: 'https://openrouter.ai/api/v1/' }],
-      ['API 키', 'fixture-new-key', { apiKey: 'fixture-new-key' }],
       ['Brave Search 키', 'fixture-search-key', { braveApiKey: 'fixture-search-key' }],
     ])('%s만 바꾸면 그 항목만 보낸다', async (label, value, expected) => {
       const { client, saved } = renderLlmSetting();
@@ -243,6 +242,14 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       fireEvent.click(screen.getByRole('button', { name: '저장' }));
       await waitFor(() => expect(saved).toHaveLength(1));
       expect(saved[0]).toEqual(expected);
+      client.stop();
+    });
+
+    it('새 API 키는 화면에 보이는 엔드포인트와 함께 보낸다', async () => {
+      const { client, saved } = renderLlmSetting();
+      fireEvent.change(await screen.findByLabelText('API 키'), { target: { value: 'fixture-new-key' } });
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(saved).toEqual([{ endpoint: llmSetting.endpoint, apiKey: 'fixture-new-key' }]));
       client.stop();
     });
 

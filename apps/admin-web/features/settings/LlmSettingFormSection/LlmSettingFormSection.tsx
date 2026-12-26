@@ -243,12 +243,13 @@ function LlmSettingForm({
     try {
       const resolvedApiKey = clearApiKey ? '' : apiKey.trim() || undefined;
       const resolvedBraveApiKey = clearBraveApiKey ? '' : braveApiKey.trim() || undefined;
+      // A new key goes with the endpoint shown next to it, so it never reaches one another admin has just set.
       const nextEndpoint = endpoint.trim();
       const nextModel = model.trim();
       const nextThinkingLevel = thinkingLevel.trim();
       await updateLlmSetting({
         variables: {
-          ...(nextEndpoint && nextEndpoint !== defaults.endpoint && { endpoint: nextEndpoint }),
+          ...(nextEndpoint && (nextEndpoint !== defaults.endpoint || resolvedApiKey) && { endpoint: nextEndpoint }),
           ...(resolvedApiKey !== undefined && { apiKey: resolvedApiKey }),
           ...(nextModel && nextModel !== defaults.model && { model: nextModel }),
           ...(nextThinkingLevel !== defaults.thinkingLevel && { thinkingLevel: nextThinkingLevel }),
