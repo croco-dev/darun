@@ -54,7 +54,7 @@ export function useAppExplorer(): AppExplorerState {
     setSearchInput(query ?? '');
   }, [query]);
 
-  const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest('visualApps');
+  const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest();
 
   const apps = toAppCards(catalog.apps, catalog.cards);
 

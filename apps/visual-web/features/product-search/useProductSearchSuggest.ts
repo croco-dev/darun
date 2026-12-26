@@ -2,11 +2,7 @@
 
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useLazyQuery } from '@apollo/client/react';
-import {
-  SearchProductsOnVisualExplorerDocument,
-  VisualAppsOnCatalogDocument,
-  VisualAppSuggestionsOnAppExplorerDocument,
-} from '@darun/provider-graphql';
+import { VisualAppsOnCatalogDocument, VisualAppSuggestionsOnAppExplorerDocument } from '@darun/provider-graphql';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const DEBOUNCE_MS = 300;
@@ -22,9 +18,8 @@ export type ProductSuggestion = {
   logoUrl: string;
 };
 
-export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'products') {
+export function useProductSearchSuggest() {
   const client = useApolloClient();
-  const [searchProducts] = useLazyQuery(SearchProductsOnVisualExplorerDocument, { fetchPolicy: 'no-cache' });
   const [searchVisualApps] = useLazyQuery(VisualAppSuggestionsOnAppExplorerDocument, { fetchPolicy: 'no-cache' });
   const [suggestions, setSuggestions] = useState<ProductSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -108,15 +103,7 @@ export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'prod
         debounceTimerRef.current = null;
 
         try {
-          const products =
-            scope === 'visualApps'
-              ? await searchCatalogApps(trimmed)
-              : (
-                  await searchProducts({
-                    variables: { query: trimmed },
-                    context: { queryDeduplication: false },
-                  })
-                ).data?.searchProducts?.slice(0, MAX_RESULTS);
+          const products = await searchCatalogApps(trimmed);
 
           if (requestId !== latestSearchRequestId.current) {
             return;
@@ -142,7 +129,7 @@ export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'prod
         }
       }, DEBOUNCE_MS);
     },
-    [scope, searchCatalogApps, searchProducts]
+    [searchCatalogApps]
   );
 
   return { suggestions, isSearching, clearSuggestions, suggest };

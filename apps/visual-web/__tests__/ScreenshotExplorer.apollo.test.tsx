@@ -193,27 +193,7 @@ function mount(
         variables: { ...operation.variables },
       });
       return new Observable(observer => {
-        if (operation.operationName === 'SearchProductsOnVisualExplorer') {
-          const completeSearch = () => {
-            observer.next({
-              data: {
-                searchProducts: [
-                  {
-                    __typename: 'Product',
-                    id: 'synthetic-7',
-                    name: '합성 서비스',
-                    slug: 'synthetic-service',
-                    logoUrl: '',
-                  },
-                ],
-              },
-            });
-            observer.complete();
-          };
-          if (pendingSearch) pendingSearch.push(completeSearch);
-          else completeSearch();
-          return;
-        } else if (operation.operationName === 'VisualAppSuggestionsOnAppExplorer') {
+        if (operation.operationName === 'VisualAppSuggestionsOnAppExplorer') {
           if (appSuggestionError) {
             observer.next({ errors: [appSuggestionError] });
             observer.complete();
@@ -738,6 +718,26 @@ it.each(['/', '/?platform=IOS'])('explicit reset clears the draft at %s', async 
   expect(window.location.pathname + window.location.search).toBe('/');
 });
 
+it('suggests only services that have screenshots and still submits a query none of them match', async () => {
+  const requests = mount('/', 'screenshots', undefined, undefined, [
+    { id: 'with-screens', name: '화면 있는 서비스', slug: 'with-screens' },
+  ]);
+  await screen.findByText(EMPTY_RESULTS);
+  const search = screen.getByLabelText<HTMLInputElement>('화면 검색');
+  fireEvent.change(search, { target: { value: '서비스' } });
+  expect(await screen.findByRole('option', { name: '화면 있는 서비스' })).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'slack' } });
+  await waitFor(() =>
+    expect(requests.at(-1)).toEqual({
+      operation: 'VisualAppSuggestionsOnAppExplorer',
+      variables: { query: 'slack', first: 8 },
+    })
+  );
+  expect(screen.queryByRole('listbox')).toBeNull();
+  await act(async () => fireEvent.submit(search.form!));
+  expect(new URLSearchParams(window.location.search).get('q')).toBe('slack');
+});
+
 it.each(['/', '/?platform=IOS'])('service suggestion selection clears the draft at %s', async route => {
   const requests = mount(route);
   await screen.findByText(EMPTY_RESULTS);
@@ -831,7 +831,7 @@ it.each(suggestionConsumers)(
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
     expect(search.getAttribute('aria-expanded')).toBe('true');
     expect(search.getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id);
-    const operation = consumer === 'apps' ? 'VisualAppSuggestionsOnAppExplorer' : 'SearchProductsOnVisualExplorer';
+    const operation = 'VisualAppSuggestionsOnAppExplorer';
     const searches = () => requests.filter(request => request.operation === operation);
     expect(searches()).toHaveLength(1);
     clickSearchInput(search);
