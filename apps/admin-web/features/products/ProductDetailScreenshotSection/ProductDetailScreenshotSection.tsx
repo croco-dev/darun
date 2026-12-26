@@ -36,6 +36,7 @@ import {
   AdminSectionHeader,
   AdminSelect,
   useDiscardConfirmation,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link } from '@darun/utils-router';
@@ -778,6 +779,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     draft !== null &&
     (draft.rows[0]?.id !== draft.savedCoverId ||
       draft.rows.some(({ id }, index) => id !== draft.expectedOrderIds[index]));
+  const orderLeaveGuard = useUnsavedChangesGuard(orderChanged);
   const orderConflict = Boolean(
     draft &&
     (failure?.conflict ||
@@ -1160,6 +1162,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         )}
       </AdminSectionBody>
       {discardGuard}
+      {orderLeaveGuard}
       <AdminConfirmDialog
         opened={pendingDeleteId !== null}
         title="스크린샷을 삭제할까요?"

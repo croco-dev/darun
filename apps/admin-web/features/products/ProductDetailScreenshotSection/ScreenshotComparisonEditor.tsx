@@ -10,7 +10,7 @@ import {
   type AdminScreenshotComparisonEditorQuery,
 } from '@darun/provider-graphql';
 import { Button, ChevronRight, cn } from '@darun/ui';
-import { AdminConfirmDialog, AdminInput, AdminSelect, AdminTextarea } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminInput, AdminSelect, AdminTextarea, useDiscardConfirmation } from '@darun/ui-admin';
 import { useId, useRef, useState } from 'react';
 
 gql`
@@ -78,10 +78,20 @@ function beginDraft(productId: string, group?: EditorData['groups'][number]): Dr
   };
 }
 
+function isEdited(opened: Draft, draft: Draft) {
+  const content = ({ title, purpose, items }: Draft) => JSON.stringify({ title, purpose, items });
+  return content(opened) !== content(draft);
+}
+
 export function ScreenshotComparisonEditor({ productId }: { productId: string }) {
   const sectionId = useId();
   const [active, setActive] = useState(false);
-  const [draft, setDraft] = useState(() => beginDraft(productId));
+  const [openedDraft, setOpenedDraft] = useState(() => beginDraft(productId));
+  const [draft, setDraft] = useState(openedDraft);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(isEdited(openedDraft, draft), {
+    title: '저장하지 않고 다른 묶음을 열까요?',
+    message: '입력한 내용을 저장하지 않았습니다. 다른 묶음을 열면 입력한 내용이 사라집니다.',
+  });
   const [candidate, setCandidate] = useState('');
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
@@ -108,13 +118,14 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
     draft.purpose.trim() &&
     draft.items.every(item => item.label.trim());
 
+  function openDraft(group?: EditorData['groups'][number]) {
+    const next = beginDraft(productId, group);
+    setOpenedDraft(next);
+    setDraft(next);
+  }
+
   function selectGroup(id: string) {
-    setDraft(
-      beginDraft(
-        productId,
-        data?.groups.find(group => group.id === id)
-      )
-    );
+    openDraft(data?.groups.find(group => group.id === id));
     setCandidate('');
     setFailure('');
     setMessage('');
@@ -151,10 +162,10 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         const latest = await query.refetch();
         if (latest.error || !latest.data) throw latest.error ?? new Error('Missing comparison data');
         const group = !unlink && latest.data.adminScreenshotComparisonEditor.groups.find(row => row.id === savedId);
-        setDraft(beginDraft(productId, group || undefined));
+        openDraft(group || undefined);
         setCandidate('');
       } catch {
-        setDraft(beginDraft(productId));
+        openDraft();
         setFailure('목록을 새로 불러오지 못했습니다. 다시 불러온 뒤 편집해 주세요.');
       }
     } catch (error) {
@@ -236,7 +247,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                         setFailure('아직 저장된 묶음이 없습니다. 입력한 내용은 그대로 있으니 다시 저장해 주세요.');
                         return;
                       }
-                      setDraft(beginDraft(productId, latest));
+                      openDraft(latest);
                       setFailure('');
                     })
                     .catch(() => undefined);
@@ -261,7 +272,10 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                 <span>비교 묶음 선택</span>
                 <AdminSelect
                   value={draft.expectedRevision === 0 ? '' : draft.id}
-                  onChange={event => selectGroup(event.currentTarget.value)}
+                  onChange={event => {
+                    const { value } = event.currentTarget;
+                    confirmDiscard(() => selectGroup(value));
+                  }}
                 >
                   <option value="">새 비교 묶음</option>
                   {data.groups.map(group => (
@@ -432,6 +446,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
           </form>
         )}
       </div>
+      {discardGuard}
       <AdminConfirmDialog
         opened={confirmingUnlink}
         title="비교 묶음을 해제할까요?"

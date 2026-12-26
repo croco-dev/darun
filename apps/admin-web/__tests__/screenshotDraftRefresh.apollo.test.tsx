@@ -7,16 +7,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductDetailScreenshotSection } from '../features/products/ProductDetailScreenshotSection/ProductDetailScreenshotSection';
-import { answerDiscard, closeMethods, closeWindow } from './fixtures/discardPrompt';
+import { answerDiscard, blocksLeaving, closeMethods, closeWindow } from './fixtures/discardPrompt';
 
 vi.mock('@darun/utils-router', () => ({
-  Link: (props: React.ComponentProps<'a'>) => <a {...props} />,
+  Link: (props: React.ComponentProps<'a'>) => (
+    <a
+      {...props}
+      onClick={event => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        navigate(props.href);
+      }}
+    />
+  ),
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@darun/utils-image-upload', () => ({
   useImageUpload: () => ({ upload: async () => 'https://fixture.invalid/replacement.png' }),
 }));
 
+const navigate = vi.hoisted(() => vi.fn());
 const clients: ApolloClient[] = [];
 afterEach(() => {
   cleanup();
@@ -535,6 +545,34 @@ it('previews moves and cancellation, then saves a new order and refetches the re
   expect(writes).toEqual([]);
   expect(visibleOrder()).toEqual(['Saved alt B', 'Saved alt A', 'Saved alt C']);
   expect(await within(card('B')).findByText('대표 화면')).toBeTruthy();
+});
+
+it('바꾼 순서를 저장하지 않고 떠날 때만 묻고, 계속 수정하면 순서를 남긴다', async () => {
+  const { queries } = mountSection(['A', 'B', 'C']);
+  await finishQuery(queries);
+  const leave = () => fireEvent.click(screen.getByRole('link', { name: '스크린샷 추가' }));
+  const leavePrompt = () => screen.queryByRole('dialog', { name: '저장하지 않고 나갈까요?' });
+  leave();
+  expect(leavePrompt()).toBeNull();
+  expect(navigate).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(within(card('B')).getByRole('button', { name: '위로 이동' }));
+  expect(blocksLeaving()).toBe(true);
+  leave();
+  answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(visibleOrder()).toEqual(['Saved alt B', 'Saved alt A', 'Saved alt C']);
+  leave();
+  fireEvent.click(screen.getByRole('button', { name: '저장하지 않고 나가기' }));
+  expect(navigate).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole('button', { name: '순서 저장' }));
+  await finishQuery(queries);
+  await waitFor(() => expect(screen.queryByRole('button', { name: '순서 저장' })).toBeNull());
+  leave();
+  expect(leavePrompt()).toBeNull();
+  expect(navigate).toHaveBeenCalledTimes(3);
+  expect(blocksLeaving()).toBe(false);
 });
 
 it('keeps the same draft on a transient failure and on a conflict until the latest list loads', async () => {
