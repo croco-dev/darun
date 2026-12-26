@@ -7416,6 +7416,83 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     expect(withWww.identity.name.evidenceType).toBe('INPUT_HOST');
   });
 
+  describe('회사·대안 후보의 웹사이트', () => {
+    const anchors = [{ sourceId: 's1', excerpt: 'Linear는 이슈' }];
+    const build = (website: unknown, candidateAnchors = anchors) =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          ...llmPayload(),
+          companyCandidate: { name: 'Linear Orbit', website, anchors: candidateAnchors },
+          alternativeCandidates: [
+            { name: 'Jira', website, anchors: candidateAnchors },
+            { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source()],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v1',
+      });
+
+    it.each([
+      ['www.atlassian.com/jira', 'https://www.atlassian.com/jira'],
+      ['linear.app', 'https://linear.app/'],
+      ['https://trello.com', 'https://trello.com'],
+      [
+        'https://apps.example/listing/project-management-for-large-teams',
+        'https://apps.example/listing/project-management-for-large-teams',
+      ],
+    ])('%s은 열 수 있는 주소로 남긴다', (website, expected) => {
+      const draft = build(website);
+      expect(draft.companyCandidate).toEqual({ name: 'Linear Orbit', website: expected, anchors });
+      expect(draft.alternativeCandidates).toEqual([
+        { name: 'Jira', website: expected, anchors },
+        { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+      ]);
+      expect(draft.features).toHaveLength(1);
+    });
+
+    it.each([
+      'Atlassian Jira',
+      'N/A',
+      '없음',
+      'javascript:alert(1)',
+      'ftp://atlassian.com/jira',
+      'localhost/jira',
+      'jira.internal',
+      'jira.internal.',
+      '10.0.0.1/jira',
+      '0.0.0.0',
+      '2130706433',
+      '[::ffff:7f00:1]/jira',
+      'user:secret@atlassian.com',
+      'editor@atlassian.com',
+    ])('쓸 수 없는 주소 %s은 비우고 후보 이름과 나머지 초안을 남긴다', website => {
+      const draft = build(website);
+      expect(draft.identity.name.value).toBe('Linear');
+      expect(draft.features).toHaveLength(1);
+      expect(draft.companyCandidate).toEqual({ name: 'Linear Orbit', website: undefined, anchors });
+      expect(draft.alternativeCandidates).toEqual([
+        { name: 'Jira', website: undefined, anchors },
+        { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+      ]);
+    });
+
+    it('주소를 비우더라도 출처에 없는 인용문은 거절한다', () => {
+      expect(() => build('Atlassian Jira', [{ sourceId: 's1', excerpt: '출처에 없는 설명' }])).toThrow(
+        '발췌가 출처에 존재하지 않습니다.'
+      );
+    });
+
+    it.each([12, true, ['https://linear.app/'], { url: 'https://linear.app/' }])(
+      '문자열이 아닌 주소 %j은 거절한다',
+      website => {
+        expect(() => build(website)).toThrow('companyCandidate.website가 유효하지 않습니다.');
+      }
+    );
+  });
+
   it.each([
     { summary: 42 },
     { categoryCandidates: {} },

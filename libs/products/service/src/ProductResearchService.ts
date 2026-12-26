@@ -36,6 +36,7 @@ import {
   PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT,
   PRODUCT_RESEARCH_SUPPLEMENT_QUESTION_LIMIT,
   hasOnlyRepublishedExternalEvidence,
+  normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
 } from '@darun/products-domain/research';
 import type { WebSearchResult } from '@darun/utils-llm';
@@ -992,6 +993,19 @@ type DraftPayload = {
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+function isHttpUrl(value: string): boolean {
+  return URL.canParse(value) && /^https?:$/u.test(new URL(value).protocol);
+}
+
+function readCandidateWebsite(website: string | null): string | undefined {
+  if (website === null) return undefined;
+  if (isHttpUrl(website)) return website;
+  const completed = normalizeResearchCandidateUrl(website);
+  // 「N/A」 같은 문구와 IP 주소도 https://를 붙이면 URL로 읽히므로 공개 도메인만 남긴다.
+  const hasPublicDomain = completed && /\.(?:[a-z]{2,}|xn--[a-z0-9-]+)$/u.test(new URL(completed).hostname);
+  return hasPublicDomain ? completed : undefined;
 }
 
 const RESEARCH_SYSTEM_PROMPT = `당신은 Darun의 서비스 리서치 에디터입니다. 제공된 웹 검색 근거만으로 초안을 작성합니다.
@@ -2160,19 +2174,9 @@ export class ProductResearchService {
     if (!name || name.length > 100) {
       throw new Error(`${fieldName}.name이 유효하지 않습니다.`);
     }
-    const website = asString(candidate.website);
-    if (website !== null) {
-      try {
-        const parsed = new URL(website);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-          throw new Error('invalid');
-        }
-      } catch {
-        throw new Error(`${fieldName}.website가 유효하지 않습니다.`);
-      }
-    }
+    const website = readCandidateWebsite(asString(candidate.website));
     const anchors = ProductResearchService.validateAnchors(candidate.anchors, sourceById, `${fieldName}.anchors`);
-    return { name, website: website ?? undefined, anchors };
+    return { name, website, anchors };
   }
 
   async requestResearch(
