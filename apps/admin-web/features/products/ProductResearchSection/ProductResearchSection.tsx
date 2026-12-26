@@ -385,6 +385,8 @@ export const ProductResearchSection = () => {
   }>({ loading: false });
   // 최신 action 세대의 실패만 표시한다. 대체된 이전 action의 후착 오류는 화면에 남지 않는다.
   const [actionError, setActionError] = useState<{ message: string } | null>(null);
+  // 미발행 생성 거절은 생성 버튼 옆에만 보이도록 조사 요청의 공식 URL 오류와 분리한다.
+  const [materializeError, setMaterializeError] = useState<{ message: string } | null>(null);
   const jobLookupSeqRef = useRef(0);
   const [materializedSlug, setMaterializedSlug] = useState<string | null>(null);
   const [officialUrlConfirmation, setOfficialUrlConfirmation] = useState<{ jobId: string; url: string } | null>(null);
@@ -593,6 +595,7 @@ export const ProductResearchSection = () => {
     stopPolling();
     requestSeqRef.current += 1;
     setActionError(null);
+    setMaterializeError(null);
     materializePendingRef.current = false;
     setIsMaterializing(false);
     const requestedDraft = restoreRequest !== appliedRestoreRequestRef.current ? restoreRequest : null;
@@ -841,6 +844,7 @@ export const ProductResearchSection = () => {
     const submittedSeq = requestSeqRef.current + 1;
     requestSeqRef.current = submittedSeq;
     setActionError(null);
+    setMaterializeError(null);
     materializePendingRef.current = false;
     setIsMaterializing(false);
     if (!normalizedOfficialUrl.ok) {
@@ -904,6 +908,7 @@ export const ProductResearchSection = () => {
     const submittedSeq = requestSeqRef.current + 1;
     requestSeqRef.current = submittedSeq;
     setActionError(null);
+    setMaterializeError(null);
     materializePendingRef.current = false;
     setIsMaterializing(false);
     try {
@@ -1067,6 +1072,7 @@ export const ProductResearchSection = () => {
     const supplementIds = supplements.records.filter(item => item.accepted).map(item => item.id);
     const isCurrent = () => requestSeqRef.current === submittedSeq && jobIdRef.current === submittedJobId;
     setActionError(null);
+    setMaterializeError(null);
     materializePendingRef.current = true;
     setIsMaterializing(true);
     try {
@@ -1114,9 +1120,9 @@ export const ProductResearchSection = () => {
         navigate(`/products/${encodeURIComponent(slug)}`);
       }
     } catch (error) {
-      // 서버 등록·이력은 유지하고 최신 action의 실패만 입력을 보존한 채 표시한다.
+      // 서버 등록·이력은 유지하고 최신 action의 실패만 입력을 보존한 채 생성 버튼 옆에 표시한다.
       if (isCurrent()) {
-        setActionError({
+        setMaterializeError({
           message: error instanceof Error && error.message ? error.message : '검토 등록에 실패했습니다.',
         });
       }
@@ -1686,7 +1692,7 @@ export const ProductResearchSection = () => {
                   />
                 </AdminField>
 
-                <AdminActions>
+                <AdminActions error={materializeError?.message}>
                   {(logoSelection || uploadedLogoUrl || review.logoUrl.trim()) && (
                     <Button
                       type="button"
