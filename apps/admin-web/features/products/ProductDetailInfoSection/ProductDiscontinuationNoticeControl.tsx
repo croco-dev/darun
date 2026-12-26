@@ -6,12 +6,13 @@ import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   AdminProductDiscontinuationNoticeDocument,
   DiscontinuationNoticeAdminFieldsFragmentDoc,
+  type DiscontinuationNoticeAdminFieldsFragment,
   PublishAdminProductDiscontinuationNoticeDocument,
   WithdrawAdminProductDiscontinuationNoticeDocument,
   useFragment as readFragment,
 } from '@darun/provider-graphql';
 import { Button, Chip } from '@darun/ui';
-import { AdminActions, AdminField, AdminInput, AdminModal } from '@darun/ui-admin';
+import { AdminActions, AdminField, AdminInput, AdminModal, useDiscardConfirmation } from '@darun/ui-admin';
 import { useState, type FormEvent } from 'react';
 
 gql`
@@ -58,7 +59,15 @@ gql`
 `;
 
 type NoticeDraft = { name: string; endedOn: string; officialUrl: string; successorSlug: string };
-type NoticeAction = { kind: 'publish'; version: string; draft: NoticeDraft } | { kind: 'withdraw'; version: string };
+type NoticeAction =
+  | { kind: 'publish'; version: string; opened: NoticeDraft; draft: NoticeDraft }
+  | { kind: 'withdraw'; version: string };
+
+const isEdited = (opened: NoticeDraft, draft: NoticeDraft) =>
+  draft.name !== opened.name ||
+  draft.endedOn !== opened.endedOn ||
+  draft.officialUrl !== opened.officialUrl ||
+  draft.successorSlug !== opened.successorSlug;
 
 export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) {
   const client = useApolloClient();
@@ -79,12 +88,29 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState('');
   const pending = publishing || withdrawing;
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
+    action?.kind === 'publish' && isEdited(action.opened, action.draft)
+  );
 
   function start(next: NoticeAction | null) {
     setAction(next);
     setError('');
     setStale(false);
     setMessage('');
+  }
+
+  function startPublish({ version, productName, notice }: DiscontinuationNoticeAdminFieldsFragment) {
+    const opened = {
+      name: notice?.name ?? productName,
+      endedOn: notice?.endedOn ?? '',
+      officialUrl: notice?.officialUrl ?? '',
+      successorSlug: notice?.successorSlug ?? '',
+    };
+    start({ kind: 'publish', version, opened, draft: opened });
+  }
+
+  function close() {
+    if (!pending) confirmDiscard(() => start(null));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -162,24 +188,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
             {state.published ? '안내 공개 중' : '안내 비공개'}
           </Chip>
           {state.canPublish && (
-            <Button
-              type="button"
-              variant="text"
-              color="secondary"
-              size="sm"
-              onClick={() =>
-                start({
-                  kind: 'publish',
-                  version: state.version,
-                  draft: {
-                    name: state.notice?.name ?? state.productName,
-                    endedOn: state.notice?.endedOn ?? '',
-                    officialUrl: state.notice?.officialUrl ?? '',
-                    successorSlug: state.notice?.successorSlug ?? '',
-                  },
-                })
-              }
-            >
+            <Button type="button" variant="text" color="secondary" size="sm" onClick={() => startPublish(state)}>
               {state.published ? '종료 안내 수정' : '종료 안내 작성'}
             </Button>
           )}
@@ -203,9 +212,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
       {!action && message && <p role="status">{message}</p>}
       <AdminModal
         opened={action !== null}
-        onClose={() => {
-          if (!pending) start(null);
-        }}
+        onClose={close}
         title={action?.kind === 'withdraw' ? '종료 안내 철회' : '종료 안내 공개'}
       >
         {action && (
@@ -275,14 +282,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
               </Button>
             )}
             <AdminActions>
-              <Button
-                type="button"
-                variant="contained"
-                color="secondary"
-                size="sm"
-                disabled={pending}
-                onClick={() => start(null)}
-              >
+              <Button type="button" variant="contained" color="secondary" size="sm" disabled={pending} onClick={close}>
                 취소
               </Button>
               <Button
@@ -298,6 +298,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
           </form>
         )}
       </AdminModal>
+      {discardGuard}
     </section>
   );
 }

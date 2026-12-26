@@ -1,14 +1,19 @@
 // @vitest-environment jsdom
-import { useQuery } from '@apollo/client/react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useMutation, useQuery } from '@apollo/client/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EditManualAlternativeDescription } from '../features/products/ProductDetailAlternativeSection/EditManualAlternativeDescription';
 import { ProductDetailAlternativeSection } from '../features/products/ProductDetailAlternativeSection/ProductDetailAlternativeSection';
+import { answerDiscard, closeMethods, closeWindow } from './fixtures/discardPrompt';
 
 vi.mock('@apollo/client/react', () => ({
   useApolloClient: () => ({ refetchQueries: vi.fn() }),
   useQuery: vi.fn(),
+  useMutation: vi.fn(),
 }));
+
+vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
 vi.mock('../features/products/ProductDetailAlternativeSection/ProductAlternativeManagement', () => ({
   ProductAlternativeManagement: () => null,
@@ -102,4 +107,74 @@ it('대안이 없으면 머리 버튼을 「대안 추가」로 보인다', () =
   render(<ProductDetailAlternativeSection slug="test-slug" />);
   expect(screen.getByRole('button', { name: '대안 추가' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '대안 수정' })).toBeNull();
+});
+
+describe('대안 설명 창 닫기', () => {
+  function openDescription() {
+    vi.mocked(useMutation).mockReturnValue([
+      vi.fn(async () => ({ data: { updateManualAlternativeDescription: true } })),
+      { loading: false },
+    ] as unknown as ReturnType<typeof useMutation>);
+    vi.mocked(useQuery).mockReturnValue({
+      data: {
+        tempProductBySlug: {
+          id: 'product-a',
+          manualAlternativeDescription: {
+            id: 'relation-1',
+            version: '1',
+            reasonKo: '배송이 빨라요',
+            differenceKo: null,
+            reasonEn: null,
+            differenceEn: null,
+            migration: null,
+          },
+        },
+      },
+      loading: false,
+      error: undefined,
+      refetch: vi.fn(async () => ({})),
+    } as unknown as ReturnType<typeof useQuery>);
+    const onClose = vi.fn();
+    render(
+      <EditManualAlternativeDescription
+        slug="test-slug"
+        alternative={{ id: 'alt-1', name: '쿠팡' }}
+        onClose={onClose}
+      />
+    );
+    return onClose;
+  }
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it.each(closeMethods)('고친 뒤 %s(으)로 닫으면 버릴지 묻고 계속 수정하면 입력을 남긴다', method => {
+    const onClose = openDescription();
+    change('내보내기 형식', 'CSV');
+    closeWindow('쿠팡 대안 설명', method);
+    answerDiscard('계속 수정');
+    expect(screen.getByLabelText<HTMLInputElement>('내보내기 형식').value).toBe('CSV');
+    expect(onClose).not.toHaveBeenCalled();
+
+    closeWindow('쿠팡 대안 설명', method);
+    answerDiscard('변경 내용 버리기');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('고친 내용을 되돌렸으면 묻지 않고 닫는다', () => {
+    const onClose = openDescription();
+    change('차이점 (한국어)', '새벽 배송');
+    change('차이점 (한국어)', '');
+    change('내보내기 형식', 'CSV');
+    change('내보내기 형식', '');
+    closeWindow('쿠팡 대안 설명', 'Escape');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('저장하면 묻지 않고 닫는다', async () => {
+    const onClose = openDescription();
+    change('차이점 (한국어)', '새벽 배송');
+    fireEvent.click(screen.getByRole('button', { name: '설명 저장' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('dialog', { name: '저장하지 않고 닫을까요?' })).toBeNull();
+  });
 });

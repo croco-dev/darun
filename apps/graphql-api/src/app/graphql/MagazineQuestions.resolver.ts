@@ -77,17 +77,16 @@ export class MagazineQuestionsResolver {
   @Authorized([AuthRole.Admin])
   @Mutation(() => Boolean)
   reviewMagazineQuestion(@Arg('input', () => ReviewMagazineQuestionInput) input: ReviewMagazineQuestionInput) {
-    const { publicQuestion, answerSlug } = input;
-    if (publicQuestion === null && answerSlug === null)
-      return this.questions.review(input.id, input.expectedRevision, null, null);
+    const publicQuestion = input.publicQuestion?.trim();
+    const answerSlug = input.answerSlug?.trim();
+    const unlinks = input.answerSlug === null;
+    const clearsQuestion = unlinks && input.publicQuestion === null;
     if (
-      !publicQuestion?.trim() ||
-      publicQuestion.trim().length > 300 ||
-      !answerSlug?.trim() ||
-      answerSlug.trim().length > 150
+      (!clearsQuestion && (!publicQuestion || publicQuestion.length > 300)) ||
+      (!unlinks && (!answerSlug || answerSlug.length > 150))
     )
       throw magazineInvalidArgs('공개할 질문과 답변 글을 확인해 주세요.');
-    return this.questions.review(input.id, input.expectedRevision, publicQuestion.trim(), answerSlug.trim());
+    return this.questions.review(input.id, input.expectedRevision, publicQuestion ?? null, answerSlug ?? null);
   }
 
   @Query(() => [MagazineAnswer])

@@ -23,6 +23,8 @@ import {
   AdminSectionHeader,
   AdminSelect,
   parseErrorInfo,
+  useDiscardConfirmation,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { type FormEvent, useId, useRef, useState } from 'react';
 
@@ -68,10 +70,14 @@ const isGoal = (value: string): value is HomeDiscoveryGoal => Object.hasOwn(goal
 const isKind = (value: string): value is HomeDiscoveryResourceKind => Object.hasOwn(kindLabels, value);
 
 type Resource = AdminHomeGoalResourcesQuery['adminHomeGoalResources'][number];
-type Draft = Pick<Resource, 'kind' | 'slug' | 'reasonKo' | 'reasonEn'> & {
-  source?: Pick<Resource, 'kind' | 'slug' | 'reference'>;
-};
+type Draft = Pick<Resource, 'kind' | 'slug' | 'reasonKo' | 'reasonEn'> & { source?: Resource };
 const emptyDraft: Draft = { kind: 'SERVICE', slug: '', reasonKo: '', reasonEn: '' };
+
+function isEdited(draft: Draft) {
+  // The kind stays selected after a save, so on its own it is not input for a new resource.
+  const { kind, slug, reasonKo, reasonEn } = draft.source ?? { ...emptyDraft, kind: draft.kind };
+  return draft.kind !== kind || draft.slug !== slug || draft.reasonKo !== reasonKo || draft.reasonEn !== reasonEn;
+}
 
 type Action = 'save' | 'remove';
 type Notice = { action: Action; message: string; error?: boolean };
@@ -80,6 +86,7 @@ export function HomeGoalEditor() {
   const [goal, setGoal] = useState<HomeDiscoveryGoal>('TEAM_WIKI');
   const [drafts, setDrafts] = useState<Partial<Record<HomeDiscoveryGoal, Draft>>>({});
   const [pending, setPending] = useState<Action | null>(null);
+  const leaveGuard = useUnsavedChangesGuard(Object.values(drafts).some(isEdited));
 
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-5">
@@ -108,6 +115,7 @@ export function HomeGoalEditor() {
         pending={pending}
         setPending={setPending}
       />
+      {leaveGuard}
     </div>
   );
 }
@@ -132,6 +140,10 @@ function GoalResources({
   const [saveResource] = useMutation(SaveHomeGoalResourceDocument);
   const [removeResource] = useMutation(RemoveHomeGoalResourceDocument);
   const [notice, setNotice] = useState<Notice>();
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(isEdited(draft), {
+    title: '저장하지 않고 다른 자료를 열까요?',
+    message: '입력한 내용을 저장하지 않았습니다. 다른 자료를 열면 입력한 내용이 사라집니다.',
+  });
   const slugInput = useRef<HTMLInputElement>(null);
   const reasonInput = useRef<HTMLInputElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -147,6 +159,13 @@ function GoalResources({
   async function refresh() {
     // The query renders its own error; a refresh failure does not undo a successful mutation.
     await refetch().catch(() => undefined);
+  }
+
+  function edit(resource: Resource) {
+    const { kind, slug, reasonKo, reasonEn } = resource;
+    setDraft({ kind, slug, reasonKo, reasonEn, source: resource });
+    setNotice(undefined);
+    reasonInput.current?.focus();
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -249,12 +268,7 @@ function GoalResources({
                         color="secondary"
                         aria-label={`${kindLabels[resource.kind]} ${resource.slug} 수정`}
                         disabled={pending !== null}
-                        onClick={() => {
-                          const { kind, slug, reference, reasonKo, reasonEn } = resource;
-                          setDraft({ kind, slug, reasonKo, reasonEn, source: { kind, slug, reference } });
-                          setNotice(undefined);
-                          reasonInput.current?.focus();
-                        }}
+                        onClick={() => confirmDiscard(() => edit(resource))}
                       >
                         수정
                       </Button>
@@ -357,6 +371,7 @@ function GoalResources({
           {notice?.action === 'save' && <ActionNotice notice={notice} />}
         </AdminSectionBody>
       </AdminPanel>
+      {discardGuard}
     </>
   );
 }

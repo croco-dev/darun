@@ -8,8 +8,8 @@ import {
   type MagazineQuestionInboxQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminSectionBody } from '@darun/ui-admin';
-import { useState } from 'react';
+import { AdminSectionBody, useDiscardConfirmation } from '@darun/ui-admin';
+import { useEffect, useState } from 'react';
 
 gql`
   query MagazineQuestionInbox($magazineId: ID!, $before: ID) {
@@ -30,12 +30,28 @@ gql`
 `;
 
 type Item = MagazineQuestionInboxQuery['adminMagazineQuestions']['items'][number];
-function ReviewForm({ item, reload }: { item: Item; reload: () => Promise<unknown> }) {
+function ReviewForm({
+  item,
+  unsavedItems,
+  reload,
+}: {
+  item: Item;
+  unsavedItems: Set<string>;
+  reload: () => Promise<unknown>;
+}) {
   const [question, setQuestion] = useState(item.publicQuestion ?? '');
   const [slug, setSlug] = useState(item.answerSlug ?? '');
   const [save, { loading }] = useMutation(ReviewReaderQuestionDocument);
   const [failed, setFailed] = useState(false);
-  async function update(remove: boolean) {
+  const edited = question !== (item.publicQuestion ?? '') || slug !== (item.answerSlug ?? '');
+  useEffect(() => {
+    if (!edited) return;
+    unsavedItems.add(item.id);
+    return () => {
+      unsavedItems.delete(item.id);
+    };
+  }, [edited, item.id, unsavedItems]);
+  async function update(unlink: boolean) {
     setFailed(false);
     try {
       const result = await save({
@@ -43,8 +59,8 @@ function ReviewForm({ item, reload }: { item: Item; reload: () => Promise<unknow
           input: {
             id: item.id,
             expectedRevision: item.revision,
-            publicQuestion: remove ? null : question.trim(),
-            answerSlug: remove ? null : slug.trim(),
+            publicQuestion: question.trim() || null,
+            answerSlug: unlink ? null : slug.trim(),
           },
         },
       });
@@ -121,6 +137,11 @@ function ReviewForm({ item, reload }: { item: Item; reload: () => Promise<unknow
 export function QuestionReview({ magazineId }: { magazineId: string }) {
   const [open, setOpen] = useState(false);
   const [pages, setPages] = useState<string[]>([]);
+  const [unsavedItems] = useState(() => new Set<string>());
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => unsavedItems.size > 0, {
+    title: '저장하지 않은 입력을 버릴까요?',
+    message: '입력한 내용을 저장하지 않았습니다. 계속하면 입력한 내용이 사라질 수 있습니다.',
+  });
   const { data, loading, error, refetch } = useQuery(MagazineQuestionInboxDocument, {
     variables: { magazineId, before: pages.at(-1) },
     skip: !open,
@@ -130,7 +151,12 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
   const page = data?.adminMagazineQuestions;
   return (
     <AdminSectionBody>
-      <button type="button" aria-expanded={open} className="py-3 text-lg font-semibold" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        className="py-3 text-lg font-semibold"
+        onClick={() => confirmDiscard(() => setOpen(!open))}
+      >
         독자 질문 {open ? '닫기' : '검토하기'}
       </button>
       {open && (
@@ -142,10 +168,12 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
             type="button"
             className="justify-self-start text-sm underline"
             disabled={loading}
-            onClick={() => {
-              if (pages.length) setPages([]);
-              else void refetch().catch(() => {});
-            }}
+            onClick={() =>
+              confirmDiscard(() => {
+                if (pages.length) setPages([]);
+                else void refetch().catch(() => {});
+              })
+            }
           >
             최신 목록 불러오기
           </button>
@@ -155,14 +183,23 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
             <p role="alert">질문을 불러오지 못했습니다.</p>
           ) : page?.items.length ? (
             page.items.map(item => (
-              <ReviewForm key={`${item.id}-${item.revision}`} item={item} reload={() => refetch()} />
+              <ReviewForm
+                key={`${item.id}-${item.revision}`}
+                item={item}
+                unsavedItems={unsavedItems}
+                reload={() => refetch()}
+              />
             ))
           ) : (
             <p>아직 질문이 없습니다.</p>
           )}
           <div className="flex gap-4">
             {pages.length > 0 && (
-              <button type="button" disabled={loading} onClick={() => setPages(pages.slice(0, -1))}>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => confirmDiscard(() => setPages(pages.slice(0, -1)))}
+              >
                 이전 질문
               </button>
             )}
@@ -170,7 +207,7 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => setPages([...pages, page.items[page.items.length - 1].id])}
+                onClick={() => confirmDiscard(() => setPages([...pages, page.items[page.items.length - 1].id]))}
               >
                 다음 질문
               </button>
@@ -178,6 +215,7 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
           </div>
         </div>
       )}
+      {discardGuard}
     </AdminSectionBody>
   );
 }

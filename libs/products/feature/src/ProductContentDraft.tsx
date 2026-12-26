@@ -20,7 +20,7 @@ import {
   Editor,
   getEditorTableError,
 } from '@darun/ui-admin';
-import { useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { normalizeProductDescriptionDraft } from './EditProductDescription/useEditProductDescription';
 import { SavedProductDescription } from './ProductDescription/ProductDescription';
 import { beginProductDescriptionSave } from './ProductDescription/useSavedProductDescription';
@@ -106,6 +106,7 @@ export function ProductContentDraftEditor({
   onReload,
   onBusy,
   onPublished,
+  unsavedRef,
 }: {
   state: DraftState;
   slug: string;
@@ -113,6 +114,7 @@ export function ProductContentDraftEditor({
   onReload: () => Promise<DraftState | null>;
   onBusy: (busy: boolean) => void;
   onPublished: (productId: string) => void;
+  unsavedRef?: Ref<() => boolean>;
 }) {
   const client = useApolloClient();
   const [loaded, setLoaded] = useState(state);
@@ -132,6 +134,7 @@ export function ProductContentDraftEditor({
   const saved = draft ?? loaded.current;
   const dirty =
     saved.name !== input.name || saved.summary !== input.summary || (saved.description ?? null) !== input.description;
+  useImperativeHandle(unsavedRef, () => () => dirty);
   const stale = Boolean(draft && draft.baseRevision !== loaded.revision);
   const disabled = pending || uploading;
 

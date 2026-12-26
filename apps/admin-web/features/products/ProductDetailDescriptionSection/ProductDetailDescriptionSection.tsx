@@ -10,10 +10,17 @@ import {
 } from '@darun/products-feature';
 import { ProductDescriptionContent } from '@darun/products-shell';
 import { Button, Pencil } from '@darun/ui';
-import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import {
+  AdminModal,
+  AdminMoreMenu,
+  AdminMoreMenuItem,
+  AdminSectionHeader,
+  AdminSectionBody,
+  useDiscardConfirmation,
+} from '@darun/ui-admin';
 import { useReplaceSearchParams, useRouter, useSearchParams } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { CollapsibleBlock, detailSectionHeaderClassName } from '../ProductDetailLayout';
@@ -30,6 +37,8 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   const [isFileFormatsOpened, { open: openFileFormats, close: closeFileFormats }] = useDisclosure(false);
   const [isHistoryOpened, { open: openHistory, close: closeHistory }] = useDisclosure(false);
   const [draftBusy, setDraftBusy] = useState(false);
+  const hasUnsavedDraft = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasUnsavedDraft.current?.() ?? false);
   const contentDraft = useProductContentDraft(slug);
   const draftState = contentDraft.state;
   const refreshTranslation = useRefreshTranslationFreshness();
@@ -152,7 +161,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
         <AdminModal
           opened
           onClose={() => {
-            if (!draftBusy) closeEditModal();
+            if (!draftBusy) confirmDiscard(closeEditModal);
           }}
           title="공개 소개 수정본"
           maxWidth="max-w-4xl"
@@ -162,6 +171,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
             state={draftState}
             slug={slug}
             onBusy={setDraftBusy}
+            unsavedRef={hasUnsavedDraft}
             onDraft={contentDraft.updateDraft}
             onReload={async () => (await contentDraft.refetch()).data?.adminProductContentDraft ?? null}
             onPublished={productId => {
@@ -173,6 +183,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
           />
         </AdminModal>
       )}
+      {discardGuard}
       {/* Which editor applies depends on this state, so neither opens until it is known. */}
       {isEditModalOpened && !draftState && draftStateError && (
         <AdminModal opened onClose={closeEditModal} title="소개 수정">

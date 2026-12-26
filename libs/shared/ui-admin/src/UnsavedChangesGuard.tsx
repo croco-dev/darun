@@ -1,10 +1,14 @@
 'use client';
 
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AdminConfirmDialog } from './AdminConfirmDialog';
 
 /** A function is read when the user tries to leave, so uncontrolled forms that do not re-render still count. */
 export type UnsavedChanges = boolean | (() => boolean);
+
+// A confirmed link leaves the whole page, so every other guard on it lets the same click through.
+let confirmedLink: HTMLAnchorElement | null = null;
 
 function hasChanges(unsaved: UnsavedChanges) {
   return typeof unsaved === 'function' ? unsaved() : unsaved;
@@ -29,7 +33,6 @@ function findLeavingLink(event: MouseEvent): HTMLAnchorElement | null {
  */
 export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
   const unsavedRef = useRef(unsaved);
-  const confirmedLink = useRef<HTMLAnchorElement | null>(null);
   const [pendingLink, setPendingLink] = useState<HTMLAnchorElement | null>(null);
 
   useLayoutEffect(() => {
@@ -46,7 +49,7 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
     // Capture runs before the router's link handler, which skips navigation once the event is prevented.
     const handleClick = (event: MouseEvent) => {
       const link = findLeavingLink(event);
-      if (!link || link === confirmedLink.current || !hasChanges(unsavedRef.current)) return;
+      if (!link || link === confirmedLink || !hasChanges(unsavedRef.current)) return;
       event.preventDefault();
       setPendingLink(link);
     };
@@ -73,11 +76,11 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
           window.location.assign(link.href);
           return;
         }
-        confirmedLink.current = link;
+        confirmedLink = link;
         try {
           link.click();
         } finally {
-          confirmedLink.current = null;
+          confirmedLink = null;
         }
       }}
       onCancel={() => setPendingLink(null)}
@@ -90,4 +93,46 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
 /** For forms whose state is only reachable inside a render prop, where a hook cannot be called. */
 export function UnsavedChangesGuard({ unsaved }: { unsaved: UnsavedChanges }) {
   return useUnsavedChangesGuard(unsaved);
+}
+
+/**
+ * Asks before an action inside the page, such as closing a dialog, drops unsaved input, and guards leaving the page too.
+ * Wrap only actions that give up the input; a successful save closes directly.
+ * Render `discardGuard` after the dialog it protects so the confirmation opens above it.
+ */
+export function useDiscardConfirmation(
+  unsaved: UnsavedChanges,
+  {
+    title = '저장하지 않고 닫을까요?',
+    message = '입력한 내용을 저장하지 않았습니다. 닫으면 입력한 내용이 사라집니다.',
+  }: { title?: string; message?: string } = {}
+): { confirmDiscard: (discard: () => void) => void; discardGuard: ReactNode } {
+  const leaveGuard = useUnsavedChangesGuard(unsaved);
+  const [pendingDiscard, setPendingDiscard] = useState<{ run: () => void } | null>(null);
+
+  return {
+    confirmDiscard: discard => {
+      if (hasChanges(unsaved)) setPendingDiscard({ run: discard });
+      else discard();
+    },
+    discardGuard: (
+      <>
+        {leaveGuard}
+        <AdminConfirmDialog
+          opened={pendingDiscard !== null}
+          title={title}
+          confirmLabel="변경 내용 버리기"
+          cancelLabel="계속 수정"
+          onConfirm={() => {
+            // The dialog restores focus as it closes, so it closes first to let the discard move focus elsewhere.
+            flushSync(() => setPendingDiscard(null));
+            pendingDiscard?.run();
+          }}
+          onCancel={() => setPendingDiscard(null)}
+        >
+          <p>{message}</p>
+        </AdminConfirmDialog>
+      </>
+    ),
+  };
 }

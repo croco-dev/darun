@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductDetailFeatureSection } from '../features/products/ProductDetailFeatureSection/ProductDetailFeatureSection';
+import { answerDiscard, closeMethods, closeWindow } from './fixtures/discardPrompt';
 
 vi.mock('@darun/products-feature', async () => ({
   ...(await import('../../../libs/products/feature/src/EditProductFeatureItem/EditProductFeatureItem')),
@@ -215,6 +216,25 @@ it('closes only the emoji picker on Escape and keeps the unsaved form', async ()
 
   expect(picker.open).toBe(false);
   expect(nameInput().value).toBe('Draft A');
+  expect(screen.queryByRole('dialog', { name: '저장하지 않고 닫을까요?' })).toBeNull();
   fireEvent.keyDown(document, { key: 'Escape' });
+  answerDiscard('변경 내용 버리기');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it.each(closeMethods)('고친 기능 정보 창을 %s(으)로 닫으면 버릴지 묻고 계속 수정하면 입력을 남긴다', async method => {
+  mountSection();
+  await open('A');
+  closeWindow('기능 정보 수정', method);
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  await open('A');
+  changeName('Draft A');
+  closeWindow('기능 정보 수정', method);
+  answerDiscard('계속 수정');
+  expect(nameInput().value).toBe('Draft A');
+
+  closeWindow('기능 정보 수정', method);
+  answerDiscard('변경 내용 버리기');
   expect(screen.queryByRole('dialog')).toBeNull();
 });

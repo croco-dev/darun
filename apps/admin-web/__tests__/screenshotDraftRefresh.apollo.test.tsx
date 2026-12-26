@@ -7,15 +7,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductDetailScreenshotSection } from '../features/products/ProductDetailScreenshotSection/ProductDetailScreenshotSection';
+import { answerDiscard, blocksLeaving, closeMethods, closeWindow } from './fixtures/discardPrompt';
 
 vi.mock('@darun/utils-router', () => ({
-  Link: (props: React.ComponentProps<'a'>) => <a {...props} />,
+  Link: (props: React.ComponentProps<'a'>) => (
+    <a
+      {...props}
+      onClick={event => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        navigate(props.href);
+      }}
+    />
+  ),
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@darun/utils-image-upload', () => ({
   useImageUpload: () => ({ upload: async () => 'https://fixture.invalid/replacement.png' }),
 }));
 
+const navigate = vi.hoisted(() => vi.fn());
 const clients: ApolloClient[] = [];
 afterEach(() => {
   cleanup();
@@ -536,6 +547,34 @@ it('previews moves and cancellation, then saves a new order and refetches the re
   expect(await within(card('B')).findByText('대표 화면')).toBeTruthy();
 });
 
+it('바꾼 순서를 저장하지 않고 떠날 때만 묻고, 계속 수정하면 순서를 남긴다', async () => {
+  const { queries } = mountSection(['A', 'B', 'C']);
+  await finishQuery(queries);
+  const leave = () => fireEvent.click(screen.getByRole('link', { name: '스크린샷 추가' }));
+  const leavePrompt = () => screen.queryByRole('dialog', { name: '저장하지 않고 나갈까요?' });
+  leave();
+  expect(leavePrompt()).toBeNull();
+  expect(navigate).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(within(card('B')).getByRole('button', { name: '위로 이동' }));
+  expect(blocksLeaving()).toBe(true);
+  leave();
+  answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(visibleOrder()).toEqual(['Saved alt B', 'Saved alt A', 'Saved alt C']);
+  leave();
+  fireEvent.click(screen.getByRole('button', { name: '저장하지 않고 나가기' }));
+  expect(navigate).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole('button', { name: '순서 저장' }));
+  await finishQuery(queries);
+  await waitFor(() => expect(screen.queryByRole('button', { name: '순서 저장' })).toBeNull());
+  leave();
+  expect(leavePrompt()).toBeNull();
+  expect(navigate).toHaveBeenCalledTimes(3);
+  expect(blocksLeaving()).toBe(false);
+});
+
 it('keeps the same draft on a transient failure and on a conflict until the latest list loads', async () => {
   const { queries, orderWrites, screenshots, failOrder } = mountSection(['A', 'B', 'C']);
   await finishQuery(queries);
@@ -835,6 +874,29 @@ it('retries an initial lookup failure and shows the loaded screenshots', async (
   expect(card('B')).toBeTruthy();
 });
 
+it.each(closeMethods)(
+  '고친 스크린샷 정보 창을 %s(으)로 닫으면 버릴지 묻고 계속 수정하면 입력을 남긴다',
+  async method => {
+    const title = '스크린샷 메타데이터 수정';
+    const { queries } = mountSection();
+    await editA(queries);
+    closeWindow(title, method);
+    answerDiscard('계속 수정');
+    expectDraft();
+    closeWindow(title, method);
+    answerDiscard('변경 내용 버리기');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '버튼' }));
+    closeWindow(title, method);
+    answerDiscard('계속 수정');
+    fireEvent.click(screen.getByRole('checkbox', { name: '버튼' }));
+    closeWindow(title, method);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
+);
+
 it('closes a saved screenshot edit and retries only the list after a GraphQL read failure', async () => {
   const { queries, writes } = mountSection();
   await editA(queries);
@@ -845,7 +907,7 @@ it('closes a saved screenshot edit and retries only the list after a GraphQL rea
     message: '메타데이터가 저장되었습니다.',
     color: 'teal',
   });
-  expect(screen.queryByLabelText('이미지 alt')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
   await finishQuery(queries);
   await screen.findByText('Unsaved alt A', { selector: 'p[title]' });

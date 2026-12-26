@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminActions } from '../AdminActions';
 import { AdminField } from '../AdminField';
 import { AdminInput } from '../AdminInput';
-import { useUnsavedChangesGuard, type UnsavedChanges } from '../UnsavedChangesGuard';
+import { UnsavedChangesGuard, useUnsavedChangesGuard, type UnsavedChanges } from '../UnsavedChangesGuard';
 
 const navigate = vi.fn();
 
@@ -117,6 +117,22 @@ describe('useUnsavedChangesGuard', () => {
     click('회사');
     fireEvent.click(screen.getByRole('button', { name: '저장하지 않고 나가기' }));
     expect(navigate).toHaveBeenCalledWith('/companies');
+  });
+
+  it('asks once when several forms on the page are unsaved', () => {
+    render(
+      <>
+        <GuardedPage unsaved />
+        <UnsavedChangesGuard unsaved />
+      </>
+    );
+
+    click('회사');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '저장하지 않고 나가기' }));
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('reads the change state when the user leaves, so uncontrolled forms are covered', () => {

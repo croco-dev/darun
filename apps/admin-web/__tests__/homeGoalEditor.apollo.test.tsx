@@ -12,6 +12,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import AdminHomeGoalsPage from '../app/home-goals/page';
+import { answerDiscard, blocksLeaving } from './fixtures/discardPrompt';
 
 afterEach(cleanup);
 
@@ -194,4 +195,74 @@ it('목적을 바꾸면 이전 목록과 초안을 섞지 않고, 늦게 온 응
   selectGoal('TEAM_WIKI');
   await screen.findByRole('button', { name: '서비스 notion 제거' });
   expect(input('한국어 추천 이유').value).toBe('팀 위키 초안');
+});
+
+it('작성하던 자료가 있을 때만 다른 자료를 열거나 화면을 떠나기 전에 묻는다', async () => {
+  const saved = { ...magazine, reasonKo: '고친 추천 이유' };
+  const prompt = '저장하지 않고 다른 자료를 열까요?';
+  render(
+    <MockedProvider
+      mocks={[
+        list('TEAM_WIKI', wiki, magazine),
+        {
+          request: {
+            query: SaveHomeGoalResourceDocument,
+            variables: {
+              input: {
+                goal: 'TEAM_WIKI',
+                kind: 'MAGAZINE',
+                slug: magazine.slug,
+                reasonKo: saved.reasonKo,
+                reasonEn: magazine.reasonEn,
+                reference: magazine.reference,
+              },
+            },
+          },
+          result: { data: { saveHomeGoalResource: saved } },
+          delay: 0,
+        },
+        list('TEAM_WIKI', wiki, saved),
+        list('PROJECT_PLANNING'),
+      ]}
+    >
+      <>
+        <a href="/products">서비스 관리</a>
+        <AdminHomeGoalsPage />
+      </>
+    </MockedProvider>
+  );
+  const edit = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+
+  await edit('서비스 notion 수정');
+  await edit('매거진 wiki-handbook 수정');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(blocksLeaving()).toBe(false);
+
+  change('한국어 추천 이유', saved.reasonKo);
+  await edit('서비스 notion 수정');
+  answerDiscard('계속 수정', prompt);
+  expect(input('공개 주소').value).toBe(magazine.slug);
+  expect(input('한국어 추천 이유').value).toBe(saved.reasonKo);
+  fireEvent.click(screen.getByRole('link', { name: '서비스 관리' }));
+  answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await screen.findByText('자료를 저장했습니다.');
+  await screen.findByText(saved.reasonKo);
+  expect(blocksLeaving()).toBe(false);
+  await edit('서비스 notion 수정');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(input('공개 주소').value).toBe(wiki.slug);
+
+  change('한국어 추천 이유', '버릴 추천 이유');
+  await edit('매거진 wiki-handbook 수정');
+  answerDiscard('변경 내용 버리기', prompt);
+  expect(input('한국어 추천 이유').value).toBe(saved.reasonKo);
+  expect(document.activeElement).toBe(input('한국어 추천 이유'));
+
+  change('한국어 추천 이유', '남겨 둔 초안');
+  selectGoal('PROJECT_PLANNING');
+  await screen.findByText('이 목적에 등록된 자료가 없습니다.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(blocksLeaving()).toBe(true);
 });

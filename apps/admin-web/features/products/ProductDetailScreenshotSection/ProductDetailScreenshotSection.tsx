@@ -35,11 +35,13 @@ import {
   AdminSectionBody,
   AdminSectionHeader,
   AdminSelect,
+  useDiscardConfirmation,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { SCREENSHOT_CAPTURE_FIELDS, type ScreenshotCaptureField } from '../screenshotCaptureFields';
 import { ScreenshotComparisonEditor } from './ScreenshotComparisonEditor';
@@ -171,6 +173,10 @@ function readScreenshotCards(
 
 function hasDifferentCaptureImage(screenshot: ScreenshotCardFields) {
   return screenshot.captureImageUrl !== null && screenshot.captureImageUrl !== screenshot.imageUrl;
+}
+
+function hasSameElements(left: VisualUiElement[], right: VisualUiElement[]) {
+  return left.length === right.length && left.every(element => right.includes(element));
 }
 
 type ScreenshotMetadataDraft = Record<ScreenshotCaptureField, string> & {
@@ -306,13 +312,17 @@ function ScreenshotMetadataEditor({
   currentUiElements,
   refreshScreenshots,
   onSavingChange,
-  onClose,
+  onCancel,
+  onSaved,
+  unsavedRef,
 }: {
   screenshot: ScreenshotCardFields;
   currentUiElements: VisualUiElement[];
   refreshScreenshots: () => Promise<unknown>;
   onSavingChange: (saving: boolean) => void;
-  onClose: () => void;
+  onCancel: () => void;
+  onSaved: () => void;
+  unsavedRef: Ref<() => boolean>;
 }) {
   const [initialDraft] = useState<ScreenshotMetadataDraft>(() => {
     const matchesImage = screenshot.captureImageUrl === screenshot.imageUrl;
@@ -332,6 +342,12 @@ function ScreenshotMetadataEditor({
   const [editedUiElements, setEditedUiElements] = useState<VisualUiElement[]>();
   const uiElements = editedUiElements ?? currentUiElements;
   const uiElementCountId = useId();
+  useImperativeHandle(
+    unsavedRef,
+    () => () =>
+      (Object.keys(draft) as (keyof ScreenshotMetadataDraft)[]).some(field => draft[field] !== initialDraft[field]) ||
+      (editedUiElements !== undefined && !hasSameElements(editedUiElements, currentUiElements))
+  );
 
   const mutationOptions = {
     onError: (error: { message: string }) => {
@@ -425,7 +441,7 @@ function ScreenshotMetadataEditor({
       if (result.data?.updateProductScreenshot?.screenshot) {
         notifications.show({ message: '메타데이터가 저장되었습니다.', color: 'teal' });
         onSavingChange(false);
-        onClose();
+        onSaved();
       }
     } catch {
       // Handled by onError; draft stays in local state so input is preserved.
@@ -592,7 +608,7 @@ function ScreenshotMetadataEditor({
       </fieldset>
 
       <AdminActions className="border-t border-border pt-3">
-        <Button type="button" size="sm" variant="contained" color="secondary" onClick={onClose} disabled={isSaving}>
+        <Button type="button" size="sm" variant="contained" color="secondary" onClick={onCancel} disabled={isSaving}>
           취소
         </Button>
         <Button type="submit" size="sm" variant="contained" color="primary" disabled={isSubmitDisabled}>
@@ -612,6 +628,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const pendingDeleteId = pendingDelete?.id ?? null;
   const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
   const [savingMetadataId, setSavingMetadataId] = useState<string | null>(null);
+  const hasUnsavedMetadata = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasUnsavedMetadata.current?.() ?? false);
   const activeEdit = editing?.slug === slug ? editing : null;
   const editingId = activeEdit?.id;
   const [replacement, setReplacement] = useState<{ id: string; productId: string; slug: string } | null>(null);
@@ -761,6 +779,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     draft !== null &&
     (draft.rows[0]?.id !== draft.savedCoverId ||
       draft.rows.some(({ id }, index) => id !== draft.expectedOrderIds[index]));
+  const orderLeaveGuard = useUnsavedChangesGuard(orderChanged);
   const orderConflict = Boolean(
     draft &&
     (failure?.conflict ||
@@ -859,6 +878,9 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
       setOrderDraft(current => (current === draft ? null : current));
     }
   };
+
+  const closeMetadataEditor = (snapshot: ScreenshotCardFields) =>
+    setEditing(current => (current?.snapshot === snapshot ? null : current));
 
   const closeReplacement = (id: string) => {
     restoreReplacementFocus.current = { id, slug };
@@ -1081,8 +1103,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     <AdminModal
                       opened
                       onClose={() => {
-                        if (savingMetadataId === screenshot.id) return;
-                        setEditing(current => (current?.snapshot === editor ? null : current));
+                        if (savingMetadataId !== screenshot.id) confirmDiscard(() => closeMetadataEditor(editor));
                       }}
                       title="스크린샷 메타데이터 수정"
                       maxWidth="max-w-2xl"
@@ -1097,7 +1118,9 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                             saving ? screenshot.id : current === screenshot.id ? null : current
                           )
                         }
-                        onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
+                        onCancel={() => confirmDiscard(() => closeMetadataEditor(editor))}
+                        onSaved={() => closeMetadataEditor(editor)}
+                        unsavedRef={hasUnsavedMetadata}
                       />
                     </AdminModal>
                   )}
@@ -1138,6 +1161,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           />
         )}
       </AdminSectionBody>
+      {discardGuard}
+      {orderLeaveGuard}
       <AdminConfirmDialog
         opened={pendingDeleteId !== null}
         title="스크린샷을 삭제할까요?"
