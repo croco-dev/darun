@@ -125,5 +125,16 @@ export function useProductTableOfContent() {
     };
   }, []);
 
+  // Only the navigation itself scrolls: scrollIntoView could also move the page the visitor is reading.
+  useEffect(() => {
+    const navigation = navigationRef.current;
+    const active = navigation?.querySelector('a[aria-current]');
+    if (!navigation || !active) return;
+    const visible = navigation.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    const overflow = item.left < visible.left ? item.left - visible.left : Math.max(0, item.right - visible.right);
+    if (overflow !== 0) navigation.scrollTo({ left: navigation.scrollLeft + overflow });
+  }, [activeHeadingId, headings]);
+
   return { activeHeadingId, headings, navigationRef };
 }
