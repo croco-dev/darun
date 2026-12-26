@@ -21,6 +21,7 @@ import {
   AdminPanel,
   AdminSectionBody,
   AdminSectionHeader,
+  useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
@@ -51,6 +52,16 @@ gql`
 
 type Entry = AdminCategoryDictionaryOnCategoryDictionaryQuery['adminCategoryDictionary'][number];
 type Draft = { entry?: Entry; slug: string; labelKo: string; labelEn: string };
+
+function beginDraft(entry?: Entry): Draft {
+  return { entry, slug: entry?.slug ?? '', labelKo: entry?.labelKo ?? '', labelEn: entry?.labelEn ?? '' };
+}
+
+function isEdited(draft: Draft) {
+  const saved = beginDraft(draft.entry);
+  return draft.slug !== saved.slug || draft.labelKo !== saved.labelKo || draft.labelEn !== saved.labelEn;
+}
+
 const saveErrors: Record<string, string> = {
   'product/invalid-args': '주소 형식과 한국어·영어 이름의 길이를 확인해 주세요.',
   'product/category-slug-already-exists': '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.',
@@ -75,6 +86,7 @@ export function CategoryDictionary() {
   const previousAction = useRef<HTMLButtonElement | null>(null);
   const focusRefreshedDraft = useRef(false);
   const editing = draft !== undefined;
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(editing && isEdited(draft));
 
   useEffect(() => {
     if (editing) firstInput.current?.focus();
@@ -93,10 +105,14 @@ export function CategoryDictionary() {
 
   function open(button: HTMLButtonElement, entry?: Entry) {
     previousAction.current = button;
-    setDraft({ entry, slug: entry?.slug ?? '', labelKo: entry?.labelKo ?? '', labelEn: entry?.labelEn ?? '' });
+    setDraft(beginDraft(entry));
     setStale(false);
     setSaveError('');
     setNotice('');
+  }
+
+  function close() {
+    if (!busy) confirmDiscard(() => setDraft(undefined));
   }
 
   async function refreshDraft() {
@@ -240,13 +256,7 @@ export function CategoryDictionary() {
         )}
       </AdminPanel>
 
-      <AdminModal
-        opened={editing}
-        onClose={() => {
-          if (!busy) setDraft(undefined);
-        }}
-        title={draft?.entry ? '카테고리 이름 수정' : '새 카테고리'}
-      >
+      <AdminModal opened={editing} onClose={close} title={draft?.entry ? '카테고리 이름 수정' : '새 카테고리'}>
         {draft && (
           <form onSubmit={save} aria-label={draft.entry ? '카테고리 이름 수정' : '새 카테고리'} className="space-y-4">
             {draft.entry && (
@@ -302,13 +312,7 @@ export function CategoryDictionary() {
               </p>
             )}
             <AdminActions className="pt-2">
-              <Button
-                type="button"
-                variant="contained"
-                color="secondary"
-                disabled={busy}
-                onClick={() => setDraft(undefined)}
-              >
+              <Button type="button" variant="contained" color="secondary" disabled={busy} onClick={close}>
                 취소
               </Button>
               {stale && (
@@ -323,6 +327,7 @@ export function CategoryDictionary() {
           </form>
         )}
       </AdminModal>
+      {discardGuard}
     </div>
   );
 }

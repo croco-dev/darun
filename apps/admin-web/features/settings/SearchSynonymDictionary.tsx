@@ -27,6 +27,7 @@ import {
   AdminSectionBody,
   AdminSectionHeader,
   AdminTextarea,
+  useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { type FormEvent, useRef, useState } from 'react';
@@ -152,6 +153,13 @@ export function SearchSynonymDictionary() {
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(false);
   const termsField = useRef<HTMLTextAreaElement>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
+    lines(draft.text).join('\n') !== (draft.group?.terms ?? []).join('\n'),
+    {
+      title: '저장하지 않고 다른 그룹을 열까요?',
+      message: '입력한 내용을 저장하지 않았습니다. 다른 그룹을 열면 입력한 내용이 사라집니다.',
+    }
+  );
   const dictionary = readFragment(AdminSearchSynonymDictionaryFieldsFragmentDoc, data?.adminSearchSynonymDictionary);
 
   function select(group?: Group) {
@@ -322,7 +330,7 @@ export function SearchSynonymDictionary() {
               color="secondary"
               size="sm"
               disabled={busy}
-              onClick={() => select()}
+              onClick={() => confirmDiscard(() => select())}
               className="inline-flex items-center gap-1"
             >
               <Plus size={14} aria-hidden="true" className="shrink-0" />새 그룹
@@ -347,7 +355,7 @@ export function SearchSynonymDictionary() {
                     aria-pressed={draft.group?.id === group.id}
                     disabled={busy}
                     className="w-full break-words rounded-lg border border-border px-3 py-2 text-left text-sm text-foreground transition hover:border-border-strong hover:bg-muted/50 aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-medium"
-                    onClick={() => select(group)}
+                    onClick={() => confirmDiscard(() => select(group))}
                   >
                     {group.terms.join(' · ')}
                   </button>
@@ -373,7 +381,7 @@ export function SearchSynonymDictionary() {
                       className="w-full break-words rounded-md px-2.5 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground"
                       disabled={busy}
                       aria-pressed={draft.group?.id === group.id}
-                      onClick={() => select(group)}
+                      onClick={() => confirmDiscard(() => select(group))}
                     >
                       {group.previousTerms?.join(' · ')}
                     </button>
@@ -524,6 +532,7 @@ export function SearchSynonymDictionary() {
           )}
         </AdminSectionBody>
       </AdminPanel>
+      {discardGuard}
     </div>
   );
 }
