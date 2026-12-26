@@ -22,6 +22,7 @@ import {
   type ProductResearchFailureCode,
   type ProductResearchJobEntity,
   type ProductResearchJobRepository,
+  type ProductResearchSearchSnapshot,
   type ProductResearchSupplementResult,
   type ProductResearchWarning,
   type ResearchAnchor,
@@ -45,6 +46,7 @@ import {
   RetryableError,
   LlmCompletionError,
   isAbortError,
+  removeSearchHighlights,
   withAbortableStage,
   withRetry,
 } from '@darun/utils-llm';
@@ -142,6 +144,26 @@ function collectRankedSearchResults(queryResults: WebSearchResult[][]): WebSearc
     }
   }
   return collected;
+}
+
+// 강조 태그를 지우기 전에 저장된 검색 자료도 새 검색 결과와 같은 글자로 인용한다.
+function readSavedSearchResult(result: WebSearchResult): WebSearchResult {
+  return {
+    ...result,
+    title: removeSearchHighlights(result.title),
+    description: removeSearchHighlights(result.description),
+    extraSnippets: result.extraSnippets?.map(removeSearchHighlights),
+  };
+}
+
+function readSearchSnapshot(snapshot: ProductResearchSearchSnapshot): ProductResearchSearchSnapshot {
+  const sources = snapshot.sources.map(source => ({
+    ...source,
+    title: removeSearchHighlights(source.title),
+    snippet: removeSearchHighlights(source.snippet),
+    extraSnippets: source.extraSnippets.map(removeSearchHighlights),
+  }));
+  return { ...snapshot, sources, hash: hashSourceSnapshot(sources) };
 }
 
 function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: URL): string | undefined {
@@ -2294,11 +2316,12 @@ export class ProductResearchService {
         !job.searchSnapshot && !supplement && !job.refreshProductId && job.retryOfJobId
           ? await deps.jobRepository.findById(job.retryOfJobId)
           : null;
-      const snapshot =
+      const savedSnapshot =
         job.searchSnapshot ??
         (original?.status === 'failed' && original.officialUrl === job.officialUrl
           ? original.searchSnapshot
           : undefined);
+      const snapshot = savedSnapshot && readSearchSnapshot(savedSnapshot);
       const supplementalQueries = supplement
         ? ProductResearchService.supplementQueries(normalized.hostname, supplement.question)
         : null;
@@ -2316,7 +2339,7 @@ export class ProductResearchService {
         if (supplement) {
           if (index < searches.length) {
             const saved = searches[index];
-            if (saved) queryResults.push(saved);
+            if (saved) queryResults.push(saved.map(readSavedSearchResult));
             else hadSearchFailure = true;
             continue;
           }
