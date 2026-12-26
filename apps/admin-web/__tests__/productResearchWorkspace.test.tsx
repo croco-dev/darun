@@ -48,7 +48,10 @@ import {
   listWorkspaceDrafts,
   readWorkspaceDraft,
 } from '../features/products/ProductResearchSection/researchWorkspaceDrafts';
-import { RESEARCH_WORKSPACE_STORAGE_KEY } from '../features/products/ProductResearchSection/researchWorkspaceState';
+import {
+  RESEARCH_WORKSPACE_STORAGE_KEY,
+  createInitialWorkspaceState,
+} from '../features/products/ProductResearchSection/researchWorkspaceState';
 import { researchProductScopeSchemaCompatibility } from '../features/products/researchProductScopeSchemaCompatibility';
 
 function readSavedWorkspace(key: string): string | null {
@@ -2686,6 +2689,74 @@ describe('admin research workspace flow', () => {
     expect(scenario.materializeVars[0]).toMatchObject({
       input: { officialUrl: 'https://linear.app/another', officialUrlConfirmed: true },
     });
+  });
+
+  it.each([
+    ['linear.app', 'https://linear.app/'],
+    ['https://www.figma.com/ko-kr/', 'https://www.figma.com/ko-kr'],
+    ['https://www.figma.com/ko-kr?utm_source=mail', 'https://www.figma.com/ko-kr'],
+  ])('%s로 조사하면 공식 URL을 고치거나 확인하지 않고 서비스를 만든다', async (typed, researched) => {
+    const scenario = newScenario();
+    const job = {
+      ...completedJob,
+      officialUrl: researched,
+      result: { ...completedJob.result, originalUrl: researched },
+    };
+    scenario.requestJobs = [{ id: 'job-1', officialUrl: researched }];
+    scenario.jobResponses = [{ ...job, status: 'pending', result: null }, job];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    submitResearchRequest(typed);
+    await waitFor(() => expect(screen.queryByText(/제안 slug/)?.textContent).toContain('linear'), { timeout: 8000 });
+
+    const url = document.querySelector('input[name="review-official-url"]') as HTMLInputElement;
+    expect(url.value).toBe(researched);
+    expect(screen.queryByRole('checkbox', { name: /변경한 URL/ })).toBeNull();
+    fireEvent.change(document.querySelector('input[name="review-logo-url"]') as HTMLInputElement, {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }));
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.requestInputs[0]?.officialUrl).toBe(typed);
+    expect(scenario.materializeVars[0]).toMatchObject({
+      input: { officialUrl: researched, officialUrlConfirmed: false },
+    });
+  });
+
+  it.each([
+    ['linear.app', 'https://linear.app/'],
+    ['linear.app/different', 'linear.app/different'],
+    ['https://linear.app/different', 'https://linear.app/different'],
+  ])('저장된 편집본의 공식 URL %s은 https://만 빠졌을 때 조사 주소로 맞춘다', async (saved, expected) => {
+    const state = createInitialWorkspaceState('stored-request');
+    window.localStorage.setItem(
+      RESEARCH_WORKSPACE_STORAGE_KEY,
+      JSON.stringify({
+        ...state,
+        jobId: 'job-1',
+        prefilledJobId: 'job-1',
+        review: { ...state.review, name: '사람 이름', officialUrl: saved },
+      })
+    );
+    const scenario = newScenario();
+    scenario.jobResponses = [completedJob];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    await screen.findByDisplayValue('사람 이름');
+    const url = document.querySelector('input[name="review-official-url"]') as HTMLInputElement;
+    await waitFor(() => expect(url.value).toBe(expected));
+    expect(screen.queryByRole('checkbox', { name: /변경한 URL/ }) === null).toBe(expected === completedJob.officialUrl);
+
+    fireEvent.change(url, { target: { value: 'linear.app' } });
+    fireEvent.click(screen.getByRole('button', { name: '결과 새로고침' }));
+    await waitFor(() => expect(scenario.jobQueries).toHaveLength(2));
+    expect(url.value).toBe('linear.app');
   });
 
   it('새 Job 전환 시 Review 편집값·로고 선택·미리보기가 초기화된다', async () => {

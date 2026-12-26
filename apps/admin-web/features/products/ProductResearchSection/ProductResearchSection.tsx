@@ -63,6 +63,7 @@ import {
   parseTagsInput,
   prefillReviewFromResult,
   resolveLogoUrlForMaterialize,
+  restoreReviewUrlScheme,
   shouldStopResearchPolling,
   type PendingResearchRequest,
   type ResearchWorkspaceFeatureDraft,
@@ -762,6 +763,14 @@ export const ProductResearchSection = () => {
     }
   }, [reusableSearchUrl, materializedSlug]);
 
+  // 조사 주소가 처음 확인될 때만 맞춘다. 그 뒤 편집자가 입력하는 값은 바꾸지 않는다.
+  const researchedUrl = job?.officialUrl;
+  useEffect(() => {
+    if (researchedUrl && !materializedSlug) {
+      setReview(previous => restoreReviewUrlScheme(previous, researchedUrl));
+    }
+  }, [researchedUrl, materializedSlug]);
+
   useEffect(() => {
     if (!result || materializedSlug || sourceComparisonsUnavailable) {
       return;
@@ -808,13 +817,13 @@ export const ProductResearchSection = () => {
   }
 
   const resetWorkspaceForJob = useCallback(
-    (nextJobId: string, nextOfficialUrl: string) => {
+    (nextJobId: string, requestedUrl: string, nextResearchedUrl: string) => {
       stopPolling();
       setActiveJobId(nextJobId);
       prefilledJobRef.current = null;
       setOfficialUrlConfirmation(null);
-      setOfficialUrl(nextOfficialUrl);
-      setReview({ ...createInitialWorkspaceReview(nextOfficialUrl) });
+      setOfficialUrl(requestedUrl);
+      setReview({ ...createInitialWorkspaceReview(nextResearchedUrl) });
       setTagsInput(null);
       setLogoSelection(null);
       setUploadedLogoUrl(null);
@@ -854,6 +863,7 @@ export const ProductResearchSection = () => {
         variables: { input: { requestId: activeRequestId, officialUrl: trimmedUrl } },
       });
       const nextJobId = response.data?.requestProductResearch?.id;
+      const nextResearchedUrl = response.data?.requestProductResearch?.officialUrl ?? normalizedOfficialUrl.url;
       if (!nextJobId) {
         return;
       }
@@ -864,11 +874,11 @@ export const ProductResearchSection = () => {
       const requestedJobId = jobId;
       const switchedJob = nextJobId !== requestedJobId;
       if (switchedJob) {
-        resetWorkspaceForJob(nextJobId, trimmedUrl);
+        resetWorkspaceForJob(nextJobId, trimmedUrl, nextResearchedUrl);
       } else {
         setActiveJobId(nextJobId);
         setOfficialUrl(trimmedUrl);
-        setReview(previous => ({ ...previous, officialUrl: trimmedUrl }));
+        setReview(previous => ({ ...previous, officialUrl: nextResearchedUrl }));
         setMaterializedSlug(null);
       }
       const payloadJob = await loadJob(nextJobId);
@@ -918,7 +928,7 @@ export const ProductResearchSection = () => {
       clearPendingResearch();
       if (nextJobId !== retriedJobId) {
         setRequestId(retryRequestId);
-        resetWorkspaceForJob(nextJobId, job?.officialUrl ?? officialUrl);
+        resetWorkspaceForJob(nextJobId, job.officialUrl, job.officialUrl);
         const payloadJob = await loadJob(nextJobId);
         if (requestSeqRef.current !== submittedSeq || jobIdRef.current !== nextJobId) {
           return;
