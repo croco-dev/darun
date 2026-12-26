@@ -189,6 +189,34 @@ describe('조사 인용문 교정', () => {
     }
   );
 
+  it('저장된 검색 자료를 다시 쓸 때 하위 호스트의 분류와 근거 표시를 맞춘다', async () => {
+    const { payload, job, deps, complete, run } = fixture();
+    const source: ResearchSource = {
+      id: 's1',
+      title: 'Linear 도움말',
+      url: 'https://support.linear.app/',
+      hostname: 'support.linear.app',
+      snippet: 'Linear는 이슈 트래킹 도구입니다',
+      extraSnippets: [],
+      relationToInput: 'EXTERNAL',
+    };
+    const searchSnapshot = { sources: [source], hash: hashSourceSnapshot([source]), partialSearchFailure: false };
+    deps.jobRepository.claimJob.mockResolvedValue({
+      claimed: true,
+      job: { ...job, officialUrl: 'https://www.linear.app/', searchSnapshot },
+    });
+    complete.mockReset().mockResolvedValue(JSON.stringify(payload));
+
+    const result = await run();
+
+    expect(result).toMatchObject({
+      identity: { name: { evidenceType: 'INPUT_HOST' } },
+      sources: [{ relationToInput: 'INPUT_HOST_MATCH' }],
+      sourceSnapshotHash: searchSnapshot.hash,
+    });
+    expect(result).toHaveProperty('warnings', expect.not.arrayContaining(['NO_INPUT_HOST_SOURCES']));
+  });
+
   it('검색 근거 저장이 실패하면 내부 오류를 작업에 저장하지 않고 합성을 시작하기 전에 재시도한다', async () => {
     const { deps, complete, run } = fixture();
     deps.jobRepository.saveSearchSnapshot.mockRejectedValue(new Error('UPDATE failed with snapshot and lease'));

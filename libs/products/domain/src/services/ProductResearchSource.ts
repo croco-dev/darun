@@ -56,13 +56,14 @@ function hostnameOf(url: string): string | null {
   }
 }
 
+export function hostnameWithoutWww(hostname: string): string {
+  return hostname.toLowerCase().replace(/^www\.(?=[^.]+\.)/u, '');
+}
+
 export function isSameHostOrSubdomain(candidateHostname: string, inputHostname: string): boolean {
   const candidate = candidateHostname.toLowerCase();
-  const input = inputHostname.toLowerCase();
-  if (candidate === input || `www.${candidate}` === input) {
-    return true;
-  }
-  return candidate.endsWith(`.${input}`);
+  const input = hostnameWithoutWww(inputHostname);
+  return candidate === input || candidate.endsWith(`.${input}`);
 }
 
 export type RawSearchSource = {

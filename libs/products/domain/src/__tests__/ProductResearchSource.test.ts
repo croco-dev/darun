@@ -10,7 +10,11 @@ describe('normalizeResearchSources', () => {
   it.each([
     ['linear.app', 'www.linear.app', 'INPUT_HOST_MATCH'],
     ['www.linear.app', 'linear.app', 'INPUT_HOST_MATCH'],
-    ['www.linear.app', 'news.linear.app', 'EXTERNAL'],
+    ['linear.app', 'news.linear.app', 'INPUT_HOST_MATCH'],
+    ['www.linear.app', 'news.linear.app', 'INPUT_HOST_MATCH'],
+    ['www.linear.app', 'notlinear.app', 'EXTERNAL'],
+    ['linear.app', 'notlinear.app', 'EXTERNAL'],
+    ['www.com', 'linear.com', 'EXTERNAL'],
     ['docs.linear.app', 'linear.app', 'EXTERNAL'],
   ])('%s을 입력하면 %s의 자료를 %s로 본다', (inputHostname, sourceHostname, relation) => {
     const raw = [{ title: 'Linear', url: `https://${sourceHostname}/`, description: '이슈 트래킹 도구' }];

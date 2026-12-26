@@ -3877,6 +3877,13 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       }
     );
 
+    it('does not confirm a release from a subdomain post when the requested address includes www', () => {
+      const report = { original: release, url: 'https://community.linear.app/posts/csv-export' };
+      const result = draft([{ original: scheduled }, report], false, 'CSV export', 'https://www.linear.app/');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    });
+
     it.each(['https://community.linear.app', 'https://linear.app:8443', 'http://linear.app'])(
       'requires release proof from the requested publisher origin (%s)',
       origin => {
@@ -7379,6 +7386,36 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       '근거'
     );
   });
+  it('www가 있는 주소와 없는 주소의 출처 분류와 근거 표시가 같다', () => {
+    const build = (originalUrl: string) => {
+      const sources = normalizeResearchSources(
+        [
+          { title: 'Linear', url: 'https://support.linear.app/start', description: 'Linear는 이슈 트래킹 도구입니다' },
+          { title: 'Linear', url: 'https://notlinear.app/', description: '빠르게 이슈를 관리합니다' },
+        ],
+        new URL(originalUrl).hostname
+      );
+      const {
+        sources: classified,
+        identity,
+        summary,
+        features,
+      } = ProductResearchService.buildDraftValidator({
+        raw: llmPayload('s2'),
+        originalUrl,
+        sources,
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v1',
+      });
+      return { classified, identity, summary, features };
+    };
+    const withWww = build('https://www.linear.app/');
+    expect(withWww).toEqual(build('https://linear.app/'));
+    expect(withWww.classified.map(item => item.relationToInput)).toEqual(['INPUT_HOST_MATCH', 'EXTERNAL']);
+    expect(withWww.identity.name.evidenceType).toBe('INPUT_HOST');
+  });
+
   it.each([
     { summary: 42 },
     { categoryCandidates: {} },
@@ -7859,9 +7896,9 @@ describe('ProductResearchService.executeResearch', () => {
     ],
     ['공식 홈페이지 설명에 기능 발췌가 있음', ['Developed by Linear Orbit Inc.', '빠르게 이슈를 관리합니다'], [], null],
     [
-      '같은 상위 도메인의 외부 출처에만 회사 발췌가 있음',
+      '이름만 비슷한 외부 출처에만 회사 발췌가 있음',
       [],
-      [{ title: 'Linear review', url: 'https://news.linear.app/', description: 'Developed by Linear Orbit Inc.' }],
+      [{ title: 'Linear review', url: 'https://notlinear.app/', description: 'Developed by Linear Orbit Inc.' }],
       null,
       'https://www.linear.app/',
     ],
@@ -7894,6 +7931,27 @@ describe('ProductResearchService.executeResearch', () => {
       expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
       expect(deps.searchClient.search.mock.calls[4]?.[0]).toBe('linear.app 회사 소개');
       expect(deps.jobRepository.completeJob).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(['https://linear.app/', 'https://www.linear.app/'])(
+    '%s로 조사하면 하위 호스트의 회사 발췌를 보고 도움말을 찾는다',
+    async officialUrl => {
+      const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
+      const deps = executeDeps(stableFixture({ payload }));
+      deps.jobRepository.claimJob.mockResolvedValue({ claimed: true, job: { id: 'job-1', officialUrl } });
+      deps.searchClient.search.mockReset().mockResolvedValue({
+        ok: true,
+        results: [
+          { title: 'Linear', url: officialUrl, description: 'Linear는 이슈 트래킹 도구입니다' },
+          { title: 'News', url: 'https://news.linear.app/', description: 'Developed by Linear Orbit Inc.' },
+        ],
+      });
+
+      // @ts-expect-error focused dependency shape
+      await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+      expect(deps.searchClient.search.mock.calls[4]?.[0]).toBe('site:linear.app help documentation features');
     }
   );
 

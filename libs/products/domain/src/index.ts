@@ -183,6 +183,7 @@ export {
   normalizeResearchSourceUrl,
   hashSourceSnapshot,
   isAnchorExcerptPresent,
+  hostnameWithoutWww,
   isSameHostOrSubdomain,
 } from './services/ProductResearchSource';
 export { truncateText } from './services/truncateText';
