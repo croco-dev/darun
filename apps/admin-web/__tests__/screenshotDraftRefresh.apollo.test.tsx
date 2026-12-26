@@ -179,6 +179,26 @@ function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false, d
             };
             if (deferOrder) pendingOrderSaves.push(completeOrder);
             else completeOrder();
+          } else if (
+            operation.operationName === 'AdminScreenshotVisibleTextOnDetailSection' ||
+            operation.operationName === 'UpdateScreenshotVisibleTextOnDetailSection'
+          ) {
+            const input = operation.variables.input;
+            const visibleText = {
+              __typename: 'AdminScreenshotVisibleText',
+              id: input?.id ?? operation.variables.id,
+              imageUrl: 'https://fixture.invalid/A.png',
+              imageAlt: 'Saved alt A',
+              imageRevision: 1,
+              visibleText: input ? input.visibleText : '저장된 문구',
+              basedOnImageRevision: 1,
+              textVersion: input ? 2 : 1,
+              writingExamples: input?.writingExamples ?? [],
+            };
+            observer.next({
+              data: input ? { updateScreenshotVisibleText: visibleText } : { adminScreenshotVisibleText: visibleText },
+            });
+            observer.complete();
           } else observer.error(new Error(`Unexpected operation: ${operation.operationName}`));
         })
     ),
@@ -273,6 +293,25 @@ it('closes the text editor without leaving it behind or closing image replacemen
 
   expect(screen.queryByRole('region', { name: '화면 속 문구 수정' })).toBeNull();
   expect(screen.getByRole('form', { name: '스크린샷 이미지 교체' })).toBeTruthy();
+});
+
+it('화면 속 문구와 사례를 저장한 뒤에는 묻지 않고 편집 칸을 닫는다', async () => {
+  const { queries } = mountSection(['A']);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '화면 속 문구 수정' }));
+  const editor = within(screen.getByRole('region', { name: '화면 속 문구 수정' }));
+  fireEvent.change(await editor.findByLabelText('화면에서 확인한 문구'), { target: { value: '다시 시도해 주세요' } });
+  fireEvent.change(editor.getByLabelText('발췌 문구'), { target: { value: '다시 시도' } });
+  fireEvent.change(editor.getByLabelText('의도'), { target: { value: 'RETRY_AFTER_FAILURE' } });
+  fireEvent.click(editor.getByRole('button', { name: '사례 추가' }));
+  expect(blocksLeaving()).toBe(true);
+
+  fireEvent.click(editor.getByRole('button', { name: '문구 저장' }));
+  await editor.findByText('화면 속 문구를 저장했습니다.');
+  expect(blocksLeaving()).toBe(false);
+  fireEvent.click(editor.getByRole('button', { name: '닫기' }));
+  expect(screen.queryByRole('dialog', { name: '저장하지 않고 닫을까요?' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '화면 속 문구 수정' })).toBeNull();
 });
 
 it('clears the previous capture context after image replacement even when the gallery refresh fails', async () => {
