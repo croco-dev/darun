@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import ko from '../messages/ko.json';
 
 const { search } = vi.hoisted(() => ({ search: { value: '' } }));
-vi.mock('@darun/ui-layout', () => ({
+vi.mock('@darun/ui-layout', async () => ({
+  ...(await import('../../../libs/shared/ui-layout/src/normalizeSearchQuery')),
   Layout: ({ children, hideHeaderSearch }: { children: ReactNode; hideHeaderSearch?: boolean }) => (
     <div data-layout={hideHeaderSearch ? 'without-header-search' : 'with-header-search'}>{children}</div>
   ),
@@ -59,6 +60,8 @@ describe('route loading screens', () => {
   it.each([
     ['', 'loading-search-start', 'without-header-search'],
     ['query=notion', 'loading-search-results', 'with-header-search'],
+    ['query=&query=notion', 'loading-search-results', 'with-header-search'],
+    ['query=&query=', 'loading-search-start', 'without-header-search'],
   ])('search loading with "%s" matches the search page header', (query, testId, layout) => {
     search.value = query;
     const view = render(SearchLoading);

@@ -2,6 +2,7 @@
 import { useNavigate, usePathname, useSearchParams } from '@darun/utils-router';
 import { useEffect, useMemo, useState } from 'react';
 import { routing } from '../../i18n/routing';
+import { normalizeSearchQuery } from '../../normalizeSearchQuery';
 
 type SubmitEventLike = {
   preventDefault: () => void;
@@ -44,7 +45,7 @@ export function useHeaderSearchForm() {
   const pathname = usePathname();
   const navigate = useNavigate();
   const searchPath = useMemo(() => resolveSearchPath(pathname), [pathname]);
-  const queryFromSearchParam = searchParams.get('query') ?? '';
+  const queryFromSearchParam = normalizeSearchQuery(searchParams.getAll('query'));
   const [query, setQuery] = useState(queryFromSearchParam);
   const [previousSearchQuery, setPreviousSearchQuery] = useState(queryFromSearchParam);
 

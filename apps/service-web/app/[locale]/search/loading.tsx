@@ -3,13 +3,13 @@
 import { ProductCardSkeleton } from '@darun/products-shell';
 import { SearchProductListSkeleton } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, Skeleton, pageFrameClassName } from '@darun/ui';
-import { Layout } from '@darun/ui-layout';
+import { Layout, normalizeSearchQuery } from '@darun/ui-layout';
 import { useSearchParams } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
 
 export default function Loading() {
   const t = useTranslations('Common');
-  const hasQuery = !!useSearchParams().get('query')?.trim();
+  const hasQuery = !!normalizeSearchQuery(useSearchParams().getAll('query'));
 
   // Without a query the search page shows its own large search field and hides the header one.
   if (!hasQuery) {

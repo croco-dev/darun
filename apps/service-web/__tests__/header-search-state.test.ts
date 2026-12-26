@@ -2,15 +2,16 @@
 
 import React, { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import {
   useHeaderSearchForm,
   useOfficialSearchAddress,
 } from '../../../libs/shared/ui-layout/src/libs/HeaderSearchForm/useHeaderSearchForm';
+import { normalizeSearchQuery } from '../../../libs/shared/ui-layout/src/normalizeSearchQuery';
 
-const router = vi.hoisted(() => ({ query: 'first', pathname: '/en/search/product', navigate: vi.fn() }));
+const router = vi.hoisted(() => ({ search: 'query=first', pathname: '/en/search/product', navigate: vi.fn() }));
 vi.mock('@darun/utils-router', () => ({
-  useSearchParams: () => new URLSearchParams({ query: router.query }),
+  useSearchParams: () => new URLSearchParams(router.search),
   usePathname: () => router.pathname,
   useNavigate: () => router.navigate,
 }));
@@ -28,7 +29,7 @@ function Form() {
   return React.createElement('input', { value: form.query, readOnly: true });
 }
 
-afterEach(() => {
+afterAll(() => {
   act(() => root.unmount());
   container.remove();
 });
@@ -56,13 +57,31 @@ it('preserves the draft until the URL query changes and submits the current loca
   act(() => root.render(React.createElement(Result, { key: 'back' })));
   expect(container.textContent).toBe('');
   act(() => root.render(React.createElement(Form)));
-  router.query = 'second';
+  router.search = 'query=second';
   act(() => root.render(React.createElement(Form)));
   expect(container.querySelector('input')?.value).toBe('second');
 
-  router.query = '';
+  router.search = '';
   act(() => root.render(React.createElement(Form)));
   expect(container.querySelector('input')?.value).toBe('');
   state.onSubmit({ preventDefault: vi.fn() });
   expect(router.navigate).toHaveBeenLastCalledWith('/en/search/product');
+});
+
+it.each([
+  ['query=&query=%EB%85%B8%EC%85%98', '노션'],
+  ['query=%20&query=%EB%85%B8%EC%85%98', '노션'],
+  ['query=notion&query=figma', 'notion'],
+  ['query=&query=', ''],
+])('shows and resubmits the query the results use for %s', (search, query) => {
+  document.body.appendChild(container);
+  router.search = search;
+  act(() => root.render(React.createElement(Form)));
+
+  expect(container.querySelector('input')?.value).toBe(query);
+  expect(normalizeSearchQuery(new URLSearchParams(search).getAll('query'))).toBe(query);
+  state.onSubmit({ preventDefault: vi.fn() });
+  expect(router.navigate).toHaveBeenLastCalledWith(
+    query ? `/en/search/product?query=${encodeURIComponent(query)}` : '/en/search/product'
+  );
 });

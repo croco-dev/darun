@@ -9,9 +9,8 @@ import {
   TrendingProductPreview,
 } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton, pageFrameClassName } from '@darun/ui';
-import { Layout, SearchForm, useOfficialSearchAddress } from '@darun/ui-layout';
+import { Layout, normalizeSearchQuery, SearchForm, useOfficialSearchAddress } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
-import { normalizeSearchQuery } from './normalizeSearchQuery';
 
 type Props = { searchParams: { [key: string]: string | string[] | undefined } };
 
