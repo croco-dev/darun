@@ -12,12 +12,23 @@ vi.mock('../app/serverContainer', () => ({
 }));
 
 type Page = {
-  edges: { node: { id: string } }[];
+  edges: { node: { id: string; slug: string } }[];
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
 };
 type Request = { key: string; first: number; after?: string | null };
 let requests: Request[];
 let respond: (request: Request) => Page;
+
+const prefixes: Record<string, string> = { visualScreenshots: 'shot', visualFlows: 'flow', visualApps: 'app' };
+const operationKeys: Record<string, string> = {
+  VisualScreenshotsForSitemap: 'visualScreenshots',
+  VisualFlowsForSitemap: 'visualFlows',
+  VisualAppsForSitemap: 'visualApps',
+};
+
+function edge(id: string) {
+  return { node: { id, slug: id } };
+}
 
 function catalog(count: number, key: string): string[] {
   return Array.from({ length: count }, (_, index) => `${key}-${index + 1}`);
@@ -27,18 +38,19 @@ function pageFor(ids: string[], { first, after }: Request): Page {
   const start = after ? Number(after) : 0;
   const end = Math.min(start + first, ids.length);
   return {
-    edges: ids.slice(start, end).map(id => ({ node: { id } })),
+    edges: ids.slice(start, end).map(edge),
     pageInfo: { hasNextPage: end < ids.length, endCursor: end > start ? String(end) : null },
   };
 }
 
-function expectedUrls(screenshots: number, flows: number): string[] {
+function expectedUrls(screenshots: number, flows: number, apps: number): string[] {
   return [
     'https://visual.darun.io/',
-    'https://visual.darun.io/flows',
-    'https://visual.darun.io/apps',
-    ...catalog(Math.min(screenshots, 100), 'shot').map(id => `https://visual.darun.io/screenshots/${id}`),
-    ...catalog(Math.min(flows, 100), 'flow').map(id => `https://visual.darun.io/flows/${id}`),
+    ...(flows ? ['https://visual.darun.io/flows'] : []),
+    ...(apps ? ['https://visual.darun.io/apps'] : []),
+    ...catalog(screenshots, 'shot').map(id => `https://visual.darun.io/screenshots/${id}`),
+    ...catalog(flows, 'flow').map(id => `https://visual.darun.io/flows/${id}`),
+    ...catalog(apps, 'app').map(id => `https://visual.darun.io/apps/${id}`),
   ];
 }
 
@@ -49,7 +61,7 @@ beforeEach(() => {
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          const key = operation.operationName === 'VisualScreenshotsForSitemap' ? 'visualScreenshots' : 'visualFlows';
+          const key = operationKeys[operation.operationName ?? ''];
           const request = { key, ...operation.variables } as Request;
           requests.push(request);
           try {
@@ -68,9 +80,9 @@ beforeEach(() => {
 });
 
 describe('visual sitemap through Apollo with the API pagination limit', () => {
-  it.each([0, 1, 48, 49, 100, 137])('collects up to 100 unique URLs from %i records per catalog', async count => {
-    respond = request => pageFor(catalog(count, request.key === 'visualScreenshots' ? 'shot' : 'flow'), request);
-    expect((await sitemap()).map(entry => entry.url)).toEqual(expectedUrls(count, count));
+  it.each([0, 1, 48, 49, 100, 137])('collects every URL from %i records per catalog', async count => {
+    respond = request => pageFor(catalog(count, prefixes[request.key]), request);
+    expect((await sitemap()).map(entry => entry.url)).toEqual(expectedUrls(count, count, count));
     expect(requests.every(request => request.first <= 48)).toBe(true);
     if (count > 48) {
       expect(requests.filter(request => request.key === 'visualScreenshots').map(request => request.after)).toEqual(
@@ -79,24 +91,21 @@ describe('visual sitemap through Apollo with the API pagination limit', () => {
     }
   });
 
-  it('paginates screenshots and flows independently', async () => {
-    respond = request =>
-      pageFor(
-        catalog(request.key === 'visualScreenshots' ? 49 : 100, request.key === 'visualScreenshots' ? 'shot' : 'flow'),
-        request
-      );
-    expect((await sitemap()).map(entry => entry.url)).toEqual(expectedUrls(49, 100));
+  it('paginates each catalog independently and leaves out the flow list while no flow is published', async () => {
+    const counts: Record<string, number> = { visualScreenshots: 125, visualFlows: 0, visualApps: 49 };
+    respond = request => pageFor(catalog(counts[request.key], prefixes[request.key]), request);
+    expect((await sitemap()).map(entry => entry.url)).toEqual(expectedUrls(125, 0, 49));
   });
 
   it('keeps one URL per ID when adjacent pages overlap', async () => {
     respond = request =>
       request.after
         ? {
-            edges: [{ node: { id: 'shared' } }, { node: { id: 'last' } }],
+            edges: [edge('shared'), edge('last')],
             pageInfo: { hasNextPage: false, endCursor: 'next' },
           }
         : {
-            edges: [{ node: { id: 'first' } }, { node: { id: 'shared' } }],
+            edges: [edge('first'), edge('shared')],
             pageInfo: { hasNextPage: true, endCursor: 'next' },
           };
     const urls = (await sitemap()).map(entry => entry.url);
@@ -107,6 +116,9 @@ describe('visual sitemap through Apollo with the API pagination limit', () => {
       'https://visual.darun.io/flows/first',
       'https://visual.darun.io/flows/shared',
       'https://visual.darun.io/flows/last',
+      'https://visual.darun.io/apps/first',
+      'https://visual.darun.io/apps/shared',
+      'https://visual.darun.io/apps/last',
     ]);
   });
 
@@ -114,7 +126,7 @@ describe('visual sitemap through Apollo with the API pagination limit', () => {
     'rejects a %s continuation cursor instead of caching a partial sitemap',
     async mode => {
       respond = request => ({
-        edges: mode === 'empty page' ? [] : [{ node: { id: `id-${request.after ?? 'start'}` } }],
+        edges: mode === 'empty page' ? [] : [edge(`id-${request.after ?? 'start'}`)],
         pageInfo: {
           hasNextPage: true,
           endCursor:
@@ -130,7 +142,7 @@ describe('visual sitemap through Apollo with the API pagination limit', () => {
         },
       });
       await expect(sitemap()).rejects.toThrow();
-      expect(requests.length).toBeLessThanOrEqual(6);
+      expect(requests.length).toBeLessThanOrEqual(9);
     }
   );
 
@@ -139,8 +151,8 @@ describe('visual sitemap through Apollo with the API pagination limit', () => {
       throw new Error('Fixture API unavailable');
     };
     await expect(sitemap()).rejects.toThrow('Fixture API unavailable');
-    respond = request => pageFor(catalog(49, request.key === 'visualScreenshots' ? 'shot' : 'flow'), request);
-    expect((await sitemap()).map(entry => entry.url)).toEqual(expectedUrls(49, 49));
+    respond = request => pageFor(catalog(49, prefixes[request.key]), request);
+    expect((await sitemap()).map(entry => entry.url)).toEqual(expectedUrls(49, 49, 49));
   });
 
   it('rejects a response missing its connection metadata', async () => {
