@@ -44,7 +44,8 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
 
   const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
   const isSaved = savedCount > 0;
-  const canRestoreMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
+  const isMemoBlank = normalizeCollectionMemo(memo) === '';
+  const hasRemovedMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
 
   const rememberSaved = (collectionId: string, storedMemo: string | null) =>
     setSavedHere(current => {
@@ -72,7 +73,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
 
   const save = async (collectionId: string) => {
     const removed = removedHere.get(collectionId);
-    const restoresMemo = Boolean(removed?.item.memo) && normalizeCollectionMemo(memo) === '';
+    const restoresMemo = Boolean(removed?.item.memo) && isMemoBlank;
     const toSave = removed && restoresMemo ? removed.item : { ...item, memo };
     const result = await addToCollection(collectionId, toSave, removed?.position);
     if (result === 'saved') {
@@ -214,7 +215,10 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             </ul>
           )}
           <output className="block px-1 text-xs text-muted-foreground">
-            {canRestoreMemo && '메모도 함께 지웠어요. 이 창을 닫기 전에 다시 체크하면 메모와 순서가 돌아와요.'}
+            {hasRemovedMemo &&
+              (isMemoBlank
+                ? '메모도 함께 지웠어요. 이 창을 닫기 전에 다시 체크하면 메모와 순서가 돌아와요.'
+                : '메모도 함께 지웠어요. 이 창을 닫기 전에 다시 체크하면 순서는 돌아오지만, 지운 메모 대신 아래에 적은 메모가 저장돼요.')}
           </output>
           <div className="mt-3">
             <label htmlFor={memoId} className="text-xs font-medium text-foreground">

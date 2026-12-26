@@ -470,6 +470,8 @@ describe('담기 창에서 체크를 푼 항목', () => {
     );
   const toggle = () => act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
   const restoreHint = () => screen.queryByText(/다시 체크하면 메모와 순서가 돌아와요/);
+  const replaceHint = () =>
+    screen.queryByText(/다시 체크하면 순서는 돌아오지만, 지운 메모 대신 아래에 적은 메모가 저장돼요/);
 
   async function openDialog(items: (typeof item & { memo?: string })[]) {
     store(items);
@@ -494,12 +496,29 @@ describe('담기 창에서 체크를 푼 항목', () => {
     expect(restoreHint()).toBeNull();
   });
 
-  it('메모 칸에 새로 적었으면 지운 메모 대신 새 메모로 담는다', async () => {
-    await openDialog([{ ...item, memo: '예전 메모' }]);
+  it('메모 칸에 새로 적었으면 지운 메모 대신 새 메모로 담는다고 알리고 그대로 담는다', async () => {
+    await openDialog([{ ...item, memo: '예전 메모' }, other]);
     await toggle();
     fireEvent.change(screen.getByRole('textbox', { name: '메모 (선택)' }), { target: { value: '새 메모' } });
+    expect(replaceHint()).toBeTruthy();
+    expect(restoreHint()).toBeNull();
     await toggle();
-    expect(persisted()[0].items).toEqual([{ ...item, memo: '새 메모' }]);
+    expect(persisted()[0].items).toEqual([{ ...item, memo: '새 메모' }, other]);
+    expect(replaceHint()).toBeNull();
+  });
+
+  it.each(['', '   '])('메모 칸이 %j이면 옛 메모가 돌아온다고 알리고 그대로 되돌린다', async blank => {
+    const saved = { ...item, memo: '예전 메모' };
+    await openDialog([saved, other]);
+    const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+    fireEvent.change(memo, { target: { value: '새 메모' } });
+    await toggle();
+    expect(replaceHint()).toBeTruthy();
+    fireEvent.change(memo, { target: { value: blank } });
+    expect(restoreHint()).toBeTruthy();
+    expect(replaceHint()).toBeNull();
+    await toggle();
+    expect(persisted()[0].items).toEqual([saved, other]);
   });
 
   it('메모가 없던 항목은 안내 없이 빼고 다시 담는다', async () => {
