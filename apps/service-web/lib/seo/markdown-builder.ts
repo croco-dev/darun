@@ -114,6 +114,26 @@ function markdownEmphasis(marker: '*' | '**', content: string): string {
   return body ? `${before}${marker}${body}${marker}${after}` : content;
 }
 
+const closesEmphasisAfterPunctuation = /(?:\\\*|(?!\*)[\p{P}\p{S}])\*+$/u;
+const opensEmphasisBeforePunctuation = /^\*+(?!\*)[\p{P}\p{S}]/u;
+const firstLetter = /^(?![\s!-/:-@[-`{-~]|\p{P})./u;
+const lastLetter = /(?![\s!-/:-@[-`{-~]|\p{P}).$/u;
+const characterReference = (character: string) => `&#${character.codePointAt(0)};`;
+
+/**
+ * CommonMark reads a marker between punctuation and a letter as plain asterisks (“**앱\(iOS\)**과”). A character
+ * reference starts and ends with punctuation, so writing that letter as one keeps the emphasis and the text.
+ */
+function joinMarkdownInline(before: string, after: string): string {
+  if (before.endsWith('*') && closesEmphasisAfterPunctuation.test(before)) {
+    return before + after.replace(firstLetter, characterReference);
+  }
+  if (after.startsWith('*') && opensEmphasisBeforePunctuation.test(after)) {
+    return before.replace(lastLetter, characterReference) + after;
+  }
+  return before + after;
+}
+
 function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext): string {
   const parts = parent.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context));
   let result = '';
@@ -133,7 +153,7 @@ function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext): s
     if (part === ' ' && result.endsWith('\n')) continue;
     if (part.startsWith('\n\n')) result = result.trimEnd();
     if (result.endsWith('\n\n')) part = part.trimStart();
-    result += part;
+    result = joinMarkdownInline(result, part);
   }
   return result + (inlineCode === undefined ? '' : renderInlineCode(inlineCode, context));
 }
