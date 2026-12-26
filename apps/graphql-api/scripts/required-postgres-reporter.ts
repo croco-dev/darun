@@ -46,6 +46,9 @@ const groups = {
   tier: {
     'src/remove-duplicates.pg.test.ts': 'DEDUPE_TEST_DATABASE_URL',
   },
+  'tier-migrations': {
+    'src/migrate.pg.test.ts': 'TIER_MIGRATION_TEST_DATABASE_URL',
+  },
   'tier-postgrest': {
     'src/app/apps/app-search.pg.test.ts': ['APP_SEARCH_TEST_DATABASE_URL', 'APP_SEARCH_TEST_POSTGREST_URL'],
     'src/app/admin/app-memo.pg.test.ts': ['MEMO_TEST_DATABASE_URL', 'MEMO_TEST_POSTGREST_URL'],

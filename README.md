@@ -127,12 +127,9 @@ pnpm --filter @darun/products-feature exec vitest run src/EditProductDescription
   pnpm --filter tier-web run cloudflare:build
   pnpm --filter tier-web run preview
   ```
-- 수동 배포 전제 조건: Cloudflare 계정에 Worker `darun-tier`, R2 버킷 `darun-tier-inc-cache`, 커스텀 도메인 `tier.darun.io`가 이미 존재해야 하며, Supabase URL/키를 포함한 Worker vars는 Cloudflare에 유지됩니다.
-- 배포 빌드에는 실제 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`가 필요합니다. 브라우저 번들에 고정되는 값이므로 배포 후 Worker vars로 대체할 수 없습니다. 수동 workflow의 빌드 단계는 같은 이름의 저장소 변수를 요구하며, 배포 단계는 `tier-web-prod` 환경의 `TIER_CLOUDFLARE_API_TOKEN`, `TIER_CLOUDFLARE_ACCOUNT_ID`를 사용합니다.
-  ```bash
-  NEXT_PUBLIC_SITE_URL=https://tier.darun.io pnpm --filter tier-web run deploy
-  ```
-- CI: 루트 PR 파이프라인이 새 패키지를 기존 turbo 스크립트로 함께 검증합니다. Cloudflare 배포는 `.github/workflows/TierWeb.yaml`에서 `workflow_dispatch`로만 수동 실행하며, `deploy` 입력을 `true`로 주지 않으면 자동 배포되지 않습니다. AWS `Deploy.yaml` 경로는 변경되지 않습니다.
+- 배포 전제 조건: Cloudflare 계정에 Worker `darun-tier`, R2 버킷 `darun-tier-inc-cache`, 커스텀 도메인 `tier.darun.io`가 이미 존재해야 하며, Supabase URL/키를 포함한 Worker vars는 Cloudflare에 유지됩니다.
+- 배포 빌드에는 실제 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`가 필요합니다. 브라우저 번들에 고정되는 값이므로 배포 후 Worker vars로 대체할 수 없습니다. 배포 workflow에 등록할 변수와 secret은 [tier-web README](apps/tier-web/README.md#cloudflare-빌드배포)에 있습니다.
+- CI: 루트 PR 파이프라인이 새 패키지를 기존 turbo 스크립트로 함께 검증합니다. 다른티어에 영향을 주는 변경이 trunk에 merge되면 `.github/workflows/TierWeb.yaml`이 아직 적용되지 않은 Tier SQL을 적용하고 Cloudflare에 배포합니다. 순서와 첫 배포 절차는 [tier-web README](apps/tier-web/README.md#cloudflare-빌드배포)에 있습니다. AWS `Deploy.yaml` 경로는 변경되지 않습니다.
 
 ## Tech Stack
 
