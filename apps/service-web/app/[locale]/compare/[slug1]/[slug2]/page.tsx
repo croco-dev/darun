@@ -22,11 +22,7 @@ import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense, use } from 'react';
-import {
-  comparisonFeatureRows,
-  pairFeaturesByName,
-  type FeatureComparison,
-} from '../../../../../lib/compare/featureRows';
+import { comparisonFeatureRows, pairFeatures, type FeatureComparison } from '../../../../../lib/compare/featureRows';
 import {
   readComparisonAlternatives,
   withFeaturesToCompare,
@@ -651,7 +647,7 @@ function renderPoints(points: readonly string[]) {
 }
 
 // Registered features that no comparison criterion already shows, so products without criteria still compare.
-// Features with the same name share a row; the rest are listed under each service in one row.
+// Features with the same name or the same description share a row; the rest are listed under each service in one row.
 function RegisteredFeatureRows({
   pending,
   shownFeatureIds,
@@ -675,7 +671,7 @@ function RegisteredFeatureRows({
   // With one side unknown, an empty cell would read as a missing feature.
   if (!first || !second) return null;
   // Pair before leaving out shown features: one side of a pair may already appear under a criterion.
-  const pairs = pairFeaturesByName(first.features, second.features);
+  const pairs = pairFeatures(first.features, second.features);
   const isUnshown = (feature: { id: string }) => !shownFeatureIds.has(feature.id);
   const shared = pairs.shared.filter(pair => isUnshown(pair.left) || isUnshown(pair.right));
   const leftOnly = pairs.leftOnly.filter(isUnshown);

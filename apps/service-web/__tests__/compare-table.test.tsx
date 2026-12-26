@@ -393,6 +393,71 @@ it('pairs the same features in English as in Korean when only one service is tra
   }
 });
 
+it('reads differently named features with the same description as one feature and shows both names', async () => {
+  const assets = '보유한 모든 자산을 확인할 수 있습니다.';
+  columns[product1.slug] = {
+    links: [],
+    features: [
+      { id: 'a1', name: '자산 관리', summary: assets },
+      { id: 'a2', name: '송금', summary: '연락처로 보내기' },
+      { id: 'a3', name: '인증', summary: ' ' },
+      { id: 'a4', name: '내역', summary: null },
+      { id: 'a5', name: '자산 요약', summary: assets },
+    ],
+  };
+  columns[product2.slug] = {
+    links: [],
+    features: [
+      { id: 'b1', name: '자산 조회', summary: `${assets} ` },
+      { id: 'b2', name: '로그인', summary: ' ' },
+      { id: 'b3', name: '알림', summary: null },
+      { id: 'b4', name: '송금', summary: assets },
+    ],
+  };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    // 송금 pairs by name first, so its description is not used up by 자산 요약.
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['한쪽에만 등록된 기능', '기능 · 송금', '두 서비스 모두 있는 기능']);
+    expect(markup).toMatch(/data-testid="compare-row-same-features"[^>]*>.*자산 관리 \/ 자산 조회/);
+    const oneSided = markup.slice(
+      markup.indexOf('compare-row-registered-features-1'),
+      markup.indexOf('compare-field-shared-feature-a2')
+    );
+    const names = [...oneSided.matchAll(/<strong[^>]*>([^<]+)</g)].map(([, name]) => name);
+    expect(names).toEqual(['인증', '내역', '자산 요약', '로그인', '알림']);
+  } finally {
+    delete columns[product1.slug];
+    delete columns[product2.slug];
+  }
+});
+
+it('pairs by the registered description when only one service is translated', async () => {
+  const summary = '보유한 모든 자산을 확인할 수 있습니다.';
+  originals[product1.slug] = [{ id: 'a1', name: '자산 관리', summary }];
+  originals[product2.slug] = [{ id: 'b1', name: '자산 조회', summary }];
+  columns[product1.slug] = {
+    links: [],
+    features: [{ id: 'a1', name: 'Asset management', summary: 'See every asset you hold.' }],
+  };
+  columns[product2.slug] = { links: [], features: [{ id: 'b1', name: '자산 조회', summary }] };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'en', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(rowHeaders(markup)[0]).toBe('Feature · Asset management / 자산 조회');
+    expect(markup).not.toContain('compare-row-registered-features');
+  } finally {
+    for (const slug of [product1.slug, product2.slug]) {
+      delete originals[slug];
+      delete columns[slug];
+    }
+  }
+});
+
 it('starts with who each service suits and marks a side it could not read as unconfirmed', async () => {
   columns[product1.slug] = {
     description:

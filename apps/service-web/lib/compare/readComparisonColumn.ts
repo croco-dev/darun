@@ -25,13 +25,14 @@ const comparedFeatureOriginals = gql`
       features {
         id
         name
+        summary
       }
     }
   }
 `;
 
-type OriginalFeature = { id: string; name: string };
-type RegisteredFeature = { id: string; name: string; summary: string | null; original?: OriginalFeature };
+type OriginalFeature = { id: string; name: string; summary: string | null };
+type RegisteredFeature = OriginalFeature & { original?: OriginalFeature };
 
 type ComparisonColumnData = {
   productBySlug: {

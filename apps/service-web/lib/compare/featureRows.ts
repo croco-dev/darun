@@ -29,7 +29,7 @@ export function comparisonFeatureRows(
 }
 
 // `original` holds the registered Korean text of a feature shown in another language.
-type PairableFeature = ComparedFeature & { original?: { name: string } };
+type PairableFeature = ComparedFeature & { original?: Omit<ComparedFeature, 'id'> };
 type FeaturePair = { name: string; left: ComparedFeature; right: ComparedFeature };
 
 export type FeaturePairs = {
@@ -44,25 +44,40 @@ const featureNameKey = (name: string) => name.normalize('NFKC').toLocaleLowerCas
 
 const isTranslated = ({ name, original }: PairableFeature) => original !== undefined && original.name !== name;
 
-// Pairs features with the same name in the left service's order; each feature pairs at most once.
-// Translations can be missing on one side, so registered names decide the pairs whenever both sides have them.
-export function pairFeaturesByName(left: readonly PairableFeature[], right: readonly PairableFeature[]): FeaturePairs {
+// Either name serves a pair matched by name, so the translated one is read.
+const sharedName = (left: PairableFeature, right: PairableFeature) =>
+  isTranslated(right) && !isTranslated(left) ? right.name : left.name;
+
+const bothNames = (left: PairableFeature, right: PairableFeature) =>
+  featureNameKey(left.name) === featureNameKey(right.name) ? left.name : `${left.name} / ${right.name}`;
+
+// Pairs features by name, then the rest by an identical description, in the left service's order; each feature pairs at
+// most once. Translations can be missing on one side, so registered text decides the pairs whenever both sides have it.
+export function pairFeatures(left: readonly PairableFeature[], right: readonly PairableFeature[]): FeaturePairs {
   const useOriginals = [...left, ...right].every(feature => feature.original);
-  const keyOf = ({ name, original }: PairableFeature) =>
-    featureNameKey(useOriginals && original ? original.name : name);
+  const registered = (feature: PairableFeature) => (useOriginals && feature.original) || feature;
+  const pairs = new Map<PairableFeature, FeaturePair>();
   const unmatched = [...right];
-  const shared: FeaturePair[] = [];
-  const leftOnly: ComparedFeature[] = [];
-  for (const feature of left) {
-    const key = keyOf(feature);
-    const index = unmatched.findIndex(candidate => keyOf(candidate) === key);
-    if (index === -1) {
-      leftOnly.push(feature);
-      continue;
+
+  const pairBy = (
+    keyOf: (feature: PairableFeature) => string | undefined,
+    nameOf: (left: PairableFeature, right: PairableFeature) => string
+  ) => {
+    for (const feature of left) {
+      const key = keyOf(feature);
+      if (!key || pairs.has(feature)) continue;
+      const index = unmatched.findIndex(candidate => keyOf(candidate) === key);
+      if (index === -1) continue;
+      const [match] = unmatched.splice(index, 1);
+      pairs.set(feature, { name: nameOf(feature, match), left: feature, right: match });
     }
-    const [match] = unmatched.splice(index, 1);
-    const name = isTranslated(match) && !isTranslated(feature) ? match.name : feature.name;
-    shared.push({ name, left: feature, right: match });
-  }
-  return { shared, leftOnly, rightOnly: unmatched };
+  };
+  pairBy(feature => featureNameKey(registered(feature).name), sharedName);
+  pairBy(feature => registered(feature).summary?.trim(), bothNames);
+
+  return {
+    shared: left.flatMap(feature => pairs.get(feature) ?? []),
+    leftOnly: left.filter(feature => !pairs.has(feature)),
+    rightOnly: unmatched,
+  };
 }
