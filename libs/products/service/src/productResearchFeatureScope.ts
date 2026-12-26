@@ -118,6 +118,35 @@ export function explicitResearchProductName(url: URL): string | undefined {
   return path.explicit && path.name ? path.name : undefined;
 }
 
+const storeHostnames = new Set([
+  'addons.mozilla.org',
+  'apps.apple.com',
+  'apps.microsoft.com',
+  'chrome.google.com',
+  'chromewebstore.google.com',
+  'itunes.apple.com',
+  'microsoftedge.microsoft.com',
+  'play.google.com',
+]);
+const localePathSegment = /^(?:intl|[a-z]{2}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|\d{3}))?)$/iu;
+const genericPathSegment =
+  /^(?:about|default|downloads?|features?|home|index|landing|main|overview|page|pricing|products?|services?)$/iu;
+
+/** 회사 사이트의 하위 경로가 소개하는 제품을 검색어에 쓸 이름으로 읽는다. 홈과 스토어 주소는 빈 문자열이다. */
+export function searchableProductName(url: URL): string {
+  if (storeHostnames.has(url.hostname)) return '';
+  const segments = url.pathname
+    .split('/')
+    .map(segment => decodePathSegment(segment).replace(/\.(?:aspx?|do|html?|jsp|php)$/iu, ''));
+  const afterProducts = segments.slice(segments.findIndex(segment => /^products?$/iu.test(segment)) + 1);
+  const isName = (segment: string) => /\p{L}/u.test(segment) && !genericPathSegment.test(segment);
+  const name =
+    afterProducts.length < segments.length
+      ? afterProducts.find(isName)
+      : segments.filter(segment => isName(segment) && !localePathSegment.test(segment)).pop();
+  return name?.replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim() ?? '';
+}
+
 function publisherHost(url: URL): string {
   return url.hostname.replace(/^www\./u, '');
 }

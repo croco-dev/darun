@@ -8032,6 +8032,67 @@ describe('ProductResearchService.executeResearch', () => {
     }
   );
 
+  it.each([
+    ['https://www.kakaocorp.com/page/service/service/KakaoTalk', 'kakaocorp.com', 'KakaoTalk'],
+    ['https://www.adobe.com/products/photoshop.html', 'adobe.com', 'photoshop'],
+    ['https://www.adobe.com/kr/products/xd/features.html', 'adobe.com', 'xd'],
+    ['https://workspace.google.com/products/calendar/', 'workspace.google.com', 'calendar'],
+    ['https://www.example.com/ko-kr/project-planner/overview', 'example.com', 'project planner'],
+    ['https://www.example.com/%EC%B9%B4%EC%B9%B4%EC%98%A4%ED%86%A1', 'example.com', '카카오톡'],
+  ])('%s의 사이트 안 검색과 기능·요금 검색에 제품 이름을 넣는다', (url, host, product) => {
+    expect(ProductResearchService.buildQueries(new URL(url).hostname, url)).toEqual([
+      `${host} 공식 사이트`,
+      `site:${host} ${product}`,
+      `${url} 서비스 소개 기능`,
+      `${host} ${product} pricing features`,
+      `${host} 회사 소개`,
+    ]);
+  });
+
+  it.each([
+    ['https://notion.so/', 'notion.so'],
+    ['https://www.canva.com/ko_kr/', 'canva.com'],
+    ['https://example.com/en/index.html', 'example.com'],
+    ['https://example.com/products', 'example.com'],
+    ['https://example.com/12345', 'example.com'],
+    ['https://apps.apple.com/kr/app/toss/id839333328', 'apps.apple.com'],
+    ['https://play.google.com/store/apps/details', 'play.google.com'],
+  ])('%s의 검색어에는 경로 조각을 붙이지 않는다', (url, host) => {
+    expect(ProductResearchService.buildQueries(new URL(url).hostname, url)).toEqual([
+      `${host} 공식 사이트`,
+      `site:${host} ${host}`,
+      `${url} 서비스 소개 기능`,
+      `${host} pricing features`,
+      `${host} 회사 소개`,
+    ]);
+  });
+
+  it('회사 사이트 안의 제품은 도움말 검색도 그 제품으로 좁히고 다섯 번만 검색한다', async () => {
+    const officialUrl = 'https://www.kakaocorp.com/page/service/service/KakaoTalk';
+    const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
+    const deps = executeDeps(stableFixture({ payload }));
+    deps.jobRepository.claimJob.mockResolvedValue({ claimed: true, job: { id: 'job-1', officialUrl } });
+    deps.searchClient.search.mockReset().mockResolvedValue({
+      ok: true,
+      results: [
+        {
+          title: '카카오',
+          url: officialUrl,
+          description: 'Linear는 이슈 트래킹 도구입니다',
+          extraSnippets: ['Developed by Kakao Corp.'],
+        },
+      ],
+    });
+
+    // @ts-expect-error focused dependency shape
+    await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+    expect(deps.searchClient.search.mock.calls[4]?.[0]).toBe(
+      'site:kakaocorp.com help documentation features KakaoTalk'
+    );
+  });
+
   it('후속 검색의 같은 출처 발췌를 실제 프롬프트와 검증된 초안에 함께 보존한다', async () => {
     const fixture = stableFixture({ payload: llmPayload() });
     const deps = executeDeps(fixture);

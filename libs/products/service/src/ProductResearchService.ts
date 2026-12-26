@@ -57,6 +57,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createFeatureProductScope,
   explicitResearchProductName,
+  searchableProductName,
   type FeatureProductScope,
 } from './productResearchFeatureScope';
 import {
@@ -207,7 +208,9 @@ function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: 
   }
   if (!hasCompanyEvidence) return;
   const searchHost = hostnameWithoutWww(inputUrl.hostname);
-  return [`site:${searchHost}`, 'help documentation features', productName].filter(Boolean).join(' ');
+  return [`site:${searchHost}`, 'help documentation features', searchableProductName(inputUrl)]
+    .filter(Boolean)
+    .join(' ');
 }
 
 const broadFeatureScopePatterns = [
@@ -2671,11 +2674,12 @@ export class ProductResearchService {
 
   static buildQueries(hostname: string, officialUrl: string): string[] {
     const host = hostnameWithoutWww(hostname);
+    const product = searchableProductName(new URL(officialUrl));
     return [
       `${host} 공식 사이트`,
-      `site:${host} ${host}`,
+      `site:${host} ${product || host}`,
       `${officialUrl} 서비스 소개 기능`,
-      `${host} pricing features`,
+      `${product ? `${host} ${product}` : host} pricing features`,
       `${host} 회사 소개`,
     ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
