@@ -81,7 +81,7 @@ describe.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])('%s 회사 개업일
         const host = document.createElement('div');
         host.innerHTML = html;
         expect(host.querySelector('time')?.textContent).toBe(locale === 'ko' ? ko : en);
-        expect(host.querySelector('time')?.dateTime).toBe(startAt);
+        expect(host.querySelector('time')?.dateTime).toBe(ko.slice(0, -1).replaceAll('. ', '-'));
       } finally {
         client.stop();
       }

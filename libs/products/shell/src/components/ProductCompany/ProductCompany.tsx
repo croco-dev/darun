@@ -50,7 +50,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
       key: 'foundedAt',
       label: t('company.field.foundedAt'),
       value: company?.startAt && (
-        <time dateTime={new Date(company.startAt).toISOString()} className="tabular-nums">
+        <time dateTime={getCompanyFoundingDate(company.startAt)} className="tabular-nums">
           {formatCalendarDate(getCompanyFoundingDate(company.startAt), '-', locale)}
         </time>
       ),
