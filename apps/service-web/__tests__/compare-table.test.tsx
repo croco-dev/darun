@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { prerender } from 'react-dom/static';
 import { expect, it, vi } from 'vitest';
-import ComparePage from '../app/[locale]/compare/[slug1]/[slug2]/page';
+import ComparePage, { generateMetadata } from '../app/[locale]/compare/[slug1]/[slug2]/page';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 
@@ -49,6 +49,7 @@ const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column | Error> = {};
 const alternatives: Record<string, Alternatives | Error> = {};
 const unknownSecond = { current: false };
+const sameProduct = { current: false };
 
 vi.mock('../app/getServerClient', () => ({
   getClient: () => ({
@@ -71,6 +72,7 @@ vi.mock('../app/getServerClient', () => ({
           data: { first: { featureComparison: featureComparison.current }, second: { featureComparison: [] } },
         };
       }
+      if (sameProduct.current) return { data: { product1, product2: { ...product1 } } };
       return { data: { product1, product2: unknownSecond.current ? null : product2 } };
     },
   }),
@@ -211,6 +213,30 @@ it('leads a comparison with one unknown service to the known service’s alterna
     unknownSecond.current = false;
   }
 });
+
+it.each([
+  ['ko', 'studio', 'studio', 'Studio 대안 보기', '서로 다른 서비스를 골라 주세요 - 다른'],
+  ['en', 'studio', 'studio-previous-address', 'See Studio alternatives', 'Pick a different service to compare - Darun'],
+])(
+  'leads a %s comparison of one service at /%s/%s to its alternatives',
+  async (locale, slug1, slug2, action, title) => {
+    sameProduct.current = true;
+    try {
+      const markup = await prerenderAll(await ComparePage({ params: Promise.resolve({ locale, slug1, slug2 }) }));
+
+      const metadata = await generateMetadata({ params: Promise.resolve({ locale, slug1, slug2 }) });
+      expect(metadata.title).toBe(title);
+      expect(metadata.description).toContain('‘Studio’');
+      expect(metadata.openGraph).toMatchObject({ title, description: metadata.description });
+      expect(markup).not.toContain('<table');
+      expect(markup).not.toContain('/shortlist/');
+      expect(markup).toContain('‘Studio’');
+      expect(markup).toMatch(new RegExp(`<a[^>]*href="/${locale}/products/studio/alternatives"[^>]*>${action}</a>`));
+    } finally {
+      sameProduct.current = false;
+    }
+  }
+);
 
 it('puts features with the same name in one row and lists the rest under the service that has them', async () => {
   columns[product1.slug] = {
