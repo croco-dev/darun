@@ -115,6 +115,60 @@ describe('BraveSearchClient', () => {
     }
   });
 
+  it('검색어 강조 없는 발췌를 요청하고 남은 강조 태그만 지운다', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        web: {
+          results: [
+            {
+              title: '<strong>Linear</strong> 공식',
+              url: 'https://linear.app',
+              description: ' <strong>Linear</strong> is the issue tracker. a < b, Array<T>, <em>x</em> ',
+              extra_snippets: ['<STRONG>카카오뱅크</STRONG>는 모임통장을 제공합니다.', '<strong> </strong>'],
+            },
+          ],
+        },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const outcome = await new BraveSearchClient(() => 'key').search('linear', 5);
+      const requested = fetchMock.mock.calls[0]?.[0] as URL;
+      expect(requested.searchParams.get('text_decorations')).toBe('false');
+      expect(outcome).toEqual({
+        ok: true,
+        results: [
+          {
+            title: 'Linear 공식',
+            url: 'https://linear.app',
+            description: 'Linear is the issue tracker. a < b, Array<T>, <em>x</em>',
+            extraSnippets: ['카카오뱅크는 모임통장을 제공합니다.'],
+          },
+        ],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('강조 태그를 지운 길이로 발췌가 잘렸는지 판단한다', async () => {
+    const description = `<strong>${'가'.repeat(2_000)}</strong>`;
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse({ web: { results: [{ title: 'A', url: 'https://a.example', description }] } }))
+    );
+    try {
+      expect(await new BraveSearchClient(() => 'key').search('a')).toEqual({
+        ok: true,
+        results: [{ title: 'A', url: 'https://a.example', description: '가'.repeat(2_000), extraSnippets: [] }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('maps malformed upstream JSON shape to UPSTREAM_ERROR', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ web: { results: 'nope' } }));
     vi.stubGlobal('fetch', fetchMock);

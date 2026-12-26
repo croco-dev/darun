@@ -68,6 +68,38 @@ it('runs at most two question searches and settles a separately anchored answer'
   );
 });
 
+it('www가 붙은 주소의 보충 질문도 www 없는 호스트에서 찾는다', async () => {
+  const { run, search, jobRepository } = fixture(matched);
+  const { claimed, job } = await jobRepository.claimJob();
+  jobRepository.claimJob.mockResolvedValue({ claimed, job: { ...job, officialUrl: 'https://www.example.com/' } });
+
+  await run();
+
+  expect(search.mock.calls.map(call => call[0])).toEqual([`site:example.com ${question}`, `example.com ${question}`]);
+});
+
+it('저장된 검색 결과를 이어서 쓸 때 강조 태그를 지운 발췌로 답한다', async () => {
+  const { run, search, complete, jobRepository } = fixture(matched);
+  const saved = {
+    ...sources[0]!,
+    title: '<strong>모바일</strong> 지원 안내',
+    description: '이 기능은 <strong>iOS</strong> 앱에서도 사용할 수 있습니다.',
+    extraSnippets: [],
+  };
+  const { claimed, job } = await jobRepository.claimJob();
+  jobRepository.claimJob.mockResolvedValue({
+    claimed,
+    job: { ...job, supplement: { ...job.supplement, searches: [[saved], []] } },
+  });
+
+  expect(await run()).toMatchObject({
+    answer: matched.answer,
+    sources: [{ title: '모바일 지원 안내', snippet: sources[0]!.description }],
+  });
+  expect(search).not.toHaveBeenCalled();
+  expect(complete.mock.calls[0]?.[1]).not.toContain('<strong>');
+});
+
 it('records missing sources without asking the model to answer', async () => {
   const { run, complete } = fixture(matched, []);
   expect(await run()).toMatchObject({ answer: null, anchors: [], sources: [], unresolvedReason: expect.any(String) });

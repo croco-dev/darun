@@ -3877,6 +3877,13 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       }
     );
 
+    it('does not confirm a release from a subdomain post when the requested address includes www', () => {
+      const report = { original: release, url: 'https://community.linear.app/posts/csv-export' };
+      const result = draft([{ original: scheduled }, report], false, 'CSV export', 'https://www.linear.app/');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    });
+
     it.each(['https://community.linear.app', 'https://linear.app:8443', 'http://linear.app'])(
       'requires release proof from the requested publisher origin (%s)',
       origin => {
@@ -7379,6 +7386,120 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       '근거'
     );
   });
+  it('www가 있는 주소와 없는 주소의 출처 분류와 근거 표시가 같다', () => {
+    const build = (originalUrl: string) => {
+      const sources = normalizeResearchSources(
+        [
+          { title: 'Linear', url: 'https://support.linear.app/start', description: 'Linear는 이슈 트래킹 도구입니다' },
+          { title: 'Linear', url: 'https://notlinear.app/', description: '빠르게 이슈를 관리합니다' },
+          { title: 'Pricing', url: 'https://linear.app/pricing', description: '요금 안내' },
+        ],
+        new URL(originalUrl).hostname
+      );
+      const {
+        sources: classified,
+        identity,
+        summary,
+        features,
+        warnings,
+      } = ProductResearchService.buildDraftValidator({
+        raw: llmPayload('s2'),
+        originalUrl,
+        sources,
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v1',
+      });
+      return { classified, identity, summary, features, warnings };
+    };
+    const withWww = build('https://www.linear.app/');
+    expect(withWww).toEqual(build('https://linear.app/'));
+    expect(withWww.classified.map(item => item.relationToInput)).toEqual([
+      'INPUT_HOST_MATCH',
+      'EXTERNAL',
+      'INPUT_HOST_MATCH',
+    ]);
+    expect(withWww.warnings).toContain('AMBIGUOUS_PRODUCT');
+    expect(withWww.identity.name.evidenceType).toBe('INPUT_HOST');
+  });
+
+  describe('회사·대안 후보의 웹사이트', () => {
+    const anchors = [{ sourceId: 's1', excerpt: 'Linear는 이슈' }];
+    const build = (website: unknown, candidateAnchors = anchors) =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          ...llmPayload(),
+          companyCandidate: { name: 'Linear Orbit', website, anchors: candidateAnchors },
+          alternativeCandidates: [
+            { name: 'Jira', website, anchors: candidateAnchors },
+            { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source()],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v1',
+      });
+
+    it.each([
+      ['www.atlassian.com/jira', 'https://www.atlassian.com/jira'],
+      ['linear.app', 'https://linear.app/'],
+      ['https://trello.com', 'https://trello.com'],
+      [
+        'https://apps.example/listing/project-management-for-large-teams',
+        'https://apps.example/listing/project-management-for-large-teams',
+      ],
+    ])('%s은 열 수 있는 주소로 남긴다', (website, expected) => {
+      const draft = build(website);
+      expect(draft.companyCandidate).toEqual({ name: 'Linear Orbit', website: expected, anchors });
+      expect(draft.alternativeCandidates).toEqual([
+        { name: 'Jira', website: expected, anchors },
+        { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+      ]);
+      expect(draft.features).toHaveLength(1);
+    });
+
+    it.each([
+      'Atlassian Jira',
+      'N/A',
+      '없음',
+      'javascript:alert(1)',
+      'ftp://atlassian.com/jira',
+      'localhost/jira',
+      'jira.internal',
+      'jira.internal.',
+      '10.0.0.1/jira',
+      '0.0.0.0',
+      '2130706433',
+      '[::ffff:7f00:1]/jira',
+      'user:secret@atlassian.com',
+      'editor@atlassian.com',
+    ])('쓸 수 없는 주소 %s은 비우고 후보 이름과 나머지 초안을 남긴다', website => {
+      const draft = build(website);
+      expect(draft.identity.name.value).toBe('Linear');
+      expect(draft.features).toHaveLength(1);
+      expect(draft.companyCandidate).toEqual({ name: 'Linear Orbit', website: undefined, anchors });
+      expect(draft.alternativeCandidates).toEqual([
+        { name: 'Jira', website: undefined, anchors },
+        { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+      ]);
+    });
+
+    it('주소를 비우더라도 출처에 없는 인용문은 거절한다', () => {
+      expect(() => build('Atlassian Jira', [{ sourceId: 's1', excerpt: '출처에 없는 설명' }])).toThrow(
+        '발췌가 출처에 존재하지 않습니다.'
+      );
+    });
+
+    it.each([12, true, ['https://linear.app/'], { url: 'https://linear.app/' }])(
+      '문자열이 아닌 주소 %j은 거절한다',
+      website => {
+        expect(() => build(website)).toThrow('companyCandidate.website가 유효하지 않습니다.');
+      }
+    );
+  });
+
   it.each([
     { summary: 42 },
     { categoryCandidates: {} },
@@ -7859,9 +7980,9 @@ describe('ProductResearchService.executeResearch', () => {
     ],
     ['공식 홈페이지 설명에 기능 발췌가 있음', ['Developed by Linear Orbit Inc.', '빠르게 이슈를 관리합니다'], [], null],
     [
-      '같은 상위 도메인의 외부 출처에만 회사 발췌가 있음',
+      '이름만 비슷한 외부 출처에만 회사 발췌가 있음',
       [],
-      [{ title: 'Linear review', url: 'https://news.linear.app/', description: 'Developed by Linear Orbit Inc.' }],
+      [{ title: 'Linear review', url: 'https://notlinear.app/', description: 'Developed by Linear Orbit Inc.' }],
       null,
       'https://www.linear.app/',
     ],
@@ -7896,6 +8017,88 @@ describe('ProductResearchService.executeResearch', () => {
       expect(deps.jobRepository.completeJob).toHaveBeenCalledTimes(1);
     }
   );
+
+  it.each(['https://linear.app/', 'https://www.linear.app/'])(
+    '%s로 조사하면 하위 호스트의 회사 발췌를 보고 도움말을 찾는다',
+    async officialUrl => {
+      const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
+      const deps = executeDeps(stableFixture({ payload }));
+      deps.jobRepository.claimJob.mockResolvedValue({ claimed: true, job: { id: 'job-1', officialUrl } });
+      deps.searchClient.search.mockReset().mockResolvedValue({
+        ok: true,
+        results: [
+          { title: 'Linear', url: officialUrl, description: 'Linear는 이슈 트래킹 도구입니다' },
+          { title: 'News', url: 'https://news.linear.app/', description: 'Developed by Linear Orbit Inc.' },
+        ],
+      });
+
+      // @ts-expect-error focused dependency shape
+      await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+      expect(deps.searchClient.search.mock.calls[4]?.[0]).toBe('site:linear.app help documentation features');
+    }
+  );
+
+  it.each([
+    ['https://www.kakaocorp.com/page/service/service/KakaoTalk', 'kakaocorp.com', 'KakaoTalk'],
+    ['https://www.adobe.com/products/photoshop.html', 'adobe.com', 'photoshop'],
+    ['https://www.adobe.com/kr/products/xd/features.html', 'adobe.com', 'xd'],
+    ['https://workspace.google.com/products/calendar/', 'workspace.google.com', 'calendar'],
+    ['https://www.example.com/ko-kr/project-planner/overview', 'example.com', 'project planner'],
+    ['https://www.example.com/%EC%B9%B4%EC%B9%B4%EC%98%A4%ED%86%A1', 'example.com', '카카오톡'],
+  ])('%s의 사이트 안 검색과 기능·요금 검색에 제품 이름을 넣는다', (url, host, product) => {
+    expect(ProductResearchService.buildQueries(new URL(url).hostname, url)).toEqual([
+      `${host} 공식 사이트`,
+      `site:${host} ${product}`,
+      `${url} 서비스 소개 기능`,
+      `${host} ${product} pricing features`,
+      `${host} 회사 소개`,
+    ]);
+  });
+
+  it.each([
+    ['https://notion.so/', 'notion.so'],
+    ['https://www.canva.com/ko_kr/', 'canva.com'],
+    ['https://example.com/en/index.html', 'example.com'],
+    ['https://example.com/products', 'example.com'],
+    ['https://example.com/12345', 'example.com'],
+    ['https://apps.apple.com/kr/app/toss/id839333328', 'apps.apple.com'],
+    ['https://play.google.com/store/apps/details', 'play.google.com'],
+  ])('%s의 검색어에는 경로 조각을 붙이지 않는다', (url, host) => {
+    expect(ProductResearchService.buildQueries(new URL(url).hostname, url)).toEqual([
+      `${host} 공식 사이트`,
+      `site:${host} ${host}`,
+      `${url} 서비스 소개 기능`,
+      `${host} pricing features`,
+      `${host} 회사 소개`,
+    ]);
+  });
+
+  it('회사 사이트 안의 제품은 도움말 검색도 그 제품으로 좁히고 다섯 번만 검색한다', async () => {
+    const officialUrl = 'https://www.kakaocorp.com/page/service/service/KakaoTalk';
+    const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
+    const deps = executeDeps(stableFixture({ payload }));
+    deps.jobRepository.claimJob.mockResolvedValue({ claimed: true, job: { id: 'job-1', officialUrl } });
+    deps.searchClient.search.mockReset().mockResolvedValue({
+      ok: true,
+      results: [
+        {
+          title: '카카오',
+          url: officialUrl,
+          description: 'Linear는 이슈 트래킹 도구입니다',
+          extraSnippets: ['Developed by Kakao Corp.'],
+        },
+      ],
+    });
+
+    // @ts-expect-error focused dependency shape
+    await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+    expect(deps.searchClient.search.mock.calls[4]?.[0]).toBe(
+      'site:kakaocorp.com help documentation features KakaoTalk'
+    );
+  });
 
   it('후속 검색의 같은 출처 발췌를 실제 프롬프트와 검증된 초안에 함께 보존한다', async () => {
     const fixture = stableFixture({ payload: llmPayload() });

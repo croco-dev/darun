@@ -33,14 +33,19 @@ function isHttpUrl(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://');
 }
 
+export function removeSearchHighlights(text: string): string {
+  return text.replace(/<\/?strong>/giu, '');
+}
+
+function toDisplayText(raw: unknown): string {
+  return typeof raw === 'string' ? removeSearchHighlights(raw).trim() : '';
+}
+
 function toExtraSnippets(raw: unknown) {
   const snippets: string[] = [];
   let truncated = false;
   for (const item of Array.isArray(raw) ? raw : []) {
-    if (typeof item !== 'string') {
-      continue;
-    }
-    const trimmed = item.trim();
+    const trimmed = toDisplayText(item);
     if (trimmed.length === 0) {
       continue;
     }
@@ -55,9 +60,9 @@ function toExtraSnippets(raw: unknown) {
 }
 
 function toResult(raw: BraveRawResult): WebSearchResult | null {
-  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const title = toDisplayText(raw.title);
   const url = typeof raw.url === 'string' ? raw.url.trim() : '';
-  const description = typeof raw.description === 'string' ? raw.description.trim() : '';
+  const description = toDisplayText(raw.description);
   if (title.length === 0 || url.length === 0 || !isHttpUrl(url)) {
     return null;
   }
@@ -138,6 +143,7 @@ async function fetchOnce(query: string, count: number, apiKey: string, signal?: 
   const url = new URL(BRAVE_SEARCH_ENDPOINT);
   url.searchParams.set('q', query);
   url.searchParams.set('count', String(count));
+  url.searchParams.set('text_decorations', 'false');
   // 헤더만 도착한 stalled body도 중단되도록 본문 수신까지 budget·부모 신호가 실제 fetch에 연결된 채로 유지된다.
   return withAbortableStage(
     async childSignal => {

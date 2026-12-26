@@ -6,6 +6,7 @@ import {
   ProductResearchJobRepositoryToken,
   RESEARCH_LIMITS,
   hashSourceSnapshot,
+  hostnameWithoutWww,
   isAnchorExcerptPresent,
   isSameHostOrSubdomain,
   normalizeOfficialUrl,
@@ -22,6 +23,7 @@ import {
   type ProductResearchFailureCode,
   type ProductResearchJobEntity,
   type ProductResearchJobRepository,
+  type ProductResearchSearchSnapshot,
   type ProductResearchSupplementResult,
   type ProductResearchWarning,
   type ResearchAnchor,
@@ -34,6 +36,7 @@ import {
   PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT,
   PRODUCT_RESEARCH_SUPPLEMENT_QUESTION_LIMIT,
   hasOnlyRepublishedExternalEvidence,
+  normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
 } from '@darun/products-domain/research';
 import type { WebSearchResult } from '@darun/utils-llm';
@@ -45,6 +48,7 @@ import {
   RetryableError,
   LlmCompletionError,
   isAbortError,
+  removeSearchHighlights,
   withAbortableStage,
   withRetry,
 } from '@darun/utils-llm';
@@ -53,6 +57,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createFeatureProductScope,
   explicitResearchProductName,
+  searchableProductName,
   type FeatureProductScope,
 } from './productResearchFeatureScope';
 import {
@@ -144,6 +149,30 @@ function collectRankedSearchResults(queryResults: WebSearchResult[][]): WebSearc
   return collected;
 }
 
+// 이전 규칙으로 저장된 검색 자료도 새 검색 결과와 같은 글자와 분류로 쓴다.
+function readSavedSearchResult(result: WebSearchResult): WebSearchResult {
+  return {
+    ...result,
+    title: removeSearchHighlights(result.title),
+    description: removeSearchHighlights(result.description),
+    extraSnippets: result.extraSnippets?.map(removeSearchHighlights),
+  };
+}
+
+function readSearchSnapshot(
+  snapshot: ProductResearchSearchSnapshot,
+  inputHostname: string
+): ProductResearchSearchSnapshot {
+  const sources = snapshot.sources.map((source): NormalizedResearchSource => ({
+    ...source,
+    title: removeSearchHighlights(source.title),
+    snippet: removeSearchHighlights(source.snippet),
+    extraSnippets: source.extraSnippets.map(removeSearchHighlights),
+    relationToInput: isSameHostOrSubdomain(source.hostname, inputHostname) ? 'INPUT_HOST_MATCH' : 'EXTERNAL',
+  }));
+  return { ...snapshot, sources, hash: hashSourceSnapshot(sources) };
+}
+
 function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: URL): string | undefined {
   const sources = normalizeResearchSources(collectRankedSearchResults(queryResults), inputUrl.hostname);
   const productName = explicitResearchProductName(inputUrl);
@@ -178,8 +207,10 @@ function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: 
     );
   }
   if (!hasCompanyEvidence) return;
-  const searchHost = inputUrl.hostname.replace(/^www\./u, '');
-  return [`site:${searchHost}`, 'help documentation features', productName].filter(Boolean).join(' ');
+  const searchHost = hostnameWithoutWww(inputUrl.hostname);
+  return [`site:${searchHost}`, 'help documentation features', searchableProductName(inputUrl)]
+    .filter(Boolean)
+    .join(' ');
 }
 
 const broadFeatureScopePatterns = [
@@ -965,6 +996,19 @@ type DraftPayload = {
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+function isHttpUrl(value: string): boolean {
+  return URL.canParse(value) && /^https?:$/u.test(new URL(value).protocol);
+}
+
+function readCandidateWebsite(website: string | null): string | undefined {
+  if (website === null) return undefined;
+  if (isHttpUrl(website)) return website;
+  const completed = normalizeResearchCandidateUrl(website);
+  // 「N/A」 같은 문구와 IP 주소도 https://를 붙이면 URL로 읽히므로 공개 도메인만 남긴다.
+  const hasPublicDomain = completed && /\.(?:[a-z]{2,}|xn--[a-z0-9-]+)$/u.test(new URL(completed).hostname);
+  return hasPublicDomain ? completed : undefined;
 }
 
 const RESEARCH_SYSTEM_PROMPT = `당신은 Darun의 서비스 리서치 에디터입니다. 제공된 웹 검색 근거만으로 초안을 작성합니다.
@@ -1915,7 +1959,8 @@ export class ProductResearchService {
     if (
       sources.some(
         source =>
-          source.hostname === inputHostname && (new URL(source.url).pathname.replace(/\/$/, '') || '/') !== inputPath
+          hostnameWithoutWww(source.hostname) === hostnameWithoutWww(inputHostname) &&
+          (new URL(source.url).pathname.replace(/\/$/, '') || '/') !== inputPath
       )
     ) {
       warnings.add('AMBIGUOUS_PRODUCT');
@@ -2133,19 +2178,9 @@ export class ProductResearchService {
     if (!name || name.length > 100) {
       throw new Error(`${fieldName}.name이 유효하지 않습니다.`);
     }
-    const website = asString(candidate.website);
-    if (website !== null) {
-      try {
-        const parsed = new URL(website);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-          throw new Error('invalid');
-        }
-      } catch {
-        throw new Error(`${fieldName}.website가 유효하지 않습니다.`);
-      }
-    }
+    const website = readCandidateWebsite(asString(candidate.website));
     const anchors = ProductResearchService.validateAnchors(candidate.anchors, sourceById, `${fieldName}.anchors`);
-    return { name, website: website ?? undefined, anchors };
+    return { name, website, anchors };
   }
 
   async requestResearch(
@@ -2294,11 +2329,12 @@ export class ProductResearchService {
         !job.searchSnapshot && !supplement && !job.refreshProductId && job.retryOfJobId
           ? await deps.jobRepository.findById(job.retryOfJobId)
           : null;
-      const snapshot =
+      const savedSnapshot =
         job.searchSnapshot ??
         (original?.status === 'failed' && original.officialUrl === job.officialUrl
           ? original.searchSnapshot
           : undefined);
+      const snapshot = savedSnapshot && readSearchSnapshot(savedSnapshot, normalized.hostname);
       const supplementalQueries = supplement
         ? ProductResearchService.supplementQueries(normalized.hostname, supplement.question)
         : null;
@@ -2316,7 +2352,7 @@ export class ProductResearchService {
         if (supplement) {
           if (index < searches.length) {
             const saved = searches[index];
-            if (saved) queryResults.push(saved);
+            if (saved) queryResults.push(saved.map(readSavedSearchResult));
             else hadSearchFailure = true;
             continue;
           }
@@ -2638,21 +2674,23 @@ export class ProductResearchService {
   }
 
   static buildQueries(hostname: string, officialUrl: string): string[] {
-    const host = hostname.replace(/^www\./, '');
+    const host = hostnameWithoutWww(hostname);
+    const product = searchableProductName(new URL(officialUrl));
     return [
       `${host} 공식 사이트`,
-      `site:${host} ${host}`,
+      `site:${host} ${product || host}`,
       `${officialUrl} 서비스 소개 기능`,
-      `${host} pricing features`,
+      `${product ? `${host} ${product}` : host} pricing features`,
       `${host} 회사 소개`,
     ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
 
   private static supplementQueries(hostname: string, question: string) {
-    const scoped = `site:${hostname} `;
+    const host = hostnameWithoutWww(hostname);
+    const scoped = `site:${host} `;
     const room = BRAVE_SEARCH_MAX_QUERY_LENGTH - scoped.length;
     if (question.length <= room) {
-      return { queries: [scoped + question, `${hostname} ${question}`], incomplete: false };
+      return { queries: [scoped + question, `${host} ${question}`], incomplete: false };
     }
     const head = question.slice(0, room).replace(/[\uD800-\uDBFF]$/u, '');
     const tail = question.slice(-BRAVE_SEARCH_MAX_QUERY_LENGTH).replace(/^[\uDC00-\uDFFF]/u, '');

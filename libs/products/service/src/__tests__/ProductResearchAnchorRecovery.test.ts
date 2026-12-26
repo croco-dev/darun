@@ -1,5 +1,5 @@
-import type { ProductResearchDraftV1, ResearchSource } from '@darun/products-domain';
-import { JOB_COMMIT_MARGIN_MS, RetryableError } from '@darun/utils-llm';
+import { hashSourceSnapshot, type ProductResearchDraftV1, type ResearchSource } from '@darun/products-domain';
+import { BraveSearchClient, JOB_COMMIT_MARGIN_MS, RetryableError } from '@darun/utils-llm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductResearchService } from '../ProductResearchService';
 
@@ -72,7 +72,10 @@ function fixture() {
   return { payload, invalid, job, deps, complete, run };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('조사 인용문 교정', () => {
   it('합성에 실패한 작업을 재시도하면 같은 출처와 검색 경고로 초안을 생성한다', async () => {
@@ -114,6 +117,104 @@ describe('조사 인용문 교정', () => {
       warnings: expect.arrayContaining(['PARTIAL_SEARCH_FAILURE']),
     });
     expect(failed.searchSnapshot?.hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('검색 응답에 강조 태그가 있어도 태그 없는 문장을 인용한 초안을 완료한다', async () => {
+    const { payload, deps, complete, run } = fixture();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          web: {
+            results: [
+              {
+                title: '<strong>Linear</strong> 공식',
+                url: 'https://linear.app/',
+                description: '<strong>Linear</strong>는 이슈 트래킹 도구입니다',
+              },
+            ],
+          },
+        })
+      )
+    );
+    deps.searchClient.search.mockImplementation((query: string, count: number, signal?: AbortSignal) =>
+      new BraveSearchClient(() => 'key').search(query, count, signal)
+    );
+    complete.mockReset().mockResolvedValue(JSON.stringify(payload));
+
+    expect(await run()).toMatchObject({
+      identity: { name: { value: 'Linear' } },
+      sources: [{ title: 'Linear 공식', snippet: 'Linear는 이슈 트래킹 도구입니다' }],
+    });
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it.each(['재시도한 작업', '이어서 처리하는 작업'])(
+    '%s이 저장된 검색 자료를 다시 쓸 때 강조 태그를 지운다',
+    async reuse => {
+      const { payload, job, deps, complete } = fixture();
+      const source: ResearchSource = {
+        id: 's1',
+        title: '<strong>Linear</strong> 공식',
+        url: 'https://linear.app/',
+        hostname: 'linear.app',
+        snippet: '<strong>Linear</strong>는 이슈 트래킹 도구입니다',
+        extraSnippets: ['필터는 a < b로 <strong>비교</strong>합니다'],
+        relationToInput: 'INPUT_HOST_MATCH',
+      };
+      const searchSnapshot = { sources: [source], hash: hashSourceSnapshot([source]), partialSearchFailure: false };
+      const saved = { ...job, searchSnapshot };
+      const jobRepository = {
+        ...deps.jobRepository,
+        findById: vi.fn().mockResolvedValue({ ...saved, id: 'failed-job', status: 'failed' }),
+      };
+      jobRepository.claimJob.mockResolvedValue({
+        claimed: true,
+        job: reuse === '재시도한 작업' ? { ...job, retryOfJobId: 'failed-job' } : saved,
+      });
+      complete.mockReset().mockResolvedValue(JSON.stringify(payload));
+
+      const result = await new ProductResearchService().executeResearch(job.id, { ...deps, jobRepository } as never);
+
+      const cleaned = {
+        ...source,
+        title: 'Linear 공식',
+        snippet: 'Linear는 이슈 트래킹 도구입니다',
+        extraSnippets: ['필터는 a < b로 비교합니다'],
+      };
+      expect(result).toMatchObject({ sources: [cleaned], sourceSnapshotHash: hashSourceSnapshot([cleaned]) });
+      expect(deps.searchClient.search).not.toHaveBeenCalled();
+      expect(complete).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('저장된 검색 자료를 다시 쓸 때 하위 호스트의 분류와 근거 표시를 맞춘다', async () => {
+    const { payload, job, deps, complete, run } = fixture();
+    const source: ResearchSource = {
+      id: 's1',
+      title: 'Linear 도움말',
+      url: 'https://support.linear.app/',
+      hostname: 'support.linear.app',
+      snippet: 'Linear는 이슈 트래킹 도구입니다',
+      extraSnippets: [],
+      relationToInput: 'EXTERNAL',
+    };
+    const searchSnapshot = { sources: [source], hash: hashSourceSnapshot([source]), partialSearchFailure: false };
+    deps.jobRepository.claimJob.mockResolvedValue({
+      claimed: true,
+      job: { ...job, officialUrl: 'https://www.linear.app/', searchSnapshot },
+    });
+    complete.mockReset().mockResolvedValue(JSON.stringify(payload));
+
+    const result = await run();
+
+    expect(result).toMatchObject({
+      identity: { name: { evidenceType: 'INPUT_HOST' } },
+      sources: [{ relationToInput: 'INPUT_HOST_MATCH' }],
+      sourceSnapshotHash: searchSnapshot.hash,
+    });
+    expect(result).toHaveProperty('warnings', expect.not.arrayContaining(['NO_INPUT_HOST_SOURCES']));
   });
 
   it('검색 근거 저장이 실패하면 내부 오류를 작업에 저장하지 않고 합성을 시작하기 전에 재시도한다', async () => {

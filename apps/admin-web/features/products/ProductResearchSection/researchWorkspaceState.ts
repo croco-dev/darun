@@ -1,3 +1,5 @@
+import { normalizeReviewedResearchUrl } from '@darun/products-domain/research';
+
 export type ResearchWorkspaceFeatureDraft = {
   name: string;
   summary: string;
@@ -120,6 +122,14 @@ export function prefillReviewFromResult(
     features,
     tags,
   };
+}
+
+export function restoreReviewUrlScheme(
+  review: ResearchWorkspaceReviewDraft,
+  researchedUrl: string
+): ResearchWorkspaceReviewDraft {
+  const completed = normalizeReviewedResearchUrl(`https://${review.officialUrl.trim()}`);
+  return completed === researchedUrl ? { ...review, officialUrl: researchedUrl } : review;
 }
 
 function isReviewDraft(value: unknown): value is ResearchWorkspaceReviewDraft {
