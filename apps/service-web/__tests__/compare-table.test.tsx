@@ -47,6 +47,8 @@ type Alternatives = {
 const featureComparison: { current: unknown } = { current: [] };
 const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column | Error> = {};
+const originals: Record<string, Column['features'] | Error> = {};
+const originalReads: string[] = [];
 const alternatives: Record<string, Alternatives | Error> = {};
 const unknownSecond = { current: false };
 const sameProduct = { current: false };
@@ -60,6 +62,12 @@ vi.mock('../app/getServerClient', () => ({
         const column = columns[variables.slug];
         if (column instanceof Error) throw column;
         return { data: { productBySlug: column ?? emptyColumn } };
+      }
+      if (name === 'ComparedFeatureOriginals') {
+        originalReads.push(`${variables.slug}/${variables.locale}`);
+        const features = originals[variables.slug];
+        if (features instanceof Error) throw features;
+        return { data: { productBySlug: { features: features ?? [] } } };
       }
       if (name === 'ComparableProductAlternatives') {
         const candidates = alternatives[variables.slug];
@@ -331,6 +339,57 @@ it('reads a feature both services describe in the same words once instead of twi
   } finally {
     delete columns[product1.slug];
     delete columns[product2.slug];
+  }
+});
+
+it('pairs the same features in English as in Korean when only one service is translated', async () => {
+  originals[product1.slug] = [
+    { id: 'a1', name: '검색', summary: '이름으로 찾기' },
+    { id: 'a2', name: '결제', summary: '카드로 결제' },
+    { id: 'a3', name: '알림', summary: null },
+  ];
+  originals[product2.slug] = [
+    { id: 'b1', name: '알림', summary: null },
+    { id: 'b2', name: '검 색', summary: '상품 찾기' },
+  ];
+  const pairedRows = async (locale: string) => {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale, slug1: product1.slug, slug2: product2.slug }) })
+    );
+    return rowHeaders(markup).filter(name => /^(기능|Feature) · /.test(name));
+  };
+  try {
+    originalReads.length = 0;
+    columns[product1.slug] = { links: [], features: originals[product1.slug] as Column['features'] };
+    columns[product2.slug] = { links: [], features: originals[product2.slug] as Column['features'] };
+    expect(await pairedRows('ko')).toEqual(['기능 · 검색', '기능 · 알림']);
+    expect(originalReads).toEqual([]);
+
+    columns[product1.slug] = {
+      links: [],
+      features: [
+        { id: 'a1', name: 'Search', summary: 'Find by name' },
+        { id: 'a2', name: 'Payments', summary: 'Pay by card' },
+        { id: 'a3', name: '알림', summary: null },
+      ],
+    };
+    columns[product2.slug] = {
+      links: [],
+      features: [
+        { id: 'b1', name: 'Notifications', summary: null },
+        { id: 'b2', name: '검 색', summary: '상품 찾기' },
+      ],
+    };
+    expect(await pairedRows('en')).toEqual(['Feature · Search', 'Feature · Notifications']);
+    expect(originalReads.sort()).toEqual(['studio/ko', 'workshop/ko']);
+
+    originals[product2.slug] = new Error('original names timed out');
+    expect(await pairedRows('en')).toEqual([]);
+  } finally {
+    for (const slug of [product1.slug, product2.slug]) {
+      delete originals[slug];
+      delete columns[slug];
+    }
   }
 });
 

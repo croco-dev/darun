@@ -702,7 +702,7 @@ function RegisteredFeatureRows({
         <CompareRow
           key={pair.left.id}
           field={`shared-feature-${pair.left.id}`}
-          label={labels.shared(pair.left.name)}
+          label={labels.shared(pair.name)}
           columnIds={columnIds}
           values={[describe(pair.left), describe(pair.right)]}
         />
@@ -714,7 +714,7 @@ function RegisteredFeatureRows({
           columnIds={columnIds}
           values={[null, null]}
           shared={renderComparedFeatures(
-            same.map(pair => pair.left),
+            same.map(pair => ({ ...pair.left, name: pair.name })),
             ''
           )}
         />
