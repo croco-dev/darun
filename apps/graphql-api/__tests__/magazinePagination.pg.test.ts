@@ -1134,7 +1134,7 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     queries = [];
     await client`insert into magazines (id,slug,title,author_id,background_image_url)
       values ('notice','notice','Original','user-a','')`;
-    const edit = (expectedRevision: number, content: string, changeReason?: string) =>
+    const edit = (expectedRevision: number, content?: string, changeReason?: string) =>
       executeListOperation(
         `mutation($input: EditMagazineInput!) {
         editMagazine(slug:"notice", input:$input) { magazine { revision } }
@@ -1188,6 +1188,11 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     const final = await read();
     expect(final.data?.magazineBySlug).toEqual({ ...notice, content: 'paid.' });
     expect(final.data?.publishedMagazines).toEqual(changed.data?.publishedMagazines);
+    expect((await edit(5, undefined, 'reason only')).errors).toBeUndefined();
+    const reasonOnly = { publishedAt, changedAt: '2026-10-12T10:00:00.000Z', changeReason: 'reason only' };
+    const announced = await read();
+    expect(announced.data?.magazineBySlug).toEqual({ ...reasonOnly, content: 'paid.' });
+    expect(announced.data?.publishedMagazines).toEqual({ edges: [{ node: { slug: 'notice', ...reasonOnly } }] });
   });
   it('실사용 필터를 페이지 제한 전에 적용하고 공개 상세에서 기록을 그대로 보여 준다', async () => {
     await client`insert into magazines (id,slug,title,author_id,background_image_url,published_at)

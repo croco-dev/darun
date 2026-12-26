@@ -136,6 +136,17 @@ describe.skipIf(!databaseUrl)('LLM partial settings on independent PostgreSQL co
     });
   });
 
+  it('a thinking level saved alone keeps the endpoint, key and model another admin saved just before', async () => {
+    await seed();
+    const changed = { endpoint: 'https://custom.example/v1', apiKey: 'fixture-custom-key', model: 'model-b' };
+    await race(changed, { thinkingLevel: 'high' });
+    expect(await services[0]!.getSetting()).toMatchObject({
+      ...changed,
+      thinkingLevel: 'high',
+      braveApiKey: initial.braveApiKey,
+    });
+  });
+
   it('an explicit key deletion is not restored by another partial save', async () => {
     await seed();
     await race({ apiKey: null, braveApiKey: '' }, { thinkingLevel: 'high' });

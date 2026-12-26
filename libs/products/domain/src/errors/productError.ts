@@ -30,7 +30,8 @@ export enum ProductError {
 }
 
 export const productNotFound = () => createDomainError(ProductError.NotFound);
-export const productSlugAlreadyExists = () => createDomainError(ProductError.SlugAlreadyExists);
+export const productSlugAlreadyExists = () =>
+  createDomainError(ProductError.SlugAlreadyExists, '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.');
 export const productCreateFailed = () => createDomainError(ProductError.CreateFailed);
 export const productUpdateFailed = () => createDomainError(ProductError.UpdateFailed);
 export const productContentDraftRequired = () =>

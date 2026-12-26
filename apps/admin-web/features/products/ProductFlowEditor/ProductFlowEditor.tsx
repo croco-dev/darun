@@ -26,6 +26,7 @@ import {
   useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { getMissingGraphQLFields, withoutGraphQLFields } from '@darun/utils-apollo-client/client';
+import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -389,6 +390,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
 
   const usableScreenshots = screenshots.filter(shot => shot.platform === platform);
   const pickedIds = new Set(steps.map(step => step.screenshotId));
+  const unclassifiedCount = screenshots.filter(shot => !shot.platform && !pickedIds.has(shot.id)).length;
   const selectableScreenshots = usableScreenshots.filter(shot => !pickedIds.has(shot.id));
 
   const ranges = flowBranchRanges(steps);
@@ -684,6 +686,17 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             </p>
           )}
           {screenshotListStatus}
+          {!screenshotsResult.loading && !screenshotsResult.error && unclassifiedCount > 0 && (
+            <p className="text-sm text-muted-foreground break-words [word-break:keep-all]">
+              플랫폼이 미분류인 스크린샷 {unclassifiedCount}장은 단계로 추가할 수 없습니다.{' '}
+              <Link
+                href={`/products/${encodeURIComponent(slug)}#product-edit-screenshots`}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                스크린샷 분류하기
+              </Link>
+            </p>
+          )}
           {pickMode && !screenshotsResult.loading && !screenshotsResult.error && (
             <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-muted/60 p-3 sm:grid-cols-3 md:grid-cols-4">
               {selectableScreenshots.map(shot => (

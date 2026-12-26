@@ -3,7 +3,7 @@ import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/cli
 import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
 import { installPreviewDialog, openDraftPreview } from './fixtures/draftPreview';
 
@@ -42,6 +42,14 @@ interface Request {
   conflict: () => void;
 }
 const clients: ApolloClient[] = [];
+const scrolledIntoView: Element[] = [];
+beforeEach(() => {
+  scrolledIntoView.length = 0;
+  // jsdom does not implement scrollIntoView.
+  Element.prototype.scrollIntoView = function () {
+    scrolledIntoView.push(this);
+  };
+});
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach(client => client.stop());
@@ -262,6 +270,46 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.click(save);
     expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).not.toHaveProperty('changeReason');
   });
+
+  it('발행 글은 변경 이유만 적어도 저장하고, 저장하기 전에는 떠나기 전에 묻는다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    const article = { ...draft, publishedAt: '2026-01-01T00:00:00Z', revision: 1 };
+    await flush(() => query.resolve({ tempMagazineBySlug: article }));
+    const reason = screen.getByLabelText<HTMLInputElement>(/공개할 변경 이유/);
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+    const list = screen.getByRole('link', { name: '목록' });
+    const followed = vi.fn();
+    list.addEventListener('click', event => {
+      if (!event.defaultPrevented) followed();
+      event.preventDefault();
+    });
+
+    fireEvent.change(reason, { target: { value: '   ' } });
+    expect(save.disabled).toBe(true);
+    expect(blocksLeaving()).toBe(false);
+
+    fireEvent.change(reason, { target: { value: ' 요금제 변경 ' } });
+    expect(save.disabled).toBe(false);
+    expect(blocksLeaving()).toBe(true);
+    fireEvent.click(list);
+    const dialog = screen.getByRole('dialog', { name: '저장하지 않고 나갈까요?' });
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '계속 수정' }));
+    expect(reason.value).toBe(' 요금제 변경 ');
+
+    fireEvent.click(save);
+    const edit = await fixture.take('EditMagazineOnAdminEditor');
+    expect(edit.variables.input).toEqual({ expectedRevision: 1, changeReason: '요금제 변경' });
+    await flush(() => edit.resolve({ editMagazine: { magazine: { ...article, revision: 2 } } }));
+    expect(reason.value).toBe('');
+    expect(save.disabled).toBe(true);
+    expect(blocksLeaving()).toBe(false);
+    fireEvent.click(list);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(followed).toHaveBeenCalledOnce();
+  });
+
   it('참고문헌을 별도로 저장하고 삭제할 때 빈 목록을 전송한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
@@ -443,6 +491,118 @@ describe('magazine draft editor with real Apollo operations', () => {
     expect(summary.getAttribute('aria-invalid')).toBe('true');
     expect(screen.queryByText('매거진을 저장했습니다.')).toBeNull();
     expect(fixture.requests).toHaveLength(0);
+  });
+
+  describe('저장이 막힌 이유와 고칠 칸', () => {
+    async function openEditor(magazine: Record<string, unknown> = draft) {
+      const fixture = setup();
+      const query = await fixture.take('MagazineOnAdminEditor');
+      await flush(() => query.resolve({ tempMagazineBySlug: magazine }));
+      const save = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+      return { fixture, save, actions: save.parentElement!.parentElement! };
+    }
+    const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+    function expectBlocked(actions: HTMLElement, reason: string | RegExp, field: HTMLElement) {
+      expect(within(actions).getByRole('alert').textContent).toMatch(reason);
+      expect(document.activeElement).toBe(field);
+      expect(scrolledIntoView.at(-1)).toBe(field);
+    }
+
+    it.each([
+      ['글 제목', ' ', '글 제목을 입력해주세요.'],
+      ['글 제목', '가'.repeat(256), '글 제목은 255자 이내로 입력해 주세요.'],
+      ['한 줄 요약', '가'.repeat(256), '한 줄 요약은 255자 이내로 입력해 주세요.'],
+      ['연재 이름', '가'.repeat(121), '연재 이름을 120자 이내로 입력해주세요.'],
+      ['회차 순서', '0', '1 이상의 회차 순서를 숫자로 입력해주세요.'],
+      ['플랜', 'Pro', '확인한 작업'],
+    ])('%s 오류를 저장 버튼 위에 알리고 고칠 칸으로 옮긴다', async (label, value, reason) => {
+      const { fixture, save, actions } = await openEditor({
+        ...draft,
+        seriesSettings: { name: '도구 읽기', position: 1 },
+      });
+      const field = screen.getByLabelText(label);
+      type(field, value);
+      save.focus();
+      fireEvent.click(save);
+      expectBlocked(actions, reason, label === '플랜' ? screen.getByLabelText('확인한 작업') : field);
+      expect(fixture.requests).toEqual([]);
+    });
+
+    it('오류가 여럿이면 화면에서 가장 위에 있는 칸부터 차례로 옮긴다', async () => {
+      const { fixture, save, actions } = await openEditor();
+      type(screen.getByLabelText('회차 순서'), '2');
+      fireEvent.click(screen.getByText('참고문헌 추가'));
+      type(screen.getByLabelText('글 제목'), '');
+
+      fireEvent.click(save);
+      expectBlocked(actions, '글 제목을 입력해주세요.', screen.getByLabelText('글 제목'));
+      type(screen.getByLabelText('글 제목'), '새 제목');
+      fireEvent.click(save);
+      expectBlocked(actions, /자료 제목은 255자/, screen.getByLabelText('자료 제목'));
+      type(screen.getByLabelText('자료 제목'), '보고서');
+      fireEvent.click(save);
+      expectBlocked(actions, /자료 제목은 255자/, screen.getByLabelText('원문 주소'));
+      type(screen.getByLabelText('원문 주소'), 'https://example.org/report');
+      fireEvent.click(save);
+      expectBlocked(actions, /연재 이름을 120자/, screen.getByLabelText('연재 이름'));
+      type(screen.getByLabelText('연재 이름'), '도구 읽기');
+      fireEvent.click(save);
+      expect(within(actions).queryByRole('alert')).toBeNull();
+      expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).toMatchObject({
+        title: '새 제목',
+        series: { name: '도구 읽기', position: 2 },
+      });
+    });
+
+    it('같은 원문을 두 번 적으면 나중에 적은 주소 칸으로 옮긴다', async () => {
+      const { save, actions } = await openEditor();
+      for (const index of [0, 1]) {
+        fireEvent.click(screen.getByText('참고문헌 추가'));
+        type(screen.getAllByLabelText('자료 제목')[index]!, `자료 ${index}`);
+        type(screen.getAllByLabelText('원문 주소')[index]!, 'https://example.org/report');
+      }
+      fireEvent.click(save);
+      expectBlocked(actions, /중복 없이/, screen.getAllByLabelText('원문 주소')[1]!);
+    });
+
+    it('배경지식은 문제가 있는 행의 칸으로 옮긴다', async () => {
+      const { save, actions } = await openEditor();
+      const add = (concept: string, slug: string) => {
+        fireEvent.click(screen.getByText('보충 글 추가'));
+        type(screen.getAllByLabelText('개념').at(-1)!, concept);
+        type(screen.getAllByLabelText('보충 글 주소').at(-1)!, slug);
+      };
+      add('설계', 'design');
+      add('설계', 'other');
+      fireEvent.click(save);
+      expectBlocked(actions, /개념을 중복 없이/, screen.getAllByLabelText('개념')[1]!);
+      type(screen.getAllByLabelText('개념')[1]!, '구현');
+      type(screen.getAllByLabelText('보충 글 주소')[1]!, draft.slug);
+      fireEvent.click(save);
+      expectBlocked(actions, /다른 공개 글의 주소/, screen.getAllByLabelText('보충 글 주소')[1]!);
+      type(screen.getAllByLabelText('보충 글 주소')[1]!, 'a'.repeat(151));
+      fireEvent.click(save);
+      expectBlocked(actions, /150자/, screen.getAllByLabelText('보충 글 주소')[1]!);
+    });
+
+    it('너무 큰 표는 본문 영역으로 옮긴다', async () => {
+      const { save, actions } = await openEditor();
+      type(
+        screen.getByLabelText('본문', { selector: 'textarea' }),
+        `<table>${'<tr><td>칸</td></tr>'.repeat(1001)}</table>`
+      );
+      fireEvent.click(save);
+      expectBlocked(actions, /표/, screen.getByRole('region', { name: '본문' }));
+    });
+
+    it('서버가 저장을 거절한 이유도 저장 버튼 위에 남긴다', async () => {
+      const { fixture, save, actions } = await openEditor();
+      type(screen.getByLabelText('글 제목'), '새 제목');
+      fireEvent.click(save);
+      const edit = await fixture.take('EditMagazineOnAdminEditor');
+      await flush(() => edit.fail());
+      expect(within(actions).getByRole('alert').textContent).toContain('입력한 내용은 유지됩니다');
+    });
   });
 
   it('검색에서 고른 서비스의 순서만 저장하고 오류가 나도 선택을 유지한다', async () => {

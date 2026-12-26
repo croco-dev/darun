@@ -2,12 +2,15 @@
 import { ApolloClient, ApolloLink, HttpLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { notifications } from '@mantine/notifications';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductFlowEditor } from '../features/products/ProductFlowEditor/ProductFlowEditor';
 
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn(), hide: vi.fn() } }));
+vi.mock('@darun/utils-router', () => ({
+  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+}));
 
 const clients: ApolloClient[] = [];
 afterEach(() => {
@@ -27,7 +30,7 @@ const screenshots = ['첫 화면', '둘째 화면', '추가 화면'].map((title,
 
 function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false) {
   const reads: Array<{
-    succeed: (shots: typeof screenshots) => void;
+    succeed: (shots: Array<Omit<(typeof screenshots)[number], 'platform'> & { platform: string | null }>) => void;
     fail: (kind: 'graphql' | 'transport') => void;
   }> = [];
   const writes: Record<string, unknown>[] = [];
@@ -277,6 +280,60 @@ it('분기 대상을 이동하거나 제거하면 다시 선택하기 전에는 
       },
     })
   );
+});
+
+const unclassified = (...ids: string[]) =>
+  ids.map(id => ({ ...screenshots[0], id, title: `미분류 ${id}`, platform: null }));
+
+it('플랫폼이 미분류라 빠진 스크린샷 수와 분류할 곳을 알리고, 작성 중이면 떠나기 전에 묻는다', async () => {
+  const { reads } = renderScreenshotRecovery('create');
+  await screen.findByText('스크린샷을 불러오는 중입니다.');
+  expect(screen.queryByText(/플랫폼이 미분류인/)).toBeNull();
+  await act(async () => reads[0].succeed([...screenshots, ...unclassified('shot-4', 'shot-5')]));
+
+  expect(screen.getByText(/플랫폼이 미분류인 스크린샷 2장은 단계로 추가할 수 없습니다/)).toBeTruthy();
+  const link = screen.getByRole('link', { name: '스크린샷 분류하기' });
+  expect(link.getAttribute('href')).toBe('/products/fixture-product#product-edit-screenshots');
+  fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+  expect(screen.queryByRole('button', { name: /미분류 shot-4/ })).toBeNull();
+
+  const followed = vi.fn((event: MouseEvent) => event.preventDefault());
+  link.addEventListener('click', followed);
+  fireEvent.click(link);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(followed).toHaveBeenCalledOnce();
+
+  fireEvent.change(screen.getByLabelText('제목'), { target: { value: '작성 중인 플로' } });
+  fireEvent.click(link);
+  const dialog = screen.getByRole('dialog', { name: '저장하지 않고 나갈까요?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: '계속 수정' }));
+  expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('작성 중인 플로');
+});
+
+it('모든 스크린샷이 미분류여도 빠진 이유를 알린다', async () => {
+  const { reads } = renderScreenshotRecovery('create');
+  await screen.findByText('스크린샷을 불러오는 중입니다.');
+  await act(async () => reads[0].succeed(unclassified('shot-4')));
+  expect(screen.getByText('이 플랫폼에 등록된 스크린샷이 없습니다.')).toBeTruthy();
+  expect(screen.getByText(/플랫폼이 미분류인 스크린샷 1장은/)).toBeTruthy();
+});
+
+it('이미 단계로 쓰고 있는 미분류 스크린샷은 추가할 수 없는 수에 넣지 않는다', async () => {
+  const { reads } = renderScreenshotRecovery('update');
+  await screen.findByLabelText('제목');
+  await waitFor(() => expect(reads).toHaveLength(1));
+  const [used, ...rest] = screenshots;
+  await act(async () => reads[0].succeed([{ ...used, platform: null }, ...rest, ...unclassified('shot-4')]));
+  expect(screen.getByText(/플랫폼이 미분류인 스크린샷 1장은/)).toBeTruthy();
+});
+
+it('미분류 스크린샷이 없으면 분류 안내를 보이지 않는다', async () => {
+  const { reads } = renderScreenshotRecovery('create');
+  await screen.findByText('스크린샷을 불러오는 중입니다.');
+  await act(async () => reads[0].succeed(screenshots));
+  await waitFor(() => expect(screen.getByRole('button', { name: '단계 추가' }).matches(':disabled')).toBe(false));
+  expect(screen.queryByText(/플랫폼이 미분류인/)).toBeNull();
+  expect(screen.queryByRole('link', { name: '스크린샷 분류하기' })).toBeNull();
 });
 
 it.each(['create', 'update'] as const)('recovers the %s screenshot read without resetting the draft', async mode => {

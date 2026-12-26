@@ -45,6 +45,13 @@ import { DraftPreview } from '../../content/DraftPreview';
 import { MagazineProductPicker, MagazineProductReferenceList } from './MagazineProductPicker';
 import { MagazineReviewPanel } from './MagazineReviewPanel';
 import { QuestionReview } from './QuestionReview';
+import {
+  findCitationProblem,
+  findPrerequisiteProblem,
+  findUsageProblem,
+  usageFields,
+  type SaveProblem,
+} from './saveProblem';
 
 gql`
   query MagazineOnAdminEditor($slug: String!) {
@@ -140,8 +147,6 @@ gql`
   }
 `;
 
-const usageFields = Object.keys(magazineUsageFields) as (keyof MagazineUsageRecord)[];
-
 function isRevisionConflict(error: unknown) {
   return (
     CombinedGraphQLErrors.is(error) && error.errors.some(item => item.extensions?.code === 'magazine/revision-conflict')
@@ -213,6 +218,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [backgroundUploading, setBackgroundUploading] = useState(false);
   const [backgroundError, setBackgroundError] = useState<string | null>(null);
   const backgroundInput = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const { upload, configurationError } = useImageUpload();
   const textDirty =
     values.title !== saved.title || values.summary !== saved.summary || values.content !== saved.content;
@@ -237,8 +243,16 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const citationsDirty = JSON.stringify(values.citations) !== JSON.stringify(saved.citations);
   const usageDirty = usageFields.some(key => values.usageRecord[key] !== saved.usageRecord[key]);
   const usageRecord = usageFields.some(key => values.usageRecord[key] !== '') ? values.usageRecord : null;
+  const publicChangeReason = changeReason.trim();
   const dirty =
-    citationsDirty || linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty || usageDirty;
+    citationsDirty ||
+    linksDirty ||
+    textDirty ||
+    backgroundDirty ||
+    productsDirty ||
+    seriesDirty ||
+    usageDirty ||
+    publicChangeReason !== '';
   const leaveGuard = useUnsavedChangesGuard(dirty);
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
@@ -284,49 +298,47 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     backgroundInput.current?.focus();
   };
 
+  // Checked from the top of the screen down, so the first problem is the first field to fix.
+  const findSaveProblem = (): SaveProblem | null => {
+    const tableError = textDirty ? getEditorTableError(values.content) : null;
+    if (textDirty && fieldErrors.title) return { field: 'title', message: fieldErrors.title };
+    if (textDirty && fieldErrors.summary) return { field: 'summary', message: fieldErrors.summary };
+    if (tableError) return { field: 'content', message: tableError };
+    const listProblem =
+      (usageDirty && usageRecord && findUsageProblem(usageRecord)) ||
+      findCitationProblem(values.citations) ||
+      (linksDirty && findPrerequisiteProblem(values.prerequisites, magazine.slug));
+    if (listProblem) return listProblem;
+    if (seriesDirty && seriesNameError) return { field: 'seriesName', message: seriesNameError };
+    if (seriesDirty && seriesPositionError) return { field: 'seriesPosition', message: seriesPositionError };
+    return null;
+  };
+
+  const moveToField = (field: string) => {
+    const target = form.current?.querySelector<HTMLElement>(`[data-field="${field}"]`);
+    target?.focus({ preventScroll: true });
+    // The sticky action bar can cover a field that already counts as visible.
+    target?.scrollIntoView({ block: field === 'content' ? 'start' : 'center' });
+  };
+
   const save = async () => {
     if (isPending() || !dirty || conflict) return;
     const { title, summary, content, backgroundImageUrl } = values;
-    const tableError = textDirty ? getEditorTableError(content) : null;
     setMessage(null);
     setShowFieldErrors(textDirty || seriesDirty);
-    if (
-      tableError ||
-      (textDirty && (fieldErrors.title || fieldErrors.summary)) ||
-      (seriesDirty && (seriesNameError || seriesPositionError))
-    ) {
-      setError(tableError);
-      return;
-    }
-    const usageError = usageDirty && usageRecord && getMagazineUsageRecordError(usageRecord);
-    if (usageError) {
-      setError(usageError);
+    const problem = findSaveProblem();
+    if (problem) {
+      setError(problem.message);
+      moveToField(problem.field);
       return;
     }
     const citations = normalizeMagazineCitations(values.citations);
-    if (!citations) {
-      setError(
-        '자료 제목은 255자 이내로 입력하세요. 원문은 로그인 정보가 없는 HTTP 또는 HTTPS 주소로, 변환 후 2,048자 이내로 중복 없이 입력하세요.'
-      );
-      return;
-    }
+    if (!citations) return;
     const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
       concept: concept.trim(),
       slug,
       articleId,
     }));
-    if (linksDirty && prerequisites.some(item => getMagazineLengthErrors({ slug: item.slug }).slug)) {
-      setError('보충 글 주소를 150자 이내로 입력해주세요.');
-      return;
-    }
-    if (
-      linksDirty &&
-      (prerequisites.some(item => !item.concept || !item.slug.trim() || item.slug === magazine.slug) ||
-        new Set(prerequisites.map(item => item.concept)).size !== prerequisites.length)
-    ) {
-      setError('개념을 중복 없이 입력하고 다른 공개 글의 주소를 적어주세요.');
-      return;
-    }
     const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
     pending.current = true;
     setBusy('save');
@@ -340,7 +352,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(textDirty && { title: title.trim(), summary, content }),
             ...(backgroundDirty && { backgroundImageUrl }),
             ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
-            ...(changeReason.trim() && { changeReason: changeReason.trim() }),
+            ...(publicChangeReason && { changeReason: publicChangeReason }),
             ...(citationsDirty && { citations }),
             ...(linksDirty && { prerequisites }),
             ...(seriesDirty && { series }),
@@ -521,6 +533,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
 
   return (
     <form
+      ref={form}
       onSubmit={event => {
         event.preventDefault();
         void save();
@@ -547,6 +560,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       </div>
       <AdminField label="글 제목" error={showFieldErrors && fieldErrors.title}>
         <AdminInput
+          data-field="title"
           value={values.title}
           disabled={!!busy}
           onChange={event => {
@@ -557,6 +571,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       </AdminField>
       <AdminField label="한 줄 요약" error={showFieldErrors && fieldErrors.summary}>
         <AdminInput
+          data-field="summary"
           value={values.summary}
           disabled={!!busy}
           onChange={event => {
@@ -610,7 +625,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           {backgroundUploading ? '배경 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.' : ''}
         </output>
       </section>
-      <section aria-label="본문" className="min-w-0">
+      <section aria-label="본문" data-field="content" tabIndex={-1} className="min-w-0 focus:outline-none">
         <h2 className="mb-2 text-sm font-medium text-foreground">본문</h2>
         <Editor
           value={values.content}
@@ -650,6 +665,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             <AdminField key={key} label={label}>
               {key === 'scope' ? (
                 <AdminTextarea
+                  data-field={`usageRecord.${key}`}
                   rows={3}
                   value={values.usageRecord.scope}
                   maxLength={maxLength}
@@ -657,6 +673,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                 />
               ) : (
                 <AdminInput
+                  data-field={`usageRecord.${key}`}
                   value={values.usageRecord[key]}
                   maxLength={maxLength}
                   onChange={event => updateUsage(key, event.currentTarget.value)}
@@ -700,6 +717,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               {(['title', 'url'] as const).map(field => (
                 <AdminField key={field} label={field === 'title' ? '자료 제목' : '원문 주소'}>
                   <AdminInput
+                    data-field={`citations.${index}.${field}`}
                     value={item[field]}
                     onChange={event => {
                       const value = event.currentTarget.value;
@@ -747,6 +765,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               {(['concept', 'slug'] as const).map(field => (
                 <AdminField key={field} label={field === 'concept' ? '개념' : '보충 글 주소'}>
                   <AdminInput
+                    data-field={`prerequisites.${index}.${field}`}
                     maxLength={field === 'concept' ? 120 : undefined}
                     value={item[field]}
                     onChange={event => {
@@ -806,6 +825,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           </p>
           <AdminField label="연재 이름" error={showFieldErrors && seriesNameError}>
             <AdminInput
+              data-field="seriesName"
               value={values.seriesName}
               disabled={!!busy || conflict}
               onChange={event => {
@@ -816,6 +836,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           </AdminField>
           <AdminField label="회차 순서" error={showFieldErrors && seriesPositionError}>
             <AdminInput
+              data-field="seriesPosition"
               inputMode="numeric"
               value={values.seriesPosition}
               disabled={!!busy || conflict}
@@ -844,11 +865,6 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       {imageUploading && (
         <p role="status" className="text-sm text-muted-foreground">
           본문 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
         </p>
       )}
       {message && (
@@ -978,7 +994,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           )}
         </section>
       )}
-      <AdminActions sticky>
+      <AdminActions sticky error={error}>
         <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={!!busy}>
           목록
         </Button>
