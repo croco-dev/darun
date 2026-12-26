@@ -46,9 +46,10 @@ export type UseEditProductCompanyProps = {
   slug: string;
   onSubmit?: () => void;
   onCancel?: () => void;
+  onSavingChange?: (saving: boolean) => void;
 };
 
-export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProductCompanyProps) {
+export function useEditProductCompany({ slug, onSubmit, onCancel, onSavingChange }: UseEditProductCompanyProps) {
   const navigate = useNavigate();
   const {
     data: currentProductData,
@@ -72,6 +73,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     ],
     onCompleted: ({ registerProductCompany }) => {
       if (registerProductCompany?.product?.id) {
+        form.resetDirty();
         notifications.show({ message: '저장되었습니다.', color: 'green' });
         if (onSubmit) {
           onSubmit();
@@ -84,6 +86,10 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
       setSubmitError(error.message);
     },
   });
+
+  useEffect(() => {
+    onSavingChange?.(loading);
+  }, [loading, onSavingChange]);
 
   const [search] = useLazyQuery(SearchCompaniesOnEditProductCompanyDocument, { fetchPolicy: 'network-only' });
   const [companies, setCompanies] = useState<{ label: string; value: string }[]>([]);

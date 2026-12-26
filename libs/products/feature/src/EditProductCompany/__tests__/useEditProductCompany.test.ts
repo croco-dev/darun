@@ -21,6 +21,7 @@ const mockForm = {
   initialized: true,
   initialize: vi.fn(),
   reset: vi.fn(),
+  resetDirty: vi.fn(),
   getInputProps: vi.fn(() => ({ key: 'test-form-key', defaultValue: '' })),
   onSubmit: vi.fn((handler: (values: Record<string, string>) => void) => handler),
   setFieldValue: vi.fn(),

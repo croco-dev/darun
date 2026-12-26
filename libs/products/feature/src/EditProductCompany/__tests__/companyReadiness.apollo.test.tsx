@@ -206,3 +206,21 @@ it('저장 뒤 재조회만 실패하면 저장 실패로 알리지 않는다', 
   expect(notifications.show).toHaveBeenCalledWith({ message: '저장되었습니다.', color: 'green' });
   expect(screen.queryByText('fixture read failed')).toBeNull();
 });
+
+it('저장이 끝나면 저장한 회사를 기준으로 삼아 떠날 때 묻지 않는다', async () => {
+  const asksBeforeLeaving = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const fixture = setup();
+  await act(async () => fixture.reads[0]!.resolve(product('product-a', 'a')));
+  await chooseB();
+  expect(asksBeforeLeaving()).toBe(true);
+  fixture.submit();
+  await waitFor(() => expect(fixture.reads).toHaveLength(2));
+  await act(async () => fixture.reads[1]!.resolve(product('product-a', 'b')));
+
+  expect(fixture.select().value).toBe('b');
+  expect(asksBeforeLeaving()).toBe(false);
+});
