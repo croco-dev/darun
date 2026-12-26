@@ -22,7 +22,7 @@ export class CreateProductFeature {
     emoji: string;
     productId: string;
   }): Promise<ProductFeature> {
-    assertProductFeatureTextLengths(name, summary);
+    assertProductFeatureTextLengths({ name, summary, emoji });
     const newFeature = new ProductFeature({ name, summary, emoji, productId });
 
     const insertedFeature = await this.productFeatureRepository.insert(newFeature);

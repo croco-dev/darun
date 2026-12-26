@@ -7,7 +7,8 @@ import { UpdateProductFeature } from '../usecases/UpdateProductFeature';
 
 const name = '검색'.repeat(49) + '🔎찾';
 const summary = '🚀'.repeat(253) + 'e\u0301';
-const fields = { name, summary, emoji: '🔎', productId: 'product-id' };
+const emoji = '👩‍💻'.repeat(10);
+const fields = { name, summary, emoji, productId: 'product-id' };
 
 function fixture() {
   const feature = new ProductFeature({ ...fields, id: 'feature-id' });
@@ -22,19 +23,25 @@ function fixture() {
   return { repository, create, update, feature };
 }
 
-describe('기능 이름·요약 저장 한도', () => {
+describe('기능 이름·요약·이모지 저장 한도', () => {
   it('생성과 수정에서 한글과 보조 평면 문자를 포함한 최대 길이를 그대로 저장한다', async () => {
     const { create, update, repository, feature } = fixture();
     const created = await create.execute(fields);
-    expect(created).toMatchObject({ name, summary });
+    expect(Array.from(emoji)).toHaveLength(30);
+    expect(created).toMatchObject({ name, summary, emoji });
     expect(repository.insert).toHaveBeenCalledOnce();
-    feature.update({ name: '기존 이름', summary: '기존 요약' });
-    expect(await update.execute({ featureId: feature.id, name, summary })).toMatchObject({ name, summary });
+    feature.update({ name: '기존 이름', summary: '기존 요약', emoji: '🔎' });
+    expect(await update.execute({ featureId: feature.id, name, summary, emoji })).toMatchObject({
+      name,
+      summary,
+      emoji,
+    });
   });
 
   it.each([
     ['name', name + '가', 'product-feature/name-too-long'],
     ['summary', summary + '나', 'product-feature/summary-too-long'],
+    ['emoji', emoji + '🔎', 'product-feature/emoji-too-long'],
   ])('생성과 수정에서 %s 길이가 한도를 한 글자 초과하면 저장 전에 거절한다', async (field, value, code) => {
     const { create, update, repository, feature } = fixture();
     await expect(create.execute({ ...fields, [field]: value })).rejects.toMatchObject({ code });
