@@ -82,7 +82,10 @@ describe('CreateProduct', () => {
           logoUrl: 'https://example.com/logo.png',
           summary: '요약',
         })
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({
+        code: 'product/slug-already-exists',
+        message: '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.',
+      });
     });
 
     it('insert가 null을 반환하면 에러를 던진다', async () => {

@@ -55,7 +55,10 @@ describe.each(['수동 생성', '조사 등록'] as const)('%s의 PostgreSQL slu
     ],
   ])('%s를 SQL과 parameter 없는 도메인 오류로 반환한다', async (_name, error) => {
     const result = await write(error()).catch((caught: unknown) => caught);
-    expect(result).toMatchObject({ code: 'product/slug-already-exists' });
+    expect(result).toMatchObject({
+      code: 'product/slug-already-exists',
+      message: '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.',
+    });
     expect(result).toHaveProperty('cause', undefined);
     expect(String(result)).not.toContain('private');
   });

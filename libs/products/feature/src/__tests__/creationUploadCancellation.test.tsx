@@ -37,7 +37,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function fixture(holdWrites = false, failures = 0) {
+function fixture(holdWrites = false, failures = 0, rejection?: { message: string; code: string }) {
   const operations: string[] = [];
   const savedScreenshotInputs: Record<string, unknown>[] = [];
   const attemptedScreenshotInputs: Record<string, unknown>[] = [];
@@ -63,6 +63,13 @@ function fixture(holdWrites = false, failures = 0) {
             if (operation.operationName !== 'GetProductScreenshotsOnDetailSection') {
               writeUrls.push(operation.variables.input.logoUrl ?? operation.variables.input.imageUrl);
               if (failures-- > 0) {
+                if (rejection) {
+                  observer.next({
+                    errors: [{ message: rejection.message, extensions: { code: rejection.code } }],
+                  });
+                  observer.complete();
+                  return;
+                }
                 observer.error(new Error('생성 실패 fixture'));
                 return;
               }
@@ -391,6 +398,47 @@ describe.each(cases)('$name upload lifetime', c => {
     expect(f.operations.filter(operation => operation === c.operation)).toHaveLength(1);
     expect(navigate).toHaveBeenCalledOnce();
   });
+});
+
+it.each(['product/slug-already-exists', '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.'])(
+  '주소 중복은 응답 문구(%s)와 관계없이 주소 칸에 알리고 다른 입력을 유지한다',
+  async message => {
+    upload.mockResolvedValue('https://fixture.invalid/logo.png');
+    const f = fixture(false, 1, { message, code: 'product/slug-already-exists' });
+    const { result } = renderHook(() => useNewProductForm(props), { wrapper: f.wrapper });
+    act(() => result.current.form.setValues(productValues));
+    await act(async () => result.current.submit(productValues));
+    expect(result.current.form.errors).toEqual({
+      slug: '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.',
+    });
+    expect(result.current.submitError).toBeNull();
+    expect(result.current.loading).toBe(false);
+    expect(result.current.form.getValues()).toMatchObject(productValues);
+    expect(navigate).not.toHaveBeenCalled();
+
+    act(() => result.current.form.setFieldValue('slug', 'app-b'));
+    expect(result.current.form.errors).toEqual({});
+    await act(async () => result.current.submit(result.current.form.getValues()));
+    expect(upload).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledOnce();
+  }
+);
+
+it('주소 중복이 아닌 등록 실패는 버튼 위에 알린다', async () => {
+  upload.mockResolvedValue('https://fixture.invalid/logo.png');
+  const f = fixture(false, 1, { message: '유효한 공식 사이트 URL을 입력해주세요.', code: 'product/invalid-args' });
+  const { result } = renderHook(() => useNewProductForm(props), { wrapper: f.wrapper });
+  await act(async () => result.current.submit(productValues));
+  expect(result.current.submitError).toBe('유효한 공식 사이트 URL을 입력해주세요.');
+  expect(result.current.form.errors).toEqual({});
+});
+
+it('로고 업로드 실패는 화면에 있는 「추가」 버튼을 안내한다', async () => {
+  upload.mockRejectedValue(new Error('업로드 실패 fixture'));
+  const f = fixture();
+  const { result } = renderHook(() => useNewProductForm(props), { wrapper: f.wrapper });
+  await act(async () => result.current.submit(productValues));
+  expect(result.current.submitError).toBe('로고 이미지를 올리지 못했습니다. 「추가」를 다시 눌러 주세요.');
 });
 
 function altFixture() {

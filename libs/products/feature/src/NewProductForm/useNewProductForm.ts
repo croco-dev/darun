@@ -1,6 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { getProductInfoLengthError, getProductSlugError } from '@darun/products-domain/info';
 import { parseProductOfficialSite } from '@darun/products-domain/link';
@@ -107,6 +108,13 @@ export function useNewProductForm({ children }: NewProductFormProps) {
     onError: error => {
       if (!mounted.current) return;
       isSubmittingRef.current = false;
+      if (
+        CombinedGraphQLErrors.is(error) &&
+        error.errors.some(item => item.extensions?.code === 'product/slug-already-exists')
+      ) {
+        form.setFieldError('slug', '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.');
+        return;
+      }
       setSubmitError(error.message);
     },
   });
@@ -157,7 +165,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
       activeUpload.current = null;
       isSubmittingRef.current = false;
       setIsUploading(false);
-      setSubmitError('로고 이미지를 올리지 못했습니다. 「등록」을 다시 눌러 주세요.');
+      setSubmitError('로고 이미지를 올리지 못했습니다. 「추가」를 다시 눌러 주세요.');
       return;
     } finally {
       if (mounted.current && activeUpload.current === controller) {
