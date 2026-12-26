@@ -61,6 +61,7 @@ const PRODUCT_QUERY = graphql(`
       links {
         title
         url: link
+        role
       }
       alternativeDetails {
         reason

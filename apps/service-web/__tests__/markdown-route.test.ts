@@ -91,7 +91,9 @@ const product = (slug: string) => ({
           slug === 'external-links'
             ? 'https://alpha.example/start)more?edition=%28pro%29&lang=ko'
             : 'https://alpha.example/start',
+        role: 'official',
       },
+      { title: '', link: 'https://alpha.example/help', role: 'documentation' },
     ]),
   alternativeDetails: () => {
     fieldReads.push(`${slug}.alternativeDetails`);
@@ -368,6 +370,14 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(rendered).toContain(
       '<a href="https://alpha.example/start)more?edition=%28pro%29&amp;lang=ko">공식 사이트</a>'
     );
+  });
+
+  it.each([
+    ['ko', '문서'],
+    ['en', 'Documentation'],
+  ])('%s 상품 문서는 이름을 비운 링크를 등록된 역할 이름으로 보여 준다', async (locale, label) => {
+    const response = await GET(...request([locale, 'products', 'alpha']));
+    expect(await response.text()).toContain(`- [${label}](https://alpha.example/help)`);
   });
 
   it('Markdown 목록은 257개 글을 끝까지 읽고 중간 오류에는 500으로 실패한다', async () => {

@@ -351,6 +351,30 @@ describe('buildProductMarkdown', () => {
     expect(md).not.toContain('제외할 링크');
   });
 
+  it.each([
+    ['ko', 'Tags: 생산성, 새 분류', ['공식 홈페이지', '문서', 'https://notion.example/unknown']],
+    ['en', 'Tags: Productivity, 새 분류', ['Official Website', 'Documentation', 'https://notion.example/unknown']],
+  ] as const)('%s 문서의 분류와 링크 이름은 상품 화면과 같다', (locale, tags, labels) => {
+    const md = buildProductMarkdown({
+      locale,
+      product: {
+        name: 'Notion',
+        slug: 'notion',
+        tags: [{ name: '생산성' }, { name: '새 분류' }],
+        links: [
+          { title: '공식 홈페이지', url: 'https://notion.example/', role: 'official' },
+          { title: ' ', url: 'https://notion.example/help', role: 'documentation' },
+          { title: '', url: 'https://notion.example/unknown', role: null },
+        ],
+      },
+    });
+
+    expect(md).toContain(tags);
+    const inline = new MarkdownIt().parse(md, {}).flatMap(token => token.children ?? []);
+    const links = inline.flatMap((token, index) => (token.type === 'link_open' ? [inline[index + 1].content] : []));
+    expect(links).toEqual(labels);
+  });
+
   it('treats localized product names and summaries as text', () => {
     const md = buildProductMarkdown({
       locale: 'en',

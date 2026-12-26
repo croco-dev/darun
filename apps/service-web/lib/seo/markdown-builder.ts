@@ -1,4 +1,6 @@
 import { productMentionHref } from '@darun/magazines-shell/mentions';
+import { getLocalizedTag, getProductLinkLabel } from '@darun/products-shell/labels';
+import type { ProductLinkRole } from '@darun/provider-graphql';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
 import type { DiscontinuationNotice } from '../productDiscontinuationNotice';
@@ -665,7 +667,7 @@ export function buildProductMarkdown(params: {
     features?: Array<{ name: string; emoji?: string | null; summary?: string | null }>;
     tags?: Array<{ name: string }>;
     company?: { name: string; websiteUrl?: string | null } | null;
-    links?: Array<{ title?: string | null; url: string; isPrimary?: boolean }>;
+    links?: Array<{ title?: string | null; url: string; role?: ProductLinkRole | null; isPrimary?: boolean }>;
   };
   alternatives?: MarkdownAlternative[];
 }): string {
@@ -680,7 +682,7 @@ export function buildProductMarkdown(params: {
   }
 
   if (product.tags && product.tags.length > 0) {
-    lines.push('', `Tags: ${product.tags.map(t => markdownText(t.name)).join(', ')}`);
+    lines.push('', `Tags: ${product.tags.map(t => markdownText(getLocalizedTag(t.name, locale))).join(', ')}`);
   }
 
   if (product.description) {
@@ -715,7 +717,11 @@ export function buildProductMarkdown(params: {
   }
 
   const externalLinks = product.links
-    ?.map(({ url, title }) => externalMarkdownLink(url, title))
+    ?.map(({ url, title, role }) => {
+      const address = safeUrl(url) ?? url;
+      const label = getProductLinkLabel({ title: title ?? '', role, displayLink: address, link: address }, locale);
+      return externalMarkdownLink(url, label);
+    })
     .filter(link => link !== null);
   if (externalLinks?.length) {
     lines.push('', isKo ? '## 외부 서비스 링크' : '## External Links', '');

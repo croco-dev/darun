@@ -10,6 +10,7 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./link-label": "./src/productLinkPresentation.ts",
     "./server": {
       "import": "./src/server.ts",
       "require": "./src/server.ts",
