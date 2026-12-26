@@ -388,15 +388,19 @@ const filterCases = [
 ];
 
 for (const filter of filterCases) {
-  it(`${filter.label}: catalog draft survives filter navigation and submits only explicitly`, async () => {
+  it(`${filter.label}: choosing a filter searches with the typed words too`, async () => {
     const requests = mount();
     await screen.findByText(EMPTY_RESULTS);
     fireEvent.change(input(), { target: { value: '결제 화면 초안' } });
     chooseFilter(filter.label, filter.value);
-    await waitFor(() => expect(requests.at(-1)?.variables).toEqual({ ...variables, ...filter.variables }));
+    await waitFor(() =>
+      expect(requests.at(-1)?.variables).toEqual({ ...variables, ...filter.variables, query: '결제 화면 초안' })
+    );
     expect(input().value).toBe('결제 화면 초안');
-    expect(window.location.pathname + window.location.search).toBe(`/?${filter.param}=${filter.value}`);
-    expect(new URLSearchParams(window.location.search).has('q')).toBe(false);
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      q: '결제 화면 초안',
+      [filter.param]: filter.value,
+    });
     fireEvent.change(input(), { target: { value: '결제 화면 최신' } });
     fireEvent.submit(screen.getByRole('search'));
     await waitFor(() =>
@@ -408,34 +412,61 @@ for (const filter of filterCases) {
     expect(input().value).toBe('결제 화면 최신');
   });
 
-  it(`${filter.label}: removing the last individual filter preserves an unsubmitted draft`, async () => {
-    mount(`/?${filter.param}=${filter.value}`);
+  it(`${filter.label}: removing the last individual filter searches with the typed words`, async () => {
+    const requests = mount(`/?${filter.param}=${filter.value}`);
     await screen.findByText(EMPTY_RESULTS);
     fireEvent.change(input(), { target: { value: '돌아온 초안' } });
     chooseFilter(filter.label, '');
-    expect(window.location.search).toBe('');
+    await waitFor(() => expect(requests.at(-1)?.variables).toEqual({ ...variables, query: '돌아온 초안' }));
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ q: '돌아온 초안' });
     expect(input().value).toBe('돌아온 초안');
-    await screen.findByText(EMPTY_RESULTS);
-    // An unsubmitted draft does not filter the list, so the empty list is not a search miss.
-    expect(screen.getByText('아직 공개된 화면이 없어요.')).toBeTruthy();
-    expect(screen.queryByText('조건에 맞는 결과가 없어요.')).toBeNull();
+    expect(await screen.findByText('조건에 맞는 결과가 없어요.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
     expect(input().value).toBe('');
     expect(window.location.search).toBe('');
   });
 }
 
-it.each(filterCases)('$label changes retain the applied query without submitting the draft', async filter => {
+it('typing without choosing a filter or searching leaves the list as it was', async () => {
+  mount();
+  await screen.findByText(EMPTY_RESULTS);
+  fireEvent.change(input(), { target: { value: '아직 미제출' } });
+  expect(window.location.search).toBe('');
+  expect(screen.getByText('아직 공개된 화면이 없어요.')).toBeTruthy();
+  expect(screen.queryByText('조건에 맞는 결과가 없어요.')).toBeNull();
+});
+
+it.each(filterCases)('$label changes replace the applied query with what the field shows', async filter => {
   const requests = mount('/?q=기존검색');
   await screen.findByText(EMPTY_RESULTS);
   expect(input().value).toBe('기존검색');
   fireEvent.change(input(), { target: { value: '아직 미제출' } });
   chooseFilter(filter.label, filter.value);
   await waitFor(() =>
-    expect(requests.at(-1)?.variables).toEqual({ ...variables, ...filter.variables, query: '기존검색' })
+    expect(requests.at(-1)?.variables).toEqual({ ...variables, ...filter.variables, query: '아직 미제출' })
   );
   expect(input().value).toBe('아직 미제출');
-  expect(new URLSearchParams(window.location.search).get('q')).toBe('기존검색');
+  expect(new URLSearchParams(window.location.search).get('q')).toBe('아직 미제출');
+
+  fireEvent.change(input(), { target: { value: '' } });
+  chooseFilter(filter.label, '');
+  await waitFor(() => expect(requests.at(-1)?.variables).toEqual(variables));
+  expect(input().value).toBe('');
+  expect(window.location.search).toBe('');
+});
+
+it.each([
+  { consumer: 'screenshots', path: '/', label: '화면 검색' },
+  { consumer: 'flows', path: '/flows', label: '플로우 검색' },
+] as const)('removing the service filter on $path searches with the typed words', async ({ consumer, path, label }) => {
+  const requests = mount(`${path}?product=fixture-app`, consumer);
+  await screen.findByText(EMPTY_RESULTS);
+  const search = screen.getByRole<HTMLInputElement>('combobox', { name: label });
+  fireEvent.change(search, { target: { value: '리뷰' } });
+  fireEvent.click(screen.getByRole('button', { name: 'fixture-app 서비스 필터 해제' }));
+  await waitFor(() => expect(requests.at(-1)?.variables).toMatchObject({ query: '리뷰', productSlug: null }));
+  expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ q: '리뷰' });
+  expect(search.value).toBe('리뷰');
 });
 
 it('applies the chosen language at once and keeps both capture filters across filter changes and history', async () => {
@@ -450,7 +481,7 @@ it('applies the chosen language at once and keeps both capture filters across fi
       capturePeriod: 'LAST_YEAR',
       screenLanguage: 'ko',
       platform: 'ANDROID',
-      query: null,
+      query: '아직 미제출',
     })
   );
   expect(input().value).toBe('아직 미제출');
@@ -759,17 +790,20 @@ it.each(['/', '/?platform=IOS'])('service suggestion selection clears the draft 
   expect(new URLSearchParams(window.location.search).get('product')).toBe('synthetic-service');
 });
 
-it('the actual flow consumer keeps its own draft, explicit submit and reset behavior', async () => {
+it('the flow list applies the typed words with a filter, on submit, and clears them on reset', async () => {
   const requests = mount('/flows?q=기존플로우', 'flows');
   await screen.findByText(EMPTY_RESULTS);
   const flowInput = screen.getByRole<HTMLInputElement>('combobox', { name: '플로우 검색' });
   expect(flowInput.value).toBe('기존플로우');
   fireEvent.change(flowInput, { target: { value: '결제 플로우' } });
   chooseFilter('플랫폼', 'WEB');
-  expect(flowInput.value).toBe('결제 플로우');
-  expect(new URLSearchParams(window.location.search).get('q')).toBe('기존플로우');
-  fireEvent.submit(screen.getByRole('search'));
   await waitFor(() => expect(requests.at(-1)?.variables).toMatchObject({ query: '결제 플로우', platform: 'WEB' }));
+  expect(flowInput.value).toBe('결제 플로우');
+  expect(new URLSearchParams(window.location.search).get('q')).toBe('결제 플로우');
+  fireEvent.change(flowInput, { target: { value: '가입 플로우' } });
+  expect(new URLSearchParams(window.location.search).get('q')).toBe('결제 플로우');
+  fireEvent.submit(screen.getByRole('search'));
+  await waitFor(() => expect(requests.at(-1)?.variables).toMatchObject({ query: '가입 플로우', platform: 'WEB' }));
   fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
   expect(flowInput.value).toBe('');
   expect(window.location.pathname + window.location.search).toBe('/flows');
