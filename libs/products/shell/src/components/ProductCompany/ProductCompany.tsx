@@ -1,5 +1,6 @@
 'use client';
 
+import { getCompanyFoundingDate } from '@darun/companies-domain/info';
 import { EmptyState, formatCalendarDate } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -50,7 +51,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
       label: t('company.field.foundedAt'),
       value: company?.startAt && (
         <time dateTime={new Date(company.startAt).toISOString()} className="tabular-nums">
-          {formatCalendarDate(company.startAt, '-', locale)}
+          {formatCalendarDate(getCompanyFoundingDate(company.startAt), '-', locale)}
         </time>
       ),
     },

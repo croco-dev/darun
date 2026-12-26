@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { getCompanyFoundingDate } from '@darun/companies-domain/info';
 import {
   AdminCompanyDetailOnCompanyDetailDocument,
   AdminCompanyMergeReceiptOnCompanyDetailDocument,
@@ -156,7 +157,7 @@ function formValues(company: CompanyValues): Fields {
     name: company.name,
     type: company.type,
     address: company.address,
-    startAt: company.startAt?.slice(0, 10) ?? '',
+    startAt: getCompanyFoundingDate(company.startAt),
   };
 }
 

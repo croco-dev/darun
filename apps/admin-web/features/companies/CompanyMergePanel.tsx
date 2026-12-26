@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation } from '@apollo/client/react';
+import { getCompanyFoundingDate } from '@darun/companies-domain/info';
 import {
   AdminCompanyMergePreviewDocument,
   CompanyMergeReceiptFieldsFragmentDoc,
@@ -105,7 +106,7 @@ function CompanyFacts({ company, id }: { company: Facts; id: string }) {
       <dt>주소</dt>
       <dd className="break-words">{company.address || '—'}</dd>
       <dt>설립일</dt>
-      <dd>{formatCalendarDate(company.startAt)}</dd>
+      <dd>{formatCalendarDate(getCompanyFoundingDate(company.startAt))}</dd>
     </dl>
   );
 }

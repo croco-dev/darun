@@ -16,7 +16,7 @@ vi.mock('@darun/utils-router', () => ({
 afterEach(() => vi.unstubAllEnvs());
 
 it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
-  '%s 관리자 목록에 개업일의 UTC 날짜와 미입력 상태를 표시한다',
+  '%s 관리자 목록에 개업일의 서울 날짜와 미입력 상태를 표시한다',
   timeZone => {
     vi.stubEnv('TZ', timeZone);
     const client = new ApolloClient({
@@ -30,7 +30,7 @@ it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
         adminCompanies: {
           totalCount: 4,
           pageInfo: { endCursor: 'company-3', hasNextPage: false },
-          edges: ['2026-01-01T00:00:00.000Z', '2024-02-29T00:00:00.000Z', '2025-12-31T23:30:00.000Z', null].map(
+          edges: ['2026-01-01T00:00:00.000Z', '2024-02-29T00:00:00.000Z', '2008-12-31T15:00:00.000Z', null].map(
             (startAt, index) => ({
               node: {
                 __typename: 'Company' as const,
@@ -55,7 +55,7 @@ it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
       expect(Array.from(host.querySelectorAll('tbody tr'), row => row.children[3]?.textContent)).toEqual([
         '2026. 01. 01.',
         '2024. 02. 29.',
-        '2025. 12. 31.',
+        '2009. 01. 01.',
         '-',
       ]);
     } finally {
