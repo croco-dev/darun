@@ -864,9 +864,9 @@ describe('suggestion request timing', () => {
   it('invalidates an in-flight request immediately on new input, before its debounce', async () => {
     vi.useFakeTimers();
     const old = deferred<{
-      data: { searchProducts: Array<{ id: string; name: string; slug: string; logoUrl: string }> };
+      data: { visualAppSuggestions: Array<{ id: string; name: string; slug: string; logoUrl: string }> };
     }>();
-    mocks.search.mockReturnValueOnce(old.promise).mockResolvedValue({ data: { searchProducts: [] } });
+    mocks.search.mockReturnValueOnce(old.promise).mockResolvedValue({ data: { visualAppSuggestions: [] } });
     const current = await mount(() => useProductSearchSuggest());
     await act(async () => current().suggest('old'));
     await act(async () => {
@@ -874,7 +874,7 @@ describe('suggestion request timing', () => {
     });
     await act(async () => current().suggest('new'));
     await act(async () =>
-      old.resolve({ data: { searchProducts: [{ id: 'old', name: 'Old', slug: 'old', logoUrl: '' }] } })
+      old.resolve({ data: { visualAppSuggestions: [{ id: 'old', name: 'Old', slug: 'old', logoUrl: '' }] } })
     );
     expect(current().suggestions).toEqual([]);
     expect(current().isSearching).toBe(true);

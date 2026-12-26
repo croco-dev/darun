@@ -456,3 +456,66 @@ it('메모를 적고 Escape로 닫아도 담아 둔 항목에 메모를 저장�
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(persisted()[0].items[0]).toMatchObject({ id: item.id, memo: '버튼 위치 확인' });
 });
+
+describe('담기 창에서 체크를 푼 항목', () => {
+  const other = { ...item, id: 'other', title: '다른 화면' };
+  const store = (items: (typeof item & { memo?: string })[]) =>
+    localStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items }],
+        legacyKeys: [],
+      })
+    );
+  const toggle = () => act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+  const restoreHint = () => screen.queryByText(/다시 체크하면 메모와 순서가 돌아와요/);
+
+  async function openDialog(items: (typeof item & { memo?: string })[]) {
+    store(items);
+    await act(async () => {
+      render(<SaveButton item={item} />);
+      window.dispatchEvent(new Event('focus'));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  }
+
+  it('같은 창에서 다시 체크하면 메모와 원래 순서를 되찾는다', async () => {
+    const saved = { ...item, memo: '결제 진입 참고' };
+    await openDialog([saved, other]);
+    await toggle();
+    expect(persisted()[0].items).toEqual([other]);
+    expect(restoreHint()).toBeTruthy();
+
+    const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+    await toggle();
+    await act(async () => fireEvent.blur(memo));
+    expect(persisted()[0].items).toEqual([saved, other]);
+    expect(restoreHint()).toBeNull();
+  });
+
+  it('메모 칸에 새로 적었으면 지운 메모 대신 새 메모로 담는다', async () => {
+    await openDialog([{ ...item, memo: '예전 메모' }]);
+    await toggle();
+    fireEvent.change(screen.getByRole('textbox', { name: '메모 (선택)' }), { target: { value: '새 메모' } });
+    await toggle();
+    expect(persisted()[0].items).toEqual([{ ...item, memo: '새 메모' }]);
+  });
+
+  it('메모가 없던 항목은 안내 없이 빼고 다시 담는다', async () => {
+    await openDialog([item, other]);
+    await toggle();
+    expect(restoreHint()).toBeNull();
+    await toggle();
+    expect(persisted()[0].items).toEqual([item, other]);
+  });
+
+  it('그사이 컬렉션이 지워졌으면 되돌리지 못했다고 알린다', async () => {
+    await openDialog([{ ...item, memo: '결제 진입 참고' }]);
+    await toggle();
+    localStorage.setItem(RECORD_KEY, JSON.stringify({ version: 1, collections: [], legacyKeys: [] }));
+    await toggle();
+    expect(screen.getByRole('alert').textContent).toBe('컬렉션이 삭제되어 항목을 되돌리지 못했습니다.');
+    expect(persisted()).toEqual([]);
+  });
+});

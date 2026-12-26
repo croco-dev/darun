@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { buildVisualSitemapEntries, VISUAL_SITEMAP_SIZE } from '../app/sitemap';
+import { readFileSync } from 'node:fs';
+import { buildVisualSitemapEntries } from '../app/sitemap';
 
 describe('P2 visual sitemap', () => {
-  it('최근 N건 크기로 고정된다', () => {
-    expect(VISUAL_SITEMAP_SIZE).toBe(100);
+  it('robots.txt가 사이트맵 주소를 알린다', () => {
+    const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
+    expect(robots.split('\n')).toContain('Sitemap: https://visual.darun.io/sitemap.xml');
   });
 
   it('정적 경로와 상세를 포함한다', () => {
-    const entries = buildVisualSitemapEntries(['shot-1'], ['flow-1']);
+    const entries = buildVisualSitemapEntries({ screenshotIds: ['shot-1'], flowIds: ['flow-1'], appSlugs: ['app-1'] });
     const urls = entries.map(entry => entry.url);
     expect(urls).toEqual([
       'https://visual.darun.io/',
@@ -15,6 +17,15 @@ describe('P2 visual sitemap', () => {
       'https://visual.darun.io/apps',
       'https://visual.darun.io/screenshots/shot-1',
       'https://visual.darun.io/flows/flow-1',
+      'https://visual.darun.io/apps/app-1',
+    ]);
+  });
+
+  it('보여 줄 것이 없는 목록 주소는 넣지 않는다', () => {
+    const entries = buildVisualSitemapEntries({ screenshotIds: ['shot-1'], flowIds: [], appSlugs: [] });
+    expect(entries.map(entry => entry.url)).toEqual([
+      'https://visual.darun.io/',
+      'https://visual.darun.io/screenshots/shot-1',
     ]);
   });
 });

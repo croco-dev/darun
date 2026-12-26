@@ -13,6 +13,14 @@ import { comparisonThumbnail } from './ResponsiveScreenshotImage';
 import { mapEdgeToCard, type ScreenshotCard } from './useScreenshotExplorer';
 
 type Result = { card: ScreenshotCard; score: number };
+type Search = { results: Result[]; message: string };
+
+const UNFINISHED_MESSAGE =
+  '비교가 끝나기 전에 나가서 일부 화면만 비교한 결과예요. 파일을 다시 선택하면 처음부터 비교해요.';
+
+/** The last results stay in this tab's memory, so opening one and coming back does not need the image again. */
+let lastSearch: Search | null = null;
+
 const formats = ['image/jpeg', 'image/png', 'image/webp'];
 
 async function compareCard(card: ScreenshotCard, reference: Float32Array, signal: AbortSignal) {
@@ -66,7 +74,7 @@ async function rankScreenshots(
   signal: AbortSignal,
   setResults: (results: Result[]) => void,
   setMessage: (message: string) => void
-) {
+): Promise<string> {
   let best: Result[] = [];
   let checked = 0;
   let skipped = 0;
@@ -85,10 +93,9 @@ async function rankScreenshots(
     }
   } catch (error) {
     if (signal.aborted || !best.length) throw error;
-    setMessage(`일부 화면을 불러오지 못해 ${checked}개까지만 비교했어요. 파일을 다시 선택하면 처음부터 비교해요.`);
-    return;
+    return `일부 화면을 불러오지 못해 ${checked}개까지만 비교했어요. 파일을 다시 선택하면 처음부터 비교해요.`;
   }
-  if (!signal.aborted) setMessage(resultMessage(best.length, skipped));
+  return resultMessage(best.length, skipped);
 }
 
 function isTextEntry(target: EventTarget | null) {
@@ -102,8 +109,8 @@ function isTextEntry(target: EventTarget | null) {
 export function SimilarScreenshots() {
   const client = useApolloClient();
   const current = useRef<AbortController | null>(null);
-  const [results, setResults] = useState<Result[]>([]);
-  const [message, setMessage] = useState('');
+  const [results, setResults] = useState<Result[]>(lastSearch?.results ?? []);
+  const [message, setMessage] = useState(lastSearch?.message ?? '');
   const [dragging, setDragging] = useState(false);
   const searchRef = useRef<(file: File) => Promise<void>>(async () => {});
   useEffect(() => () => current.current?.abort(), []);
@@ -124,6 +131,7 @@ export function SimilarScreenshots() {
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
+    lastSearch = null;
     setResults([]);
     if (!formats.includes(file.type) || file.size > 10 * 1024 * 1024) {
       setMessage('10MB 이하의 JPG, PNG, WebP 파일을 선택해 주세요.');
@@ -138,9 +146,19 @@ export function SimilarScreenshots() {
       return;
     }
     try {
-      await rankScreenshots(client, reference, signal, setResults, setMessage);
+      let ranked: Result[] = [];
+      const showResults = (next: Result[]) => {
+        ranked = next;
+        lastSearch = { results: next, message: UNFINISHED_MESSAGE };
+        setResults(next);
+      };
+      const finalMessage = await rankScreenshots(client, reference, signal, showResults, setMessage);
+      if (signal.aborted) return;
+      lastSearch = { results: ranked, message: finalMessage };
+      setMessage(finalMessage);
     } catch {
       if (!signal.aborted) {
+        lastSearch = null;
         setResults([]);
         setMessage('공개 화면을 불러오지 못했어요. 파일을 다시 선택해 주세요.');
       }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { layoutFeatures, similarity } from '../features/screenshots/layoutSimilarity';
 import { SimilarScreenshots } from '../features/screenshots/SimilarScreenshots';
@@ -169,5 +169,73 @@ it('keeps the screens already compared when a later page cannot be loaded', asyn
   });
   await screen.findByText(/1개까지만 비교했어요/);
   expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/screenshots/first']);
+  client.stop();
+});
+
+it('keeps the last results after opening one and coming back, and says when the comparison was cut short', async () => {
+  let releaseSecondPage = () => {};
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const id = operation.variables.after ? 'second' : 'first';
+          const respond = () => {
+            const product = { id: 'app', name: 'App', slug: 'app' };
+            observer.next({
+              data: {
+                visualScreenshots: {
+                  totalCount: 2,
+                  edges: [{ node: { id, title: id, imageUrl: '/' + id, product } }],
+                  pageInfo: { hasNextPage: id === 'first', endCursor: id },
+                },
+              },
+            });
+            observer.complete();
+          };
+          if (id === 'second') releaseSecondPage = respond;
+          else respond();
+        })
+    ),
+  });
+  vi.stubGlobal('fetch', async (url: string) => ({
+    ok: true,
+    blob: async () => new Blob(['screen'], { type: url === '/first' ? 'image/webp' : 'image/png' }),
+  }));
+  const open = () =>
+    render(
+      <ApolloProvider client={client}>
+        <SimilarScreenshots />
+      </ApolloProvider>
+    );
+  const choose = (type = 'image/png') =>
+    fireEvent.change(screen.getByLabelText('이미지 선택'), {
+      target: { files: [new File(['ref'], 'ref', { type })] },
+    });
+  const resultPaths = () => screen.queryAllByRole('link').map(link => link.getAttribute('href'));
+
+  const interrupted = open();
+  choose();
+  await screen.findByRole('link');
+  interrupted.unmount();
+  const resumed = open();
+  expect(resultPaths()).toEqual(['/screenshots/first']);
+  expect(screen.getByRole('status').textContent).toContain('비교가 끝나기 전에 나가서');
+
+  choose();
+  await screen.findByRole('link');
+  await act(async () => releaseSecondPage());
+  await screen.findByText(/순서로 2개/);
+  resumed.unmount();
+  const finished = open();
+  expect(resultPaths()).toEqual(['/screenshots/second', '/screenshots/first']);
+  expect(screen.getByRole('status').textContent).toContain('순서로 2개');
+
+  choose('image/gif');
+  await screen.findByText(/10MB 이하/);
+  expect(resultPaths()).toEqual([]);
+  finished.unmount();
+  open();
+  expect(resultPaths()).toEqual([]);
   client.stop();
 });
