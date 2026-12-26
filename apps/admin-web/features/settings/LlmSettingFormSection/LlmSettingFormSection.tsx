@@ -179,7 +179,9 @@ function LlmSettingForm({
 }) {
   const [updateLlmSetting, { loading: isUpdating }] = useMutation(UpdateLlmSettingOnLlmSettingFormSectionDocument);
 
-  const defaults = resolveLlmFormDefaults(currentSetting);
+  // Saving compares with what this form opened with; the cached setting can change while the admin is editing.
+  const [openedSetting] = useState(currentSetting);
+  const defaults = resolveLlmFormDefaults(openedSetting);
   const [endpoint, setEndpoint] = useState(defaults.endpoint);
   const [apiKey, setApiKey] = useState('');
   const [clearApiKey, setClearApiKey] = useState(false);
@@ -223,7 +225,13 @@ function LlmSettingForm({
     }
 
     // A save that would drop a stored key waits until the admin has seen which key goes and why.
-    const removals = findKeyRemovals({ currentSetting, endpoint, apiKey, clearApiKey, clearBraveApiKey });
+    const removals = findKeyRemovals({
+      currentSetting: openedSetting,
+      endpoint,
+      apiKey,
+      clearApiKey,
+      clearBraveApiKey,
+    });
     if (removals.length > 0) {
       setPendingRemovals(removals);
       return;
@@ -235,13 +243,16 @@ function LlmSettingForm({
     try {
       const resolvedApiKey = clearApiKey ? '' : apiKey.trim() || undefined;
       const resolvedBraveApiKey = clearBraveApiKey ? '' : braveApiKey.trim() || undefined;
+      const nextEndpoint = endpoint.trim();
+      const nextModel = model.trim();
+      const nextThinkingLevel = thinkingLevel.trim();
       await updateLlmSetting({
         variables: {
-          endpoint: endpoint.trim() || undefined,
-          apiKey: resolvedApiKey,
-          model: model.trim() || undefined,
-          thinkingLevel: thinkingLevel.trim(),
-          braveApiKey: resolvedBraveApiKey,
+          ...(nextEndpoint && nextEndpoint !== defaults.endpoint && { endpoint: nextEndpoint }),
+          ...(resolvedApiKey !== undefined && { apiKey: resolvedApiKey }),
+          ...(nextModel && nextModel !== defaults.model && { model: nextModel }),
+          ...(nextThinkingLevel !== defaults.thinkingLevel && { thinkingLevel: nextThinkingLevel }),
+          ...(resolvedBraveApiKey !== undefined && { braveApiKey: resolvedBraveApiKey }),
         },
       });
 

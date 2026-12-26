@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslationReview';
@@ -231,13 +231,86 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       }
     );
 
+    it.each([
+      ['추론 강도', 'high', { thinkingLevel: 'high' }],
+      ['기본 모델', 'openai/gpt-4o-mini', { model: 'openai/gpt-4o-mini' }],
+      ['API 엔드포인트 URL', 'https://openrouter.ai/api/v1/', { endpoint: 'https://openrouter.ai/api/v1/' }],
+      ['API 키', 'fixture-new-key', { apiKey: 'fixture-new-key' }],
+      ['Brave Search 키', 'fixture-search-key', { braveApiKey: 'fixture-search-key' }],
+    ])('%s만 바꾸면 그 항목만 보낸다', async (label, value, expected) => {
+      const { client, saved } = renderLlmSetting();
+      fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toEqual(expected);
+      client.stop();
+    });
+
+    it('추론 강도를 비우면 모델 기본값으로 되돌리는 빈 값을 보낸다', async () => {
+      const saved: Record<string, unknown>[] = [];
+      const setting = { ...llmSetting, thinkingLevel: 'high' };
+      const { client } = clientReplyingData((name, variables) => {
+        if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting: setting };
+        saved.push(variables);
+        return { updateLlmSetting: setting };
+      });
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      fireEvent.change(await screen.findByLabelText('추론 강도'), { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(saved).toEqual([{ thinkingLevel: '' }]));
+      client.stop();
+    });
+
+    it('화면을 연 뒤 캐시의 설정이 바뀌어도 직접 바꾸지 않은 항목은 보내지 않는다', async () => {
+      const { client, saved } = renderLlmSetting();
+      const thinkingLevel = await screen.findByLabelText('추론 강도');
+      act(() => {
+        client.cache.modify({
+          id: client.cache.identify(llmSetting),
+          fields: { endpoint: () => 'https://custom.example/v1', model: () => 'custom/model' },
+        });
+      });
+      fireEvent.change(thinkingLevel, { target: { value: 'high' } });
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(saved).toEqual([{ thinkingLevel: 'high' }]));
+      client.stop();
+    });
+
+    it('저장한 값을 다시 처음 값으로 돌려도 바꾼 항목으로 보낸다', async () => {
+      let current = llmSetting;
+      const saved: Record<string, unknown>[] = [];
+      const { client } = clientReplyingData((name, variables) => {
+        if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting: current };
+        saved.push(variables);
+        current = { ...current, ...variables, updatedAt: `2026-12-0${saved.length + 1}T00:00:00.000Z` };
+        return { updateLlmSetting: current };
+      });
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      for (const [index, model] of ['openai/gpt-4o-mini', llmSetting.model].entries()) {
+        fireEvent.change(await screen.findByLabelText('기본 모델'), { target: { value: model } });
+        fireEvent.click(screen.getByRole('button', { name: '저장' }));
+        await waitFor(() => expect(saved).toHaveLength(index + 1));
+        await waitFor(() => expect(blocksLeaving()).toBe(false));
+      }
+      expect(saved).toEqual([{ model: 'openai/gpt-4o-mini' }, { model: llmSetting.model }]);
+      client.stop();
+    });
+
     it('바꾼 설정이 있을 때만 떠나기 전에 확인하고, 저장한 뒤에는 묻지 않는다', async () => {
       let current = llmSetting;
       const saved: Record<string, unknown>[] = [];
       const { client } = clientReplyingData((name, variables) => {
         if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting: current };
         saved.push(variables);
-        current = { ...llmSetting, model: variables['model'] as string };
+        current = { ...llmSetting, ...variables };
         return { updateLlmSetting: current };
       });
       render(
