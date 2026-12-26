@@ -4,6 +4,7 @@ import { Metadata } from 'next';
 import { cache, Suspense } from 'react';
 import { DetailPageSkeleton } from '../../../features/detail/DetailPageSkeleton';
 import { FlowDetail } from '../../../features/flows';
+import { NOT_FOUND_METADATA } from '../../pageMetadata';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const flow = await getFlow(id);
 
   if (!flow) {
-    return {};
+    return NOT_FOUND_METADATA;
   }
 
   return {

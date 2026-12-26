@@ -38,6 +38,12 @@ it('화면 유형을 고른 주소의 제목에는 화면 유형의 한국어 �
   expect(await generateMetadata({ searchParams: Promise.resolve({ screenType: '없는 유형' }) })).toEqual({});
 });
 
-it('없는 주소의 탭 제목은 홈이 아니라 찾을 수 없음을 알린다', () => {
-  expect(notFound.metadata.title).toBe('페이지를 찾을 수 없어요 — 다른 Visual');
+it('없는 주소는 찾을 수 없음을 알리고 홈의 공유 정보와 대표 주소를 물려받지 않는다', () => {
+  expect(notFound.metadata).toEqual({
+    title: '페이지를 찾을 수 없어요 — 다른 Visual',
+    description: null,
+    alternates: null,
+    openGraph: null,
+    twitter: null,
+  });
 });

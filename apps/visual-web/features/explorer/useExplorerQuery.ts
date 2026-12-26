@@ -255,7 +255,10 @@ export function useExplorerQuery<TNode, TCard>(
   const buildUrl = (next: BuildUrlNext) =>
     buildExplorerUrl(options.basePath, filters, options.secondaryParamKey, next, elementParamKey);
 
-  const navigateTo = (next: BuildUrlNext) => navigate(buildUrl(next));
+  const navigateTo = (next: BuildUrlNext) => {
+    clearSuggestions();
+    navigate(buildUrl({ q: searchInput.trim().length > 0 ? searchInput : null, ...next }));
+  };
 
   const handleSearchInputChange = (value: string) => {
     setSearchInput(value);
@@ -266,8 +269,7 @@ export function useExplorerQuery<TNode, TCard>(
 
   const onSearchSubmit: ExplorerBaseState<TCard>['onSearchSubmit'] = event => {
     event.preventDefault();
-    clearSuggestions();
-    navigate(buildUrl({ q: searchInput.trim().length > 0 ? searchInput : null }));
+    navigateTo({});
   };
 
   const onSuggestionSelect = (selected: ProductSuggestion) => {
@@ -334,10 +336,7 @@ export function useExplorerQuery<TNode, TCard>(
     onToScreenTypeChange: (value: string) => navigateTo({ toScreenType: value || null }),
     onElementChange: (value: string) => navigateTo({ element: value.length > 0 ? value : null }),
     onClearFilters,
-    onProductClear: () => {
-      clearSuggestions();
-      navigateTo({ product: null });
-    },
+    onProductClear: () => navigateTo({ product: null }),
     retry,
     pagination: {
       ...buildPageNavigation(options.basePath, searchParams, hasNextPage ? endCursor : null),

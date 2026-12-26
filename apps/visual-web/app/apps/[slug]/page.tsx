@@ -5,6 +5,7 @@ import { cache, Suspense } from 'react';
 import { AppDetail } from '../../../features/apps';
 import { DetailPageSkeleton } from '../../../features/detail/DetailPageSkeleton';
 import { visualContainerClassName } from '../../../features/layout/visualContainer';
+import { NOT_FOUND_METADATA } from '../../pageMetadata';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const app = await getApp(slug);
 
   if (!app) {
-    return {};
+    return NOT_FOUND_METADATA;
   }
 
   return {

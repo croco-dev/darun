@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { Children, isValidElement } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AppPage, { generateMetadata as appMetadata } from '../app/apps/[slug]/page';
+import ComparisonPage, { generateMetadata as comparisonMetadata } from '../app/comparisons/[id]/page';
 import FlowPage, { generateMetadata as flowMetadata } from '../app/flows/[id]/page';
 import GuidePage, { generateMetadata as guideMetadata } from '../app/guides/[slug]/page';
 import ScreenshotPage, { generateMetadata as screenshotMetadata } from '../app/screenshots/[id]/page';
@@ -88,14 +89,27 @@ it('자료집 공유 카드는 현재 공개 목록의 첫 화면과 소개를 �
 });
 it('존재하지 않는 상세는 404이고 조회 장애를 404로 숨기지 않는다', async () => {
   query.mockResolvedValue({
-    data: { visualScreenshot: null, visualFlow: null, visualGuide: null, productBySlug: null },
+    data: {
+      visualScreenshot: null,
+      visualFlow: null,
+      visualGuide: null,
+      productBySlug: null,
+      visualScreenshotComparison: null,
+    },
   });
   const params = Promise.resolve({ id: 'missing', slug: 'missing' });
-  for (const page of [ScreenshotPage, FlowPage, GuidePage, AppPage])
-    await expect(page({ params })).rejects.toThrow('NOT_FOUND');
-  for (const metadata of [screenshotMetadata, flowMetadata, guideMetadata, appMetadata])
-    expect(await metadata({ params })).toEqual({});
+  const pages = [ScreenshotPage, FlowPage, GuidePage, AppPage, ComparisonPage];
+  const metadataReaders = [screenshotMetadata, flowMetadata, guideMetadata, appMetadata, comparisonMetadata];
+  for (const page of pages) await expect(page({ params })).rejects.toThrow('NOT_FOUND');
+  for (const metadata of metadataReaders)
+    expect(await metadata({ params })).toEqual({
+      title: '페이지를 찾을 수 없어요 — 다른 Visual',
+      description: null,
+      alternates: null,
+      openGraph: null,
+      twitter: null,
+    });
   query.mockRejectedValue(new Error('합성 서버 조회 실패'));
-  for (const page of [ScreenshotPage, FlowPage, GuidePage, AppPage])
-    await expect(page({ params })).rejects.toThrow('합성 서버 조회 실패');
+  for (const read of [...pages, ...metadataReaders])
+    await expect(read({ params })).rejects.toThrow('합성 서버 조회 실패');
 });

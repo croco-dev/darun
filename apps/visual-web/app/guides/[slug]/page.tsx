@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { visualContainerClassName } from '../../../features/layout/visualContainer';
 import { ScreenshotImage } from '../../../features/screenshots/ScreenshotImage';
+import { NOT_FOUND_METADATA } from '../../pageMetadata';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -22,7 +23,7 @@ const read = cache(async (slug: string) => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const guide = await read(slug);
-  if (!guide) return {};
+  if (!guide) return NOT_FOUND_METADATA;
 
   const title = `${guide.title} — 다른 Visual`;
   const description = guide.introduction;

@@ -190,7 +190,7 @@ export function ProductSearchSuggest({
   if (!isOpen) return null;
 
   return (
-    <div ref={containerRef} className="relative z-30 mt-2 lg:absolute lg:top-full lg:right-0 lg:left-0">
+    <div ref={containerRef} className="absolute top-full right-0 left-0 z-30 mt-2">
       {hasResults ? (
         <ul
           id={listboxId}
