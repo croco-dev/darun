@@ -320,8 +320,12 @@ test('the mobile switch sheet covers the back-to-top button until it closes', as
   });
   await page.goto('/ko/compare/linked-editor/linked-workspace');
   const backToTop = page.getByRole('button', { name: '맨 위로' });
-  await page.evaluate(() => window.scrollTo(0, 450));
-  await expect(backToTop).toBeVisible();
+  // The button appears on a scroll, which counts only once the page has hydrated.
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => window.scrollTo(0, 450));
+    await expect(backToTop).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   const buttonCenter = await backToTop.evaluate(button => {
     const { x, y, width, height } = button.getBoundingClientRect();
     return { x: x + width / 2, y: y + height / 2 };
