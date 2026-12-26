@@ -539,6 +539,40 @@ export function buildHomeMarkdown(params: {
   return lines.join('\n');
 }
 
+type AboutSection = { title: string; description: string };
+
+export function buildAboutMarkdown({
+  locale,
+  title,
+  subtitle,
+  sections,
+  contact,
+}: {
+  locale: PublicLocale;
+  title: string;
+  subtitle: string;
+  sections: readonly AboutSection[];
+  contact: AboutSection & { link: { title: string; url: string } };
+}): string {
+  const lines = [
+    `# ${markdownText(title)}`,
+    '',
+    `Canonical URL: ${absolutePublicUrl(locale, '/about')}`,
+    '',
+    markdownText(subtitle),
+  ];
+  for (const section of [...sections, contact]) {
+    lines.push('', `## ${markdownText(section.title)}`, '', markdownText(section.description));
+  }
+  lines.push(
+    '',
+    externalMarkdownLink(contact.link.url, contact.link.title) ?? '',
+    '',
+    `- [${locale === 'ko' ? '홈으로 가기' : 'Home'}](${absolutePublicUrl(locale, '')})`
+  );
+  return lines.join('\n');
+}
+
 type MarkdownAlternative = {
   name: string;
   slug: string;

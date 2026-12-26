@@ -1,6 +1,7 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
 import { productMentionHref } from '@darun/magazines-shell/mentions';
+import { SUBMIT_FORM_URL } from '@darun/ui-layout';
 import MarkdownIt from 'markdown-it';
 import { createTranslator } from 'next-intl';
 import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
@@ -40,9 +41,9 @@ vi.mock('next-intl/server', () => ({
     namespace,
   }: {
     locale: string;
-    namespace: 'Magazine.info' | 'Magazine.index' | 'Ranking.recent' | 'DiscontinuationNotice';
+    namespace: 'About' | 'Magazine.info' | 'Magazine.index' | 'Ranking.recent' | 'DiscontinuationNotice';
   }) => {
-    if (namespace === 'Ranking.recent' || namespace === 'DiscontinuationNotice') {
+    if (namespace === 'About' || namespace === 'Ranking.recent' || namespace === 'DiscontinuationNotice') {
       return createTranslator({ locale, messages: locale === 'en' ? en : ko, namespace });
     }
     const messages = (locale === 'en' ? en : ko).Magazine;
@@ -760,6 +761,24 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       expect([...head.headers]).toEqual([...get.headers]);
       expect(await head.text()).toBe('');
     });
+  });
+
+  it.each([
+    ['ko', ko],
+    ['en', en],
+  ] as const)('%s 소개 문서는 화면의 네 절과 운영 주체, 문의 링크를 같은 문구로 담는다', async (locale, { About }) => {
+    const response = await GET(...request([locale, 'about']));
+    expect(response.status).toBe(200);
+    const rendered = new MarkdownIt().render(await response.text());
+    const escapeHtml = new MarkdownIt().utils.escapeHtml;
+
+    expect(rendered).toContain(`<h1>${escapeHtml(About.title)}</h1>`);
+    expect(rendered).toContain(`<p>${escapeHtml(About.subtitle)}</p>`);
+    for (const { title, description } of [...Object.values(About.sections), About.contact]) {
+      expect(rendered).toContain(`<h2>${escapeHtml(title)}</h2>\n<p>${escapeHtml(description)}</p>`);
+    }
+    expect(rendered).toContain(`<a href="${SUBMIT_FORM_URL}">${escapeHtml(About.contact.link)}</a>`);
+    expect(rendered).not.toMatch(/[{}]|&lt;/);
   });
 
   it.each([

@@ -2,6 +2,7 @@ import { Breadcrumb, ContentArea, ExternalLink, focusRingClassName, PageHeading 
 import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { ABOUT_SECTION_IDS } from '../../../lib/about';
 import { JsonLd } from '../../../lib/seo/json-ld';
 import { buildShareMetadata, getSiteName } from '../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../lib/seo/url';
@@ -33,8 +34,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ...buildShareMetadata({ locale: currentLocale, title, description, url: alternates.canonical }),
   };
 }
-
-const SECTION_IDS = ['platform', 'architecture', 'neutrality', 'sources'] as const;
 
 export default async function AboutPage({ params }: Props) {
   const { locale } = await params;
@@ -100,7 +99,7 @@ export default async function AboutPage({ params }: Props) {
           <PageHeading title={t('title')} subtitle={t('subtitle')} />
 
           <div className="flex max-w-3xl flex-col gap-10">
-            {SECTION_IDS.map(id => (
+            {ABOUT_SECTION_IDS.map(id => (
               <section key={id} aria-labelledby={`about-${id}`} className="flex flex-col gap-3">
                 <h2 id={`about-${id}`} className="text-xl font-bold tracking-tight text-foreground break-keep">
                   {t(`sections.${id}.title`)}
