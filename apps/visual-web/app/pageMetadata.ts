@@ -21,3 +21,12 @@ export function buildPageMetadata({
     openGraph: { siteName: SITE_NAME, url: path, title, description },
   };
 }
+
+/** Next drops an inherited field only when it is null; leaving one out keeps the layout's home value. */
+export const NOT_FOUND_METADATA: Metadata = {
+  title: '페이지를 찾을 수 없어요 — 다른 Visual',
+  description: null,
+  alternates: null,
+  openGraph: null,
+  twitter: null,
+};

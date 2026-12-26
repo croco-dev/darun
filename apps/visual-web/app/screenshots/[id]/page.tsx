@@ -3,6 +3,7 @@ import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { cache } from 'react';
 import { ScreenshotDetail } from '../../../features/screenshots';
+import { NOT_FOUND_METADATA } from '../../pageMetadata';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const screenshot = await getScreenshot(id);
 
   if (!screenshot) {
-    return {};
+    return NOT_FOUND_METADATA;
   }
 
   const title = `${screenshot.title ?? screenshot.imageAlt} — ${screenshot.product.name}`;

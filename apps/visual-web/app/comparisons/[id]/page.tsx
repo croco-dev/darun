@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { visualContainerClassName } from '../../../features/layout/visualContainer';
 import { ComparisonScreens } from '../../../features/screenshots/ScreenshotComparisons';
-import { buildPageMetadata } from '../../pageMetadata';
+import { buildPageMetadata, NOT_FOUND_METADATA } from '../../pageMetadata';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -23,7 +23,7 @@ const read = cache(async (id: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const comparison = await read((await params).id);
-  if (!comparison) return {};
+  if (!comparison) return NOT_FOUND_METADATA;
   return buildPageMetadata({
     title: `${comparison.title} — 다른 Visual`,
     description: comparison.purpose,
