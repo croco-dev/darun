@@ -4,8 +4,8 @@ import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
 import { linkButtonClassName } from '../../../../lib/linkButtonClassName';
-import { buildShareMetadata } from '../../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
+import { buildListPageMetadata, SITE_COPY } from '../../../../lib/seo/metadata';
+import { normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RefreshPageButton } from '../../RefreshPageButton';
 
@@ -33,13 +33,12 @@ type Props = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: Props) {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'featureReleases' });
-  const title = t('title');
-  const alternates = buildAlternates({ locale, pathname: '/recent/releases' });
-  return {
-    title,
-    alternates,
-    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t('title'),
+    description: SITE_COPY[locale].releasesDescription,
+    pathname: '/recent/releases',
+  });
 }
 
 export default async function FeatureReleasesPage({

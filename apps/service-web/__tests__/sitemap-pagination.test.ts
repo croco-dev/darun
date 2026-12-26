@@ -8,6 +8,15 @@ import { GET as getPartition } from '../app/sitemap/[id]/route';
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('../app/getServerClient', () => ({ getClient: () => ({ query }) }));
 
+const emptyLists = {
+  publicProductCategories: [],
+  recentProductsPage: { products: [] },
+  recentFeatureReleases: { items: [] },
+  productActionLinks: { links: [] },
+  publicFeatureCriteria: [],
+  productsWithFreeExport: { products: [] },
+};
+
 let products: SitemapProduct[];
 beforeEach(() => {
   products = Array.from({ length: 5001 }, (_, i) => ({
@@ -17,6 +26,7 @@ beforeEach(() => {
   }));
   query.mockReset();
   query.mockImplementation(async ({ query: document, variables }) => {
+    if (document.definitions[0].name.value === 'ListPagesForSitemap') return { data: emptyLists };
     if (document.definitions[0].name.value === 'PublishedMagazinesForSitemap')
       return {
         data: {
@@ -219,6 +229,7 @@ describe('sitemap cursor partitions', () => {
           }
         : {
             data: {
+              ...emptyLists,
               categories: [],
               publishedMagazines: {
                 edges: [],
@@ -259,6 +270,31 @@ describe('sitemap cursor partitions', () => {
     });
     expect(response.status).toBe(404);
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('lists the browsing pages that have something to show in both languages', async () => {
+    const original = query.getMockImplementation()!;
+    let lists: () => object = () => ({
+      ...emptyLists,
+      publicProductCategories: [{ id: 'c1' }],
+      recentProductsPage: { products: [{ id: 'p1' }] },
+      productsWithFreeExport: { products: [{ id: 'p1' }] },
+    });
+    query.mockImplementation(async args =>
+      args.query.definitions[0].name.value === 'ListPagesForSitemap' ? { data: lists() } : original(args)
+    );
+    const paths = (await getSitemapPartition('static~0')).map(({ url }) => new URL(url).pathname);
+    for (const path of ['/categories', '/recent', '/feature-discovery']) {
+      for (const locale of ['ko', 'en']) expect(paths.filter(entry => entry === `/${locale}${path}`)).toHaveLength(1);
+    }
+    for (const path of ['/recent/releases', '/actions', '/search/product', '/magazines']) {
+      expect(paths).not.toContain(`/ko${path}`);
+    }
+
+    lists = () => {
+      throw new Error('list pages unavailable');
+    };
+    await expect(getSitemapPartition('static~0')).rejects.toThrow('list pages unavailable');
   });
 
   it('escapes XML at the actual partition serializer boundary', () => {

@@ -6,17 +6,20 @@ import { join } from 'node:path';
 import * as aboutPage from '../app/[locale]/about/page';
 import * as actionsPage from '../app/[locale]/actions/page';
 import * as categoriesPage from '../app/[locale]/categories/page';
+import * as comparePage from '../app/[locale]/compare/[slug1]/[slug2]/page';
 import * as featureDiscoveryPage from '../app/[locale]/feature-discovery/page';
 import * as fileFormatsPage from '../app/[locale]/file-formats/page';
 import * as goalPage from '../app/[locale]/goals/[goal]/page';
 import * as magazinesPage from '../app/[locale]/magazines/page';
+import * as alternativesPage from '../app/[locale]/products/[slug]/alternatives/page';
 import * as rankingPage from '../app/[locale]/ranking/page';
 import * as rankingRecentPage from '../app/[locale]/ranking/recent/page';
 import * as recentPage from '../app/[locale]/recent/page';
 import * as recentReleasesPage from '../app/[locale]/recent/releases/page';
 import * as searchProductPage from '../app/[locale]/search/product/page';
 import * as workExamplesPage from '../app/[locale]/work-examples/page';
-import { defaultShareImages } from '../lib/seo/metadata';
+import { getClient } from '../app/getServerClient';
+import { defaultShareImages, SITE_COPY } from '../lib/seo/metadata';
 import ko from '../messages/ko.json';
 
 vi.mock('../app/getServerClient', () => ({ getClient: vi.fn() }));
@@ -55,6 +58,38 @@ describe('공유 미리보기', () => {
     }
     expect(metadata.openGraph?.siteName).toBe('다른(darun)');
   });
+
+  it.each(pages.filter(([path]) => path !== 'about'))(
+    '%s 화면의 제목에 사이트 이름이, 설명에 그 화면의 내용이 나온다',
+    async (_path, page, params) => {
+      const metadata = await page.generateMetadata({ params: Promise.resolve({ locale: 'ko', ...params }) } as never);
+      expect(metadata.title).toMatch(/ - 다른$/);
+      expect(metadata.description).toBeTruthy();
+      expect(metadata.description).not.toBe(SITE_COPY.ko.description);
+      expect(metadata.openGraph?.description).toBe(metadata.description);
+    }
+  );
+
+  it.each(['노션', 'Google 캘린더', 'Notion (노션)', 'GitHub'])(
+    '‘%s’ 뒤에 받침에 따라 틀릴 수 있는 조사를 붙이지 않는다',
+    async name => {
+      vi.mocked(getClient).mockReturnValue({
+        query: async () => ({
+          data: { product1: { name }, product2: { name }, productBySlug: { name, alternativeDetails: [{}] } },
+        }),
+      } as unknown as ReturnType<typeof getClient>);
+      const params = Promise.resolve({ locale: 'ko', slug: 'one', slug1: 'one', slug2: 'two' });
+      const metadata = await Promise.all([
+        comparePage.generateMetadata({ params }),
+        alternativesPage.generateMetadata({ params, searchParams: Promise.resolve({}) }),
+        searchProductPage.generateMetadata({ params, searchParams: Promise.resolve({ query: name }) }),
+      ]);
+      for (const { description } of metadata) {
+        expect(description).toContain(name);
+        expect(description?.split(name).slice(1).join('\n')).not.toMatch(/^’?(과|와|을|를|은|는|이|가)( |$)/m);
+      }
+    }
+  );
 
   it.each(['ko', 'en'] as const)('%s 기본 공유 이미지를 사이트가 직접 제공한다', locale => {
     const [{ url, width, height }] = defaultShareImages(locale);

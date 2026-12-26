@@ -106,6 +106,32 @@ describe('ProductTableOfContent', () => {
     expect(screen.getByRole('link', { current: 'location' }).textContent).toBe('Overview');
   });
 
+  it('brings the current section name into view without scrolling the page', () => {
+    renderToc();
+    const navigation = screen.getByRole('navigation');
+    vi.spyOn(navigation, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 69, 390, 52));
+    const scrollTo = vi.fn();
+    Object.assign(navigation, { scrollTo, scrollLeft: 10 });
+    const place = (name: string, left: number, width: number) =>
+      vi
+        .spyOn(screen.getByRole('link', { name }), 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(left, 0, width));
+    place('Gallery', 100, 80);
+    place('Features', 428, 147);
+
+    setSectionTop('screenshot', 20);
+    scroll();
+    expect(scrollTo).not.toHaveBeenCalled();
+    setSectionTop('features', 20);
+    scroll();
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: 10 + 428 + 147 - 390 });
+
+    place('Gallery', -60, 80);
+    setSectionTop('features', 1600);
+    scroll();
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 10 - 60 });
+  });
+
   it('marks a short final section that cannot reach the header at the bottom', () => {
     setSectionTop('screenshot', 20);
     setSectionTop('features', 360);

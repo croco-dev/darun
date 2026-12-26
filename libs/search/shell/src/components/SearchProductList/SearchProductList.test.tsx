@@ -159,7 +159,67 @@ describe('SearchProductList', () => {
 
     const searchCard = container.querySelector('[data-source="search"]');
     expect(searchCard).not.toBeNull();
-    expect(useQuery).not.toHaveBeenCalled();
+    expect(useQuery).not.toHaveBeenCalledWith(CompactTrendingPreviewForSearchProductListDocument, expect.anything());
+  });
+
+  const searchResult = (coverImageUrl?: string) => ({
+    id: '1',
+    slug: 'notion',
+    name: 'Notion',
+    logoUrl: '/logo.png',
+    summary: 'All-in-one workspace',
+    tags: [],
+    coverScreenshot: coverImageUrl ? { id: 's1', imageUrl: coverImageUrl, imageAlt: 'Editor' } : null,
+    match: null,
+  });
+  const renderResults = (query: string) =>
+    act(() => {
+      root?.render(
+        <ApolloProvider client={client}>
+          <SearchProductList query={query} />
+        </ApolloProvider>
+      );
+    });
+  const categoryLink = () => container.querySelector<HTMLAnchorElement>('a[href="/ko/categories/collaboration"]');
+
+  it.each(['협업툴', ' collaboration '])('links the category that %s names above its results', query => {
+    vi.mocked(useSearchProductList).mockReturnValue([searchResult()]);
+    renderResults(query);
+    expect(container.querySelector('[data-source="search"]')).not.toBeNull();
+    const link = categoryLink()!;
+    link.addEventListener('click', click => click.preventDefault(), { once: true });
+    act(() => link.click());
+    expect(mockedMethods(posthog).capture).toHaveBeenCalledExactlyOnceWith('category_chip_clicked', {
+      categorySlug: 'collaboration',
+      source: 'search-results',
+    });
+  });
+
+  it('keeps the results without a category link when the query names none or the categories cannot be read', () => {
+    vi.mocked(useSearchProductList).mockReturnValue([searchResult()]);
+    renderResults('notion');
+    expect(categoryLink()).toBeNull();
+
+    vi.mocked(useQuery).mockReturnValueOnce({
+      loading: false,
+      error: new Error('categories unavailable'),
+      data: undefined,
+    } as unknown as ReturnType<typeof useQuery>);
+    renderResults('협업툴');
+    expect(categoryLink()).toBeNull();
+    expect(container.querySelector('[data-source="search"]')).not.toBeNull();
+  });
+
+  it('offers the screenshot view only when a result has a screenshot to show', () => {
+    vi.mocked(useSearchProductList).mockReturnValue([searchResult()]);
+    renderResults('git');
+    expect(container.querySelector('button[aria-pressed]')).toBeNull();
+
+    vi.mocked(useSearchProductList).mockReturnValue([searchResult(), { ...searchResult('/cover.png'), id: '2' }]);
+    renderResults('github');
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!.click());
+    expect(container.querySelector('img[alt="Editor"]')).not.toBeNull();
+    expect(container.textContent).toContain('list.noCoverScreenshot');
   });
 
   it('leads from an empty search to categories and popular services', () => {

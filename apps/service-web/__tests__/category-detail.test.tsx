@@ -102,6 +102,12 @@ describe('공개 카테고리 상세의 실행 스키마 계약', () => {
                 edges: [],
                 pageInfo: { hasNextPage: false, endCursor: null },
               }),
+              publicProductCategories: () => categories,
+              recentProductsPage: () => ({ products: [], nextCursor: null }),
+              recentFeatureReleases: () => ({ items: [] }),
+              productActionLinks: () => ({ links: [], nextAfter: null }),
+              publicFeatureCriteria: () => [],
+              productsWithFreeExport: () => ({ products: [], nextAfter: null }),
             },
           }),
         })

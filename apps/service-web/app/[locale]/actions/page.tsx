@@ -12,8 +12,8 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
 import { linkButtonClassName } from '../../../lib/linkButtonClassName';
-import { buildShareMetadata } from '../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
+import { buildListPageMetadata, SITE_COPY } from '../../../lib/seo/metadata';
+import { normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
 import { productActionLinks } from './query';
@@ -28,13 +28,12 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'ActionDiscovery' });
-  const title = t('title');
-  const alternates = buildAlternates({ locale, pathname: '/actions' });
-  return {
-    title,
-    alternates,
-    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t('title'),
+    description: SITE_COPY[locale].actionsDescription,
+    pathname: '/actions',
+  });
 }
 
 export default async function ActionDiscoveryPage({ params, searchParams }: Props) {

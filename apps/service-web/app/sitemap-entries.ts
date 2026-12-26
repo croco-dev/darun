@@ -25,6 +25,8 @@ export type SitemapDeps = {
   fetchProducts: () => Promise<SitemapProduct[]>;
   fetchCategories: () => Promise<SitemapCategory[]>;
   fetchMagazines: () => Promise<SitemapMagazine[]>;
+  /** Paths of the browsing lists that have something to show. */
+  fetchListPaths?: () => Promise<string[]>;
   includeFixedRoutes?: boolean;
 };
 
@@ -35,10 +37,11 @@ function parseDate(val?: string | Date | null): Date | undefined {
 }
 
 export async function buildSitemapEntries(deps: SitemapDeps): Promise<MetadataRoute.Sitemap> {
-  const [products, categories, magazines] = await Promise.all([
+  const [products, categories, magazines, listPaths] = await Promise.all([
     deps.fetchProducts(),
     deps.fetchCategories(),
     deps.fetchMagazines(),
+    deps.fetchListPaths?.() ?? [],
   ]);
 
   const entries: MetadataRoute.Sitemap = [];
@@ -72,6 +75,11 @@ export async function buildSitemapEntries(deps: SitemapDeps): Promise<MetadataRo
     addEntry('en', '/ranking/recent', { changeFrequency: 'daily', priority: 0.8 });
     addEntry('ko', '/about', { changeFrequency: 'monthly', priority: 0.5 });
     addEntry('en', '/about', { changeFrequency: 'monthly', priority: 0.5 });
+  }
+
+  for (const path of listPaths) {
+    addEntry('ko', path, { changeFrequency: 'daily', priority: 0.7 });
+    addEntry('en', path, { changeFrequency: 'daily', priority: 0.7 });
   }
 
   // 3. Categories (ko, en)

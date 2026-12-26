@@ -14,8 +14,8 @@ import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
 import { linkButtonClassName } from '../../../lib/linkButtonClassName';
-import { buildShareMetadata } from '../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
+import { buildListPageMetadata } from '../../../lib/seo/metadata';
+import { normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
 
@@ -51,15 +51,12 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'WorkExamples' });
-  const title = t('title');
-  const description = t('intro');
-  const alternates = buildAlternates({ locale, pathname });
-  return {
-    title,
-    description,
-    alternates,
-    ...buildShareMetadata({ locale, title, description, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t('title'),
+    description: t('intro'),
+    pathname,
+  });
 }
 
 export default async function WorkExamplesPage({ params, searchParams }: Props) {

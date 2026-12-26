@@ -585,8 +585,8 @@
       "officialLabel": "{name} 공식 사이트 (새 창에서 열림)",
       "switch": "다른 서비스로 바꾸기",
       "switchList": "{name} 대신 비교할 서비스",
-      "unavailable": "공식 사이트, 등록된 기능, 바꿔 볼 서비스를 불러오지 못했습니다.",
-      "detailsUnavailable": "공식 사이트와 등록된 기능을 불러오지 못했습니다."
+      "unavailable": "공식 사이트, 어울리는 경우, 아쉬운 점, 등록된 기능, 바꿔 볼 서비스를 불러오지 못했습니다.",
+      "detailsUnavailable": "공식 사이트, 어울리는 경우, 아쉬운 점, 등록된 기능을 불러오지 못했습니다."
     },
     "alternatives": {
       "unavailable": "다른 비교 상대를 불러오지 못했습니다."

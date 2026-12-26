@@ -348,7 +348,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   it('does not request suggestions for a nonempty main result', async () => {
     await render(1, 'shtus');
     expect(container.textContent).toContain('Orbit');
-    expect(requests.map(request => request.name)).toEqual([search]);
+    expect(requests.map(request => request.name)).toEqual([search, categories]);
   });
 
   function correctionLink() {

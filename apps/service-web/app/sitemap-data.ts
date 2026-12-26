@@ -1,5 +1,6 @@
 import { gql } from '@apollo/client';
 import { MetadataRoute } from 'next';
+import { graphql } from '../../../libs/__generated__/gql';
 import { collectMagazinePages, type MagazinePage } from '../lib/magazines/collect-pages';
 import { getClient } from './getServerClient';
 import {
@@ -56,6 +57,37 @@ const publishedMagazinesQuery = gql`
   }
 `;
 
+const listPagesQuery = graphql(`
+  query ListPagesForSitemap {
+    publicProductCategories {
+      id
+    }
+    recentProductsPage(first: 1) {
+      products {
+        id
+      }
+    }
+    recentFeatureReleases {
+      items {
+        featureId
+      }
+    }
+    productActionLinks(role: documentation, first: 1) {
+      links {
+        id
+      }
+    }
+    publicFeatureCriteria {
+      id
+    }
+    productsWithFreeExport {
+      products {
+        id
+      }
+    }
+  }
+`);
+
 async function fetchProductPage(
   after?: string,
   range?: { lowerBoundId: string; upperBoundId: string }
@@ -110,12 +142,27 @@ async function fetchMagazines(): Promise<SitemapMagazine[]> {
   });
 }
 
+async function fetchListPaths(): Promise<string[]> {
+  const { data } = await getClient({ static: true }).query({ query: listPagesQuery, fetchPolicy: 'no-cache' });
+  if (!data) throw new Error('Missing sitemap list pages');
+  const featureCount = data.publicFeatureCriteria.length + data.productsWithFreeExport.products.length;
+  const counts: [string, number][] = [
+    ['/categories', data.publicProductCategories.length],
+    ['/recent', data.recentProductsPage.products.length],
+    ['/recent/releases', data.recentFeatureReleases.items.length],
+    ['/actions', data.productActionLinks.links.length],
+    ['/feature-discovery', featureCount],
+  ];
+  return counts.flatMap(([path, count]) => (count > 0 ? [path] : []));
+}
+
 async function getStaticPartitions() {
   return partitionSitemapEntries(
     await buildSitemapEntries({
       fetchProducts: async () => [],
       fetchCategories,
       fetchMagazines,
+      fetchListPaths,
     })
   );
 }

@@ -5,8 +5,8 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
-import { buildShareMetadata } from '../../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale, publicPath, type PublicLocale } from '../../../../lib/seo/url';
+import { buildListPageMetadata } from '../../../../lib/seo/metadata';
+import { normalizeLocale, publicPath, type PublicLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 
 const tagQuery = gql`
@@ -46,13 +46,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, locale: rawLocale } = await params;
   const locale = normalizeLocale(rawLocale);
   const tag = await requireTag(id, locale);
-  const title = getLocalizedTag(tag.name, locale);
-  const alternates = buildAlternates({ locale, pathname: `/tags/${encodeURIComponent(tag.id)}` });
-  return {
-    title,
-    alternates,
-    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
-  };
+  const name = getLocalizedTag(tag.name, locale);
+  return buildListPageMetadata({
+    locale,
+    name,
+    description:
+      locale === 'en'
+        ? `Services tagged ${name} on Darun. Explore their features and alternatives.`
+        : `‘${name}’ 태그가 붙은 서비스의 특징과 대안을 확인해보세요.`,
+    pathname: `/tags/${encodeURIComponent(tag.id)}`,
+  });
 }
 
 export default async function TagPage({ params }: Props) {

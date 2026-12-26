@@ -7,8 +7,8 @@ import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
-import { buildShareMetadata } from '../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
+import { buildListPageMetadata, SITE_COPY } from '../../../lib/seo/metadata';
+import { normalizeLocale, publicPath } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RECENT_ARCHIVE_PAGE_SIZE, recentProductsForArchive } from './query';
 import { RecentProductArchive } from './RecentProductArchive';
@@ -32,13 +32,12 @@ type Props = { params: Promise<{ locale: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'home.recent' });
-  const title = t('title');
-  const alternates = buildAlternates({ locale, pathname: '/recent' });
-  return {
-    title,
-    alternates,
-    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t('title'),
+    description: SITE_COPY[locale].recentDescription,
+    pathname: '/recent',
+  });
 }
 
 export default async function RecentPage({ params }: Props) {

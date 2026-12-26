@@ -25,7 +25,7 @@ import {
   MAGAZINE_FEED_URL,
 } from '../../../lib/magazines/rss';
 import { NO_INDEX_ROBOTS } from '../../../lib/seo/indexability';
-import { buildShareMetadata } from '../../../lib/seo/metadata';
+import { buildShareMetadata, listPageTitle, SITE_COPY } from '../../../lib/seo/metadata';
 import {
   absolutePublicUrl,
   magazineArticlePath,
@@ -119,12 +119,15 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
   const { author, changed, usage } = readFilters(await searchParams);
-  const title = t(author ? 'byAuthor' : changed === '1' ? 'changed' : usage === '1' ? 'usageReviews' : 'title');
+  const name = t(author ? 'byAuthor' : changed === '1' ? 'changed' : usage === '1' ? 'usageReviews' : 'title');
+  const title = listPageTitle(name, locale);
+  const description = SITE_COPY[locale].magazinesDescription;
   const canonical = absolutePublicUrl('ko', '/magazines');
 
   return {
     title,
-    ...buildShareMetadata({ locale, title, url: canonical }),
+    description,
+    ...buildShareMetadata({ locale, title, description, url: canonical }),
     alternates: {
       canonical,
       types: {

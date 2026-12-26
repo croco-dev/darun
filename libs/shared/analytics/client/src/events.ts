@@ -19,7 +19,7 @@ export type SearchPerformedPayload = {
 
 export type CategoryChipClickedPayload = {
   categorySlug: string;
-  source: 'home-bar' | 'empty-grid';
+  source: 'home-bar' | 'empty-grid' | 'search-results';
 };
 
 export type EmptySearchStripeClickedPayload = {

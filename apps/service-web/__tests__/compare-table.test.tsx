@@ -46,7 +46,7 @@ type Alternatives = {
 };
 const featureComparison: { current: unknown } = { current: [] };
 const emptyColumn: Column = { links: [], features: [] };
-const columns: Record<string, Column> = {};
+const columns: Record<string, Column | Error> = {};
 const alternatives: Record<string, Alternatives | Error> = {};
 const unknownSecond = { current: false };
 
@@ -55,8 +55,11 @@ vi.mock('../app/getServerClient', () => ({
     query: async ({ query, variables }: { query: DocumentNode; variables: Record<string, string> }) => {
       const operation = query.definitions[0];
       const name = operation.kind === 'OperationDefinition' ? operation.name?.value : undefined;
-      if (name === 'ProductComparisonColumn')
-        return { data: { productBySlug: columns[variables.slug] ?? emptyColumn } };
+      if (name === 'ProductComparisonColumn') {
+        const column = columns[variables.slug];
+        if (column instanceof Error) throw column;
+        return { data: { productBySlug: column ?? emptyColumn } };
+      }
       if (name === 'ComparableProductAlternatives') {
         const candidates = alternatives[variables.slug];
         if (candidates instanceof Error) throw candidates;
@@ -327,6 +330,21 @@ it('starts with who each service suits and marks a side it could not read as unc
   }
 });
 
+it('names everything a failed service detail lookup left out and offers to load it again', async () => {
+  columns[product1.slug] = new Error('detail lookup timed out');
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(markup).toMatch(
+      /role="alert"[^>]*>공식 사이트, 어울리는 경우, 아쉬운 점, 등록된 기능을 불러오지 못했습니다\.<.*<button[^>]*>다시 시도<\/button>/
+    );
+  } finally {
+    delete columns[product1.slug];
+  }
+});
+
 it('keeps the official link and registered features when the switch candidates cannot be read', async () => {
   columns[product1.slug] = {
     links: [{ id: 'l1', link: 'https://studio.example', role: 'official' }],
@@ -342,7 +360,7 @@ it('keeps the official link and registered features when the switch candidates c
     expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
     expect(markup.match(/다른 서비스로 바꾸기/g)).toBeNull();
     expect(markup).toMatch(/role="alert"[^>]*>다른 비교 상대를 불러오지 못했습니다\.</);
-    expect(markup).not.toContain('공식 사이트와 등록된 기능을 불러오지 못했습니다.');
+    expect(markup).not.toContain('아쉬운 점');
   } finally {
     delete columns[product1.slug];
     delete alternatives[product1.slug];
