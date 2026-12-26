@@ -18,7 +18,7 @@ import {
   AdminInput,
   AdminLoadingState,
   AdminModal,
-  UnsavedChangesGuard,
+  useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { useState } from 'react';
 
@@ -50,14 +50,15 @@ export function FeatureReleaseDialog({
   });
   const [save, { loading: saving }] = useMutation(SaveFeatureReleaseOnAdminDocument);
   const [failure, setFailure] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<'remove' | 'discard' | null>(null);
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(dirty, {
+    message: `${feature.name}의 출시 정보에 입력한 변경 내용이 사라집니다.`,
+  });
   const release = data?.featureRelease;
 
   function close() {
-    if (saving) return;
-    if (dirty) setConfirmation('discard');
-    else onClose();
+    if (!saving) confirmDiscard(onClose);
   }
 
   async function submit(input: FeatureReleaseInput | null) {
@@ -76,12 +77,11 @@ export function FeatureReleaseDialog({
         CombinedGraphQLErrors.is(cause) && cause.errors.find(error => error.extensions?.code === 'BAD_USER_INPUT');
       setFailure(invalid ? invalid.message : '변경하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.');
     }
-    setConfirmation(null);
+    setConfirmingRemoval(false);
   }
 
   return (
     <>
-      <UnsavedChangesGuard unsaved={dirty} />
       <AdminModal opened title={`${feature.name} · 정식 출시`} onClose={close}>
         {loading ? (
           <AdminLoadingState />
@@ -139,7 +139,7 @@ export function FeatureReleaseDialog({
                     variant="text"
                     color="secondary"
                     className="mr-auto"
-                    onClick={() => setConfirmation('remove')}
+                    onClick={() => setConfirmingRemoval(true)}
                   >
                     기록 삭제
                   </Button>
@@ -155,13 +155,13 @@ export function FeatureReleaseDialog({
           </form>
         )}
       </AdminModal>
-      {confirmation === 'remove' && release && (
+      {confirmingRemoval && release && (
         <AdminConfirmDialog
           opened
           title={`${feature.name} 출시 기록을 삭제할까요?`}
           confirmLabel="삭제"
           pending={saving}
-          onCancel={() => setConfirmation(null)}
+          onCancel={() => setConfirmingRemoval(false)}
           onConfirm={() => void submit(null)}
         >
           <p className="break-words">
@@ -172,18 +172,7 @@ export function FeatureReleaseDialog({
           <p>출시 목록에서 이 기록이 사라집니다. 기능 자체는 삭제되지 않습니다.</p>
         </AdminConfirmDialog>
       )}
-      {confirmation === 'discard' && (
-        <AdminConfirmDialog
-          opened
-          title="저장하지 않고 닫을까요?"
-          confirmLabel="변경 내용 버리기"
-          cancelLabel="계속 수정"
-          onCancel={() => setConfirmation(null)}
-          onConfirm={onClose}
-        >
-          <p>{feature.name}의 출시 정보에 입력한 변경 내용이 사라집니다.</p>
-        </AdminConfirmDialog>
-      )}
+      {discardGuard}
     </>
   );
 }

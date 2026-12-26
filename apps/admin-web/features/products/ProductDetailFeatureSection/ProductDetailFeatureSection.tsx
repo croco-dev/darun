@@ -2,10 +2,17 @@
 
 import { EditProductFeatureItem, ProductFeatureTable, type ProductFeatureArchiveTarget } from '@darun/products-feature';
 import { Button, Plus } from '@darun/ui';
-import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import {
+  AdminModal,
+  AdminMoreMenu,
+  AdminMoreMenuItem,
+  AdminSectionHeader,
+  AdminSectionBody,
+  useDiscardConfirmation,
+} from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import {
@@ -30,6 +37,9 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
   const [dictionaryOpened, setDictionaryOpened] = useState(false);
   const [comparisonTarget, setComparisonTarget] = useState<FeatureComparisonTarget | null>(null);
   const refreshTranslation = useRefreshTranslationFreshness();
+  const hasUnsavedFeature = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasUnsavedFeature.current?.() ?? false);
+  const cancelEdit = () => confirmDiscard(closeEditModal);
 
   const editFeature = useCallback(
     (featureId: string, productId: string) => {
@@ -75,14 +85,15 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           />
         </AdminSectionBody>
       </div>
-      <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기능 정보 수정">
+      <AdminModal opened={isEditModalOpened} onClose={cancelEdit} title="기능 정보 수정">
         {isEditModalOpened && editTarget ? (
           <EditProductFeatureItem
             key={editTarget.featureId}
             {...editTarget}
             onSaved={savedId => refreshTranslation({ productSlug: slug, featureId: savedId })}
             onSubmit={closeEditModal}
-            onCancel={closeEditModal}
+            onCancel={cancelEdit}
+            unsavedRef={hasUnsavedFeature}
           />
         ) : (
           <p className="text-sm text-dark-500 py-4 text-center break-words [word-break:keep-all]">
@@ -90,6 +101,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           </p>
         )}
       </AdminModal>
+      {discardGuard}
       {releaseTarget && (
         <FeatureReleaseDialog key={releaseTarget.id} feature={releaseTarget} onClose={() => setReleaseTarget(null)} />
       )}

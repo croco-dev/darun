@@ -4,6 +4,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductFileFormatsModal } from '../features/products/ProductDetailDescriptionSection/ProductFileFormatsModal';
+import { answerDiscard, closeWindow } from './fixtures/discardPrompt';
 
 afterEach(cleanup);
 
@@ -56,6 +57,9 @@ it('상품의 확인 근거를 등록하고 조회하며 실패한 입력을 보
   fireEvent.change(screen.getByLabelText('공식 문서 주소'), { target: { value: 'https://example.com/help' } });
   fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await screen.findByRole('alert');
+  closeWindow('파일 형식 수정', 'Escape');
+  answerDiscard('계속 수정');
+  expect(close).not.toHaveBeenCalled();
   expect(screen.getByDisplayValue('pdf')).toBe(screen.getByLabelText('파일 확장자'));
   expect(screen.getByDisplayValue('https://example.com/help')).toBe(screen.getByLabelText('공식 문서 주소'));
   fireEvent.click(screen.getByRole('button', { name: '추가' }));
@@ -74,5 +78,7 @@ it('상품의 확인 근거를 등록하고 조회하며 실패한 입력을 보
   fireEvent.click(screen.getByRole('button', { name: '.pdf 편집 제거' }));
   await waitFor(() => expect(screen.getByText('등록한 파일 형식이 없습니다.')).toBeTruthy());
   expect(close).not.toHaveBeenCalled();
+  closeWindow('파일 형식 수정', '닫기 버튼');
+  expect(close).toHaveBeenCalledOnce();
   client.stop();
 });

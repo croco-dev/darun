@@ -11,7 +11,7 @@ import {
 } from '@darun/provider-graphql';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { useEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 
 gql`
   query FeatureOnEditProductFeatureItem($id: ID!) {
@@ -39,6 +39,7 @@ export type EditProductFeatureItemProps = {
   onSaved?: (featureId: string) => void;
   onSubmit?: () => void;
   onCancel?: () => void;
+  unsavedRef?: Ref<() => boolean>;
 };
 
 type FormValues = {
@@ -53,6 +54,7 @@ export function useEditProductFeatureItem({
   onSaved,
   onSubmit,
   onCancel,
+  unsavedRef,
 }: EditProductFeatureItemProps) {
   const apolloClient = useApolloClient();
   const isMounted = useRef(false);
@@ -138,6 +140,9 @@ export function useEditProductFeatureItem({
     form.setValues(values);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.feature?.id]);
+
+  // A request already sent keeps saving after the dialog closes, so its values are not lost.
+  useImperativeHandle(unsavedRef, () => () => !mutationLoading && form.isDirty());
 
   const submit = async (values: FormValues) => {
     if (mutationLoading) return;

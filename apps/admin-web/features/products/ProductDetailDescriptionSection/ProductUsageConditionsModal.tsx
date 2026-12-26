@@ -23,9 +23,10 @@ import {
   AdminLoadingState,
   AdminModal,
   AdminTextarea,
+  useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { notifications } from '@mantine/notifications';
-import { useRef, useState, type FormEvent } from 'react';
+import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 
 gql`
   query AdminProductUsageConditions($slug: String!) {
@@ -51,6 +52,13 @@ gql`
 
 type SavedConditions = NonNullable<AdminProductUsageConditionsQuery['adminProductUsageConditions']>;
 type Item = Pick<SavedConditions['items'][number], 'statement' | 'sourceUrl' | 'excerpt' | 'checkedOn' | 'freeExport'>;
+const toItem = ({ statement, sourceUrl, excerpt, checkedOn, freeExport }: Item): Item => ({
+  statement,
+  sourceUrl,
+  excerpt,
+  checkedOn,
+  freeExport,
+});
 const emptyItem: Item = {
   statement: '',
   sourceUrl: '',
@@ -72,8 +80,10 @@ export function ProductUsageConditionsModal({ slug, onClose }: Readonly<{ slug: 
   });
   const [save, { loading: saving }] = useMutation(SaveAdminProductUsageConditionsDocument);
   const pending = useRef(false);
+  const hasUnsavedRows = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasUnsavedRows.current?.() ?? false);
   const close = () => {
-    if (!pending.current) onClose();
+    if (!pending.current) confirmDiscard(onClose);
   };
   const refresh = () => {
     void refetch().catch(() => {});
@@ -98,6 +108,7 @@ export function ProductUsageConditionsModal({ slug, onClose }: Readonly<{ slug: 
         key={`${conditions.productId}:${conditions.revision}`}
         conditions={conditions}
         saving={saving}
+        unsavedRef={hasUnsavedRows}
         onClose={close}
         onRefresh={refresh}
         onSave={async items => {
@@ -127,34 +138,34 @@ export function ProductUsageConditionsModal({ slug, onClose }: Readonly<{ slug: 
   }
 
   return (
-    <AdminModal opened onClose={close} title="사용 조건 수정" maxWidth="max-w-2xl">
-      {content}
-    </AdminModal>
+    <>
+      <AdminModal opened onClose={close} title="사용 조건 수정" maxWidth="max-w-2xl">
+        {content}
+      </AdminModal>
+      {discardGuard}
+    </>
   );
 }
 
 function UsageConditionsForm({
   conditions,
   saving,
+  unsavedRef,
   onClose,
   onRefresh,
   onSave,
 }: Readonly<{
   conditions: SavedConditions;
   saving: boolean;
+  unsavedRef: Ref<() => boolean>;
   onClose: () => void;
   onRefresh: () => void;
   onSave: (items: Item[]) => Promise<void>;
 }>) {
-  const [rows, setRows] = useState(() =>
-    conditions.items.map(({ statement, sourceUrl, excerpt, checkedOn, freeExport }, id) => ({
-      id,
-      statement,
-      sourceUrl,
-      excerpt,
-      checkedOn,
-      freeExport,
-    }))
+  const [rows, setRows] = useState(() => conditions.items.map((item, id) => ({ id, ...toItem(item) })));
+  useImperativeHandle(
+    unsavedRef,
+    () => () => JSON.stringify(rows.map(toItem)) !== JSON.stringify(conditions.items.map(toItem))
   );
   const nextId = useRef(rows.length);
   const [failure, setFailure] = useState<keyof typeof failureMessages | null>(null);
@@ -168,15 +179,7 @@ function UsageConditionsForm({
     if (failure === 'stale' || saving) return;
     setFailure(null);
     try {
-      await onSave(
-        rows.map(({ statement, sourceUrl, excerpt, checkedOn, freeExport }) => ({
-          statement,
-          sourceUrl,
-          excerpt,
-          checkedOn,
-          freeExport,
-        }))
-      );
+      await onSave(rows.map(toItem));
     } catch (error) {
       const code = CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.code : undefined;
       if (code === 'PRODUCT_USAGE_CONDITIONS_STALE') setFailure('stale');

@@ -1,6 +1,7 @@
 'use client';
 
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AdminConfirmDialog } from './AdminConfirmDialog';
 
 /** A function is read when the user tries to leave, so uncontrolled forms that do not re-render still count. */
@@ -90,4 +91,46 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
 /** For forms whose state is only reachable inside a render prop, where a hook cannot be called. */
 export function UnsavedChangesGuard({ unsaved }: { unsaved: UnsavedChanges }) {
   return useUnsavedChangesGuard(unsaved);
+}
+
+/**
+ * Asks before an action inside the page, such as closing a dialog, drops unsaved input, and guards leaving the page too.
+ * Wrap only actions that give up the input; a successful save closes directly.
+ * Render `discardGuard` after the dialog it protects so the confirmation opens above it.
+ */
+export function useDiscardConfirmation(
+  unsaved: UnsavedChanges,
+  {
+    title = '저장하지 않고 닫을까요?',
+    message = '입력한 내용을 저장하지 않았습니다. 닫으면 입력한 내용이 사라집니다.',
+  }: { title?: string; message?: string } = {}
+): { confirmDiscard: (discard: () => void) => void; discardGuard: ReactNode } {
+  const leaveGuard = useUnsavedChangesGuard(unsaved);
+  const [pendingDiscard, setPendingDiscard] = useState<{ run: () => void } | null>(null);
+
+  return {
+    confirmDiscard: discard => {
+      if (hasChanges(unsaved)) setPendingDiscard({ run: discard });
+      else discard();
+    },
+    discardGuard: (
+      <>
+        {leaveGuard}
+        <AdminConfirmDialog
+          opened={pendingDiscard !== null}
+          title={title}
+          confirmLabel="변경 내용 버리기"
+          cancelLabel="계속 수정"
+          onConfirm={() => {
+            // The dialog restores focus as it closes, so it closes first to let the discard move focus elsewhere.
+            flushSync(() => setPendingDiscard(null));
+            pendingDiscard?.run();
+          }}
+          onCancel={() => setPendingDiscard(null)}
+        >
+          <p>{message}</p>
+        </AdminConfirmDialog>
+      </>
+    ),
+  };
 }

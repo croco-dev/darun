@@ -23,6 +23,7 @@ import {
   AdminSectionHeader,
   AdminSelect,
   AdminTextarea,
+  useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { type FormEvent, useId, useRef, useState } from 'react';
 
@@ -195,10 +196,12 @@ function WorkExampleEditor({
   const saving = useRef(false);
   const [pending, setPending] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(dirty);
   const publishedHelpId = useId();
 
   function close() {
-    if (!saving.current) onClose();
+    if (!saving.current) confirmDiscard(onClose);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -241,72 +244,80 @@ function WorkExampleEditor({
   }
 
   return (
-    <AdminModal opened onClose={close} title={example ? '작업 예시 수정' : '새 작업 예시'} maxWidth="max-w-2xl">
-      <form className="flex flex-col gap-4" aria-busy={pending} onSubmit={event => void submit(event)}>
-        <AdminField label="예시 유형">
-          <AdminSelect name="kind" defaultValue={example?.kind ?? 'ROADMAP'} disabled={pending}>
-            {Object.entries(kindLabels).map(([kind, label]) => (
-              <option key={kind} value={kind}>
-                {label}
-              </option>
-            ))}
-          </AdminSelect>
-        </AdminField>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {localizedFields.map(({ lang, label, title, description }) => (
-            <div key={lang} className="flex min-w-0 flex-col gap-4">
-              <AdminField label={`${label} 제목`}>
-                <AdminInput name={title} lang={lang} defaultValue={example?.[title]} required disabled={pending} />
-              </AdminField>
-              <AdminField label={`${label} 설명`}>
-                <AdminTextarea
-                  name={description}
-                  lang={lang}
-                  rows={3}
-                  defaultValue={example?.[description]}
-                  required
-                  disabled={pending}
-                />
-              </AdminField>
-            </div>
-          ))}
-        </div>
-        <AdminField label="예시 주소" help="https://로 시작하는 주소를 입력해 주세요.">
-          <AdminInput name="exampleUrl" type="url" defaultValue={example?.exampleUrl} required disabled={pending} />
-        </AdminField>
-        <AdminField
-          label="공식 템플릿 주소"
-          optional
-          help="공식 템플릿임을 확인한 경우에만 https:// 주소를 입력해 주세요."
+    <>
+      <AdminModal opened onClose={close} title={example ? '작업 예시 수정' : '새 작업 예시'} maxWidth="max-w-2xl">
+        <form
+          className="flex flex-col gap-4"
+          aria-busy={pending}
+          onChange={() => setDirty(true)}
+          onSubmit={event => void submit(event)}
         >
-          <AdminInput name="templateUrl" type="url" defaultValue={example?.templateUrl ?? ''} disabled={pending} />
-        </AdminField>
-        <div className="flex flex-col gap-1.5">
-          <AdminCheckbox
-            name="published"
-            label="공개"
-            aria-describedby={publishedHelpId}
-            defaultChecked={example?.published ?? false}
-            disabled={pending}
-          />
-          <p id={publishedHelpId} className="text-xs text-muted-foreground">
-            선택하지 않으면 비공개로 저장됩니다.
-          </p>
-        </div>
-        {saveFailed && (
-          <p role="alert" className="text-sm text-destructive">
-            작업 예시를 저장하지 못했습니다. 입력 내용을 확인한 뒤 다시 저장해 주세요.
-          </p>
-        )}
-        <AdminActions>
-          <Button type="button" variant="contained" color="secondary" disabled={pending} onClick={close}>
-            취소
-          </Button>
-          <Button type="submit" variant="contained" color="primary" disabled={pending}>
-            {pending ? (example ? '저장 중…' : '추가 중…') : example ? '저장' : '추가'}
-          </Button>
-        </AdminActions>
-      </form>
-    </AdminModal>
+          <AdminField label="예시 유형">
+            <AdminSelect name="kind" defaultValue={example?.kind ?? 'ROADMAP'} disabled={pending}>
+              {Object.entries(kindLabels).map(([kind, label]) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+            </AdminSelect>
+          </AdminField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {localizedFields.map(({ lang, label, title, description }) => (
+              <div key={lang} className="flex min-w-0 flex-col gap-4">
+                <AdminField label={`${label} 제목`}>
+                  <AdminInput name={title} lang={lang} defaultValue={example?.[title]} required disabled={pending} />
+                </AdminField>
+                <AdminField label={`${label} 설명`}>
+                  <AdminTextarea
+                    name={description}
+                    lang={lang}
+                    rows={3}
+                    defaultValue={example?.[description]}
+                    required
+                    disabled={pending}
+                  />
+                </AdminField>
+              </div>
+            ))}
+          </div>
+          <AdminField label="예시 주소" help="https://로 시작하는 주소를 입력해 주세요.">
+            <AdminInput name="exampleUrl" type="url" defaultValue={example?.exampleUrl} required disabled={pending} />
+          </AdminField>
+          <AdminField
+            label="공식 템플릿 주소"
+            optional
+            help="공식 템플릿임을 확인한 경우에만 https:// 주소를 입력해 주세요."
+          >
+            <AdminInput name="templateUrl" type="url" defaultValue={example?.templateUrl ?? ''} disabled={pending} />
+          </AdminField>
+          <div className="flex flex-col gap-1.5">
+            <AdminCheckbox
+              name="published"
+              label="공개"
+              aria-describedby={publishedHelpId}
+              defaultChecked={example?.published ?? false}
+              disabled={pending}
+            />
+            <p id={publishedHelpId} className="text-xs text-muted-foreground">
+              선택하지 않으면 비공개로 저장됩니다.
+            </p>
+          </div>
+          {saveFailed && (
+            <p role="alert" className="text-sm text-destructive">
+              작업 예시를 저장하지 못했습니다. 입력 내용을 확인한 뒤 다시 저장해 주세요.
+            </p>
+          )}
+          <AdminActions>
+            <Button type="button" variant="contained" color="secondary" disabled={pending} onClick={close}>
+              취소
+            </Button>
+            <Button type="submit" variant="contained" color="primary" disabled={pending}>
+              {pending ? (example ? '저장 중…' : '추가 중…') : example ? '저장' : '추가'}
+            </Button>
+          </AdminActions>
+        </form>
+      </AdminModal>
+      {discardGuard}
+    </>
   );
 }

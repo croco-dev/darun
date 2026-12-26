@@ -18,7 +18,12 @@ export {
   type ParsedErrorInfo,
 } from './AdminState';
 export { AdminActions } from './AdminActions';
-export { useUnsavedChangesGuard, UnsavedChangesGuard, type UnsavedChanges } from './UnsavedChangesGuard';
+export {
+  useDiscardConfirmation,
+  useUnsavedChangesGuard,
+  UnsavedChangesGuard,
+  type UnsavedChanges,
+} from './UnsavedChangesGuard';
 export { AdminMoreMenu, AdminMoreMenuItem } from './AdminMoreMenu';
 export { AdminCheckbox } from './AdminCheckbox';
 export { AdminSelect } from './AdminSelect';

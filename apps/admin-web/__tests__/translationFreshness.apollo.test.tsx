@@ -13,6 +13,7 @@ import {
   ProductDetailHeaderActions,
   ProductDetailStatus,
 } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
+import { answerDiscard, closeWindow } from './fixtures/discardPrompt';
 import { installPreviewDialog, openDraftPreview } from './fixtures/draftPreview';
 
 vi.stubGlobal('crypto', webcrypto);
@@ -169,6 +170,20 @@ function mount({ deferDraftStates = false } = {}) {
             };
             if (deferDraftStates) pendingDraftStates.push(answer);
             else answer(false);
+          } else if (operationName === 'SaveProductContentDraft') {
+            writes.push(operationName);
+            const { name, summary, description } = variables.input;
+            response({
+              saveAdminProductContentDraft: {
+                draftVersion: '1',
+                baseRevision: '0',
+                name,
+                summary,
+                description,
+                usageConditionsHtml: '',
+                usageConditionsChanged: false,
+              },
+            });
           } else if (operationName?.startsWith('EditProductOn')) {
             writes.push(operationName);
             for (const [field, value] of Object.entries(variables.input)) {
@@ -278,6 +293,39 @@ it('opens the revision of a published service only after its state is known', as
   expect(await screen.findByRole('dialog', { name: '공개 소개 수정본' })).toBeDefined();
   expect(screen.queryByRole('dialog', { name: '설명 수정' })).toBeNull();
 });
+
+it.each(['닫기 버튼', 'Escape', '창 바깥'] as const)(
+  '공개 소개 수정본의 본문을 고친 뒤 %s(으)로 닫으면 버릴지 묻고, 고치지 않았거나 저장했으면 그냥 닫는다',
+  async method => {
+    const title = '공개 소개 수정본';
+    const fixture = await start({ deferDraftStates: true });
+    await act(async () => fixture.pendingDraftStates[0](true));
+    const openEditor = () => fireEvent.click(productSection().getByRole('button', { name: title }));
+    const body = () => screen.getByLabelText<HTMLTextAreaElement>('설명');
+
+    openEditor();
+    closeWindow(title, method);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    openEditor();
+    fireEvent.change(body(), { target: { value: '<p>길게 고친 본문</p>' } });
+    closeWindow(title, method);
+    answerDiscard('계속 수정');
+    expect(body().value).toBe('<p>길게 고친 본문</p>');
+    closeWindow(title, method);
+    answerDiscard('변경 내용 버리기');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    openEditor();
+    expect(body().value).toBe('<p>Original introduction</p>');
+    fireEvent.change(body(), { target: { value: '<p>저장할 본문</p>' } });
+    fireEvent.click(screen.getByRole('button', { name: '수정본 저장' }));
+    await screen.findByText('수정본을 저장했습니다.');
+    closeWindow(title, method);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fixture.writes).toEqual(['SaveProductContentDraft']);
+  }
+);
 
 it('refreshes only the edited product after saving its name and summary, and retries a failed read without saving again', async () => {
   const fixture = await start();
