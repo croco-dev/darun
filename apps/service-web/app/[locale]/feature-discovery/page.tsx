@@ -14,8 +14,8 @@ import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
-import { buildShareMetadata } from '../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
+import { buildListPageMetadata, SITE_COPY } from '../../../lib/seo/metadata';
+import { normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
 import { FeatureDiscoveryProducts } from './FeatureDiscoveryProducts';
@@ -39,13 +39,12 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'FeatureDiscovery' });
-  const title = t('title');
-  const alternates = buildAlternates({ locale, pathname: '/feature-discovery' });
-  return {
-    title,
-    alternates,
-    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t('title'),
+    description: SITE_COPY[locale].featureDiscoveryDescription,
+    pathname: '/feature-discovery',
+  });
 }
 
 // Every criterion and the verified free-export condition are chips in one group; choosing one shows its services at once.

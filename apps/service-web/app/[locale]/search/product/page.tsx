@@ -28,7 +28,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const description = sanitizedQuery
     ? currentLocale === 'en'
       ? `Search results for ${sanitizedQuery} on Darun.`
-      : `${sanitizedQuery}와 관련된 서비스 검색 결과입니다.`
+      : `‘${sanitizedQuery}’ 서비스 검색 결과입니다.`
     : copy.searchDescription;
 
   return {

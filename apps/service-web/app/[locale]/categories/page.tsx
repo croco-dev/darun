@@ -5,10 +5,11 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
-import { buildShareMetadata } from '../../../lib/seo/metadata';
-import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
+import { buildListPageMetadata, SITE_COPY } from '../../../lib/seo/metadata';
+import { normalizeLocale, publicPath } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { CategoryDirectory, type DirectoryCategory } from './CategoryDirectory';
+import { sortCategories } from './sortCategories';
 
 const categoriesQuery = gql`
   query PublicProductCategoriesOnDirectory {
@@ -30,13 +31,12 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'categoryDirectory' });
-  const title = t('title');
-  const alternates = buildAlternates({ locale, pathname: '/categories' });
-  return {
-    title,
-    alternates,
-    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t('title'),
+    description: SITE_COPY[locale].categoriesDescription,
+    pathname: '/categories',
+  });
 }
 
 export default async function CategoriesPage({ params }: Props) {
@@ -63,7 +63,7 @@ export default async function CategoriesPage({ params }: Props) {
       <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <PageHeading size="sm" title={t('title')} />
-        <CategoryDirectory categories={data.publicProductCategories} />
+        <CategoryDirectory categories={sortCategories(data.publicProductCategories, locale)} />
       </ContentArea>
     </Layout>
   );

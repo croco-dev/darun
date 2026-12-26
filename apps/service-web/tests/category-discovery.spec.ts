@@ -64,6 +64,8 @@ test('finds a later category from the Korean home directory link', async ({ page
   // The breadcrumb is also a list; count only the directory entries.
   const entries = page.getByRole('main').locator('ul').getByRole('listitem');
   await expect(entries).toHaveCount(10);
+  await expect(entries.first()).toHaveText('디자인 도구');
+  await expect(entries.last()).toHaveText('생산성 도구');
   await search.fill('category 10');
   await expect(entries).toHaveCount(1);
   const tenth = page.getByRole('link', { name: '분류 10' });
@@ -85,6 +87,9 @@ test('finds English categories by Korean name and distinguishes an empty search'
 
   await page.goto('/en/categories', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+  const entries = page.getByRole('main').locator('ul').getByRole('listitem');
+  await expect(entries.first()).toHaveText('Category 10');
+  await expect(entries.last()).toHaveText('Productivity tools');
   const englishSearch = page.getByRole('searchbox', { name: 'Search categories' });
   await englishSearch.fill('없는 분류');
   await expect(page.getByRole('status')).toHaveText('No categories match your search.');

@@ -88,7 +88,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const description =
     currentLocale === 'en'
       ? `Explore alternative and similar services to ${name} on Darun.`
-      : `${name}의 다른 서비스를 찾아보세요. 다른(darun)에서는 ${name}과 비슷한 다양한 서비스들을 비교하고 정보를 찾아볼 수 있습니다.`;
+      : `${name}의 다른 서비스를 찾아보세요. 다른(darun)에서 비슷한 서비스들을 비교하고 정보를 찾아볼 수 있습니다.`;
 
   const alternates = buildAlternates({
     locale: currentLocale,

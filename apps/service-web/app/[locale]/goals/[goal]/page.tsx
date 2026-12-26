@@ -16,8 +16,8 @@ import { Suspense } from 'react';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import type { HomeDiscoveryGoal, HomeDiscoveryResourceKind } from '../../../../../../libs/__generated__/graphql';
 import { Link } from '../../../../i18n/navigation';
-import { buildShareMetadata } from '../../../../lib/seo/metadata';
-import { buildAlternates, magazineArticlePath, normalizeLocale } from '../../../../lib/seo/url';
+import { buildListPageMetadata } from '../../../../lib/seo/metadata';
+import { magazineArticlePath, normalizeLocale } from '../../../../lib/seo/url';
 import type { PublicLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { readGoalsWithResources } from '../../HomeSections';
@@ -54,15 +54,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = requireGoal(goal);
   const locale = normalizeLocale(requestedLocale);
   const t = await getTranslations({ locale, namespace: 'HomeGoals' });
-  const title = t(`goals.${slug}`);
-  const description = t('intro');
-  const alternates = buildAlternates({ locale, pathname: `/goals/${slug}` });
-  return {
-    title,
-    description,
-    alternates,
-    ...buildShareMetadata({ locale, title, description, url: alternates.canonical }),
-  };
+  return buildListPageMetadata({
+    locale,
+    name: t(`goals.${slug}`),
+    description: t('intro'),
+    pathname: `/goals/${slug}`,
+  });
 }
 
 async function GoalResources({ goal, locale }: { goal: HomeDiscoveryGoal; locale: PublicLocale }) {
