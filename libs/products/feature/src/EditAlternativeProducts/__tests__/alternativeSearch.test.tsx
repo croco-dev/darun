@@ -214,4 +214,76 @@ describe('대안 편집의 Apollo 검색', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '저장' })));
     expect(editor.hasSaved()).toBe(true);
   });
+
+  describe.each([
+    ['직접 지우면', (input: HTMLElement) => fireEvent.change(input, { target: { value: '' } })],
+    ['Escape를 누르면', (input: HTMLElement) => fireEvent.keyDown(input, { key: 'Escape' })],
+  ])('검색어를 %s', (_, clear) => {
+    const results = () => screen.queryByRole('list', { name: '검색 결과' });
+
+    async function openWithDraft() {
+      const editor = renderEditor();
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      editor.search('notion');
+      await act(async () => editor.request('notion').succeed('노션'));
+      fireEvent.click(screen.getByRole('button', { name: '노션 추가' }));
+      fireEvent.click(screen.getByRole('button', { name: '기존 선택 제거' }));
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      return editor;
+    }
+
+    function expectDraftKept() {
+      expect(screen.getByRole('button', { name: '노션 제거' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '기존 선택 제거 취소' })).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toContain('1개 추가, 1개 제거');
+    }
+
+    it('찾은 결과를 치우고 고르거나 뺀 대안은 남긴다', async () => {
+      const editor = await openWithDraft();
+      editor.search('figma');
+      await act(async () => editor.request('figma').succeed('피그마'));
+      expect(screen.getByRole('button', { name: '피그마 추가' })).toBeTruthy();
+
+      clear(screen.getByRole('textbox'));
+      expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('');
+      expect(results()).toBeNull();
+      expectDraftKept();
+    });
+
+    it.each(['succeed', 'failNetwork'] as const)('늦게 끝난 검색(%s)을 보이거나 알리지 않는다', async finish => {
+      const editor = await openWithDraft();
+      editor.search('figma');
+      clear(screen.getByRole('textbox'));
+      await act(async () => editor.request('figma')[finish]('피그마'));
+      expect(results()).toBeNull();
+      expect(notifications.show).not.toHaveBeenCalled();
+      expectDraftKept();
+    });
+
+    it('기다리던 검색을 보내지 않고, 다시 검색하면 결과를 보인다', async () => {
+      const editor = await openWithDraft();
+      editor.search('fig');
+      editor.search('figma');
+      clear(screen.getByRole('textbox'));
+      await act(async () => vi.advanceTimersByTimeAsync(600));
+      expect(editor.hasRequest('figma')).toBe(false);
+
+      editor.search('figma');
+      await act(async () => editor.request('figma').succeed('피그마'));
+      expect(screen.getByRole('button', { name: '피그마 추가' })).toBeTruthy();
+      expectDraftKept();
+    });
+  });
+
+  it('검색어를 바꾸면 이전 검색어의 결과를 추가할 수 없다', async () => {
+    const editor = renderEditor();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    editor.search('a');
+    editor.search('ab');
+    await act(async () => editor.request('a').succeed('이전 결과'));
+    expect(screen.queryByRole('button', { name: '이전 결과 추가' })).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    await act(async () => editor.request('ab').succeed('최신 결과'));
+    expect(screen.getByRole('button', { name: '최신 결과 추가' })).toBeTruthy();
+  });
 });

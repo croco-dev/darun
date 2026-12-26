@@ -25,6 +25,7 @@ export const EditAlternativeProducts = bind(
     removeAlternative,
     submit,
     onCancel,
+    query,
     updateQuery,
     loading,
     isLoading,
@@ -110,7 +111,8 @@ export const EditAlternativeProducts = bind(
               <AdminInput
                 type="text"
                 placeholder="예: 토스"
-                onChange={updateQuery}
+                value={query}
+                onChange={event => updateQuery(event.target.value)}
                 disabled={disabled}
                 onKeyDown={event => {
                   if (event.key === 'Enter') event.preventDefault();
@@ -122,7 +124,7 @@ export const EditAlternativeProducts = bind(
                   event.stopPropagation();
                   if (event.nativeEvent.isComposing) return;
                   event.preventDefault();
-                  event.currentTarget.value = '';
+                  updateQuery('');
                 }}
               />
             </AdminField>
