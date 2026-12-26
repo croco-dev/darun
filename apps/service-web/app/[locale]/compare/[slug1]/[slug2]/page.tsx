@@ -115,7 +115,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description =
     currentLocale === 'en'
       ? `Compare ${name1} and ${name2} side-by-side on Darun.`
-      : `${name1}와 ${name2}를 나란히 비교해보세요.`;
+      : `두 서비스를 나란히 비교해보세요: ${name1}, ${name2}`;
 
   const alternates = buildAlternates({
     locale: currentLocale,
@@ -282,10 +282,11 @@ export default async function ComparePage({ params }: Props) {
             className="block w-full rounded-card-xl border border-border bg-background shadow-card"
           >
             {/* Keep explicit roles because the grid layout overrides native table display. */}
-            {/* The header stays in view while the rows scroll, so each column keeps its service name. */}
+            {/* The header stays in view while the rows scroll, so each column keeps its service name. On mobile the
+                switch sheet opens inside it, so the header rises above the floating buttons meanwhile. */}
             <thead
               role="rowgroup"
-              className="sticky top-0 z-20 block rounded-t-card-xl border-b border-border bg-muted p-3 sm:p-4 md:top-[69px] md:p-5"
+              className="sticky top-0 z-20 block rounded-t-card-xl border-b border-border bg-muted p-3 max-sm:has-[[aria-expanded=true]]:z-50 sm:p-4 md:top-[69px] md:p-5"
             >
               <tr role="row" className="grid grid-cols-2">
                 <td role="cell" className="sr-only" />
@@ -421,6 +422,7 @@ export default async function ComparePage({ params }: Props) {
                 details: t('column.detailsUnavailable'),
                 alternatives: t('alternatives.unavailable'),
               }}
+              action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
             />
           </Suspense>
         </ContentArea>
@@ -709,17 +711,19 @@ function ColumnStatus({
   columns,
   alternatives,
   messages,
+  action,
 }: Readonly<{
   columns: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
   alternatives: Promise<[ComparisonAlternative[] | null, ComparisonAlternative[] | null]>;
   messages: { all: string; details: string; alternatives: string };
+  action: React.ReactNode;
 }>) {
   const detailsFailed = use(columns).includes(null);
   const alternativesFailed = use(alternatives).includes(null);
   if (!detailsFailed && !alternativesFailed) return null;
   const message =
     detailsFailed && alternativesFailed ? messages.all : detailsFailed ? messages.details : messages.alternatives;
-  return <EmptyState tone="error" title={message} />;
+  return <EmptyState tone="error" title={message} action={action} />;
 }
 
 const columnActionClassName = `${focusRingClassName} inline-flex min-h-10 items-center gap-1 rounded-md hover:text-foreground pointer-fine:min-h-0`;

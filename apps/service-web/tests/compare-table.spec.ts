@@ -297,9 +297,10 @@ test('retains the current comparison while candidate lookup is pending and unava
     return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
   });
   await page.goto('/en/compare/legacy-compare/linked-editor', { waitUntil: 'commit' });
-  const unavailable = page
-    .getByRole('alert')
-    .filter({ hasText: 'Could not load the official sites, listed features, and other services to switch to.' });
+  const unavailable = page.getByRole('alert').filter({
+    hasText:
+      'Could not load the official sites, who each service suits, drawbacks, listed features, and other services to switch to.',
+  });
   const columns = page.getByRole('columnheader');
   await expect(columns).toHaveCount(2);
   await expect(columns.nth(0)).toHaveAccessibleName(productNames[1]);
@@ -309,4 +310,30 @@ test('retains the current comparison while candidate lookup is pending and unava
   expect(release.status()).toBe(204);
   await expect(unavailable).toBeVisible();
   await expect(columns).toHaveCount(2);
+});
+
+test('the mobile switch sheet covers the back-to-top button until it closes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+  });
+  await page.goto('/ko/compare/linked-editor/linked-workspace');
+  const backToTop = page.getByRole('button', { name: '맨 위로' });
+  await page.evaluate(() => window.scrollTo(0, 450));
+  await expect(backToTop).toBeVisible();
+  const buttonCenter = await backToTop.evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  const topmostIsButton = () =>
+    backToTop.evaluate((button, { x, y }) => button.contains(document.elementFromPoint(x, y)), buttonCenter);
+  await expect.poll(topmostIsButton).toBe(true);
+
+  const trigger = page.getByRole('columnheader').nth(1).getByRole('button', { name: '다른 서비스로 바꾸기' });
+  await trigger.click();
+  await expect(page.getByRole('list', { name: 'Linked Workspace 대신 비교할 서비스' })).toBeVisible();
+  expect(await topmostIsButton()).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect.poll(topmostIsButton).toBe(true);
 });
