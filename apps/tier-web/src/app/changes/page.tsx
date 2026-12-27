@@ -1,5 +1,7 @@
+import { AppIcon } from '@/components/AppIcon';
 import { supabase } from '@/lib/supabase';
-import { getTierLabel } from '@/utils/tier';
+import { getHighResImage } from '@/utils/image';
+import { getTierLabel, isTierRaised } from '@/utils/tier';
 import { Button, ContentArea, EmptyState, PageHeading, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
@@ -18,7 +20,7 @@ export const metadata: Metadata = {
 type Change = {
   id: string;
   app_id: string;
-  apps: { name: string };
+  apps: { name: string; icon_url: string | null };
   changed_at: string;
   previous_tier: number;
   next_tier: number;
@@ -57,7 +59,7 @@ export default async function ChangesPage({
   const next = adjacent(1);
   const query = supabase
     .from('tier_changes')
-    .select('id,app_id,apps!inner(name),changed_at,previous_tier,next_tier,reason')
+    .select('id,app_id,apps!inner(name,icon_url),changed_at,previous_tier,next_tier,reason')
     .gte('changed_at', month + '-01T00:00:00+09:00')
     .lt('changed_at', next + '-01T00:00:00+09:00')
     .order('changed_at', { ascending: false })
@@ -115,18 +117,29 @@ export default async function ChangesPage({
             <li key={change.id}>
               <Link
                 href={'/apps/' + change.app_id}
-                className={'block space-y-2 rounded-md py-5 hover:bg-muted/40 ' + focusRingClassName}
+                className={'flex gap-3 rounded-md py-5 hover:bg-muted/40 ' + focusRingClassName}
               >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-semibold wrap-anywhere">{change.apps.name}</h3>
-                  <span className="text-sm font-medium">
-                    {getTierLabel(change.previous_tier)} → {getTierLabel(change.next_tier)}
-                  </span>
+                <AppIcon
+                  src={change.apps.icon_url ? getHighResImage(change.apps.icon_url, 120) : null}
+                  name={change.apps.name}
+                  size="sm"
+                  lazy
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-semibold wrap-anywhere">{change.apps.name}</h3>
+                    <span className="text-sm text-muted-foreground">
+                      <span className="mr-2 font-semibold text-foreground">
+                        {isTierRaised(change.previous_tier, change.next_tier) ? '오름' : '내림'}
+                      </span>
+                      {getTierLabel(change.previous_tier)} → {getTierLabel(change.next_tier)}
+                    </span>
+                  </div>
+                  <p className="text-sm wrap-anywhere">{change.reason}</p>
+                  <time dateTime={change.changed_at} className="block text-xs text-muted-foreground">
+                    {dateFormat.format(new Date(change.changed_at))}
+                  </time>
                 </div>
-                <p className="text-sm wrap-anywhere">{change.reason}</p>
-                <time dateTime={change.changed_at} className="block text-xs text-muted-foreground">
-                  {dateFormat.format(new Date(change.changed_at))}
-                </time>
               </Link>
             </li>
           ))}

@@ -1,9 +1,9 @@
 'use client';
 
 import { useIsMemoDirty } from '@/components/admin/unsaved-memos';
-import { selectClassName } from '@/components/styles';
+import { selectClassName, textareaClassName } from '@/components/styles';
 import { getTierLabel, type TierValue } from '@/utils/tier';
-import { Check, ChevronDown, Loader2, useToast } from '@darun/ui';
+import { Button, Check, ChevronDown, cn, Loader2, useToast } from '@darun/ui';
 import { useOptimistic, useState, useTransition } from 'react';
 import { updateTier } from './actions';
 
@@ -102,7 +102,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
       </div>
       {draft && (
         <form
-          className="space-y-2 w-48"
+          className="w-full space-y-2 md:w-56"
           onSubmit={event => {
             event.preventDefault();
             if (!blockedByMemo && !isSaving && draft.reason.trim()) save(draft.tier, draft.reason);
@@ -114,21 +114,27 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
               required
               maxLength={160}
               disabled={isSaving}
-              className="mt-1 w-full rounded-md border border-border p-2 text-sm"
+              className={cn(textareaClassName, 'mt-1 min-h-0')}
+              rows={2}
               value={draft.reason}
               onChange={event => setDraft({ ...draft, reason: event.target.value })}
             />
           </label>
-          <div className="flex gap-3 text-sm">
-            <button
+          <div className="flex gap-2">
+            <Button
               type="submit"
-              className="font-semibold disabled:opacity-50"
+              size="sm"
+              className="min-h-10"
               disabled={isSaving || blockedByMemo || !draft.reason.trim()}
             >
               변경 저장
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="text"
+              color="secondary"
+              size="sm"
+              className="min-h-10"
               disabled={isSaving}
               onClick={() => {
                 setDraft(null);
@@ -136,7 +142,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
               }}
             >
               취소
-            </button>
+            </Button>
           </div>
         </form>
       )}
