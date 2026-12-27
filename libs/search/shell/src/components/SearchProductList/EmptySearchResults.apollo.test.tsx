@@ -16,6 +16,7 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: { query: string }) => (values ? `${key} ${values.query}` : key),
 }));
 vi.mock('@darun/utils-router', () => ({
+  useNavigate: () => vi.fn(),
   Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
     <a href={href} {...props}>
       {children}
@@ -338,7 +339,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
       '/ko/categories/category-2',
       '/ko/categories/category-3',
     ]);
-    expect(links[0].textContent).toContain('list.empty.openCategory');
+    expect(links[0].textContent).toContain('list.category.viewAll');
     expect(container.querySelector('section article')?.textContent).toBe('Orbit');
     expect(container.textContent).not.toContain('list.empty.noResults');
   });

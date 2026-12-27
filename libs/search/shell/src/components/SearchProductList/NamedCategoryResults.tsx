@@ -48,22 +48,9 @@ export function NamedCategoryResults({ category }: Readonly<{ category: NamedCat
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="search-named-category">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="search-named-category" className="text-base font-semibold text-foreground">
-          {data
-            ? t('list.category.title', { name, count: data.productsByCategory.totalCount })
-            : t('list.category.titleOnly', { name })}
-        </h2>
-        <Link
-          href={`/${locale}/categories/${encodeURIComponent(category.slug)}`}
-          className={buttonVariants({ variant: 'shadow', color: 'secondary', size: 'sm' })}
-          onClick={() =>
-            track(AnalyticsEvents.CATEGORY_CHIP_CLICKED, { categorySlug: category.slug, source: 'empty-grid' })
-          }
-        >
-          {t('list.empty.openCategory', { name })}
-        </Link>
-      </div>
+      <h2 id="search-named-category" className="text-base font-semibold text-foreground">
+        {t('list.category.title', { name })}
+      </h2>
       {products.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
           {products.map(product => (
@@ -78,6 +65,17 @@ export function NamedCategoryResults({ category }: Readonly<{ category: NamedCat
           ))}
         </div>
       )}
+      <Link
+        href={`/${locale}/categories/${encodeURIComponent(category.slug)}`}
+        className={buttonVariants({ variant: 'shadow', color: 'secondary', size: 'md', className: 'self-center' })}
+        onClick={() =>
+          track(AnalyticsEvents.CATEGORY_CHIP_CLICKED, { categorySlug: category.slug, source: 'empty-grid' })
+        }
+      >
+        {data
+          ? t('list.category.viewAll', { count: data.productsByCategory.totalCount })
+          : t('list.empty.openCategory', { name })}
+      </Link>
     </section>
   );
 }

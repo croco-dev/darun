@@ -18,6 +18,7 @@ const route = vi.hoisted(() => ({ locale: 'ko', query: 'notion' }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ locale: route.locale }),
   useSearchParams: () => new URLSearchParams({ query: route.query }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
 vi.mock('@darun/analytics-client', () => ({

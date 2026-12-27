@@ -239,6 +239,28 @@ describe('SearchProductList', () => {
     expect(container.textContent).not.toContain('검색 결과가 없습니다');
     await vi.waitFor(() => expect(container.querySelector('a[href="/ko/compare/notion/craft"]')).not.toBeNull());
     expect(container.textContent).not.toContain('검색 결과가 없습니다');
+    await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/ko/compare/notion/craft', { replace: true }));
+  });
+
+  it('asks before opening a comparison when a name only resembles a service', async () => {
+    mockNavigate.mockClear();
+    const services: Record<string, unknown[]> = {
+      notion: [{ __typename: 'Product', id: 'n', name: 'Notion (노션)', slug: 'notion', logoUrl: '' }],
+      cra: [{ __typename: 'Product', id: 'c', name: 'Craft', slug: 'craft', logoUrl: '' }],
+    };
+    client.setLink(
+      new ApolloLink(
+        ({ variables }) =>
+          new Observable(observer => {
+            observer.next({ data: { searchProducts: services[variables.query] ?? [] } });
+            observer.complete();
+          })
+      )
+    );
+    vi.mocked(useSearchProductList).mockReturnValue([]);
+    renderResults('notion vs cra');
+    await vi.waitFor(() => expect(container.querySelector('a[href="/ko/compare/notion/craft"]')).not.toBeNull());
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('says nothing matched when an "A vs B" query names an unknown service', async () => {

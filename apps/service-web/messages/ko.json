@@ -207,8 +207,8 @@
     },
     "list": {
       "category": {
-        "title": "‘{name}’ 카테고리의 서비스 {count}개",
-        "titleOnly": "‘{name}’ 카테고리"
+        "title": "‘{name}’ 카테고리",
+        "viewAll": "{count}개 모두 보기"
       },
       "resultCount": "총 {count}개의 서비스",
       "discontinuationNotices": "종료 안내",
@@ -324,7 +324,7 @@
     "compareTray": {
       "label": "비교할 서비스",
       "remove": "{name} 비교에서 빼기",
-      "emptySlot": "목록에서 고르세요",
+      "emptySlot": "하나 더 고르세요",
       "pickAlternative": "대안에서 고르기",
       "compare": "비교하기"
     },
@@ -593,7 +593,7 @@
       "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다.",
       "features": "기능",
       "otherFeatures": "그 밖의 기능",
-      "sharedFeature": "기능 · {name}",
+      "sharedFeature": "둘 다 있는 기능 · {name}",
       "onlyOneSide": "한쪽에만 등록된 기능",
       "onlyOneSideNote": "이 사이트에 등록된 정보 기준이라, 빠진 기능이 실제로 없다는 뜻은 아닙니다.",
       "recommend": "어울리는 경우",
@@ -607,7 +607,8 @@
       "collapse": "접기",
       "show": "보기",
       "hide": "숨기기",
-      "sameFeatures": "두 서비스 모두 있는 기능"
+      "sameFeatures": "둘 다 있는 기능",
+      "otherSharedFeatures": "그 밖에 둘 다 있는 기능"
     },
     "column": {
       "official": "공식 사이트",

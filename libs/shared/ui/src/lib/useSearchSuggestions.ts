@@ -8,9 +8,12 @@ const MAX_QUERY_LENGTH = 100;
 export type SearchSuggestionsStatus = 'idle' | 'searching' | 'done' | 'failed';
 
 type SearchSuggestionsOptions = {
-  /** Keeps the last list on screen until the next answer. It answers an older query, so the keyboard cannot pick from it. */
+  /** Keeps the last list on screen while the same query grows or shrinks. A different query clears it at once, so a click cannot open an answer to the old one. */
   keepPrevious?: boolean;
 };
+
+const isSameQueryBeingTyped = (previous: string, next: string) =>
+  next.startsWith(previous) || previous.startsWith(next);
 
 /** Debounces a typeahead search and drops answers that arrive after a newer query. `search` must be stable. */
 export function useSearchSuggestions<T>(
@@ -20,6 +23,7 @@ export function useSearchSuggestions<T>(
   const [suggestions, setSuggestions] = useState<readonly T[]>([]);
   const [status, setStatus] = useState<SearchSuggestionsStatus>('idle');
   const latestRequestId = useRef(0);
+  const answeredQuery = useRef('');
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelPending = useCallback(() => {
@@ -45,7 +49,7 @@ export function useSearchSuggestions<T>(
       }
 
       const requestId = cancelPending();
-      if (!keepPrevious) setSuggestions([]);
+      if (!keepPrevious || !isSameQueryBeingTyped(answeredQuery.current, trimmed)) setSuggestions([]);
       setStatus('searching');
       debounceTimer.current = setTimeout(async () => {
         debounceTimer.current = null;
@@ -58,6 +62,7 @@ export function useSearchSuggestions<T>(
           console.error('Search suggestions failed:', error);
         }
         if (requestId !== latestRequestId.current) return;
+        answeredQuery.current = trimmed;
         setSuggestions(found);
         setStatus(failed ? 'failed' : 'done');
       }, DEBOUNCE_MS);

@@ -207,8 +207,8 @@
     },
     "list": {
       "category": {
-        "title": "{count, plural, one {# service} other {# services}} in the ‘{name}’ category",
-        "titleOnly": "‘{name}’ category"
+        "title": "‘{name}’ category",
+        "viewAll": "{count, plural, one {View the # service} other {View all # services}}"
       },
       "resultCount": "{count, plural, one {# service found} other {# services found}}",
       "discontinuationNotices": "Discontinuation notices",
@@ -324,7 +324,7 @@
     "compareTray": {
       "label": "Comparison selection",
       "remove": "Remove {name} from compare",
-      "emptySlot": "Pick from the list",
+      "emptySlot": "Choose one more",
       "pickAlternative": "Pick an alternative",
       "compare": "Compare"
     },
@@ -593,7 +593,7 @@
       "featureComparisonUnavailable": "Feature comparison is unavailable.",
       "features": "Features",
       "otherFeatures": "Other features",
-      "sharedFeature": "Feature · {name}",
+      "sharedFeature": "In both · {name}",
       "onlyOneSide": "Listed for one service only",
       "onlyOneSideNote": "Based on what is registered here, so a missing feature may still exist in the service.",
       "recommend": "Good fit if",
@@ -607,7 +607,8 @@
       "collapse": "Show less",
       "show": "Show",
       "hide": "Hide",
-      "sameFeatures": "Features both services have"
+      "sameFeatures": "Features both services have",
+      "otherSharedFeatures": "Other features both services have"
     },
     "column": {
       "official": "Official site",

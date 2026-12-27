@@ -21,6 +21,10 @@ export function parseSearchIntent(query: string): SearchIntent | null {
   return null;
 }
 
+/** True when the reader typed the service's own name, not just something the search happened to match. */
+export const isNamedBy = (product: { name: string; slug: string }, name: string) =>
+  product.slug === name.toLowerCase() || matchRegisteredName([product.name], name) > 0;
+
 /** The product registered under exactly this name, or the best search match when none is. */
 export function pickNamedProduct<T extends { name: string; slug: string }>(
   products: readonly T[],

@@ -68,6 +68,14 @@ it('keeps the last list until the next answer only when asked to', async () => {
   expect(state.suggestions).toEqual([]);
 });
 
+it('drops the last list as soon as a different query is typed', async () => {
+  mount(true);
+  await type('google');
+  await answer('google', ['Google Calendar']);
+  act(() => state.suggest('trello'));
+  expect([state.suggestions, state.status]).toEqual([[], 'searching']);
+});
+
 it('closes at once when the field is emptied, even with an answer on the way', async () => {
   mount(true);
   await type('no');

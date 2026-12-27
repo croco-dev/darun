@@ -11,15 +11,25 @@ import {
 } from '@darun/provider-graphql';
 import { matchRegisteredName } from '@darun/search-domain/names';
 import { Button, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Link, useNavigate } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { Component, memo, Suspense, useDeferredValue, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  Component,
+  memo,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { ALL_CATEGORIES } from '../allCategories';
 import { CategoriesMoreLink } from '../CategoriesMoreLink';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
-import { SearchIntentLink, useSearchIntentSuggestion } from '../SearchSuggestions';
+import { SearchIntentLink, trackIntentSelection, useSearchIntentSuggestion } from '../SearchSuggestions';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
 import { NamedCategoryResults } from './NamedCategoryResults';
 import { OfficialUrlSearch, officialUrlFromQuery } from './OfficialUrlSearch';
@@ -87,6 +97,13 @@ function SearchProductMatches({ query, locale }: { query: string; locale: string
   const t = useTranslations('Search');
   const { data, loading, error, refetch } = useSearchDiscontinuationNotices(query.trim());
   const intent = useSearchIntentSuggestion(query);
+  const navigate = useNavigate();
+  const directAnswer = intent.exact ? intent.suggestion : null;
+  useEffect(() => {
+    if (!directAnswer) return;
+    trackIntentSelection(directAnswer);
+    navigate(directAnswer.href, { replace: true });
+  }, [directAnswer, navigate]);
   const notices = !loading && !error ? data?.searchProductDiscontinuationNotices : undefined;
   // The notices often load while the results are still hydrating. An urgent prop change would make React drop the
   // server-rendered results and show the skeleton, so the results receive it as a deferred one.
