@@ -13,6 +13,11 @@
 @source '../../../libs/shared/ui-layout/src/**/*.{js,ts,jsx,tsx}';
 
 @layer base {
+  body {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
   a {
     color: inherit;
     text-decoration: inherit;

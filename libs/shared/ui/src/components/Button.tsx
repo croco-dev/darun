@@ -51,7 +51,7 @@ const buttonVariants = cva(
         variant: 'contained',
         color: 'secondary',
         className:
-          'border-dark-200 bg-dark-100 text-dark-900 visited:text-dark-900 hover:bg-dark-150 hover:border-dark-300 active:bg-dark-200',
+          'border-dark-200 bg-background text-dark-900 visited:text-dark-900 hover:bg-dark-100 hover:border-dark-300 active:bg-dark-150',
       },
       {
         variant: 'base',

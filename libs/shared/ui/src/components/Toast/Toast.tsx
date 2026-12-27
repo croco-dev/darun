@@ -90,7 +90,11 @@ export function ToastProvider({
     (message: string, type: 'success' | 'error', options?: ToastOptions) => {
       const id = Math.random().toString(36).substring(2, 9);
       const action = options?.action;
-      setToasts(prev => [...prev, { id, message, type, action }]);
+      // Repeating the same action replaces its notice instead of stacking copies over the page.
+      setToasts(prev => [
+        ...prev.filter(toast => toast.message !== message || toast.type !== type),
+        { id, message, type, action },
+      ]);
       scheduleRemoval(id, action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS);
     },
     [scheduleRemoval]

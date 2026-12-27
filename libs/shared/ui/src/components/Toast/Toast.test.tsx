@@ -44,6 +44,23 @@ describe('ToastProvider', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('오류 발생');
   });
 
+  it('replaces a repeated notice instead of stacking copies of it', () => {
+    function RepeatConsumer() {
+      const { addToast } = useToast();
+      return <button onClick={() => addToast('두 개까지 담을 수 있습니다.', 'error')}>담기</button>;
+    }
+
+    render(
+      <ToastProvider>
+        <RepeatConsumer />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByText('담기'));
+    fireEvent.click(screen.getByText('담기'));
+
+    expect(screen.getAllByText('두 개까지 담을 수 있습니다.')).toHaveLength(1);
+  });
+
   it('runs a toast action once, closes the toast and keeps it visible longer than a plain toast', () => {
     vi.useFakeTimers();
     const undo = vi.fn();
