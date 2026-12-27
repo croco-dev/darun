@@ -330,6 +330,9 @@ export default function AppsClient({
       </section>
 
       <section className="space-y-3">
+        <p aria-live="polite" className="sr-only">
+          {isRefreshing || queryError ? '' : apps.length > 0 ? `앱 ${totalCount}개` : '앱 0개'}
+        </p>
         {!queryError && apps.length > 0 && (
           <p className="text-sm text-muted-foreground">
             총 {totalCount}개 결과 · {tier === undefined ? '티어가 정해진 앱부터 이름순' : '이름순'}

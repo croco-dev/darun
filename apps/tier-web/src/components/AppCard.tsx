@@ -50,8 +50,8 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
       <AppIcon src={iconUrl ? getHighResImage(iconUrl, 120) : null} name={name} lazy />
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="truncate text-base font-semibold text-foreground">{name}</h2>
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <h2 className="line-clamp-2 min-w-0 shrink grow basis-24 text-base font-semibold text-foreground">{name}</h2>
           {showTier && <TierBadge tier={tier} />}
         </div>
         <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">

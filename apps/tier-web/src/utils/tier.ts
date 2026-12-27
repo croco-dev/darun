@@ -27,15 +27,15 @@ export function getAppDetailTitle(name: string, tier: TierValue) {
 export function getTierDescription(tier: TierValue): string {
   switch (tier) {
     case null:
-      return '등록만 하고 아직 검토하지 않은 앱들입니다.';
+      return '등록만 하고 아직 검토하지 않은 앱입니다.';
     case 1:
-      return 'Apple의 Liquid Glass 가이드라인을 지키며 아름답게 디자인한 앱들입니다.';
+      return 'Apple의 Liquid Glass 가이드라인을 지키며 아름답게 디자인한 앱입니다.';
     case 2:
-      return 'Apple의 Liquid Glass 가이드라인을 어느 정도 지키지만 완벽하지는 않은 앱들입니다.';
+      return 'Apple의 Liquid Glass 가이드라인을 어느 정도 지키지만 완벽하지는 않은 앱입니다.';
     case 3:
-      return '키보드만 대응한 경우처럼 iOS 26 SDK를 일부만 대응한 앱들입니다.';
+      return '키보드만 대응한 경우처럼 iOS 26 SDK를 일부만 대응한 앱입니다.';
     default:
-      return '검토했지만 티어를 주지 않은 앱들입니다.';
+      return '검토했지만 티어를 주지 않은 앱입니다.';
   }
 }
 

@@ -173,7 +173,10 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               </div>
-              <p className="max-w-2xl text-sm text-muted-foreground">{getTierDescription(app.tier)}</p>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {getTierDescription(app.tier)}
+                {app.tier !== null && app.tier > 0 && ' 숫자가 작을수록 높은 티어입니다.'}
+              </p>
 
               <Suspense fallback={null}>
                 <MemoCard appId={app.id} />
