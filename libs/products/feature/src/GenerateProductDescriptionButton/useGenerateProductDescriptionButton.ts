@@ -13,6 +13,7 @@ import { notifications } from '@mantine/notifications';
 import { useEffect, useRef, useState } from 'react';
 import { beginProductDescriptionSave } from '../ProductDescription/useSavedProductDescription';
 import { getProductDescriptionRequestId, acknowledgeProductDescriptionRequest } from '../productDescriptionRequests';
+import { describeProductDescriptionJobFailure } from './describeProductDescriptionJobFailure';
 
 gql(`
   mutation GenerateProductDescription($input: GenerateProductDescriptionInput!) {
@@ -179,7 +180,10 @@ export function useGenerateProductDescriptionButton(
       if (job.status !== 'completed' || !job.candidateHtml) {
         notifications.show({
           title: '후보 다시 열기 실패',
-          message: `완료된 후보만 다시 열 수 있습니다. 현재 상태: ${job.status}`,
+          message:
+            job.status === 'failed' || job.status === 'superseded'
+              ? describeProductDescriptionJobFailure(job)
+              : `완료된 후보만 다시 열 수 있습니다. 현재 상태: ${job.status}`,
           color: 'red',
         });
         return;
@@ -272,7 +276,11 @@ export function useGenerateProductDescriptionButton(
               return;
             }
             if (job.status !== 'pending' && job.status !== 'in_progress')
-              throw new Error(job.error || job.message || `후보를 열 수 없습니다: ${job.status}`);
+              throw new Error(
+                job.status === 'failed' || job.status === 'superseded'
+                  ? describeProductDescriptionJobFailure(job)
+                  : `후보를 열 수 없습니다: ${job.status}`
+              );
             isKnownRunning = true;
           }
           if (Date.now() - startedAt >= MAX_POLL_TIMEOUT_MS) {
@@ -501,10 +509,7 @@ export function useGenerateProductDescriptionButton(
             notifications.hide(notificationId);
             notifications.show({
               title: job.status === 'superseded' ? '후보 폐기' : '생성 실패',
-              message:
-                job.status === 'superseded'
-                  ? '제품 정보 변경으로 후보가 폐기되었습니다. 다시 생성해 주세요.'
-                  : job.error || job.message || 'AI 소개 생성에 실패했습니다.',
+              message: describeProductDescriptionJobFailure(job),
               color: 'red',
             });
             break;
