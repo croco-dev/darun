@@ -8,6 +8,7 @@ import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslatio
 import { ScreenshotVisibleTextEditor } from '../features/products/ProductDetailScreenshotSection/ScreenshotVisibleTextEditor';
 import { LlmSettingFormSection } from '../features/settings/LlmSettingFormSection';
 import { ProductTagDictionary } from '../features/settings/ProductTagDictionary';
+import { answerDiscard, blocksLeaving } from './fixtures/discardPrompt';
 
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@darun/utils-router', () => ({
@@ -78,12 +79,6 @@ const manualTranslation = {
 };
 
 afterEach(() => cleanup());
-
-function blocksLeaving() {
-  const event = new Event('beforeunload', { cancelable: true });
-  window.dispatchEvent(event);
-  return event.defaultPrevented;
-}
 
 describe('되돌릴 수 없는 관리자 편집의 확인', () => {
   it('화면 속 문구 지우기는 지워질 문구를 보여 주고, 확인 전에는 서버에 쓰지 않는다', async () => {
@@ -645,6 +640,102 @@ describe('화면 속 문구 사례 편집', () => {
       expectedTextVersion: 2,
       visibleText: screenshot.visibleText,
     });
+    client.stop();
+  });
+});
+
+describe('저장하지 않은 화면 속 문구', () => {
+  const closeTitle = '저장하지 않고 닫을까요?';
+  const visibleText = () => screen.getByLabelText<HTMLTextAreaElement>('화면에서 확인한 문구');
+  const close = () => fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+  async function openEditor() {
+    const { client } = clientReplying((name, variables) => {
+      if (name === screenshotQuery) return { data: { adminScreenshotVisibleText: screenshot } };
+      const input = variables['input'] as { visibleText: string | null };
+      return {
+        data: { updateScreenshotVisibleText: { ...screenshot, visibleText: input.visibleText, textVersion: 2 } },
+      };
+    });
+    const onClose = vi.fn();
+    const onNavigate = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <ApolloProvider client={client}>
+        <ScreenshotVisibleTextEditor id="shot-1" productId="product-1" onClose={onClose} />
+        <a href="/magazines" onClick={event => !event.defaultPrevented && onNavigate(event)}>
+          매거진
+        </a>
+      </ApolloProvider>
+    );
+    await screen.findByLabelText('화면에서 확인한 문구');
+    return { client, onClose, onNavigate };
+  }
+
+  function addExample(excerpt: string) {
+    fireEvent.change(screen.getByLabelText('발췌 문구'), { target: { value: excerpt } });
+    fireEvent.change(screen.getByLabelText('의도'), { target: { value: 'RETRY_AFTER_FAILURE' } });
+    fireEvent.click(screen.getByRole('button', { name: '사례 추가' }));
+  }
+
+  const removeExample = () =>
+    fireEvent.click(screen.getByRole('button', { name: `삭제 전 확인 사례 제거: ${deleteExample.excerpt}` }));
+
+  it.each([
+    ['문구만 고치면', () => fireEvent.change(visibleText(), { target: { value: '새로 옮겨 적은 문구' } })],
+    ['문구 사례만 추가하면', () => addExample('공개 중인 결제')],
+    ['문구 사례만 빼면', removeExample],
+  ])('%s 닫거나 떠나기 전에 묻고, 계속 수정하면 입력을 남긴다', async (_, edit) => {
+    const { client, onClose, onNavigate } = await openEditor();
+    expect(blocksLeaving()).toBe(false);
+    edit();
+    const edited = visibleText().value;
+    const examples = screen
+      .queryAllByRole('button', { name: /사례 제거/ })
+      .map(button => button.getAttribute('aria-label'));
+
+    close();
+    answerDiscard('계속 수정');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(visibleText().value).toBe(edited);
+    expect(
+      screen.queryAllByRole('button', { name: /사례 제거/ }).map(button => button.getAttribute('aria-label'))
+    ).toEqual(examples);
+
+    expect(blocksLeaving()).toBe(true);
+    fireEvent.click(screen.getByRole('link', { name: '매거진' }));
+    expect(screen.getByRole('dialog', { name: '저장하지 않고 나갈까요?' })).toBeTruthy();
+    expect(onNavigate).not.toHaveBeenCalled();
+    answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+
+    close();
+    answerDiscard('변경 내용 버리기');
+    expect(onClose).toHaveBeenCalledOnce();
+    client.stop();
+  });
+
+  it.each([
+    ['고친 것이 없으면', () => {}],
+    [
+      '고친 문구를 되돌리면',
+      () => {
+        fireEvent.change(visibleText(), { target: { value: '새로 옮겨 적은 문구' } });
+        fireEvent.change(visibleText(), { target: { value: screenshot.visibleText } });
+      },
+    ],
+    [
+      '추가한 사례를 다시 빼면',
+      () => {
+        addExample('공개 중인 결제');
+        fireEvent.click(screen.getByRole('button', { name: '실패 후 재시도 사례 제거: 공개 중인 결제' }));
+      },
+    ],
+  ])('%s 묻지 않고 닫는다', async (_, edit) => {
+    const { client, onClose } = await openEditor();
+    edit();
+    expect(blocksLeaving()).toBe(false);
+    close();
+    expect(screen.queryByRole('dialog', { name: closeTitle })).toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
     client.stop();
   });
 });

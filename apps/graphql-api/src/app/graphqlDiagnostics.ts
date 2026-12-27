@@ -21,5 +21,6 @@ export const createGraphQLDiagnostics = () =>
       ProductError.ScreenshotTextChanged,
       ProductFeatureErrorCode.NameTooLong,
       ProductFeatureErrorCode.SummaryTooLong,
+      ProductFeatureErrorCode.EmojiTooLong,
     ],
   });

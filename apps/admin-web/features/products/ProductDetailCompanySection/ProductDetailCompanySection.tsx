@@ -4,10 +4,12 @@ import { EditProductCompany, ProductCompanyInfo } from '@darun/products-feature'
 import { Button } from '@darun/ui';
 import { AdminModal } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
+import { useState } from 'react';
 import { DetailRailSection, railActionClassName } from '../ProductDetailLayout';
 
 export const ProductDetailCompanySection = ({ slug }: { slug: string }) => {
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   return (
     <DetailRailSection
@@ -27,8 +29,22 @@ export const ProductDetailCompanySection = ({ slug }: { slug: string }) => {
       }
     >
       <ProductCompanyInfo slug={slug} />
-      <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="운영사 수정">
-        <EditProductCompany slug={slug} onSubmit={closeEditModal} onCancel={closeEditModal} />
+      <AdminModal
+        opened={isEditModalOpened}
+        onClose={() => {
+          // Closing mid-save would drop the chosen company if the save fails.
+          if (!isSaving) closeEditModal();
+        }}
+        title="운영사 수정"
+      >
+        {isEditModalOpened && (
+          <EditProductCompany
+            slug={slug}
+            onSubmit={closeEditModal}
+            onCancel={closeEditModal}
+            onSavingChange={setIsSaving}
+          />
+        )}
       </AdminModal>
     </DetailRailSection>
   );

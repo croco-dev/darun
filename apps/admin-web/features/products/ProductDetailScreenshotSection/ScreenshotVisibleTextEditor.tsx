@@ -12,7 +12,7 @@ import {
   type VisualWritingIntent,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminConfirmDialog } from '@darun/ui-admin';
+import { AdminConfirmDialog, useDiscardConfirmation } from '@darun/ui-admin';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 gql`
@@ -62,13 +62,17 @@ function hasExample(examples: readonly ScreenshotWritingExample[], { intent, exc
   return examples.some(example => example.intent === intent && example.excerpt === excerpt);
 }
 
+function isSameExamples(draft: readonly ScreenshotWritingExample[], saved: readonly ScreenshotWritingExample[]) {
+  return draft.length === saved.length && draft.every(example => hasExample(saved, example));
+}
+
 function writingExamplesForSave(
   text: string | null,
   draft: readonly ScreenshotWritingExample[] | undefined,
   saved: readonly ScreenshotWritingExample[]
 ) {
   if (text === null) return [];
-  if (!draft || (draft.length === saved.length && draft.every(example => hasExample(saved, example)))) return undefined;
+  if (!draft || isSameExamples(draft, saved)) return undefined;
   return draft.filter(example => text.includes(example.excerpt)).map(({ intent, excerpt }) => ({ intent, excerpt }));
 }
 
@@ -130,6 +134,9 @@ export function ScreenshotVisibleTextEditor({
   const value = draft ?? saved?.visibleText ?? '';
   const savedExamples = saved?.writingExamples ?? noExamples;
   const examples = exampleDraft ?? savedExamples;
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
+    value !== (saved?.visibleText ?? '') || !isSameExamples(examples, savedExamples)
+  );
   const missingExcerptCount = examples.reduce((count, example) => count + Number(!value.includes(example.excerpt)), 0);
   const validExampleCount = examples.length - missingExcerptCount;
   const tooManyExamples = validExampleCount > maxExamples;
@@ -257,7 +264,13 @@ export function ScreenshotVisibleTextEditor({
         <h3 id="screenshot-text-editor-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold">
           화면 속 문구 수정
         </h3>
-        <Button type="button" variant="text" size="sm" disabled={updating.loading} onClick={onClose}>
+        <Button
+          type="button"
+          variant="text"
+          size="sm"
+          disabled={updating.loading}
+          onClick={() => confirmDiscard(onClose)}
+        >
           닫기
         </Button>
       </div>
@@ -495,6 +508,7 @@ export function ScreenshotVisibleTextEditor({
           {saved?.visibleText}
         </blockquote>
       </AdminConfirmDialog>
+      {discardGuard}
     </section>
   );
 }

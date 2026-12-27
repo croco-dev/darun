@@ -47,10 +47,10 @@ afterAll(() => server.stop());
 beforeEach(() => vi.clearAllMocks());
 
 const create = `mutation ($input: CreateProductFeatureInput!) {
-  createProductFeature(input: $input) { feature { name summary } }
+  createProductFeature(input: $input) { feature { name emoji summary } }
 }`;
 const update = `mutation ($input: UpdateProductFeatureInput!) {
-  updateProductFeature(id: "feature-id", input: $input) { feature { name summary } }
+  updateProductFeature(id: "feature-id", input: $input) { feature { name emoji summary } }
 }`;
 
 async function execute(query: string, input: Record<string, string | null>, roles: string[] = [AuthRole.Admin]) {
@@ -99,6 +99,18 @@ describe('기능 저장 GraphQL 응답', () => {
           extensions: { code: 'product-feature/summary-too-long' },
         },
       ]);
+      const emoji = '👩‍💻'.repeat(10) + '🔎';
+      for (const result of [
+        await execute(create, { productSlug: 'fixture', name: '검색', summary: '한글 요약', emoji }),
+        await execute(update, { emoji }),
+      ]) {
+        expect(result.errors).toMatchObject([
+          {
+            message: 'Feature emoji must be at most 30 characters.',
+            extensions: { code: 'product-feature/emoji-too-long' },
+          },
+        ]);
+      }
       expect(repository.insert).not.toHaveBeenCalled();
       expect(repository.updateById).not.toHaveBeenCalled();
       await Sentry.flush(2000);
@@ -117,11 +129,12 @@ describe('기능 저장 GraphQL 응답', () => {
   it('최대 길이로 등록하고 기존 요약을 null로 비울 수 있다', async () => {
     const name = '검'.repeat(99) + '🔎';
     const summary = '🚀'.repeat(255);
-    const creation = await execute(create, { productSlug: 'fixture', name, summary, emoji: '🔎' });
+    const emoji = '👩‍💻'.repeat(10);
+    const creation = await execute(create, { productSlug: 'fixture', name, summary, emoji });
     expect(creation.errors).toBeUndefined();
-    expect(creation.data).toEqual({ createProductFeature: { feature: { name, summary } } });
-    const edit = await execute(update, { name, summary: null });
+    expect(creation.data).toEqual({ createProductFeature: { feature: { name, emoji, summary } } });
+    const edit = await execute(update, { name, emoji, summary: null });
     expect(edit.errors).toBeUndefined();
-    expect(edit.data).toEqual({ updateProductFeature: { feature: { name, summary: null } } });
+    expect(edit.data).toEqual({ updateProductFeature: { feature: { name, emoji, summary: null } } });
   });
 });

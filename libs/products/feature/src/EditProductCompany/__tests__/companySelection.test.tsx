@@ -1,6 +1,7 @@
 import { useLazyQuery, useMutation, useQuery } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pressEnter } from '../../__tests__/fixtures/pressEnter';
 import { EditProductCompany } from '../EditProductCompany';
 
 vi.mock('@apollo/client/react', () => ({
@@ -110,5 +111,32 @@ describe('회사 선택과 저장 대상', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(select.value).toBe('');
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Enter', { keyCode: 13 }],
+    ['한글을 조합하는 중의 Enter', { isComposing: true, keyCode: 229 }],
+    ['조합을 확정하는 Enter', { isComposing: false, keyCode: 229 }],
+  ])('검색칸에서 %s를 눌러도 저장하지 않고 검색 결과에서 고를 수 있다', async (_, key) => {
+    search.mockResolvedValueOnce({ data: { searchCompanies: [companyB] } });
+    render(<EditProductCompany slug="fixture-product" />);
+    await searchFor('검색');
+    pressEnter(screen.getByPlaceholderText('회사 이름을 검색하세요'), key);
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: companyB.id } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      variables: { input: { companyId: companyB.id }, slug: 'fixture-product' },
+    });
+  });
+
+  it('검색칸이 아닌 버튼의 Enter는 막지 않는다', async () => {
+    search.mockRejectedValueOnce(new Error('fixture search failure'));
+    render(<EditProductCompany slug="fixture-product" />);
+    await searchFor('검색');
+    for (const name of ['다시 검색', '취소', '저장']) {
+      expect(fireEvent.keyDown(screen.getByRole('button', { name }), { key: 'Enter', keyCode: 13 })).toBe(true);
+    }
   });
 });

@@ -113,7 +113,13 @@ export function useEditProductFeatureItem({
       summary: '',
     },
     validate: {
-      emoji: value => (!value?.trim() ? '이모지를 입력해주세요.' : null),
+      emoji: value => {
+        const emoji = value?.trim();
+        if (!emoji) return '이모지를 입력해주세요.';
+        return isProductFeatureTextTooLong('emoji', emoji)
+          ? `이모지는 ${PRODUCT_FEATURE_TEXT_LIMITS.emoji}자 이내로 입력해 주세요.`
+          : null;
+      },
       name: value => {
         const name = value?.trim();
         if (!name) return '기능 이름을 입력해주세요.';

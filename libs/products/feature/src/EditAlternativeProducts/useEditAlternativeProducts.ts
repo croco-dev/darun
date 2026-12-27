@@ -10,7 +10,7 @@ import {
 } from '@darun/provider-graphql';
 import { useThrottledCallback } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { ChangeEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 gql`
   query TempProductBySlugOnEditAlternativeProducts($slug: String!) {
@@ -56,10 +56,11 @@ export function useEditAlternativeProducts({
   onSavingChange,
 }: UseEditAlternativeProductsProps) {
   const [searchedProducts, setSearchedProducts] = useState<Array<{ id: string; name: string }>>([]);
-  const currentSearch = useRef<symbol | null>(null);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ query: string; products: Array<{ id: string; name: string }> }>();
+  const currentSearch = useRef<{ query: string } | null>(null);
 
   useLayoutEffect(() => {
-    currentSearch.current = Symbol();
     return () => {
       // Invalidate searches before Apollo and the throttle run their passive cleanup.
       currentSearch.current = null;
@@ -90,7 +91,7 @@ export function useEditAlternativeProducts({
     if (!isReady || !product) return;
     setSelection({ slug, productId: product.id, ids });
   };
-  const [searchProducts, { data: searchData }] = useLazyQuery(SearchProductsOnEditAlternativeProductsDocument);
+  const [searchProducts] = useLazyQuery(SearchProductsOnEditAlternativeProductsDocument);
 
   const [updateAlternativeProducts, { loading }] = useMutation(EditProductOnEditAlternativeProductsDocument, {
     refetchQueries: [TempProductBySlugOnEditAlternativeProductsDocument],
@@ -144,15 +145,14 @@ export function useEditAlternativeProducts({
     }
   };
 
-  const search = useThrottledCallback(async (query: string) => {
-    if (currentSearch.current === null) return;
-    const request = Symbol();
-    currentSearch.current = request;
+  const search = useThrottledCallback(async (request: { query: string }) => {
+    if (currentSearch.current !== request) return;
     try {
-      const res = await searchProducts({ variables: { query } });
+      const res = await searchProducts({ variables: { query: request.query } });
       if (currentSearch.current !== request) return;
       const foundProducts = res.data?.searchProducts;
       if (foundProducts) {
+        setFound({ query: request.query, products: foundProducts });
         setSearchedProducts(prev => {
           const map = new Map<string, string>();
           for (const item of prev) {
@@ -176,17 +176,12 @@ export function useEditAlternativeProducts({
     }
   }, 300);
 
-  const updateQuery = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const query = event.target.value;
-      if (!query) {
-        return;
-      }
-
-      search(query);
-    },
-    [search]
-  );
+  const updateQuery = (query: string) => {
+    const request = { query };
+    currentSearch.current = request;
+    setQuery(query);
+    if (query.trim()) search(request);
+  };
 
   const currentProductId = data?.tempProductBySlug?.id;
   const savedAlternatives = data?.tempProductBySlug?.manualAlternatives ?? [];
@@ -201,7 +196,7 @@ export function useEditAlternativeProducts({
     .filter(item => !currentAlternativeIds.includes(item.id))
     .map(item => toItem(item.id));
   const addedCount = currentAlternativeIds.filter(id => !savedAlternatives.some(item => item.id === id)).length;
-  const searchItems = (searchData?.searchProducts ?? [])
+  const searchItems = (found && found.query === query ? found.products : [])
     .filter(p => Boolean(p.id) && p.id !== currentProductId && !currentAlternativeIds.includes(p.id))
     .map(p => ({ id: p.id, name: p.name }));
 
@@ -216,6 +211,7 @@ export function useEditAlternativeProducts({
     removeAlternative: (id: string) => setAlternativeIds(currentAlternativeIds.filter(item => item !== id)),
     submit,
     onCancel,
+    query,
     updateQuery,
     loading,
     isLoading,

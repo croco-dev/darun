@@ -7,6 +7,7 @@ export enum ProductFeatureErrorCode {
   UpdateFailed = 'product-feature/update-failed',
   NameTooLong = 'product-feature/name-too-long',
   SummaryTooLong = 'product-feature/summary-too-long',
+  EmojiTooLong = 'product-feature/emoji-too-long',
   InvalidScreenshots = 'product-feature/invalid-screenshots',
   Changed = 'product-feature/changed',
   Archived = 'product-feature/archived',
@@ -26,7 +27,15 @@ export const productFeatureArchived = () =>
 export const productFeatureScreenshotsInvalid = (message: string) =>
   createDomainError(ProductFeatureErrorCode.InvalidScreenshots, message);
 
-export function assertProductFeatureTextLengths(name?: string, summary?: string | null) {
+export function assertProductFeatureTextLengths({
+  name,
+  summary,
+  emoji,
+}: {
+  name?: string;
+  summary?: string | null;
+  emoji?: string;
+}) {
   if (isProductFeatureTextTooLong('name', name)) {
     throw createDomainError(
       ProductFeatureErrorCode.NameTooLong,
@@ -37,6 +46,12 @@ export function assertProductFeatureTextLengths(name?: string, summary?: string 
     throw createDomainError(
       ProductFeatureErrorCode.SummaryTooLong,
       `Feature summary must be at most ${PRODUCT_FEATURE_TEXT_LIMITS.summary} characters.`
+    );
+  }
+  if (isProductFeatureTextTooLong('emoji', emoji)) {
+    throw createDomainError(
+      ProductFeatureErrorCode.EmojiTooLong,
+      `Feature emoji must be at most ${PRODUCT_FEATURE_TEXT_LIMITS.emoji} characters.`
     );
   }
 }

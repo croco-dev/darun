@@ -1,6 +1,7 @@
 export const PRODUCT_FEATURE_TEXT_LIMITS = {
   name: 100,
   summary: 255,
+  emoji: 30,
 } as const;
 
 export function isProductFeatureTextTooLong(field: keyof typeof PRODUCT_FEATURE_TEXT_LIMITS, value?: string | null) {

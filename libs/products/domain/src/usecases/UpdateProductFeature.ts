@@ -32,7 +32,7 @@ export class UpdateProductFeature {
     expectedRevision?: number | null;
     productId?: string | null;
   }): Promise<ProductFeature> {
-    assertProductFeatureTextLengths(name, summary);
+    assertProductFeatureTextLengths({ name, summary, emoji });
     return this.productFeatureRepository.updateById(featureId, feature => {
       if (productId != null && feature.productId !== productId) throw productFeatureNotFound();
       const guardedEdit = expectedRevision != null && productId != null;
