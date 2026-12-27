@@ -46,6 +46,10 @@ const nextConfig = {
   poweredByHeader: false,
   transpilePackages: ['@darun/ui', '@darun/ui-layout', '@darun/utils-structure-react'],
 
+  async redirects() {
+    return [{ source: '/:locale(ko|en)/file-formats', destination: '/:locale', permanent: true }];
+  },
+
   async headers() {
     return [
       {

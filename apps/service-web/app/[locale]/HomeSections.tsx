@@ -143,18 +143,18 @@ export async function HomeHeroHeadline({ locale, fallback }: { locale: Locale; f
 
 // Entry points stay visible when their counts cannot be read; each destination has its own retry.
 export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
-  const [destinations, actions, featureDiscovery, workExamples, fileFormats, home] = await Promise.all([
+  const [destinations, actions, featureDiscovery, workExamples, home] = await Promise.all([
     readDiscoveryDestinations(locale).catch(() => undefined),
     getTranslations({ locale, namespace: 'ActionDiscovery' }),
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale, namespace: 'WorkExamples' }),
-    getTranslations({ locale, namespace: 'FileFormats' }),
     getTranslations({ locale, namespace: 'home.category' }),
   ]);
   // Without a public criterion, the feature discovery page opens on the free export list.
   const showFeatures = !destinations || destinations.hasFeatures || (await readHasFreeExport().catch(() => true));
   const shownActionRoles = destinations?.actionRoles ?? actionRoles;
   const workExampleType = destinations ? destinations.workExampleType : 'roadmap';
+  if (!showFeatures && !workExampleType && shownActionRoles.length === 0) return null;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -177,10 +177,6 @@ export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
           {workExamples('title')}
         </Link>
       )}
-      {/* A search form, not a list: there is nothing to count before the visitor types an extension. */}
-      <Link href="/file-formats" prefetch={false} className={linkButtonClassName()}>
-        {fileFormats('title')}
-      </Link>
       {shownActionRoles.length > 0 && (
         <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
           {shownActionRoles.map(role => (

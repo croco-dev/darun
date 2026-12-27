@@ -217,3 +217,11 @@ test('the recent archive sends readers to product search only while its GraphQL 
     expect((await request.post(`${scenarioURL}/count-positive`)).status()).toBe(204);
   }
 });
+
+test('sends the retired file format address to the home page', async ({ request }) => {
+  for (const locale of ['ko', 'en']) {
+    const response = await request.get(`/${locale}/file-formats?extension=svg&action=VIEW`, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location, 'http://localhost').pathname).toBe(`/${locale}`);
+  }
+});

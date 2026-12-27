@@ -7,7 +7,6 @@ export {
   productContentFieldRevision,
 } from './repositories/PostgresqlProductContentHistory';
 export { PostgresqlProductUsageConditions } from './repositories/PostgresqlProductUsageConditions';
-export { PostgresqlProductFileFormats } from './repositories/PostgresqlProductFileFormats';
 export { PostgresqlCompanionProducts } from './repositories/PostgresqlCompanionProducts';
 export { PostgresqlProductLinkRepository } from './repositories/PostgresqlProductLinkRepository';
 export { PostgresqlProductLinkChecks, ProductLinkCheckState } from './repositories/PostgresqlProductLinkChecks';

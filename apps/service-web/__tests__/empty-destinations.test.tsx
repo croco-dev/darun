@@ -232,15 +232,10 @@ describe('home entry points', () => {
     expect(captureException).toHaveBeenCalledOnce();
   });
 
-  it('keeps only the file-format search when every counted destination is empty', async () => {
+  it('hides the whole row when every destination is empty', async () => {
     serve({ publicFeatureCriteria: [], productActionLinks: () => ({ links: [], nextAfter: null }) });
 
-    const html = renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'en' }));
-
-    expect(html).toContain('href="/file-formats"');
-    expect(html).not.toContain('/feature-discovery');
-    expect(html).not.toContain('/actions');
-    expect(html).not.toContain('/work-examples');
+    expect(await HomeDiscoveryLinks({ locale: 'en' })).toBeNull();
   });
 
   it('keeps every entry point when the counts cannot be read', async () => {
