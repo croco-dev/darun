@@ -47,7 +47,8 @@
       "webSiteName": "Darun"
     },
     "pageSearch": {
-      "label": "Search services"
+      "label": "Search services",
+      "placeholder": "e.g. Notion, Productivity, Notion vs Craft"
     },
     "scrollToTop": "Scroll to top",
     "changeLanguage": "Change language"
@@ -205,6 +206,10 @@
       "categoriesMore": "View all"
     },
     "list": {
+      "category": {
+        "title": "{count, plural, one {# service} other {# services}} in the ‘{name}’ category",
+        "titleOnly": "‘{name}’ category"
+      },
       "resultCount": "{count, plural, one {# service found} other {# services found}}",
       "discontinuationNotices": "Discontinuation notices",
       "discontinuationError": "Could not load discontinuation notices.",
@@ -239,6 +244,8 @@
     "suggestions": {
       "label": "Search suggestions",
       "searching": "Searching…",
+      "failed": "Couldn’t load suggestions. Press Enter to search.",
+      "count": "{count, plural, =0 {No suggestions} one {# suggestion} other {# suggestions}}",
       "category": "Category",
       "compare": "Compare {first} vs {second}",
       "alternatives": "Alternatives to {name}"
@@ -588,6 +595,7 @@
       "otherFeatures": "Other features",
       "sharedFeature": "Feature · {name}",
       "onlyOneSide": "Listed for one service only",
+      "onlyOneSideNote": "Based on what is registered here, so a missing feature may still exist in the service.",
       "recommend": "Good fit if",
       "regret": "Watch out for",
       "empty": "Nothing listed",

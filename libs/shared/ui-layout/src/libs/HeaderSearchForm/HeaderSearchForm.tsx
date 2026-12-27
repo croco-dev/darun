@@ -37,7 +37,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
     <form
       role="search"
       aria-label={t('searchAriaLabel')}
-      className="group relative order-last flex basis-full min-w-0 flex-1 min-h-11 items-center rounded-xl border border-solid border-input bg-background transition-colors duration-150 hover:border-border-strong focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/15 motion-reduce:transition-none md:order-none md:basis-auto"
+      className="group relative order-last flex basis-full min-w-0 flex-1 min-h-11 items-center rounded-xl border border-solid border-input bg-background transition-colors duration-150 hover:border-border-strong focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/60 motion-reduce:transition-none md:order-none md:basis-auto"
       onSubmit={onSubmit}
     >
       <Search

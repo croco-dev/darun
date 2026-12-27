@@ -47,7 +47,8 @@
       "webSiteName": "다른(darun)"
     },
     "pageSearch": {
-      "label": "서비스 검색"
+      "label": "서비스 검색",
+      "placeholder": "예: 노션, 생산성, 노션 vs Craft"
     },
     "scrollToTop": "맨 위로 이동",
     "changeLanguage": "언어 변경"
@@ -205,6 +206,10 @@
       "categoriesMore": "전체 보기"
     },
     "list": {
+      "category": {
+        "title": "‘{name}’ 카테고리의 서비스 {count}개",
+        "titleOnly": "‘{name}’ 카테고리"
+      },
       "resultCount": "총 {count}개의 서비스",
       "discontinuationNotices": "종료 안내",
       "discontinuationError": "종료 안내 검색 결과를 불러오지 못했습니다.",
@@ -239,6 +244,8 @@
     "suggestions": {
       "label": "검색 제안",
       "searching": "검색 중…",
+      "failed": "제안을 불러오지 못했습니다. Enter를 누르면 검색합니다.",
+      "count": "{count, plural, =0 {일치하는 제안 없음} other {제안 #개}}",
       "category": "카테고리",
       "compare": "{first} vs {second} 비교",
       "alternatives": "{name} 대안 보기"
@@ -588,6 +595,7 @@
       "otherFeatures": "그 밖의 기능",
       "sharedFeature": "기능 · {name}",
       "onlyOneSide": "한쪽에만 등록된 기능",
+      "onlyOneSideNote": "이 사이트에 등록된 정보 기준이라, 빠진 기능이 실제로 없다는 뜻은 아닙니다.",
       "recommend": "어울리는 경우",
       "regret": "아쉬운 점",
       "empty": "등록된 정보 없음",

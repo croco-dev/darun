@@ -10,7 +10,7 @@ import {
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
 import { matchRegisteredName } from '@darun/search-domain/names';
-import { Button, buttonVariants, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
+import { Button, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
@@ -21,6 +21,7 @@ import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { SearchIntentLink, useSearchIntentSuggestion } from '../SearchSuggestions';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
+import { NamedCategoryResults } from './NamedCategoryResults';
 import { OfficialUrlSearch, officialUrlFromQuery } from './OfficialUrlSearch';
 import {
   type SearchProduct,
@@ -306,10 +307,7 @@ function EmptySearchResults({ query }: { query: string }) {
 
   const allCategories = categoriesQuery.data?.categories ?? [];
   const namedCategory = findNamedCategory(allCategories, query);
-  const categories = [
-    ...(namedCategory ? [namedCategory] : []),
-    ...allCategories.filter(category => category !== namedCategory),
-  ].slice(0, SHOWN_CATEGORIES);
+  const categories = allCategories.filter(category => category !== namedCategory).slice(0, SHOWN_CATEGORIES);
   const trendingProducts = trendingQuery.data?.rankedProducts ?? [];
 
   const getNoResultsMessage = () => {
@@ -327,28 +325,15 @@ function EmptySearchResults({ query }: { query: string }) {
     <div className="flex flex-col gap-8">
       {officialUrl ? (
         officialUrlSearch
+      ) : namedCategory ? (
+        <NamedCategoryResults category={namedCategory} />
       ) : (
         <div className="flex max-w-full flex-col gap-1">
           <p className="text-base font-semibold text-foreground break-words break-keep">{getNoResultsMessage()}</p>
-          {!namedCategory && (
-            <p className="text-sm text-muted-foreground break-words break-keep">
-              {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground break-words break-keep">
+            {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
+          </p>
           {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
-          {namedCategory && (
-            <Link
-              href={`/${locale}/categories/${encodeURIComponent(namedCategory.slug)}`}
-              className={buttonVariants({ className: 'mt-3 self-start' })}
-              {...trackShortcutActivation(() =>
-                track(AnalyticsEvents.CATEGORY_CHIP_CLICKED, { categorySlug: namedCategory.slug, source: 'empty-grid' })
-              )}
-            >
-              {t('list.empty.openCategory', {
-                name: locale === 'ko' ? namedCategory.labelKo : namedCategory.labelEn,
-              })}
-            </Link>
-          )}
         </div>
       )}
       {!officialUrl && officialUrlSearch}
