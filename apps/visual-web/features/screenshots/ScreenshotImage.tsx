@@ -95,9 +95,11 @@ function ImageRequest({
         {...imageProps}
         alt={alt}
         fetchPriority={VISUAL_DETAIL_IMAGE_FETCH_PRIORITY}
+        // A pointer shortcut for the zoom button below, which stays the keyboard and screen reader control.
+        onClick={onZoom}
         className={
           variant === 'detail'
-            ? 'mx-auto max-h-[78dvh] w-auto max-w-full object-contain'
+            ? cn('mx-auto max-h-[78dvh] w-auto max-w-full object-contain', onZoom && 'cursor-zoom-in')
             : 'mx-auto max-h-[calc(100dvh-11rem)] w-auto max-w-full rounded-xl bg-muted object-contain lg:max-h-[calc(100dvh-12rem)]'
         }
       />
