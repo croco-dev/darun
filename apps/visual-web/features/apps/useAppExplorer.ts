@@ -31,7 +31,7 @@ export type AppExplorerState = {
   retry: () => void;
   searched: AppCard[] | null;
   isSearchingApps: boolean;
-  suggestions: ProductSuggestion[];
+  suggestions: readonly ProductSuggestion[];
   isSearchingSuggestions: boolean;
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;

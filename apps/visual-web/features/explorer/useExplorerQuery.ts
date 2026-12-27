@@ -52,7 +52,7 @@ export type ExplorerBaseState<TCard> = {
   onClearFilters: () => void;
   onProductClear: () => void;
   retry: () => void;
-  suggestions: ProductSuggestion[];
+  suggestions: readonly ProductSuggestion[];
   isSearchingSuggestions: boolean;
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;
