@@ -9,6 +9,7 @@ import {
   CompactTrendingPreviewForSearchProductListDocument,
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
+import { matchRegisteredName } from '@darun/search-domain/names';
 import { Button, buttonVariants, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
@@ -440,7 +441,7 @@ function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
   });
   const match =
     dataState === 'complete' && !loading && !error
-      ? data.searchProducts.find(product => product.name.trim().normalize().toLowerCase() === normalizedCandidate)
+      ? data.searchProducts.find(product => matchRegisteredName([product.name], normalizedCandidate) > 0)
       : undefined;
 
   return (
