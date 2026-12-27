@@ -1,6 +1,7 @@
 import { RankingService, SystemClock } from '@darun/products-domain';
 import { Service } from 'typedi';
 import type { SearchableProduct } from '../entities/SearchableProduct';
+import { matchRegisteredName } from '../names/matchRegisteredName';
 import { SEARCH_SCORE_WEIGHT, RANKING_SCORE_WEIGHT } from './SearchRankingPolicy';
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
@@ -28,25 +29,6 @@ type RerankQualitySummary = {
   topResultCombinedScore: number;
 };
 
-const normalizeName = (name: string) => name.normalize('NFC').trim().toLowerCase();
-
-/** Names are registered as "네이버 (Naver)"; the whole name, "네이버" and "Naver" all name the same service. */
-function registeredNames(name: string): string[] {
-  const whole = normalizeName(name);
-  const aliasStart = whole.lastIndexOf('(');
-  if (aliasStart < 0 || !whole.endsWith(')')) return [whole];
-  return [whole, whole.slice(0, aliasStart).trim(), whole.slice(aliasStart + 1, -1).trim()];
-}
-
-/** 2 for the very name, 1 for a name that differs only in spacing, 0 otherwise. */
-function nameMatch({ name, slug, previousNames }: SearchableProduct, query: string): number {
-  if (!query) return 0;
-  const names = [slug, name, ...(previousNames ?? [])].flatMap(registeredNames);
-  if (names.includes(query)) return 2;
-  const spaceless = (text: string) => text.replace(/\s+/g, '');
-  return Number(names.some(candidate => spaceless(candidate) === spaceless(query)));
-}
-
 @Service()
 export class SearchRanker {
   constructor(
@@ -73,12 +55,7 @@ export class SearchRanker {
     const normalizedSearchScores = this.normalizeWithStats(searchScores, searchStats);
     const normalizedRankingScores = this.normalizeWithStats(rankingScores, rankingStats);
 
-    const result = this.sortByCombinedScore(
-      products,
-      normalizedSearchScores,
-      normalizedRankingScores,
-      normalizeName(query)
-    );
+    const result = this.sortByCombinedScore(products, normalizedSearchScores, normalizedRankingScores, query);
 
     const rerankLatencyMs = performance.now() - start;
     console.info({
@@ -160,12 +137,12 @@ export class SearchRanker {
     products: readonly RankableProduct[],
     normalizedSearchScores: number[],
     normalizedRankingScores: number[],
-    name: string
+    query: string
   ): SearchableProduct[] {
     return [...products]
       .map((product, i) => ({
         product,
-        named: nameMatch(product, name),
+        named: matchRegisteredName([product.slug, product.name, ...(product.previousNames ?? [])], query),
         combinedScore: this.combinedScore(normalizedSearchScores[i], normalizedRankingScores[i]),
       }))
       .sort((a, b) => b.named - a.named || b.combinedScore - a.combinedScore)

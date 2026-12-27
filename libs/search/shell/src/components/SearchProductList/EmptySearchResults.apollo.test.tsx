@@ -372,6 +372,40 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(correctionLink()?.getAttribute('href')).toBe('/ko/search/product?query=%EB%85%B8%EC%85%98');
   });
 
+  it.each([
+    ['shtus', '노션', 'Notion (노션)'],
+    ['xhtm', '토스', '토스 (Toss)'],
+    ['ㅜㅐ샤ㅐㅜ', 'notion', 'Notion (노션)'],
+    ['ㅅㅐㄴㄴ', 'toss', '토스 (Toss)'],
+    ['zkzkdhxhr', '카카오톡', '카카오 톡 (KakaoTalk)'],
+  ])('offers the service registered under two names when %s is typed for %s', async (query, converted, name) => {
+    await render(0, query);
+    const candidate = requests.find(request => request.query === converted);
+    await act(async () =>
+      candidate!.resolve({
+        searchProducts: [
+          { ...product, id: 'p2', name: `${converted} 도구` },
+          { ...product, name },
+        ],
+      })
+    );
+
+    expect(correctionLink()?.textContent).toBe(`list.empty.keyboardCorrection ${name}`);
+    expect(correctionLink()?.getAttribute('href')).toBe(`/ko/search/product?query=${encodeURIComponent(name)}`);
+  });
+
+  it.each(['노션 캘린더', 'Notion Calendar (노션 캘린더)', '노션 (Notion) 위젯', '노션플러스 (Notion+)'])(
+    'offers nothing when the converted query is only part of the name %s',
+    async name => {
+      await render(0, 'shtus');
+      await act(async () =>
+        requests.find(request => request.query === '노션')!.resolve({ searchProducts: [{ ...product, name }] })
+      );
+
+      expect(correctionLink()).toBeUndefined();
+    }
+  );
+
   it.each(['no match', 'fuzzy match', 'lookup failure'])('keeps the original empty results after %s', async outcome => {
     await render(0, 'shtus');
     const candidate = requests.find(request => request.query === '노션');

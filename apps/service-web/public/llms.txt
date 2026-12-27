@@ -6,15 +6,44 @@
 
 - [Home (Korean)](https://www.darun.io/ko): Korean homepage with featured categories and popular services
 - [Home (English)](https://www.darun.io/en): English homepage with featured categories and popular services
-- [Rankings (Korean)](https://www.darun.io/ko/ranking): Most popular curated services ranked by community votes
-- [Rankings (English)](https://www.darun.io/en/ranking): Most popular curated services ranked by community votes
+- [Rankings (Korean)](https://www.darun.io/ko/ranking): Top 30 curated services ranked by votes and publication recency
+- [Rankings (English)](https://www.darun.io/en/ranking): Top 30 curated services ranked by votes and publication recency
 - [About & Editorial Policy (Korean)](https://www.darun.io/ko/about): About Darun, transparency, and curation principles
 - [About & Editorial Policy (English)](https://www.darun.io/en/about): About Darun, transparency, and curation principles
 - [Sitemap](https://www.darun.io/sitemap.xml): Complete machine-readable inventory of all indexable canonical URLs
 
-## Content Negotiation (AcceptMarkdown)
+## Markdown Documents
 
-All public document URLs on darun.io support HTTP Content Negotiation via the Accept header:
+These documents are available as Markdown at the addresses below. Replace `/ko` with `/en` for English.
+
+- Home: `https://www.darun.io/ko.md`
+- Rankings: `https://www.darun.io/ko/ranking.md`
+- Rankings of the last 7 days: `https://www.darun.io/ko/ranking/recent.md`
+- About: `https://www.darun.io/ko/about.md`
+- Service: `https://www.darun.io/ko/products/{slug}.md`
+- Alternatives to a service: `https://www.darun.io/ko/products/{slug}/alternatives.md`
+- Services in a category: `https://www.darun.io/ko/categories/{slug}.md`
+- Comparison of two services: `https://www.darun.io/ko/compare/{slug1}/{slug2}.md`
+- Magazine articles: `https://www.darun.io/ko/magazines.md`
+- Magazine article: `https://www.darun.io/ko/magazines/{slug}.md`
+
+The same addresses without `.md` support HTTP Content Negotiation via the Accept header:
 - `Accept: text/markdown`: Returns clean, semantic Markdown representations without UI chrome or scripts.
 - `Accept: text/html`: Returns standard responsive web application HTML.
-- Explicit `.md` sibling URLs are available for direct compatibility, e.g. `https://www.darun.io/ko/products/{slug}.md`.
+
+## HTML-Only Pages
+
+These pages have no Markdown version. `Accept: text/markdown` returns HTML, and adding `.md` returns 404.
+
+- [All categories (Korean)](https://www.darun.io/ko/categories): Every category that has a published service
+- [All categories (English)](https://www.darun.io/en/categories): Every category that has a published service
+- [Recently added services (Korean)](https://www.darun.io/ko/recent): Newest services first
+- [Recently added services (English)](https://www.darun.io/en/recent): Newest services first
+- Recent feature releases: `https://www.darun.io/ko/recent/releases`
+- Search: `https://www.darun.io/ko/search/product`
+- Services by feature: `https://www.darun.io/ko/feature-discovery`
+- Services by file format: `https://www.darun.io/ko/file-formats`
+- Official documentation and download links: `https://www.darun.io/ko/actions`
+- Work examples: `https://www.darun.io/ko/work-examples`
+- Services with a tag: `https://www.darun.io/ko/tags/{id}`
+- Services for a goal: `https://www.darun.io/ko/goals/{goal}`

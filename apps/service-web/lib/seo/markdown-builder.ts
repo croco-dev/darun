@@ -936,6 +936,33 @@ export function buildCompareMarkdown(params: {
   return lines.join('\n');
 }
 
+export function buildSameServiceCompareMarkdown({
+  locale,
+  canonicalUrl,
+  product,
+  title,
+  description,
+  alternatives,
+}: {
+  locale: PublicLocale;
+  canonicalUrl: string;
+  product: { slug: string };
+  title: string;
+  description: string;
+  alternatives: string;
+}): string {
+  const alternativesUrl = absolutePublicUrl(locale, `/products/${encodeURIComponent(product.slug)}/alternatives`);
+  return [
+    `# ${markdownText(title)}`,
+    '',
+    `Canonical URL: ${canonicalUrl}`,
+    '',
+    markdownText(description),
+    '',
+    `[${markdownText(alternatives)}](${alternativesUrl})`,
+  ].join('\n');
+}
+
 export function buildMagazineIndexMarkdown({
   locale,
   title,
