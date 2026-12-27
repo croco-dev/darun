@@ -269,7 +269,11 @@ it('puts features with the same name in one row and lists the rest under the ser
     );
 
     // Pairs follow the first service's order, and a name match ignores case and spacing.
-    expect(rowHeaders(markup).slice(0, 3)).toEqual(['한쪽에만 등록된 기능', '기능 · Share', '기능 · AI']);
+    expect(rowHeaders(markup).slice(0, 3)).toEqual([
+      '한쪽에만 등록된 기능',
+      '둘 다 있는 기능 · Share',
+      '둘 다 있는 기능 · AI',
+    ]);
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-1"[^>]*>Share pages with the team</);
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-2"[^>]*>Share spaces</);
     // A paired feature without a summary still reads as present, not as a missing value.
@@ -303,7 +307,7 @@ it('does not call a feature one-sided when a criterion row already shows it for 
       await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
     );
     expect(markup).not.toContain('compare-row-registered-features');
-    expect(rowHeaders(markup)).toContain('기능 · Share');
+    expect(rowHeaders(markup)).toContain('둘 다 있는 기능 · Share');
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-2"[^>]*>Share spaces</);
   } finally {
     featureComparison.current = [];
@@ -332,7 +336,7 @@ it('reads a feature both services describe in the same words once instead of twi
       await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
     );
 
-    expect(rowHeaders(markup).slice(0, 2)).toEqual(['기능 · Share', '두 서비스 모두 있는 기능']);
+    expect(rowHeaders(markup).slice(0, 2)).toEqual(['둘 다 있는 기능 · Share', '그 밖에 둘 다 있는 기능']);
     expect(markup).not.toContain('compare-row-shared-feature-a2');
     expect(markup).toMatch(/data-testid="compare-row-same-features"[^>]*>.*Database.*Tables and boards/);
     expect(markup.match(/Tables and boards/g)).toHaveLength(1);
@@ -356,13 +360,13 @@ it('pairs the same features in English as in Korean when only one service is tra
     const markup = await prerenderAll(
       await ComparePage({ params: Promise.resolve({ locale, slug1: product1.slug, slug2: product2.slug }) })
     );
-    return rowHeaders(markup).filter(name => /^(기능|Feature) · /.test(name));
+    return rowHeaders(markup).filter(name => /^(둘 다 있는 기능|In both) · /.test(name));
   };
   try {
     originalReads.length = 0;
     columns[product1.slug] = { links: [], features: originals[product1.slug] as Column['features'] };
     columns[product2.slug] = { links: [], features: originals[product2.slug] as Column['features'] };
-    expect(await pairedRows('ko')).toEqual(['기능 · 검색', '기능 · 알림']);
+    expect(await pairedRows('ko')).toEqual(['둘 다 있는 기능 · 검색', '둘 다 있는 기능 · 알림']);
     expect(originalReads).toEqual([]);
 
     columns[product1.slug] = {
@@ -380,7 +384,7 @@ it('pairs the same features in English as in Korean when only one service is tra
         { id: 'b2', name: '검 색', summary: '상품 찾기' },
       ],
     };
-    expect(await pairedRows('en')).toEqual(['Feature · Search', 'Feature · Notifications']);
+    expect(await pairedRows('en')).toEqual(['In both · Search', 'In both · Notifications']);
     expect(originalReads.sort()).toEqual(['studio/ko', 'workshop/ko']);
 
     originals[product2.slug] = new Error('original names timed out');
@@ -420,7 +424,11 @@ it('reads differently named features with the same description as one feature an
     );
 
     // 송금 pairs by name first, so its description is not used up by 자산 요약.
-    expect(rowHeaders(markup).slice(0, 3)).toEqual(['한쪽에만 등록된 기능', '기능 · 송금', '두 서비스 모두 있는 기능']);
+    expect(rowHeaders(markup).slice(0, 3)).toEqual([
+      '한쪽에만 등록된 기능',
+      '둘 다 있는 기능 · 송금',
+      '그 밖에 둘 다 있는 기능',
+    ]);
     expect(markup).toMatch(/data-testid="compare-row-same-features"[^>]*>.*자산 관리 \/ 자산 조회/);
     const oneSided = markup.slice(
       markup.indexOf('compare-row-registered-features-1'),
@@ -448,7 +456,7 @@ it('pairs by the registered description when only one service is translated', as
       await ComparePage({ params: Promise.resolve({ locale: 'en', slug1: product1.slug, slug2: product2.slug }) })
     );
 
-    expect(rowHeaders(markup)[0]).toBe('Feature · Asset management / 자산 조회');
+    expect(rowHeaders(markup)[0]).toBe('In both · Asset management / 자산 조회');
     expect(markup).not.toContain('compare-row-registered-features');
   } finally {
     for (const slug of [product1.slug, product2.slug]) {

@@ -44,7 +44,7 @@ export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...pro
                 <Link
                   href={item.href}
                   className={cn(
-                    'inline-flex min-h-10 pointer-fine:min-h-0 pointer-coarse:-mx-2.5 pointer-coarse:px-2.5 items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
+                    'inline-flex min-h-10 pointer-fine:-mx-2 pointer-fine:min-h-6 pointer-fine:px-2 pointer-coarse:-mx-2.5 pointer-coarse:px-2.5 items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
                     focusRingClassName
                   )}
                   {...(currentAria && {

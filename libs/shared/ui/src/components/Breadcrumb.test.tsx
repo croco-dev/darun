@@ -34,7 +34,7 @@ describe('Breadcrumb', () => {
     const className = container.querySelector('a')?.className;
 
     expect(className).toContain('min-h-10');
-    expect(className).toContain('pointer-fine:min-h-0');
+    expect(className).toContain('pointer-fine:min-h-6');
     // A wide touch screen (tablet) must not shrink the target back to text height.
     expect(className).not.toContain('sm:min-h-0');
   });

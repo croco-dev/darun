@@ -30,7 +30,7 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
                 {footer('brandName')}
               </span>
             </Link>
-            <nav className="flex items-center gap-0.5 sm:gap-1" aria-label={t('mainMenuAriaLabel')}>
+            <nav className="flex flex-wrap items-center gap-0.5 sm:gap-1" aria-label={t('mainMenuAriaLabel')}>
               <Link
                 href={rankingUrl}
                 aria-current={isRanking ? 'page' : undefined}

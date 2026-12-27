@@ -78,7 +78,7 @@ export const ProductUserAction = bind(
           >
             <ProductLinkActions slug={slug} onCopyLink={handleCopyLink} />
           </div>
-          <CompareButton slug={slug} source="direct" className="min-w-0 flex-1 sm:flex-none" />
+          <CompareButton slug={slug} source="direct" className="min-w-fit flex-1 sm:flex-none" />
           <Button
             variant="shadow"
             color="secondary"
@@ -92,7 +92,7 @@ export const ProductUserAction = bind(
             aria-pressed={voted}
             aria-busy={loading || undefined}
             title={voteLabel}
-            className={`group h-10 min-w-0 flex-1 gap-2 px-3.5 sm:h-11 sm:flex-none sm:px-4 ${voted ? 'cursor-default border-foreground bg-muted' : ''}`}
+            className={`group min-h-10 min-w-fit flex-1 gap-2 px-3.5 sm:h-11 sm:flex-none sm:px-4 ${voted ? 'cursor-default border-foreground bg-muted' : ''}`}
           >
             {loading ? (
               <span
