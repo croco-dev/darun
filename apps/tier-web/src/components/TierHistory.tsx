@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { isTierRaised } from '@/utils/tier';
+import { EmptyState } from '@darun/ui';
 import { RetryButton } from './RetryButton';
 import { TierBadge } from './TierBadge';
 
@@ -28,12 +29,7 @@ export async function TierHistory({ appId }: { appId: string }) {
         티어 변경
       </h2>
       {error ? (
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-sm text-destructive">
-            변경 내역을 불러오지 못했습니다.
-          </p>
-          <RetryButton />
-        </div>
+        <EmptyState tone="error" className="mt-3" title="변경 내역을 불러오지 못했습니다." action={<RetryButton />} />
       ) : (
         <ol className="divide-y divide-border">
           {data.map(change => (
