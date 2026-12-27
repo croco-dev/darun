@@ -18,8 +18,8 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
     // Below md the two-row header scrolls away so page-level sticky bars (such as the product table of contents) keep the reading area.
     <header className="relative z-40 w-full border-b border-border bg-background md:sticky md:top-0">
       <ContentArea>
-        <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-3 py-3 sm:gap-x-3 md:flex-nowrap md:gap-6">
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4 md:gap-6">
+        <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-3 py-3 sm:gap-x-3 md:min-h-[68px] md:flex-nowrap md:gap-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4 md:shrink-0 md:flex-nowrap md:gap-6">
             <Link
               href={headerUrl}
               aria-label={t('homeLink')}

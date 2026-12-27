@@ -390,6 +390,7 @@ export default async function ComparePage({ params }: Props) {
                   labels={{
                     unpaired: t(featureRows?.length ? 'table.otherFeatures' : 'table.features'),
                     oneSide: t('table.onlyOneSide'),
+                    oneSideNote: t('table.onlyOneSideNote'),
                     same: t('table.sameFeatures'),
                     shared: (name: string) => t('table.sharedFeature', { name }),
                     available: t('table.available'),
@@ -659,6 +660,7 @@ function RegisteredFeatureRows({
   labels: {
     unpaired: string;
     oneSide: string;
+    oneSideNote: string;
     same: string;
     available: string;
     noFeatures: string;
@@ -689,6 +691,7 @@ function RegisteredFeatureRows({
         <CompareRow
           field="registered-features"
           label={shared.length > 0 ? labels.oneSide : labels.unpaired}
+          description={labels.oneSideNote}
           columnIds={columnIds}
           emptyLabel={shared.length > 0 ? labels.noOwnFeatures : labels.noFeatures}
           values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
