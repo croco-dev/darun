@@ -1,3 +1,5 @@
+import { matchRegisteredName } from '@darun/search-domain/names';
+
 export type SearchIntent = { kind: 'compare'; first: string; second: string } | { kind: 'alternatives'; name: string };
 
 const COMPARE = /^(.+?)\s+(?:vs\.?|versus)\s+(.+?)(?:\s+비교)?$/i;
@@ -19,14 +21,15 @@ export function parseSearchIntent(query: string): SearchIntent | null {
   return null;
 }
 
-/** "Notion (노션)" answers to "Notion", "노션", and the full name. */
-const spokenNames = (name: string) =>
-  [name, ...name.split(/[()]/)].map(part => part.normalize('NFC').trim().toLowerCase()).filter(Boolean);
-
+/** The product registered under exactly this name, or the best search match when none is. */
 export function pickNamedProduct<T extends { name: string; slug: string }>(
   products: readonly T[],
   name: string
 ): T | undefined {
-  const wanted = name.toLowerCase();
-  return products.find(product => product.slug === wanted || spokenNames(product.name).includes(wanted)) ?? products[0];
+  const slug = name.toLowerCase();
+  return (
+    products.find(product => product.slug === slug || matchRegisteredName([product.name], name) === 2) ??
+    products.find(product => matchRegisteredName([product.name], name) === 1) ??
+    products[0]
+  );
 }
