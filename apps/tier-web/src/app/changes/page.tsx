@@ -1,7 +1,7 @@
 import { AppIcon } from '@/components/AppIcon';
+import { TierTransition } from '@/components/TierHistory';
 import { supabase } from '@/lib/supabase';
 import { getHighResImage } from '@/utils/image';
-import { getTierLabel, isTierRaised } from '@/utils/tier';
 import { Button, ContentArea, EmptyState, PageHeading, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
@@ -78,6 +78,7 @@ export default async function ChangesPage({
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <PageHeading
+        size="sm"
         title="티어 변경 내역"
         subtitle="티어가 오르거나 내려간 앱을 달마다 모읍니다. 처음 받은 티어는 넣지 않습니다."
       />
@@ -126,14 +127,9 @@ export default async function ChangesPage({
                   lazy
                 />
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-semibold wrap-anywhere">{change.apps.name}</h3>
-                    <span className="text-sm text-muted-foreground">
-                      <span className="mr-2 font-semibold text-foreground">
-                        {isTierRaised(change.previous_tier, change.next_tier) ? '오름' : '내림'}
-                      </span>
-                      {getTierLabel(change.previous_tier)} → {getTierLabel(change.next_tier)}
-                    </span>
+                    <TierTransition previous={change.previous_tier} next={change.next_tier} />
                   </div>
                   <p className="text-sm wrap-anywhere">{change.reason}</p>
                   <time dateTime={change.changed_at} className="block text-xs text-muted-foreground">

@@ -2,10 +2,11 @@
 
 import { getHighResImage } from '@/utils/image';
 import { saveListReturn } from '@/utils/list-return';
-import { getTierLabel, type TierValue } from '@/utils/tier';
+import type { TierValue } from '@/utils/tier';
 import { focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { AppIcon } from './AppIcon';
+import { TierBadge } from './TierBadge';
 
 const addedDateFormat = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric',
@@ -39,7 +40,6 @@ interface AppCardProps {
 export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt }: AppCardProps) {
   const cleanDescription = description?.replace(/\s+/g, ' ').trim();
   const addedDate = addedAt ? formatAddedDate(addedAt) : null;
-  const tierLabel = getTierLabel(tier);
 
   return (
     <Link
@@ -50,14 +50,13 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
       <AppIcon src={iconUrl ? getHighResImage(iconUrl, 120) : null} name={name} lazy />
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <h2 className="truncate text-base font-semibold text-foreground">{name}</h2>
-          {showTier && <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">{tierLabel}</span>}
+          {showTier && <TierBadge tier={tier} />}
         </div>
         <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
           {cleanDescription || '설명이 아직 등록되지 않았습니다.'}
         </p>
-        {showTier && <p className="mt-1 text-xs text-muted-foreground sm:hidden">{tierLabel}</p>}
         {addedAt && addedDate && (
           <p className="mt-1 text-xs text-muted-foreground">
             <time dateTime={addedAt}>{addedDate}</time> 추가

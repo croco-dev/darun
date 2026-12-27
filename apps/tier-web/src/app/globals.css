@@ -3,3 +3,10 @@
 @config '../../../../tailwind.config.ts';
 @source '../**/*.{js,ts,jsx,tsx,mdx}';
 @source '../../../../libs/shared/ui/src/**/*.{js,ts,jsx,tsx}';
+
+@layer base {
+  body {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+}

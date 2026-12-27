@@ -267,6 +267,7 @@ export default function AppsClient({
     <div className="space-y-6 md:space-y-8">
       <section className="space-y-4 border-b border-border pb-6 md:pb-8">
         <PageHeading
+          size="sm"
           title="전체 앱"
           subtitle="iOS 26 Liquid Glass 디자인에 얼마나 대응했는지 앱마다 티어로 나눕니다."
         />

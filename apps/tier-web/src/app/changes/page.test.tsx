@@ -36,7 +36,8 @@ it('queries the half-open December KST interval and links the public change to t
     'id,app_id,apps!inner(name,icon_url),changed_at,previous_tier,next_tier,reason'
   );
   expect(html).toContain('href="/apps/calendar"');
-  expect(html).toContain('오름</span>2티어 → 1티어');
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  expect(text).toContain('오름 2티어 → 에서 1티어');
   expect(html).toContain('검색 개선');
 });
 
