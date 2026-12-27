@@ -97,6 +97,12 @@ it.each(['detail', 'step'] as const)('only enables %s zoom after a successful lo
   fireEvent.load(screen.getByRole('img', { name: '큰 화면' }));
   fireEvent.click(screen.getByRole('button', { name: '확대' }));
   expect(zoom).toHaveBeenCalledOnce();
+
+  const recovered = screen.getByRole('img', { name: '큰 화면' });
+  fireEvent.keyDown(recovered, { key: 'Tab' });
+  expect(zoom).toHaveBeenCalledOnce();
+  fireEvent.keyDown(recovered, { key: 'Enter' });
+  expect(zoom).toHaveBeenCalledTimes(2);
 });
 
 it('loads a new source and ignores late events from the old source on A → B → A', () => {

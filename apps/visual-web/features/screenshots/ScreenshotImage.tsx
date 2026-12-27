@@ -95,8 +95,11 @@ function ImageRequest({
         {...imageProps}
         alt={alt}
         fetchPriority={VISUAL_DETAIL_IMAGE_FETCH_PRIORITY}
-        // A pointer shortcut for the zoom button below, which stays the keyboard and screen reader control.
+        // A shortcut for the zoom button below. The image takes focus only after a retry, when Enter opens it too.
         onClick={onZoom}
+        onKeyDown={event => {
+          if (event.key === 'Enter') onZoom?.();
+        }}
         className={
           variant === 'detail'
             ? cn('mx-auto max-h-[78dvh] w-auto max-w-full object-contain', onZoom && 'cursor-zoom-in')

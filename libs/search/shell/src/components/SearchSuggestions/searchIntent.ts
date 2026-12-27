@@ -2,23 +2,37 @@ import { matchRegisteredName } from '@darun/search-domain/names';
 
 export type SearchIntent = { kind: 'compare'; first: string; second: string } | { kind: 'alternatives'; name: string };
 
-const COMPARE = /^(.+?)\s+(?:vs\.?|versus)\s+(.+?)(?:\s+비교)?$/i;
-const ALTERNATIVES = [
-  /^(.+?)\s*(?:대안|대체재|대체\s*서비스)$/,
-  /^alternatives?\s+(?:to|for)\s+(.+)$/i,
-  /^(.+?)\s+alternatives?$/i,
-];
+const VERSUS = new Set(['vs', 'vs.', 'versus']);
+const ALTERNATIVE = new Set(['alternative', 'alternatives']);
+const KOREAN_ALTERNATIVE_SUFFIXES = ['대안', '대체재', '대체 서비스', '대체서비스'];
 
-/** Reads "A vs B" and "alternatives to A", which name services instead of being the name of one. */
+/**
+ * Reads "A vs B" and "alternatives to A", which name services instead of being the name of one.
+ * The query can come from a shared address at any length, so it is read word by word in one pass:
+ * a pattern that backtracks over long runs of spaces would freeze the page.
+ */
 export function parseSearchIntent(query: string): SearchIntent | null {
-  const text = query.normalize('NFC').trim();
-  const compare = COMPARE.exec(text);
-  if (compare) return { kind: 'compare', first: compare[1].trim(), second: compare[2].trim() };
-  for (const pattern of ALTERNATIVES) {
-    const name = pattern.exec(text)?.[1].trim();
-    if (name) return { kind: 'alternatives', name };
+  const words = query.normalize('NFC').trim().split(/\s+/);
+  const lower = words.map(word => word.toLowerCase());
+
+  const versus = lower.findIndex((word, index) => index > 0 && VERSUS.has(word));
+  if (versus > 0 && versus < words.length - 1) {
+    const second = words.slice(versus + 1);
+    if (second.length > 1 && second.at(-1) === '비교') second.pop();
+    return { kind: 'compare', first: words.slice(0, versus).join(' '), second: second.join(' ') };
   }
-  return null;
+
+  const name = readAlternativesOf(words, lower);
+  return name ? { kind: 'alternatives', name } : null;
+}
+
+function readAlternativesOf(words: readonly string[], lower: readonly string[]): string | undefined {
+  const text = words.join(' ');
+  const suffix = KOREAN_ALTERNATIVE_SUFFIXES.find(ending => text.endsWith(ending));
+  if (suffix) return text.slice(0, -suffix.length).trim();
+  if (ALTERNATIVE.has(lower[0]) && (lower[1] === 'to' || lower[1] === 'for')) return words.slice(2).join(' ');
+  if (ALTERNATIVE.has(lower[lower.length - 1])) return words.slice(0, -1).join(' ');
+  return undefined;
 }
 
 /** True when the reader typed the service's own name, not just something the search happened to match. */

@@ -33,11 +33,23 @@ describe('parseSearchIntent', () => {
     ['노션 대체 서비스', { kind: 'alternatives', name: '노션' }],
     ['alternatives to Notion', { kind: 'alternatives', name: 'Notion' }],
     ['Notion alternative', { kind: 'alternatives', name: 'Notion' }],
+    ['alternatives for  Google   Docs', { kind: 'alternatives', name: 'Google Docs' }],
+    ['깃허브대체  서비스', { kind: 'alternatives', name: '깃허브' }],
+    ['craft vs 비교', { kind: 'compare', first: 'craft', second: '비교' }],
   ])('reads %s', (query, intent) => expect(parseSearchIntent(query)).toEqual(intent));
 
-  it.each(['notion', 'vs code', 'notion vs', '대안', 'canvs pro', '비교'])('leaves %s as a plain search', query =>
-    expect(parseSearchIntent(query)).toBeNull()
+  it.each(['', 'notion', 'vs code', 'notion vs', '대안', 'canvs pro', '비교', 'alternatives', 'alternatives to'])(
+    'leaves %s as a plain search',
+    query => expect(parseSearchIntent(query)).toBeNull()
   );
+
+  it('answers an address that carries a very long run of spaces without freezing the page', () => {
+    expect(parseSearchIntent(`a${' '.repeat(200_000)}!`)).toBeNull();
+    expect(parseSearchIntent(`alternative to${' '.repeat(200_000)}Notion`)).toEqual({
+      kind: 'alternatives',
+      name: 'Notion',
+    });
+  });
 });
 
 it('prefers the service that carries the written name over the first match', () => {
