@@ -12,6 +12,7 @@ import { useHeader } from './useHeader';
 export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRanking, isBrowse, hideSearch }) => {
   const t = useTranslations('Layout.header');
   const common = useTranslations('Common');
+  const footer = useTranslations('Layout.footer');
 
   return (
     // Below md the two-row header scrolls away so page-level sticky bars (such as the product table of contents) keep the reading area.
@@ -22,9 +23,12 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
             <Link
               href={headerUrl}
               aria-label={t('homeLink')}
-              className={`${focusRingClassName} block rounded-xl transition-opacity duration-200 motion-reduce:transition-none hover:opacity-80`}
+              className={`${focusRingClassName} flex items-center gap-2 rounded-xl transition-opacity duration-200 motion-reduce:transition-none hover:opacity-80`}
             >
               <Logo size={36} title={t('logoTitle')} />
+              <span className="hidden text-base font-bold tracking-tight text-foreground select-none min-[380px]:inline">
+                {footer('brandName')}
+              </span>
             </Link>
             <nav className="flex items-center gap-0.5 sm:gap-1" aria-label={t('mainMenuAriaLabel')}>
               <Link
