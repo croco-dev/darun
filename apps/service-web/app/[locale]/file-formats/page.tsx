@@ -50,11 +50,13 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
   const after =
     typeof filters.after === 'string' && /^[a-z0-9-]{1,26}$/i.test(filters.after) ? filters.after : undefined;
   const submitted = filters.extension !== undefined || filters.action !== undefined;
-  const valid = /^\.?[a-z0-9]{1,16}$/i.test(extension) && action !== undefined;
+  const extensionValid = /^\.?[a-z0-9]{1,16}$/i.test(extension);
+  const extensionInvalid = submitted && !extensionValid;
+  const actionInvalid = submitted && !action;
   const [t, common, result] = await Promise.all([
     getTranslations({ locale, namespace: 'FileFormats' }),
     getTranslations({ locale, namespace: 'Common' }),
-    valid
+    extensionValid && action
       ? getClient({ static: true }).query({
           query: productsByFileFormat,
           variables: { extension, action, after },
@@ -66,7 +68,6 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
   ]);
   const page = result?.error ? undefined : result?.data?.productsByFileFormat;
   const emptyMessage = after ? 'emptyPage' : 'emptyAction';
-  const invalid = submitted && !valid;
 
   return (
     <Layout>
@@ -77,11 +78,11 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
           <label className="grid min-w-0 flex-1 basis-36 gap-1 text-sm font-medium sm:max-w-56">
             {t('extension')}
             <input
-              className={cn(fieldClass, invalid && 'border-destructive')}
+              className={cn(fieldClass, extensionInvalid && 'border-destructive')}
               name="extension"
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? 'file-format-invalid' : undefined}
-              autoFocus={invalid}
+              aria-invalid={extensionInvalid || undefined}
+              aria-describedby={extensionInvalid ? 'file-format-extension-invalid' : undefined}
+              autoFocus={extensionInvalid}
               placeholder={t('placeholder')}
               defaultValue={extension.slice(0, 17)}
               maxLength={17}
@@ -91,7 +92,20 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
           </label>
           <label className="grid min-w-0 flex-1 basis-32 gap-1 text-sm font-medium sm:max-w-44">
             {t('action')}
-            <select name="action" className={fieldClass} defaultValue={action ?? 'VIEW'}>
+            <select
+              name="action"
+              className={cn(fieldClass, actionInvalid && 'border-destructive')}
+              aria-invalid={actionInvalid || undefined}
+              aria-describedby={actionInvalid ? 'file-format-action-invalid' : undefined}
+              autoFocus={actionInvalid && !extensionInvalid}
+              required
+              defaultValue={action ?? (actionInvalid ? '' : 'VIEW')}
+            >
+              {actionInvalid && (
+                <option value="" disabled>
+                  {t('chooseAction')}
+                </option>
+              )}
               {actions.map(option => (
                 <option key={option} value={option}>
                   {t(option)}
@@ -103,12 +117,17 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
             {t('find')}
           </Button>
         </form>
-        {invalid && (
-          <p id="file-format-invalid" role="alert" className="text-sm font-medium text-destructive">
+        {extensionInvalid && (
+          <p id="file-format-extension-invalid" role="alert" className="text-sm font-medium text-destructive">
             {t(extension ? 'invalid' : 'required')}
           </p>
         )}
-        {valid && !page && (
+        {actionInvalid && (
+          <p id="file-format-action-invalid" role="alert" className="text-sm font-medium text-destructive">
+            {t('actionRequired')}
+          </p>
+        )}
+        {result && !page && (
           <EmptyState
             tone="error"
             title={t('failed')}
