@@ -43,6 +43,7 @@ import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { detailSectionHeaderClassName } from '../ProductDetailLayout';
+import { ScreenLocaleField } from '../ScreenLocaleField';
 import { SCREENSHOT_CAPTURE_FIELDS, type ScreenshotCaptureField } from '../screenshotCaptureFields';
 import { ScreenshotComparisonEditor } from './ScreenshotComparisonEditor';
 import { ScreenshotImageReplacementEditor } from './ScreenshotImageReplacementEditor';
@@ -537,21 +538,29 @@ function ScreenshotMetadataEditor({
       </div>
 
       <div className="grid gap-3.5 sm:grid-cols-3">
-        {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-          <AdminField key={name} label={label} optional>
-            <AdminInput
-              name={name}
-              className="min-w-0"
+        {SCREENSHOT_CAPTURE_FIELDS.map(field => {
+          const changeField = (value: string) => setDraft(previous => ({ ...previous, [field.name]: value }));
+          return field.name === 'screenLocale' ? (
+            <ScreenLocaleField
+              key={field.name}
+              label={field.label}
+              defaultValue={draft.screenLocale}
               disabled={isSaving}
-              value={draft[name]}
-              onChange={event => {
-                const value = event.currentTarget.value;
-                setDraft(previous => ({ ...previous, [name]: value }));
-              }}
-              {...input}
+              onChange={changeField}
             />
-          </AdminField>
-        ))}
+          ) : (
+            <AdminField key={field.name} label={field.label} optional>
+              <AdminInput
+                name={field.name}
+                className="min-w-0"
+                disabled={isSaving}
+                value={draft[field.name]}
+                onChange={event => changeField(event.currentTarget.value)}
+                {...field.input}
+              />
+            </AdminField>
+          );
+        })}
       </div>
 
       <fieldset

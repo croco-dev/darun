@@ -5,6 +5,7 @@ import { Button } from '@darun/ui';
 import { AdminActions, AdminCheckbox, AdminField, AdminInput, AdminSelect, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useRef, useState } from 'react';
+import { ScreenLocaleField } from '../ScreenLocaleField';
 import { SCREENSHOT_CAPTURE_FIELDS } from '../screenshotCaptureFields';
 import { MAX_SCREENSHOT_BYTES } from './screenshotRedaction';
 import { LocalScreenshotPreview, ScreenshotRedactionEditor } from './ScreenshotRedactionEditor';
@@ -132,11 +133,25 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
             </AdminField>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-              <AdminField key={name} label={label} optional error={form.errors[name]}>
-                <AdminInput name={name} disabled={loading} {...input} {...form.getInputProps(name)} />
-              </AdminField>
-            ))}
+            {SCREENSHOT_CAPTURE_FIELDS.map(field =>
+              field.name === 'screenLocale' ? (
+                <ScreenLocaleField
+                  key={field.name}
+                  label={field.label}
+                  disabled={loading}
+                  {...form.getInputProps(field.name)}
+                />
+              ) : (
+                <AdminField key={field.name} label={field.label} optional error={form.errors[field.name]}>
+                  <AdminInput
+                    name={field.name}
+                    disabled={loading}
+                    {...field.input}
+                    {...form.getInputProps(field.name)}
+                  />
+                </AdminField>
+              )
+            )}
           </div>
           <AdminActions sticky error={submitError}>
             {isUploading ? (
