@@ -1,5 +1,6 @@
 'use client';
 
+import type { SearchSuggestionsStatus } from '@darun/ui';
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
 import { buildPageNavigation, firstPageHref } from '../explorer/pageTrail';
@@ -30,9 +31,8 @@ export type AppExplorerState = {
   onClearFilters: () => void;
   retry: () => void;
   searched: AppCard[] | null;
-  isSearchingApps: boolean;
   suggestions: readonly ProductSuggestion[];
-  isSearchingSuggestions: boolean;
+  suggestionStatus: SearchSuggestionsStatus;
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;
   onSearchInputFocus: () => void;
@@ -54,7 +54,7 @@ export function useAppExplorer(): AppExplorerState {
     setSearchInput(query ?? '');
   }, [query]);
 
-  const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest();
+  const { suggestions, status, clearSuggestions, suggest } = useProductSearchSuggest();
 
   const apps = toAppCards(catalog.apps, catalog.cards);
 
@@ -109,9 +109,8 @@ export function useAppExplorer(): AppExplorerState {
     },
     retry,
     searched,
-    isSearchingApps: false,
     suggestions,
-    isSearchingSuggestions: isSearching,
+    suggestionStatus: status,
     onSuggestionSelect,
     onSuggestClose: clearSuggestions,
     onSearchInputFocus,

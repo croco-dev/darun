@@ -38,7 +38,7 @@ const state: FlowExplorerState = {
   pagination: { previousHref: null, nextHref: null, page: 1, previousIsFirst: false, firstHref: '/flows' },
   retry: noop,
   suggestions: [],
-  isSearchingSuggestions: false,
+  suggestionStatus: 'idle' as const,
   onSuggestionSelect: noop,
   onSuggestClose: noop,
   onSearchInputFocus: noop,

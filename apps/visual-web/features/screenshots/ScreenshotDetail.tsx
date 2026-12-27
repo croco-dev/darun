@@ -301,7 +301,9 @@ const View = ({
                     imageUrl={item.imageUrl}
                     imageAlt={item.imageAlt || itemTitle}
                     title={itemTitle}
-                    action={<VisualSaveButton kind="screenshot" id={item.id} enabled appearance="card" />}
+                    action={
+                      <VisualSaveButton kind="screenshot" id={item.id} name={itemTitle} enabled appearance="card" />
+                    }
                   />
                 );
               })}
@@ -320,7 +322,7 @@ const View = ({
                   imageAlt={flow.coverImageAlt || flow.title || `${product.name} 플로우 첫 화면`}
                   title={flow.title}
                   meta={<span className="tabular-nums">{flow.stepCount}단계</span>}
-                  action={<VisualSaveButton kind="flow" id={flow.id} enabled appearance="card" />}
+                  action={<VisualSaveButton kind="flow" id={flow.id} name={flow.title} enabled appearance="card" />}
                 />
               ))}
             </GalleryGrid>

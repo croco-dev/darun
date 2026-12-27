@@ -858,7 +858,7 @@ it.each(suggestionConsumers)(
     fireEvent.change(search, { target: { value: '합성' } });
     await act(() => vi.advanceTimersByTimeAsync(150));
     clickSearchInput(search);
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
     expect(search.getAttribute('aria-expanded')).toBe('false');
     expect(search.hasAttribute('aria-controls')).toBe(false);
     await act(() => vi.advanceTimersByTimeAsync(150));
@@ -883,7 +883,7 @@ it.each(suggestionConsumers)(
     expect(search.hasAttribute('aria-controls')).toBe(false);
     expect(search.hasAttribute('aria-activedescendant')).toBe(false);
     clickSearchInput(search);
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
     expect(search.hasAttribute('aria-activedescendant')).toBe(false);
@@ -905,13 +905,13 @@ it.each(suggestionConsumers)(
     fireEvent.change(search, { target: { value: '합성' } });
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(pending).toHaveLength(1);
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
 
     const outside = screen.getByRole('button', { name: '외부 영역' });
     act(() => outside.focus());
     expect(document.activeElement).toBe(outside);
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.queryByText('검색 중...')).toBeNull();
+    expect(screen.queryByText('검색 중…')).toBeNull();
     expect(search.getAttribute('aria-expanded')).toBe('false');
     expect(search.value).toBe('합성');
 
@@ -920,7 +920,7 @@ it.each(suggestionConsumers)(
     expect(pending).toHaveLength(2);
     await act(async () => pending[0]());
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
     await act(async () => pending[1]());
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
   }

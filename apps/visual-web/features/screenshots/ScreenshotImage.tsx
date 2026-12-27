@@ -2,10 +2,12 @@
 
 import { Button, cn, focusRingClassName, ImageOff, Maximize2, RefreshCw } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import { VISUAL_DETAIL_IMAGE_FETCH_PRIORITY } from '../perf/imageLoading';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
+
+const WIDE_CARD_SIZES = '(min-width: 1440px) 460px, (min-width: 768px) 50vw, 100vw';
 
 type ScreenshotImageProps = Readonly<{
   src: string;
@@ -17,6 +19,8 @@ type ScreenshotImageProps = Readonly<{
   linkLabel?: string;
   cardSizes?: string;
   showAltOnError?: boolean;
+  /** Lets a `card` switch to a landscape frame after the image shows that it is one. */
+  fitWide?: boolean;
   /** Height held for a `detail` image until it loads: a wide desktop capture is shorter than a phone one. */
   wide?: boolean;
   onZoom?: () => void;
@@ -39,26 +43,32 @@ function ImageRequest({
   cardSizes = '50vw',
   showAltOnError = false,
   wide = false,
+  fitWide = false,
 }: ScreenshotImageProps) {
   const [status, setStatus] = useState<'loading' | 'error' | 'loaded'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [isLandscape, setIsLandscape] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
   const retryControlRef = useRef<HTMLButtonElement | null>(null);
   const isCard = variant === 'card';
+  const wideCard = fitWide && isLandscape;
   // A server-rendered image can finish loading or fail before React listens for its events.
   useEffect(() => {
     const image = imageRef.current;
     if (!image?.complete) return;
-    if (image.naturalWidth > 0) setStatus('loaded');
-    else image.dispatchEvent(new Event('error'));
+    if (image.naturalWidth > 0) {
+      setStatus('loaded');
+      setIsLandscape(image.naturalWidth > image.naturalHeight);
+    } else image.dispatchEvent(new Event('error'));
   }, []);
   const pendingRetry = attempt > 0 && status === 'loading';
   const imageProps = {
     ref: imageRef,
     src,
     tabIndex: -1,
-    onLoad: () => {
+    onLoad: (event: SyntheticEvent<HTMLImageElement>) => {
       setStatus('loaded');
+      setIsLandscape(event.currentTarget.naturalWidth > event.currentTarget.naturalHeight);
       if (
         attempt > 0 &&
         (document.activeElement === retryControlRef.current || document.activeElement === document.body)
@@ -75,7 +85,7 @@ function ImageRequest({
         key={attempt}
         {...imageProps}
         alt={alt}
-        sizes={cardSizes}
+        sizes={wideCard ? WIDE_CARD_SIZES : cardSizes}
         loading="lazy"
         className="absolute inset-0 h-full w-full object-contain"
       />
@@ -136,7 +146,11 @@ function ImageRequest({
   if (isCard) {
     // A fixed frame reserves the card height before the image loads, so the grid does not shift.
     return (
-      <div className={SCREEN_THUMB_FRAME_CLASS_NAME} aria-busy={pendingRetry}>
+      <div
+        data-wide={wideCard || undefined}
+        className={cn(SCREEN_THUMB_FRAME_CLASS_NAME, 'data-wide:aspect-[16/10]')}
+        aria-busy={pendingRetry}
+      >
         {href ? (
           <Link
             href={href}

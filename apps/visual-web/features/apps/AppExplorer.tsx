@@ -25,7 +25,7 @@ const View = (props: AppExplorerState) => {
     onClearFilters,
     retry,
     suggestions,
-    isSearchingSuggestions,
+    suggestionStatus,
     onSuggestionSelect,
     onSuggestClose,
     onSearchInputFocus,
@@ -71,9 +71,10 @@ const View = (props: AppExplorerState) => {
                 inputRef={searchInputRef}
                 inputValue={searchInput}
                 suggestions={suggestions}
-                isSearching={isSearchingSuggestions}
+                status={suggestionStatus}
                 onSelect={onSuggestionSelect}
                 onClose={onSuggestClose}
+                onReopen={onSearchInputFocus}
               />
             </SearchField>
             <Button

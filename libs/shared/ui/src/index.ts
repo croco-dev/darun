@@ -23,5 +23,5 @@ export { DisclosureMenu } from './components/DisclosureMenu';
 export { disclosureMenuItemClassName } from './components/disclosureMenuItem';
 export { LinkChipGroup, type LinkChip } from './components/LinkChipGroup';
 export { SearchSuggestionList, searchSuggestionListId } from './components/SearchSuggestionList';
-export { useSearchSuggestions } from './lib/useSearchSuggestions';
+export { useSearchSuggestions, type SearchSuggestionsStatus } from './lib/useSearchSuggestions';
 export * from './components/icons';

@@ -34,7 +34,8 @@ function AppScreenshotCard({
       imageUrl={screenshot.imageUrl}
       imageAlt={screenshot.imageAlt || title}
       title={title}
-      action={<VisualSaveButton kind="screenshot" id={screenshot.id} enabled appearance="card" />}
+      action={<VisualSaveButton kind="screenshot" id={screenshot.id} name={title} enabled appearance="card" />}
+      fitWide
     />
   );
 }
@@ -143,7 +144,7 @@ const View = (props: AppDetailState & { slug: string }) => {
                     imageAlt={flow.coverImageAlt || flow.title || `${detail.name} 플로우 첫 화면`}
                     title={flow.title}
                     meta={<span className="tabular-nums">{flow.stepCount}단계</span>}
-                    action={<VisualSaveButton kind="flow" id={flow.id} enabled appearance="card" />}
+                    action={<VisualSaveButton kind="flow" id={flow.id} name={flow.title} enabled appearance="card" />}
                   />
                 ))}
               </GalleryGrid>

@@ -61,7 +61,7 @@ it('keeps the last list until the next answer only when asked to', async () => {
   await type('no');
   await answer('no', ['Nooc']);
   await type('not');
-  expect([state.suggestions, state.isSearching]).toEqual([['Nooc'], true]);
+  expect([state.suggestions, state.status]).toEqual([['Nooc'], 'searching']);
 
   mount(false);
   await type('noti');
@@ -73,5 +73,18 @@ it('closes at once when the field is emptied, even with an answer on the way', a
   await type('no');
   act(() => state.suggest(''));
   await answer('no', ['Nooc']);
-  expect([state.suggestions, state.isSearching]).toEqual([[], false]);
+  expect([state.suggestions, state.status]).toEqual([[], 'idle']);
+});
+
+it('tells a failed lookup apart from one that found nothing', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  mount();
+  await type('zz');
+  await answer('zz', []);
+  expect([state.suggestions, state.status]).toEqual([[], 'done']);
+
+  search.mockRejectedValueOnce(new Error('offline'));
+  await type('notion');
+  expect([state.suggestions, state.status]).toEqual([[], 'failed']);
+  log.mockRestore();
 });

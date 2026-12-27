@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
+import type { SearchSuggestionsStatus } from '../lib/useSearchSuggestions';
 import { cn } from '../lib/utils';
 
 type SearchSuggestionListProps<T> = {
@@ -9,12 +10,18 @@ type SearchSuggestionListProps<T> = {
   inputRef: RefObject<HTMLInputElement | null>;
   inputValue: string;
   suggestions: readonly T[];
-  isSearching: boolean;
+  status: SearchSuggestionsStatus;
   label: string;
   searchingText: string;
+  /** Shown when the lookup failed. The form still submits, so it should say so. */
+  failedText: string;
+  /** Read out once an answer arrives; zero means nothing matched. */
+  countText: (count: number) => string;
   renderSuggestion: (suggestion: T) => ReactNode;
   onSelect: (suggestion: T) => void;
   onClose: () => void;
+  /** Asks again for the current text when the reader presses the down arrow on a closed list. */
+  onReopen: () => void;
 };
 
 export const searchSuggestionListId = (inputId: string) => `${inputId}-suggest-listbox`;
@@ -25,45 +32,52 @@ export function SearchSuggestionList<T extends { id: string }>({
   inputRef,
   inputValue,
   suggestions,
-  isSearching,
+  status,
   label,
   searchingText,
+  failedText,
+  countText,
   renderSuggestion,
   onSelect,
   onClose,
+  onReopen,
 }: SearchSuggestionListProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const activeIndexRef = useRef(activeIndex);
   const listboxId = searchSuggestionListId(inputId);
 
-  const isOpen = suggestions.length > 0 || (inputValue.trim().length > 0 && isSearching);
+  const hasQuery = inputValue.trim().length > 0;
+  const hasResults = suggestions.length > 0;
+  const notice =
+    !hasQuery || hasResults ? null : status === 'searching' ? searchingText : status === 'failed' ? failedText : null;
 
   useEffect(() => {
     const input = inputRef.current;
     if (!input) return;
-    if (isOpen && activeIndex >= 0 && activeIndex < suggestions.length) {
+    if (activeIndex >= 0 && activeIndex < suggestions.length) {
       input.setAttribute('aria-activedescendant', `${inputId}-suggest-option-${activeIndex}`);
     } else {
       input.removeAttribute('aria-activedescendant');
     }
     return () => input.removeAttribute('aria-activedescendant');
-  }, [activeIndex, inputId, inputRef, isOpen, suggestions]);
+  }, [activeIndex, inputId, inputRef, suggestions]);
   // Sync latest callbacks into refs via effect (not during render)
-  const callbacksRef = useRef({ onSelect, onClose });
+  const callbacksRef = useRef({ onSelect, onClose, onReopen });
   useEffect(() => {
-    callbacksRef.current = { onSelect, onClose };
-  }, [onSelect, onClose]);
+    callbacksRef.current = { onSelect, onClose, onReopen };
+  }, [onSelect, onClose, onReopen]);
 
-  // Reset activeIndex when suggestions list changes
+  // While a newer query is running the list still answers the previous one, so the keyboard drops its choice.
   const suggestionsRef = useRef(suggestions);
+  const statusRef = useRef(status);
   useEffect(() => {
-    if (suggestionsRef.current !== suggestions) {
-      suggestionsRef.current = suggestions;
-      activeIndexRef.current = -1;
-      setActiveIndex(-1);
-    }
-  }, [suggestions]);
+    if (suggestionsRef.current === suggestions && statusRef.current === status) return;
+    suggestionsRef.current = suggestions;
+    statusRef.current = status;
+    activeIndexRef.current = -1;
+    setActiveIndex(-1);
+  }, [suggestions, status]);
 
   useEffect(() => {
     const input = inputRef.current;
@@ -75,13 +89,13 @@ export function SearchSuggestionList<T extends { id: string }>({
     }
 
     function handleClick(event: MouseEvent) {
-      if (containerRef.current && !isInsideSearch(event.target)) {
+      if (statusRef.current !== 'idle' && !isInsideSearch(event.target)) {
         callbacksRef.current.onClose();
       }
     }
 
     function handleFocusOut(event: FocusEvent) {
-      if (isInsideSearch(event.target) && !isInsideSearch(event.relatedTarget)) {
+      if (statusRef.current !== 'idle' && isInsideSearch(event.target) && !isInsideSearch(event.relatedTarget)) {
         callbacksRef.current.onClose();
       }
     }
@@ -154,13 +168,17 @@ export function SearchSuggestionList<T extends { id: string }>({
       const suggestions = suggestionsRef.current;
 
       if (event.key === 'ArrowDown') {
-        if (suggestions.length === 0) return;
+        if (statusRef.current === 'searching') return;
+        if (suggestions.length === 0) {
+          if (statusRef.current === 'idle') items.onReopen();
+          return;
+        }
         event.preventDefault();
         const next = activeIndexRef.current < suggestions.length - 1 ? activeIndexRef.current + 1 : 0;
         activeIndexRef.current = next;
         setActiveIndex(next);
       } else if (event.key === 'ArrowUp') {
-        if (suggestions.length === 0) return;
+        if (suggestions.length === 0 || statusRef.current === 'searching') return;
         event.preventDefault();
         const next = activeIndexRef.current > 0 ? activeIndexRef.current - 1 : suggestions.length - 1;
         activeIndexRef.current = next;
@@ -190,13 +208,11 @@ export function SearchSuggestionList<T extends { id: string }>({
     };
   }, [inputRef]);
 
-  const hasResults = suggestions.length > 0;
-  const showLoading = !hasResults && inputValue.trim().length > 0 && isSearching;
-
-  if (!isOpen) return null;
-
   return (
     <div ref={containerRef} className="absolute top-full right-0 left-0 z-30 mt-2">
+      <p role="status" className="sr-only">
+        {notice ?? (hasQuery && status === 'done' ? countText(suggestions.length) : '')}
+      </p>
       {hasResults ? (
         <ul
           id={listboxId}
@@ -225,12 +241,12 @@ export function SearchSuggestionList<T extends { id: string }>({
             </li>
           ))}
         </ul>
-      ) : showLoading ? (
+      ) : notice ? (
         <div
-          role="status"
+          aria-hidden="true"
           className="flex min-h-11 items-center rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-muted-foreground shadow-lg select-none"
         >
-          {searchingText}
+          {notice}
         </div>
       ) : null}
     </div>

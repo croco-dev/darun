@@ -112,7 +112,7 @@ function ScreenshotGalleryCard({ card, resultPage }: { card: ScreenshotCard; res
           )}
         </>
       }
-      action={<VisualSaveButton kind="screenshot" id={card.id} enabled appearance="card" />}
+      action={<VisualSaveButton kind="screenshot" id={card.id} name={title} enabled appearance="card" />}
     />
   );
 }
@@ -202,9 +202,10 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
                 inputRef={searchInputRef}
                 inputValue={searchInput}
                 suggestions={props.suggestions}
-                isSearching={props.isSearchingSuggestions}
+                status={props.suggestionStatus}
                 onSelect={props.onSuggestionSelect}
                 onClose={props.onSuggestClose}
+                onReopen={props.onSearchInputFocus}
               />
             </SearchField>
             <Button

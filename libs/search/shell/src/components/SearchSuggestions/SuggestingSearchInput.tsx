@@ -25,7 +25,7 @@ export function SuggestingSearchInput({ value, onValueChange, inputRef, ...input
   const ownRef = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? ownRef;
   const search = useCallback((query: string) => findSearchSuggestions(client, query, locale), [client, locale]);
-  const { suggestions, isSearching, clearSuggestions, suggest } = useSearchSuggestions(search, { keepPrevious: true });
+  const { suggestions, status, clearSuggestions, suggest } = useSearchSuggestions(search, { keepPrevious: true });
   const isOpen = suggestions.length > 0;
 
   useEffect(() => {
@@ -62,12 +62,15 @@ export function SuggestingSearchInput({ value, onValueChange, inputRef, ...input
         inputRef={ref}
         inputValue={value}
         suggestions={suggestions}
-        isSearching={isSearching}
+        status={status}
         label={t('label')}
         searchingText={t('searching')}
+        failedText={t('failed')}
+        countText={count => t('count', { count })}
         renderSuggestion={suggestion => <SuggestionRow suggestion={suggestion} />}
         onSelect={select}
         onClose={clearSuggestions}
+        onReopen={() => suggest(value)}
       />
     </>
   );
