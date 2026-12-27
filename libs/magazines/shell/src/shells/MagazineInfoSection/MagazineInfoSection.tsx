@@ -2,10 +2,11 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { cn, ExternalLink, focusRingClassName, formatCalendarDate, LogoImage, SectionHeader } from '@darun/ui';
+import { cn, ExternalLink, focusRingClassName, LogoImage, SectionHeader } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale, useTranslations } from 'next-intl';
+import { formatMagazineDate } from '../../magazineDate';
 import { productMentionHref } from '../../mentions';
 import { MagazineArticle } from './MagazineArticle';
 import { ReaderQuestions } from './ReaderQuestions';
@@ -90,7 +91,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         <aside className="rounded-card border border-border bg-muted p-4 text-sm text-foreground">
           <strong>
             {t('index.changedLabel')} ·{' '}
-            <time dateTime={magazine.changedAt}>{formatCalendarDate(magazine.changedAt, '', locale)}</time>
+            <time dateTime={magazine.changedAt}>{formatMagazineDate(magazine.changedAt, locale)}</time>
           </strong>
           <p className="mt-1 break-words">{magazine.changeReason}</p>
         </aside>
@@ -116,7 +117,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         backgroundImageUrl={magazine.backgroundImageUrl}
         publication={{
           authorName: magazine.author?.name,
-          formattedDate: formatCalendarDate(magazine.publishedAt, '', locale),
+          formattedDate: formatMagazineDate(magazine.publishedAt, locale),
           publishedAt: magazine.publishedAt,
         }}
       />

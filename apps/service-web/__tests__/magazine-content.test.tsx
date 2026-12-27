@@ -41,7 +41,10 @@ class Boundary extends Component<{ children: React.ReactNode }, { error?: Error 
   }
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 async function show(
   content: string | null,
@@ -102,19 +105,27 @@ describe('published magazine reading', () => {
     expect(references.getByRole('link', { name: 'Report' }).getAttribute('href')).toBe(url);
     expect(references.getByRole('link', { name: 'Peer' }).getAttribute('href')).toBe('/en/magazines/design%2Emd');
   });
-  it('한국 시간 자정 이후에도 발행일과 변경일에 각각의 UTC 날짜를 표시한다', async () => {
-    const view = await show(body, 'ko', undefined, [], {
-      publishedAt: '2026-10-10T15:10:00Z',
-      changedAt: '2026-10-11T15:20:00Z',
-      changeReason: '무료 플랜 변경',
-    });
-    await screen.findByText('무료 플랜 변경');
-    const changed = view.container.querySelector<HTMLTimeElement>('aside time');
-    expect(changed?.dateTime).toBe('2026-10-11T15:20:00Z');
-    expect(changed?.textContent).toBe('2026. 10. 11.');
-    const published = view.container.querySelector('time[datetime="2026-10-10T15:10:00Z"]');
-    expect(published?.textContent).toBe('2026. 10. 10.');
-  });
+  it.each([
+    ['UTC', 'ko', '2026. 10. 11.', '2026. 10. 12.'],
+    ['Asia/Seoul', 'ko', '2026. 10. 11.', '2026. 10. 12.'],
+    ['America/Los_Angeles', 'en', 'Oct 11, 2026', 'Oct 12, 2026'],
+  ] as const)(
+    '%s 방문자에게도 한국 시각 자정 이후의 발행일과 변경일을 한국 날짜로 표시한다 (%s)',
+    async (timeZone, locale, publishedDate, changedDate) => {
+      vi.stubEnv('TZ', timeZone);
+      const view = await show(body, locale, undefined, [], {
+        publishedAt: '2026-10-10T15:10:00Z',
+        changedAt: '2026-10-11T15:20:00Z',
+        changeReason: '무료 플랜 변경',
+      });
+      await screen.findByText('무료 플랜 변경');
+      const changed = view.container.querySelector<HTMLTimeElement>('aside time');
+      expect(changed?.dateTime).toBe('2026-10-11T15:20:00Z');
+      expect(changed?.textContent).toBe(changedDate);
+      const published = view.container.querySelector('time[datetime="2026-10-10T15:10:00Z"]');
+      expect(published?.textContent).toBe(publishedDate);
+    }
+  );
   it('queries and renders stored HTML structure without changing the existing header', async () => {
     const view = await show(body);
     const article = await screen.findByRole('article');
