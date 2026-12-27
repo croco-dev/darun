@@ -1,5 +1,6 @@
 'use client';
 
+import { useApolloClient } from '@apollo/client/react';
 import {
   contentReviewAnchor,
   EditProductInfo,
@@ -8,7 +9,8 @@ import {
   PublishProductButton,
   useProductContentDraft,
 } from '@darun/products-feature';
-import { Button, ExternalLink } from '@darun/ui';
+import { AdminProductVisibilityDocument } from '@darun/provider-graphql';
+import { Button } from '@darun/ui';
 import { AdminModal } from '@darun/ui-admin';
 import { useReplaceSearchParams, useRouter } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
@@ -17,6 +19,7 @@ import { ProductTranslationRecovery, ProductTranslationReviewSection } from '../
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { ProductDiscontinuationNoticeControl } from './ProductDiscontinuationNoticeControl';
 import { ProductVisibilityControl } from './ProductVisibilityControl';
+import { PublicPageLink } from './PublicPageLink';
 
 type SlugProps = { slug: string };
 
@@ -32,19 +35,7 @@ export function ProductDetailHeaderActions({ slug }: SlugProps) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          as="a"
-          href={`https://darun.io/ko/products/${encodeURIComponent(slug)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          variant="text"
-          color="secondary"
-          size="sm"
-          className="inline-flex items-center gap-1.5"
-        >
-          <span className="whitespace-nowrap">공개 페이지</span>
-          <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
-        </Button>
+        <PublicPageLink slug={slug} />
         {logoOnly && (
           <Button
             type="button"
@@ -89,12 +80,14 @@ export function ProductDetailHeaderActions({ slug }: SlugProps) {
 export function ProductDetailPublishPrompt({ slug }: SlugProps) {
   const refreshTranslation = useRefreshTranslationFreshness();
   const { refetch } = useProductContentDraft(slug);
+  const client = useApolloClient();
   return (
     <PublishProductButton
       slug={slug}
       onPublished={productId => {
         refreshTranslation({ productId });
         void refetch().catch(() => {});
+        void client.refetchQueries({ include: [AdminProductVisibilityDocument] }).catch(() => {});
       }}
     />
   );
