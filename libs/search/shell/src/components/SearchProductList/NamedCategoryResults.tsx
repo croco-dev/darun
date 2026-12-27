@@ -8,7 +8,9 @@ import { NamedCategoryProductsOnSearchDocument } from '@darun/provider-graphql';
 import { buttonVariants } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
+import { SearchResultFailure } from '../SearchResultFailure';
 
 gql`
   query NamedCategoryProductsOnSearch($slug: String!, $locale: String!) {
@@ -34,23 +36,31 @@ gql`
 
 type NamedCategory = { slug: string; labelKo: string; labelEn: string };
 
-/** Answers a query that names a category instead of a service with the services of that category. */
-export function NamedCategoryResults({ category }: Readonly<{ category: NamedCategory }>) {
+/**
+ * Answers a query that names a category instead of a service with the services of that category.
+ * A category without public services has no answer to give, so `noResults` takes its place.
+ */
+export function NamedCategoryResults({
+  category,
+  noResults,
+}: Readonly<{ category: NamedCategory; noResults: ReactNode }>) {
   const t = useTranslations('Search');
   const locale = useLocale();
-  const { data, loading } = useQuery(NamedCategoryProductsOnSearchDocument, {
+  const { data, loading, error, refetch } = useQuery(NamedCategoryProductsOnSearchDocument, {
     variables: { slug: category.slug, locale },
   });
   const name = locale === 'ko' ? category.labelKo : category.labelEn;
   const products = data?.productsByCategory.edges.map(edge => edge.node) ?? [];
 
   if (loading) return <SearchProductListSkeleton />;
+  if (data?.productsByCategory.totalCount === 0) return noResults;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="search-named-category">
       <h2 id="search-named-category" className="text-base font-semibold text-foreground">
         {t('list.category.title', { name })}
       </h2>
+      {error && <SearchResultFailure retry={() => void refetch()} />}
       {products.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
           {products.map(product => (

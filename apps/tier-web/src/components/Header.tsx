@@ -4,8 +4,8 @@ import { ContentArea, focusRingClassName, Logo } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { isAuthSessionMissingError, type User } from '@supabase/supabase-js';
 import { unstable_rethrow } from 'next/navigation';
-import { AdminAccessRetry } from './AdminAccessRetry';
 import { HeaderNav } from './HeaderNav';
+import { RetryButton } from './RetryButton';
 import { UserMenu } from './UserMenu';
 
 export async function Header() {
@@ -45,7 +45,7 @@ export async function Header() {
           className="flex flex-wrap items-center justify-end gap-2 pb-3 text-sm text-muted-foreground"
         >
           <p>관리자 권한을 확인하지 못했습니다.</p>
-          <AdminAccessRetry />
+          <RetryButton />
         </ContentArea>
       )}
     </header>

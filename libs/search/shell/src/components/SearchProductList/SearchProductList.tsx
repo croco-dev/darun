@@ -336,6 +336,15 @@ function EmptySearchResults({ query }: { query: string }) {
   };
 
   const officialUrlSearch = <OfficialUrlSearch key={query} initialUrl={officialUrl ?? ''} />;
+  const noResults = (
+    <div className="flex max-w-full flex-col gap-1">
+      <p className="text-base font-semibold text-foreground break-words break-keep">{getNoResultsMessage()}</p>
+      <p className="text-sm text-muted-foreground break-words break-keep">
+        {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
+      </p>
+      {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
+    </div>
+  );
 
   // An address query is answered by the official-address lookup, so it leads instead of a second "no results" notice.
   return (
@@ -343,15 +352,9 @@ function EmptySearchResults({ query }: { query: string }) {
       {officialUrl ? (
         officialUrlSearch
       ) : namedCategory ? (
-        <NamedCategoryResults category={namedCategory} />
+        <NamedCategoryResults category={namedCategory} noResults={noResults} />
       ) : (
-        <div className="flex max-w-full flex-col gap-1">
-          <p className="text-base font-semibold text-foreground break-words break-keep">{getNoResultsMessage()}</p>
-          <p className="text-sm text-muted-foreground break-words break-keep">
-            {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
-          </p>
-          {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
-        </div>
+        noResults
       )}
       {!officialUrl && officialUrlSearch}
       <div className="flex flex-col gap-6">

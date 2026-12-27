@@ -3,14 +3,14 @@ import type { useApolloClient } from '@apollo/client/react';
 import { compareProductHref } from '@darun/products-shell';
 import {
   CompactCategoriesForSearchProductListDocument,
-  SearchProductsForSuggestionsDocument,
-  type SearchProductsForSuggestionsQuery,
+  SearchProductsOnSearchSuggestionsDocument,
+  type SearchProductsOnSearchSuggestionsQuery,
 } from '@darun/provider-graphql';
 import { ALL_CATEGORIES } from '../allCategories';
 import { parseSearchIntent, pickNamedProduct, type SearchIntent } from './searchIntent';
 
 gql`
-  query SearchProductsForSuggestions($query: String!, $locale: String!) {
+  query SearchProductsOnSearchSuggestions($query: String!, $locale: String!) {
     searchProducts(query: $query, locale: $locale) {
       id
       name
@@ -20,7 +20,7 @@ gql`
   }
 `;
 
-type SuggestedProduct = SearchProductsForSuggestionsQuery['searchProducts'][number];
+type SuggestedProduct = SearchProductsOnSearchSuggestionsQuery['searchProducts'][number];
 
 export type CompareSuggestion = {
   kind: 'compare';
@@ -44,7 +44,7 @@ const MAX_INTENT_ROWS = 4;
 
 async function searchProducts(client: Client, query: string, locale: string) {
   const { data } = await client.query({
-    query: SearchProductsForSuggestionsDocument,
+    query: SearchProductsOnSearchSuggestionsDocument,
     variables: { query, locale },
     errorPolicy: 'none',
   });

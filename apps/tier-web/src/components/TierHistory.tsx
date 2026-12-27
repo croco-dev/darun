@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { isTierRaised } from '@/utils/tier';
+import { RetryButton } from './RetryButton';
 import { TierBadge } from './TierBadge';
 
 type TierChange = { id: string; changed_at: string; previous_tier: number; next_tier: number; reason: string };
@@ -18,6 +19,7 @@ export async function TierHistory({ appId }: { appId: string }) {
     .limit(MAX_CHANGES)
     .overrideTypes<TierChange[], { merge: false }>();
 
+  if (error) console.error('Error fetching tier changes:', error);
   if (!error && !data?.length) return null;
 
   return (
@@ -26,9 +28,12 @@ export async function TierHistory({ appId }: { appId: string }) {
         티어 변경
       </h2>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-destructive">
-          변경 내역을 불러오지 못했습니다.
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-destructive">
+            변경 내역을 불러오지 못했습니다.
+          </p>
+          <RetryButton />
+        </div>
       ) : (
         <ol className="divide-y divide-border">
           {data.map(change => (

@@ -9,7 +9,9 @@
 방문자는 이 확장자를 넣으면 빈 결과만 봤다. 미발행 서비스에 저장된 행이 있는지는 공개 API로 알 수 없다.
 
 이 기능은 GraphQL의 `productsByFileFormat`·`adminProductFileFormats`·`saveAdminProductFileFormat`·`removeAdminProductFileFormat`과
-`product_file_formats` 테이블만 쓴다. 이 저장소에서 이 API를 부르는 곳은 service 웹의 검색 화면과 admin 웹의 입력창뿐이다.
+`product_file_formats` 테이블만 쓴다. 제거 전 commit `320db96d`에서 이 API를 부르는 곳은
+service 웹의 검색 화면(`apps/service-web/app/[locale]/file-formats/`)과 admin 웹의 입력창
+(`apps/admin-web/features/products/ProductDetailDescriptionSection/ProductFileFormatsModal.tsx`)뿐이다.
 
 ## 결정
 
@@ -25,7 +27,8 @@
 ## 실행 순서와 되돌리기
 
 1. 이 변경을 배포한다. API와 웹은 따로 배포된다. API가 먼저 바뀐 동안 구버전 검색 화면은 「불러오지 못했습니다」를, 구버전 관리자
-   입력창은 오류를 보인다. 다른 화면은 이 API를 읽지 않는다.
+   입력창은 오류를 보인다. 다른 화면은 이 API를 읽지 않는다. 배포 뒤 웹만 이전 버전으로 되돌려도 같으므로, 되돌릴 때는 API도 함께
+   되돌린다.
 2. API와 웹이 모두 바뀐 뒤 테이블에 남은 행을 확인한다. 행이 있으면 버려도 되는지 먼저 정한다.
 3. 별도 PR에서 Drizzle 선언을 지우고 테이블을 지우는 migration을 넣는다.
 
@@ -35,5 +38,6 @@
 ## 결과
 
 - 홈에 결과 없는 검색으로 가는 버튼이 없다. 「다른 방법으로 찾기」의 다른 목적지도 모두 비어 있으면 그 줄을 숨긴다.
-- 이 저장소 밖에서 위 API를 부르는 곳이 있으면 GraphQL 검증 오류를 받는다. 그런 호출자가 있는지는 확인하지 못했다.
+- 이 저장소 밖에서 위 API를 부르는 곳이 있으면 GraphQL 검증 오류를 받는다. 조직의 다른 저장소에서는 GitHub code 검색으로
+  나오지 않았고(2026-12-28), 조직 밖의 호출자는 확인하지 못했다.
 - 테이블을 지우는 후속 PR이 남는다.

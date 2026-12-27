@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { TierHistory } from './TierHistory';
 
 const read = vi.hoisted(() => vi.fn());
+vi.mock('@darun/utils-router', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/supabase', () => {
   const query = { select: () => query, eq: () => query, order: () => query, limit: () => query, overrideTypes: read };
   return { supabase: { from: () => query } };
@@ -33,8 +34,12 @@ it('shows the direction, the reason and the Korean date of each change', async (
 });
 
 it('says the changes could not be read instead of looking unchanged', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   read.mockResolvedValue({ data: null, error: { message: 'secret detail' } });
   const markup = renderToStaticMarkup(await TierHistory({ appId: 'airbnb' }));
   expect(markup).toContain('변경 내역을 불러오지 못했습니다.');
+  expect(markup).toContain('다시 시도');
   expect(markup).not.toContain('secret detail');
+  expect(log).toHaveBeenCalledOnce();
+  log.mockRestore();
 });
