@@ -92,7 +92,7 @@ test('finds English categories by Korean name and distinguishes an empty search'
   await expect(entries.last()).toHaveText('Productivity tools');
   const englishSearch = page.getByRole('searchbox', { name: 'Search categories' });
   await englishSearch.fill('없는 분류');
-  await expect(page.getByRole('status')).toHaveText('No categories match your search.');
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('No categories match your search.');
   await englishSearch.fill('분류 10');
   await expect(page.getByRole('link', { name: 'Category 10' })).toHaveAttribute('href', '/en/categories/directory-10');
   await page.screenshot({ path: info.outputPath('category-directory-en.png'), caret: 'initial' });
