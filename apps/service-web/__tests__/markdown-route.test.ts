@@ -41,9 +41,14 @@ vi.mock('next-intl/server', () => ({
     namespace,
   }: {
     locale: string;
-    namespace: 'About' | 'Magazine.info' | 'Magazine.index' | 'Ranking.recent' | 'DiscontinuationNotice';
+    namespace: 'About' | 'Compare' | 'Magazine.info' | 'Magazine.index' | 'Ranking.recent' | 'DiscontinuationNotice';
   }) => {
-    if (namespace === 'About' || namespace === 'Ranking.recent' || namespace === 'DiscontinuationNotice') {
+    if (
+      namespace === 'About' ||
+      namespace === 'Compare' ||
+      namespace === 'Ranking.recent' ||
+      namespace === 'DiscontinuationNotice'
+    ) {
       return createTranslator({ locale, messages: locale === 'en' ? en : ko, namespace });
     }
     const messages = (locale === 'en' ? en : ko).Magazine;
@@ -246,7 +251,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
               if (slug === 'outage') throw new Error('fixture query failure');
               return ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
                 ? null
-                : product(slug);
+                : product(slug === 'former-alpha' ? 'alpha' : slug);
             },
             productDiscontinuationNotice: ({ slug }: { slug: string }) =>
               slug === 'closed' || slug === 'closed-no-successor'
@@ -790,6 +795,35 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(rendered).toContain(`<a href="${SUBMIT_FORM_URL}">${escapeHtml(About.contact.link)}</a>`);
     expect(rendered).not.toMatch(/[{}]|&lt;/);
   });
+
+  it.each([
+    {
+      path: ['ko', 'compare', 'alpha', 'alpha'],
+      title: '서로 다른 서비스를 골라 주세요',
+      description: '양쪽 모두 ‘Alpha 도구’입니다. 등록된 대안 중에서 비교할 다른 서비스를 골라 보세요.',
+      link: '[Alpha 도구 대안 보기](https://www.darun.io/ko/products/alpha/alternatives)',
+    },
+    {
+      path: ['en', 'compare', 'former-alpha', 'alpha'],
+      title: 'Pick a different service to compare',
+      description: 'Both sides are ‘Alpha 도구’. Pick a listed alternative to compare it with.',
+      link: '[See Alpha 도구 alternatives](https://www.darun.io/en/products/alpha/alternatives)',
+    },
+  ])(
+    '$path가 같은 서비스이면 본문을 되풀이하지 않고 대안 문서로 안내한다',
+    async ({ path, title, description, link }) => {
+      const get = await GET(...request(path, true));
+      const head = await HEAD(...request(path, true));
+      expect(get.status).toBe(200);
+      expect(get.headers.get('X-Robots-Tag')).toBe('noindex, follow');
+      expect([...head.headers]).toEqual([...get.headers]);
+      expect(await get.text()).toBe(
+        [`# ${title}`, '', `Canonical URL: https://www.darun.io/${path.join('/')}`, '', description, '', link].join(
+          '\n'
+        )
+      );
+    }
+  );
 
   it.each([
     { path: ['ko', 'products', 'alpha'], status: 200 },

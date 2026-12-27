@@ -26,6 +26,7 @@ import {
   buildProductMarkdown,
   buildRankingMarkdown,
   buildRecentRankingMarkdown,
+  buildSameServiceCompareMarkdown,
 } from '../../../../lib/seo/markdown-builder';
 import {
   absolutePublicUrl,
@@ -97,6 +98,7 @@ const PRODUCT_ALTERNATIVES_QUERY = graphql(`
 const COMPARE_PRODUCT_QUERY = graphql(`
   query CompareProductOnMarkdown($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
+      id
       name
       slug
       summary
@@ -534,6 +536,23 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
 
       if (!prod1 || !prod2) {
         return createResponse(buildNotFoundMarkdown({ locale }), 404);
+      }
+
+      // A previous address leads to the same service, so the services are told apart by id rather than by slug.
+      if (prod1.id === prod2.id) {
+        const t = await getTranslations({ locale, namespace: 'Compare' });
+        return createResponse(
+          buildSameServiceCompareMarkdown({
+            locale,
+            canonicalUrl,
+            product: prod1,
+            title: t('same.title'),
+            description: t('same.description', { name: prod1.name }),
+            alternatives: t('missing.alternatives', { name: prod1.name }),
+          }),
+          200,
+          { noindex: true }
+        );
       }
 
       const [firstFeatures, secondFeatures] = await readComparisonFeatures(client, slug1, slug2, locale);
