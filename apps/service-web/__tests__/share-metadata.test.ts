@@ -8,7 +8,6 @@ import * as actionsPage from '../app/[locale]/actions/page';
 import * as categoriesPage from '../app/[locale]/categories/page';
 import * as comparePage from '../app/[locale]/compare/[slug1]/[slug2]/page';
 import * as featureDiscoveryPage from '../app/[locale]/feature-discovery/page';
-import * as fileFormatsPage from '../app/[locale]/file-formats/page';
 import * as goalPage from '../app/[locale]/goals/[goal]/page';
 import * as magazinesPage from '../app/[locale]/magazines/page';
 import * as alternativesPage from '../app/[locale]/products/[slug]/alternatives/page';
@@ -36,7 +35,6 @@ const pages: [string, Page, Record<string, string>?][] = [
   ['actions', actionsPage],
   ['categories', categoriesPage],
   ['feature-discovery', featureDiscoveryPage],
-  ['file-formats', fileFormatsPage],
   ['goals/team-wiki', goalPage, { goal: 'team-wiki' }],
   ['magazines', magazinesPage],
   ['ranking', rankingPage],

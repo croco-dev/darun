@@ -17,10 +17,11 @@ import { navigate, RouteFixture, subscribe } from './fixtures/routeFixture';
 
 // Account save state needs a signed-in session; these tests cover list rendering and paging.
 vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
-// Filter counts are one session-wide read with their own tests; here every filter stays available.
+// Filter counts are one session-wide read with their own tests; here every filter stays available unless a test sets them.
+const filterCounts = vi.hoisted(() => ({ current: undefined as ReadonlyMap<string, number> | undefined }));
 vi.mock('../features/screenshots/screenshotFilterAvailability', async importOriginal => ({
   ...(await importOriginal<typeof import('../features/screenshots/screenshotFilterAvailability')>()),
-  useScreenshotFilterCounts: () => undefined,
+  useScreenshotFilterCounts: () => filterCounts.current,
 }));
 vi.mock('../features/layout/visualNavAvailability', () => ({ useEmptyVisualTabs: () => new Set() }));
 
@@ -41,6 +42,7 @@ afterEach(async () => {
   cleanup();
   await act(async () => clients.splice(0).forEach(client => client.stop()));
   vi.restoreAllMocks();
+  filterCounts.current = undefined;
 });
 
 async function mountFlowPagination() {
@@ -749,6 +751,17 @@ it.each(['/', '/?platform=IOS'])('explicit reset clears the draft at %s', async 
   expect(window.location.pathname + window.location.search).toBe('/');
 });
 
+it('keeps the reset button when no filter has a public screen to narrow to', async () => {
+  filterCounts.current = Object.assign(new Map<string, number>(), { get: () => 0 });
+  mount('/?q=지도');
+  await screen.findByText(EMPTY_RESULTS);
+  expect(screen.queryByRole('group', { name: '플랫폼' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: '화면 유형' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '초기화' }));
+  expect(input().value).toBe('');
+  expect(window.location.pathname + window.location.search).toBe('/');
+});
+
 it('suggests only services that have screenshots and still submits a query none of them match', async () => {
   const requests = mount('/', 'screenshots', undefined, undefined, [
     { id: 'with-screens', name: '화면 있는 서비스', slug: 'with-screens' },
@@ -858,7 +871,7 @@ it.each(suggestionConsumers)(
     fireEvent.change(search, { target: { value: '합성' } });
     await act(() => vi.advanceTimersByTimeAsync(150));
     clickSearchInput(search);
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
     expect(search.getAttribute('aria-expanded')).toBe('false');
     expect(search.hasAttribute('aria-controls')).toBe(false);
     await act(() => vi.advanceTimersByTimeAsync(150));
@@ -883,7 +896,7 @@ it.each(suggestionConsumers)(
     expect(search.hasAttribute('aria-controls')).toBe(false);
     expect(search.hasAttribute('aria-activedescendant')).toBe(false);
     clickSearchInput(search);
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
     expect(search.hasAttribute('aria-activedescendant')).toBe(false);
@@ -905,13 +918,13 @@ it.each(suggestionConsumers)(
     fireEvent.change(search, { target: { value: '합성' } });
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(pending).toHaveLength(1);
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
 
     const outside = screen.getByRole('button', { name: '외부 영역' });
     act(() => outside.focus());
     expect(document.activeElement).toBe(outside);
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.queryByText('검색 중...')).toBeNull();
+    expect(screen.queryByText('검색 중…')).toBeNull();
     expect(search.getAttribute('aria-expanded')).toBe('false');
     expect(search.value).toBe('합성');
 
@@ -920,7 +933,7 @@ it.each(suggestionConsumers)(
     expect(pending).toHaveLength(2);
     await act(async () => pending[0]());
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByText('검색 중...')).toBeTruthy();
+    expect(screen.getByText('검색 중…', { selector: '[role=status]' })).toBeTruthy();
     await act(async () => pending[1]());
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
   }

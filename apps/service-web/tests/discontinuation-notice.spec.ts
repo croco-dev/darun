@@ -94,7 +94,7 @@ for (const [failed, width, failureMessage] of [
 
     await page.goto('/ko/search/product');
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-    const search = page.getByRole('searchbox');
+    const search = page.getByRole('search').getByRole('combobox');
     await search.fill(term);
     await search.press('Enter');
     await expect(page).toHaveURL(`/ko/search/product?query=${term}`);

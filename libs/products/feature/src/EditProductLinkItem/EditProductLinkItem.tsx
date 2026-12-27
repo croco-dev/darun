@@ -71,6 +71,7 @@ export function EditProductLinkItem(
           </AdminField>
           <AdminField
             label="이름"
+            optional
             help="비워 두면 링크 역할의 기본 이름이나 표시 링크를 사용합니다."
             error={form.errors.title}
           >

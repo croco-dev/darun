@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTierParam, getAppDetailTitle, getTierLabel, parseTierParam } from './tier';
+import { formatTierParam, getAppDetailTitle, getTierLabel, isTierRaised, parseTierParam } from './tier';
 
 describe('tier labels', () => {
   it('names an app without a tier row differently from an app reviewed as having no tier', () => {
@@ -18,6 +18,15 @@ describe('tier labels', () => {
     expect(getAppDetailTitle('Example', tier)).not.toContain('티어 없음');
     expect(getAppDetailTitle('Example', tier)).not.toContain('검토 전');
   });
+});
+
+it.each([
+  [2, 1, true],
+  [0, 3, true],
+  [1, 2, false],
+  [3, 0, false],
+])('reads a change from tier %s to %s as raised: %s', (previous, next, raised) => {
+  expect(isTierRaised(previous, next)).toBe(raised);
 });
 
 describe('tier URL parameter', () => {

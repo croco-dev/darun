@@ -44,6 +44,54 @@ describe('ToastProvider', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('오류 발생');
   });
 
+  it('replaces a repeated notice instead of stacking copies of it', () => {
+    function RepeatConsumer() {
+      const { addToast } = useToast();
+      return <button onClick={() => addToast('두 개까지 담을 수 있습니다.', 'error')}>담기</button>;
+    }
+
+    render(
+      <ToastProvider>
+        <RepeatConsumer />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByText('담기'));
+    fireEvent.click(screen.getByText('담기'));
+
+    expect(screen.getAllByText('두 개까지 담을 수 있습니다.')).toHaveLength(1);
+  });
+
+  it('keeps the undo of each item when two notices read the same', () => {
+    const undo = vi.fn();
+    function RemoveConsumer({ item }: { item: string }) {
+      const { addToast } = useToast();
+      return (
+        <button
+          onClick={() =>
+            addToast('로그인 항목을 뺐어요.', 'success', { action: { label: '되돌리기', onClick: () => undo(item) } })
+          }
+        >
+          {item}
+        </button>
+      );
+    }
+
+    const { unmount } = render(
+      <ToastProvider>
+        <RemoveConsumer item="노션" />
+        <RemoveConsumer item="슬랙" />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByText('노션'));
+    fireEvent.click(screen.getByText('슬랙'));
+
+    const undoButtons = screen.getAllByRole('button', { name: '되돌리기' });
+    expect(undoButtons).toHaveLength(2);
+    undoButtons.forEach(button => fireEvent.click(button));
+    expect(undo.mock.calls).toEqual([['노션'], ['슬랙']]);
+    unmount();
+  });
+
   it('runs a toast action once, closes the toast and keeps it visible longer than a plain toast', () => {
     vi.useFakeTimers();
     const undo = vi.fn();

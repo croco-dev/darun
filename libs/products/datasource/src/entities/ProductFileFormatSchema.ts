@@ -1,8 +1,8 @@
-import type { FileFormatAction } from '@darun/products-domain';
 import { sql } from 'drizzle-orm';
 import { check, index, pgTable, primaryKey, varchar } from 'drizzle-orm/pg-core';
 import { products } from './ProductSchema';
 
+// Nothing reads or writes this table; the declaration stays until a migration drops it.
 export const productFileFormats = pgTable(
   'product_file_formats',
   {
@@ -10,7 +10,7 @@ export const productFileFormats = pgTable(
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
     extension: varchar('extension', { length: 16 }).notNull(),
-    action: varchar('action', { length: 6 }).$type<FileFormatAction>().notNull(),
+    action: varchar('action', { length: 6 }).$type<'VIEW' | 'EDIT' | 'EXPORT'>().notNull(),
     sourceUrl: varchar('source_url', { length: 2048 }).notNull(),
   },
   table => [

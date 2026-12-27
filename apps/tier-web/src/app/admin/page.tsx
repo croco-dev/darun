@@ -212,8 +212,8 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
         <div className={`${cardClassName} overflow-hidden`}>
           <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="border-b border-border bg-muted text-left">
+            <table role="table" className="block min-w-full text-sm md:table">
+              <thead className="hidden border-b border-border bg-muted text-left md:table-header-group">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-medium text-muted-foreground">
                     앱 이름
@@ -229,10 +229,17 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="block md:table-row-group">
                 {apps.map((app, index) => (
-                  <tr key={app.id} className={index !== apps.length - 1 ? 'border-b border-border' : undefined}>
-                    <td className="px-4 py-4 align-top">
+                  <tr
+                    key={app.id}
+                    role="row"
+                    className={cn(
+                      'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-3 p-4 md:table-row md:p-0',
+                      index !== apps.length - 1 && 'border-b border-border'
+                    )}
+                  >
+                    <td role="cell" className="col-span-2 md:px-4 md:py-4 md:align-top">
                       <div className="flex items-start gap-3">
                         <AppIcon
                           src={app.iconUrl ? getHighResImage(app.iconUrl, 120) : null}
@@ -251,7 +258,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-4 align-top">
+                    <td role="cell" className="md:px-4 md:py-4 md:align-top">
                       <TierSelect
                         appId={app.id}
                         appName={app.name}
@@ -259,17 +266,21 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                         leavesListOnSave={pageState.tier !== 'all'}
                       />
                     </td>
-                    <td className="min-w-[240px] px-4 py-4 align-top">
+                    <td role="cell" className="order-last col-span-2 md:min-w-[240px] md:px-4 md:py-4 md:align-top">
                       <MemoEditor appId={app.id} appName={app.name} initialContent={app.memo} />
                     </td>
-                    <td className="px-4 py-4 align-top">
+                    <td role="cell" className="md:px-4 md:py-4 md:align-top">
                       <DeleteAppButton appId={app.id} appName={app.name} />
                     </td>
                   </tr>
                 ))}
                 {apps.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <tr role="row" className="block md:table-row">
+                    <td
+                      role="cell"
+                      colSpan={4}
+                      className="block px-4 py-10 text-center text-sm text-muted-foreground md:table-cell"
+                    >
                       {pageState.tier === null && !pageState.query
                         ? '검토 전인 앱이 없습니다.'
                         : '검색 조건에 맞는 앱이 없습니다.'}

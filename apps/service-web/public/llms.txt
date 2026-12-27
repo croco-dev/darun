@@ -42,7 +42,6 @@ These pages have no Markdown version. `Accept: text/markdown` returns HTML, and 
 - Recent feature releases: `https://www.darun.io/ko/recent/releases`
 - Search: `https://www.darun.io/ko/search/product`
 - Services by feature: `https://www.darun.io/ko/feature-discovery`
-- Services by file format: `https://www.darun.io/ko/file-formats`
 - Official documentation and download links: `https://www.darun.io/ko/actions`
 - Work examples: `https://www.darun.io/ko/work-examples`
 - Services with a tag: `https://www.darun.io/ko/tags/{id}`

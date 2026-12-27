@@ -14,7 +14,7 @@ const productNames = ['Figma E2E', 'Collaboration and Project Planning Workspace
 for (const [locale, title, rowNames] of [
   // Features come first. Both fixtures describe "Touch feature" with the same sentence, so it is read once in the
   // row of features both services have. Company is left out because neither fixture product has one.
-  ['ko', '상세 비교표', ['두 서비스 모두 있는 기능', '설명', '추천 수', '태그']],
+  ['ko', '상세 비교표', ['둘 다 있는 기능', '설명', '추천 수', '태그']],
   ['en', 'Detailed comparison', ['Features both services have', 'Overview', 'Upvotes', 'Tags']],
 ] as const) {
   for (const width of [390, 1280]) {

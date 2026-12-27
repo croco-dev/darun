@@ -29,9 +29,10 @@ function mount() {
           inputRef={inputRef}
           inputValue="결제"
           suggestions={suggestions}
-          isSearching={false}
+          status="done"
           onSelect={select}
           onClose={close}
+          onReopen={vi.fn()}
         />
         <button type="submit">검색</button>
       </form>

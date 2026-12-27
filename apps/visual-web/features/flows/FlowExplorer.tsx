@@ -64,7 +64,7 @@ function FlowCardGrid({ cards, transition }: Readonly<{ cards: FlowCard[]; trans
               </span>
             </>
           }
-          action={<VisualSaveButton kind="flow" id={card.id} enabled appearance="card" />}
+          action={<VisualSaveButton kind="flow" id={card.id} name={card.title} enabled appearance="card" />}
         />
       ))}
     </GalleryGrid>
@@ -84,7 +84,7 @@ const View = (props: FlowExplorerState) => {
     onFlowTypeChange,
     onProductClear,
     suggestions,
-    isSearchingSuggestions,
+    suggestionStatus,
     onSuggestionSelect,
     onSuggestClose,
     onSearchInputFocus,
@@ -139,9 +139,10 @@ const View = (props: FlowExplorerState) => {
                       inputRef={searchInputRef}
                       inputValue={searchInput}
                       suggestions={suggestions}
-                      isSearching={isSearchingSuggestions}
+                      status={suggestionStatus}
                       onSelect={onSuggestionSelect}
                       onClose={onSuggestClose}
+                      onReopen={onSearchInputFocus}
                     />
                   </SearchField>
                   <Button

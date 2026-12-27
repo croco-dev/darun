@@ -350,11 +350,6 @@ type AdminProductEditableContent {
   usageConditionsHtml: String!
 }
 
-type AdminProductFileFormats {
-  items: [ProductFileFormat!]!
-  productId: ID!
-}
-
 type AdminProductFlowConnection {
   edges: [AdminProductFlowEdge!]!
   pageInfo: PageInfo!
@@ -1028,25 +1023,6 @@ type FeatureScreenshot {
   imageUrl: String!
 }
 
-enum FileFormatAction {
-  EDIT
-  EXPORT
-  VIEW
-}
-
-type FileFormatProduct {
-  id: ID!
-  name: String!
-  slug: String!
-  sourceUrl: String!
-}
-
-type FileFormatProductPage {
-  formatKnown: Boolean!
-  nextAfter: ID
-  products: [FileFormatProduct!]!
-}
-
 type FreeExportPage {
   nextAfter: ID
   products: [FreeExportProduct!]!
@@ -1352,7 +1328,6 @@ type Mutation {
   publishProduct(input: PublishProductInput!): PublishProductPayload!
   recordAdminProductContentReview(input: RecordAdminProductContentReviewInput!): AdminProductContentReviewRecord!
   registerProductCompany(input: RegisterProductCompanyInput!, slug: String!): RegisterProductCompanyPayload!
-  removeAdminProductFileFormat(action: FileFormatAction!, extension: String!, productId: ID!): Boolean!
   removeAdminProductTranslationOverride(input: AdminProductTranslationOverrideInput!): Boolean!
   removeCompanionProduct(companionProductId: ID!, productId: ID!): Boolean!
   removeHomeGoalResource(goal: HomeDiscoveryGoal!, kind: HomeDiscoveryResourceKind!, reference: ID!): Boolean!
@@ -1378,7 +1353,6 @@ type Mutation {
   reviewMagazine(expectedRevision: Int!, id: ID!): MagazineReviewPayload!
   reviewMagazineQuestion(input: ReviewMagazineQuestionInput!): Boolean!
   saveAdminProductContentDraft(input: SaveAdminProductContentDraftInput!): AdminProductContentDraft!
-  saveAdminProductFileFormat(input: SaveAdminProductFileFormatInput!): ProductFileFormat!
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
@@ -1703,12 +1677,6 @@ type ProductFeatureResearchWorkspace {
   revision: String!
 }
 
-type ProductFileFormat {
-  action: FileFormatAction!
-  extension: String!
-  sourceUrl: String!
-}
-
 input ProductFlowStepInput {
   branchLabel: String
   branchTargetScreenshotId: String
@@ -1947,7 +1915,6 @@ type Query {
   adminProductDiscontinuationNotice(slug: String!): AdminProductDiscontinuationNotice
   adminProductFeatureAdoptedEvidence(featureId: ID!, jobId: ID!, slug: String!): ProductFeatureResearchAdoptedEvidence
   adminProductFeatureResearch(jobId: ID, slug: String!): ProductFeatureResearchWorkspace
-  adminProductFileFormats(slug: String!): AdminProductFileFormats
   adminProductFlow(id: String!): VisualFlow
   adminProductFlowSummaries(after: String, first: Int! = 24, productSlug: String!): AdminProductFlowConnection!
   adminProductFlows(productSlug: String!): [VisualFlow!]!
@@ -2053,7 +2020,6 @@ type Query {
   productSearchResults(locale: String! = "ko", query: String!): [ProductSearchResult!]!
   productsByCategory(after: String, first: Int! = 24, locale: String! = "ko", slug: String!): ProductConnection!
   productsByFeatureCriterion(after: ID, criterionId: ID!, first: Int!, locale: String! = "ko"): FeatureCriterionProductPage!
-  productsByFileFormat(action: FileFormatAction!, after: ID, extension: String!): FileFormatProductPage!
   productsByOfficialUrl(url: String!): OfficialUrlResult!
   productsByTag(after: String, first: Int! = 24, locale: String! = "ko", tagId: ID!): ProductConnection!
   productsCount: Int!
@@ -2248,13 +2214,6 @@ input SaveAdminProductContentDraftInput {
   name: String!
   productId: ID!
   summary: String!
-}
-
-input SaveAdminProductFileFormatInput {
-  action: FileFormatAction!
-  extension: String!
-  productId: ID!
-  sourceUrl: String!
 }
 
 input SaveAdminProductTranslationOverrideInput {

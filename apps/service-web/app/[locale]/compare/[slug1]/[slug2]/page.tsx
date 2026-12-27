@@ -308,7 +308,7 @@ export default async function ComparePage({ params }: Props) {
                   >
                     <Link
                       href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
-                      className={`${focusRingClassName} group flex min-h-10 min-w-0 items-center gap-2 rounded-xl sm:gap-3`}
+                      className={`${focusRingClassName} group flex min-h-10 min-w-0 flex-wrap items-center gap-2 rounded-xl sm:gap-3`}
                     >
                       <LogoImage
                         src={product.logoUrl ?? undefined}
@@ -321,7 +321,7 @@ export default async function ComparePage({ params }: Props) {
                       />
                       <span
                         id={`${id}-name`}
-                        className="line-clamp-2 text-sm font-bold break-words break-keep text-foreground group-hover:underline sm:text-base"
+                        className="line-clamp-2 min-w-0 shrink grow basis-16 text-sm font-bold break-words break-keep text-foreground group-hover:underline sm:text-base"
                       >
                         {product.name}
                       </span>
@@ -390,7 +390,9 @@ export default async function ComparePage({ params }: Props) {
                   labels={{
                     unpaired: t(featureRows?.length ? 'table.otherFeatures' : 'table.features'),
                     oneSide: t('table.onlyOneSide'),
+                    oneSideNote: t('table.onlyOneSideNote'),
                     same: t('table.sameFeatures'),
+                    otherSame: t('table.otherSharedFeatures'),
                     shared: (name: string) => t('table.sharedFeature', { name }),
                     available: t('table.available'),
                     noFeatures: t('table.noFeatures'),
@@ -659,7 +661,9 @@ function RegisteredFeatureRows({
   labels: {
     unpaired: string;
     oneSide: string;
+    oneSideNote: string;
     same: string;
+    otherSame: string;
     available: string;
     noFeatures: string;
     noOwnFeatures: string;
@@ -689,6 +693,7 @@ function RegisteredFeatureRows({
         <CompareRow
           field="registered-features"
           label={shared.length > 0 ? labels.oneSide : labels.unpaired}
+          description={labels.oneSideNote}
           columnIds={columnIds}
           emptyLabel={shared.length > 0 ? labels.noOwnFeatures : labels.noFeatures}
           values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
@@ -706,7 +711,7 @@ function RegisteredFeatureRows({
       {same.length > 0 && (
         <CompareRow
           field="same-features"
-          label={labels.same}
+          label={different.length > 0 ? labels.otherSame : labels.same}
           columnIds={columnIds}
           values={[null, null]}
           shared={renderComparedFeatures(
@@ -738,7 +743,7 @@ function ColumnStatus({
   return <EmptyState tone="error" title={message} action={action} />;
 }
 
-const columnActionClassName = `${focusRingClassName} inline-flex min-h-10 items-center gap-1 rounded-md hover:text-foreground pointer-fine:min-h-0`;
+const columnActionClassName = `${focusRingClassName} inline-flex min-h-10 items-center gap-1 rounded-md hover:text-foreground pointer-fine:min-h-6`;
 
 function renderTags(tags: ProductData['tags'] | undefined, locale: string) {
   if (!tags?.length) return null;

@@ -1,11 +1,13 @@
 'use client';
 
+import type { ProductAttributionSource } from '@darun/analytics-client';
 import { Chip, LogoImage, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { RankBadge } from '../../uis';
 import { getLocalizedTag } from '../../utils/localization';
+import { CompareButton } from '../CompareButton';
 
 const listClassName =
   'flex w-full flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-background';
@@ -42,6 +44,7 @@ export function ProductRow({
   href,
   rank,
   trailing,
+  compareSource,
   nameAs: Name = 'h2',
   onClick,
   itemRef,
@@ -51,6 +54,7 @@ export function ProductRow({
   rank?: number;
   /** Read-only value at the end of the row, such as the vote count or the date it was added. */
   trailing?: ReactNode;
+  compareSource?: ProductAttributionSource;
   nameAs?: 'h2' | 'h3';
   onClick?: () => void;
   itemRef?: (item: HTMLLIElement | null) => void;
@@ -62,7 +66,7 @@ export function ProductRow({
   return (
     <li
       ref={itemRef}
-      className={`group relative ${rowClassName} transition-colors duration-150 hover:bg-muted/40 has-[a:focus-visible]:bg-muted/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset has-[a:focus-visible]:ring-ring/60 motion-reduce:transition-none`}
+      className={`group relative flex-wrap ${rowClassName} transition-colors duration-150 hover:bg-muted/40 has-[a:focus-visible]:bg-muted/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-inset has-[a:focus-visible]:ring-ring/60 motion-reduce:transition-none`}
     >
       {rank !== undefined && <RankBadge rank={rank} size="md" />}
       <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-background ring-1 ring-inset ring-black/[0.06]">
@@ -76,26 +80,38 @@ export function ProductRow({
           className="h-full w-full object-contain"
         />
       </div>
-      <Link
-        href={href}
-        onClick={onClick}
-        className="flex min-w-0 flex-1 flex-col focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
-      >
-        <Name className="m-0 truncate text-[15px] font-semibold leading-snug tracking-tight text-foreground">
-          {product.name}
-        </Name>
-        {product.summary && (
-          <p className="m-0 line-clamp-2 text-sm leading-normal text-muted-foreground sm:line-clamp-1">
-            {product.summary}
-          </p>
+      {/* The basis lets the row wrap at large text sizes instead of squeezing the name to nothing. */}
+      <div className="flex min-w-0 shrink grow basis-20 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+        <Link
+          href={href}
+          onClick={onClick}
+          className="flex min-w-0 flex-col sm:flex-1 focus-visible:outline-none after:absolute after:inset-0 after:content-['']"
+        >
+          <Name className="m-0 truncate text-[0.9375rem] font-semibold leading-snug tracking-tight text-foreground">
+            {product.name}
+          </Name>
+          {product.summary && (
+            <p className="m-0 line-clamp-2 text-sm leading-normal text-muted-foreground sm:line-clamp-1">
+              {product.summary}
+            </p>
+          )}
+        </Link>
+        {category && (
+          <Chip color="filledGray" variant="square" className="hidden md:inline-flex">
+            {getLocalizedTag(category, locale)}
+          </Chip>
         )}
-      </Link>
-      {category && (
-        <Chip color="filledGray" variant="square" className="hidden md:inline-flex">
-          {getLocalizedTag(category, locale)}
-        </Chip>
+        {trailing && <div className="relative z-10 flex shrink-0 sm:min-w-16 sm:justify-end">{trailing}</div>}
+      </div>
+      {compareSource && (
+        <CompareButton
+          slug={product.slug}
+          name={product.name}
+          source={compareSource}
+          compact
+          className="relative z-10 shrink-0"
+        />
       )}
-      {trailing && <div className="relative z-10 flex min-w-12 shrink-0 justify-end sm:min-w-16">{trailing}</div>}
     </li>
   );
 }

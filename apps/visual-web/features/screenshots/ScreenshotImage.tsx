@@ -2,10 +2,12 @@
 
 import { Button, cn, focusRingClassName, ImageOff, Maximize2, RefreshCw } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import { VISUAL_DETAIL_IMAGE_FETCH_PRIORITY } from '../perf/imageLoading';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
+
+const WIDE_CARD_SIZES = '(min-width: 1440px) 460px, (min-width: 768px) 50vw, 100vw';
 
 type ScreenshotImageProps = Readonly<{
   src: string;
@@ -17,6 +19,8 @@ type ScreenshotImageProps = Readonly<{
   linkLabel?: string;
   cardSizes?: string;
   showAltOnError?: boolean;
+  /** Lets a `card` switch to a landscape frame after the image shows that it is one. */
+  fitWide?: boolean;
   /** Height held for a `detail` image until it loads: a wide desktop capture is shorter than a phone one. */
   wide?: boolean;
   onZoom?: () => void;
@@ -39,26 +43,32 @@ function ImageRequest({
   cardSizes = '50vw',
   showAltOnError = false,
   wide = false,
+  fitWide = false,
 }: ScreenshotImageProps) {
   const [status, setStatus] = useState<'loading' | 'error' | 'loaded'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [isLandscape, setIsLandscape] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
   const retryControlRef = useRef<HTMLButtonElement | null>(null);
   const isCard = variant === 'card';
+  const wideCard = fitWide && isLandscape;
   // A server-rendered image can finish loading or fail before React listens for its events.
   useEffect(() => {
     const image = imageRef.current;
     if (!image?.complete) return;
-    if (image.naturalWidth > 0) setStatus('loaded');
-    else image.dispatchEvent(new Event('error'));
+    if (image.naturalWidth > 0) {
+      setStatus('loaded');
+      setIsLandscape(image.naturalWidth > image.naturalHeight);
+    } else image.dispatchEvent(new Event('error'));
   }, []);
   const pendingRetry = attempt > 0 && status === 'loading';
   const imageProps = {
     ref: imageRef,
     src,
     tabIndex: -1,
-    onLoad: () => {
+    onLoad: (event: SyntheticEvent<HTMLImageElement>) => {
       setStatus('loaded');
+      setIsLandscape(event.currentTarget.naturalWidth > event.currentTarget.naturalHeight);
       if (
         attempt > 0 &&
         (document.activeElement === retryControlRef.current || document.activeElement === document.body)
@@ -75,7 +85,7 @@ function ImageRequest({
         key={attempt}
         {...imageProps}
         alt={alt}
-        sizes={cardSizes}
+        sizes={wideCard ? WIDE_CARD_SIZES : cardSizes}
         loading="lazy"
         className="absolute inset-0 h-full w-full object-contain"
       />
@@ -85,9 +95,17 @@ function ImageRequest({
         {...imageProps}
         alt={alt}
         fetchPriority={VISUAL_DETAIL_IMAGE_FETCH_PRIORITY}
+        // A shortcut for the zoom button below. Enter opens it too while the image holds focus.
+        onClick={onZoom}
+        onKeyDown={event => {
+          if (!onZoom || event.key !== 'Enter') return;
+          // Focus moves into the dialog while the key is still down, and the same press would activate its first button.
+          event.preventDefault();
+          onZoom();
+        }}
         className={
           variant === 'detail'
-            ? 'mx-auto max-h-[78dvh] w-auto max-w-full object-contain'
+            ? cn('mx-auto max-h-[78dvh] w-auto max-w-full object-contain', onZoom && 'cursor-zoom-in')
             : 'mx-auto max-h-[calc(100dvh-11rem)] w-auto max-w-full rounded-xl bg-muted object-contain lg:max-h-[calc(100dvh-12rem)]'
         }
       />
@@ -136,7 +154,11 @@ function ImageRequest({
   if (isCard) {
     // A fixed frame reserves the card height before the image loads, so the grid does not shift.
     return (
-      <div className={SCREEN_THUMB_FRAME_CLASS_NAME} aria-busy={pendingRetry}>
+      <div
+        data-wide={wideCard || undefined}
+        className={cn(SCREEN_THUMB_FRAME_CLASS_NAME, 'data-wide:aspect-[16/10]')}
+        aria-busy={pendingRetry}
+      >
         {href ? (
           <Link
             href={href}
@@ -174,7 +196,7 @@ function ImageRequest({
           size="sm"
           onClick={onZoom}
           aria-haspopup="dialog"
-          className="mt-3 min-h-11 min-w-11 gap-1.5 md:absolute md:right-3 md:bottom-3 md:mt-0"
+          className="mx-auto mt-3 flex min-h-11 min-w-11 gap-1.5 md:absolute md:right-3 md:bottom-3 md:mt-0"
         >
           <Maximize2 size={16} aria-hidden="true" />
           <span>확대</span>

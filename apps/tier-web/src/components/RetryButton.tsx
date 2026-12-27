@@ -4,7 +4,7 @@ import { Button } from '@darun/ui';
 import { useRouter } from '@darun/utils-router';
 import { useTransition } from 'react';
 
-export function AdminAccessRetry() {
+export function RetryButton() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 

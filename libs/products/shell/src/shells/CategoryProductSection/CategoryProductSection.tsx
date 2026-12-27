@@ -288,6 +288,7 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
                   href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=${source}`}
                   source={source}
                   showCategory={false}
+                  compareSource={source}
                 />
               </div>
             ))}

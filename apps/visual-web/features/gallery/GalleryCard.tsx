@@ -23,12 +23,14 @@ type GalleryCardProps = {
   imageAlt: string;
   title: string;
   meta?: ReactNode;
-  /** Shown over the thumbnail's top-right corner, such as the save button. */
+  /** Sits beside the title, so nothing covers the screen itself. */
   action?: ReactNode;
   /** Shown under the text, outside the card link. */
   footer?: ReactNode;
   thumbnail?: ReactNode;
   sizes?: string;
+  /** Gives a landscape screen two columns once its shape is known. Only for a short list of one app. */
+  fitWide?: boolean;
 };
 
 /**
@@ -45,21 +47,26 @@ export function GalleryCard({
   footer,
   thumbnail,
   sizes = GALLERY_CARD_SIZES,
+  fitWide = false,
 }: GalleryCardProps) {
   const link = typeof href === 'string' ? { href } : href;
   return (
-    <li className="group relative min-w-0">
-      {thumbnail ?? <ScreenshotImage src={imageUrl} alt={imageAlt} cardSizes={sizes} />}
-      <div className="flex min-w-0 flex-col gap-0.5 pt-2.5">
-        <Link
-          {...link}
-          className="truncate rounded text-sm font-semibold text-foreground after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-offset-2"
-        >
-          {title}
-        </Link>
-        {meta && <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">{meta}</div>}
+    <li className="group relative min-w-0 has-data-wide:col-span-2">
+      {thumbnail ?? <ScreenshotImage src={imageUrl} alt={imageAlt} cardSizes={sizes} fitWide={fitWide} />}
+      <div className="flex min-w-0 items-start gap-1 pt-2.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Link
+            {...link}
+            className="truncate rounded text-sm font-semibold text-foreground after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-offset-2"
+          >
+            {title}
+          </Link>
+          {meta && (
+            <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">{meta}</div>
+          )}
+        </div>
+        {action && <div className="relative z-10 -mt-1.5 -mr-2 shrink-0">{action}</div>}
       </div>
-      {action && <div className="absolute top-2 right-2 z-10">{action}</div>}
       {footer && <div className="relative z-10 flex justify-end pt-1">{footer}</div>}
     </li>
   );

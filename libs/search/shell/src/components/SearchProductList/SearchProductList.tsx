@@ -10,15 +10,28 @@ import {
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
 import { matchRegisteredName } from '@darun/search-domain/names';
-import { Button, buttonVariants, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Button, canOptimizeImage, cn, focusRingClassName } from '@darun/ui';
+import { Link, useNavigate } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { Component, memo, Suspense, useDeferredValue, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  Component,
+  memo,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { ALL_CATEGORIES } from '../allCategories';
 import { CategoriesMoreLink } from '../CategoriesMoreLink';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
+import { SearchIntentLink, trackIntentSelection, useSearchIntentSuggestion } from '../SearchSuggestions';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
+import { NamedCategoryResults } from './NamedCategoryResults';
 import { OfficialUrlSearch, officialUrlFromQuery } from './OfficialUrlSearch';
 import {
   type SearchProduct,
@@ -83,15 +96,24 @@ type EmptyProductSearchState = 'loading' | 'hidden' | 'no-matches';
 function SearchProductMatches({ query, locale }: { query: string; locale: string }) {
   const t = useTranslations('Search');
   const { data, loading, error, refetch } = useSearchDiscontinuationNotices(query.trim());
+  const intent = useSearchIntentSuggestion(query);
+  const navigate = useNavigate();
+  const directAnswer = intent.exact ? intent.suggestion : null;
+  useEffect(() => {
+    if (!directAnswer) return;
+    trackIntentSelection(directAnswer);
+    navigate(directAnswer.href, { replace: true });
+  }, [directAnswer, navigate]);
   const notices = !loading && !error ? data?.searchProductDiscontinuationNotices : undefined;
   // The notices often load while the results are still hydrating. An urgent prop change would make React drop the
   // server-rendered results and show the skeleton, so the results receive it as a deferred one.
   const emptyState = useDeferredValue<EmptyProductSearchState>(
-    loading ? 'loading' : notices?.length ? 'hidden' : 'no-matches'
+    notices?.length || intent.suggestion ? 'hidden' : loading || intent.loading ? 'loading' : 'no-matches'
   );
 
   return (
     <div className="flex flex-col gap-6">
+      {intent.suggestion && <SearchIntentLink suggestion={intent.suggestion} />}
       {!!notices?.length && (
         <section
           aria-labelledby="search-discontinuation-notices"
@@ -220,6 +242,7 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
             product={product}
             href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=search`}
             source="search"
+            compareSource="search"
           >
             {product.match && (
               <p className="mt-3 text-xs leading-relaxed break-words text-muted-foreground">
@@ -251,13 +274,11 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
   );
 }
 
-const ALL_CATEGORIES = 50;
 const SHOWN_CATEGORIES = 8;
 const HANGUL = /\p{Script=Hangul}/u;
 
 function useAllCategories(locale: string) {
   return useQuery(CompactCategoriesForSearchProductListDocument, {
-    // The whole short list is read so a query that names a category can lead to it.
     variables: { first: ALL_CATEGORIES, locale },
   });
 }
@@ -303,10 +324,7 @@ function EmptySearchResults({ query }: { query: string }) {
 
   const allCategories = categoriesQuery.data?.categories ?? [];
   const namedCategory = findNamedCategory(allCategories, query);
-  const categories = [
-    ...(namedCategory ? [namedCategory] : []),
-    ...allCategories.filter(category => category !== namedCategory),
-  ].slice(0, SHOWN_CATEGORIES);
+  const categories = allCategories.filter(category => category !== namedCategory).slice(0, SHOWN_CATEGORIES);
   const trendingProducts = trendingQuery.data?.rankedProducts ?? [];
 
   const getNoResultsMessage = () => {
@@ -318,35 +336,25 @@ function EmptySearchResults({ query }: { query: string }) {
   };
 
   const officialUrlSearch = <OfficialUrlSearch key={query} initialUrl={officialUrl ?? ''} />;
+  const noResults = (
+    <div className="flex max-w-full flex-col gap-1">
+      <p className="text-base font-semibold text-foreground break-words break-keep">{getNoResultsMessage()}</p>
+      <p className="text-sm text-muted-foreground break-words break-keep">
+        {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
+      </p>
+      {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
+    </div>
+  );
 
   // An address query is answered by the official-address lookup, so it leads instead of a second "no results" notice.
   return (
     <div className="flex flex-col gap-8">
       {officialUrl ? (
         officialUrlSearch
+      ) : namedCategory ? (
+        <NamedCategoryResults category={namedCategory} noResults={noResults} />
       ) : (
-        <div className="flex max-w-full flex-col gap-1">
-          <p className="text-base font-semibold text-foreground break-words break-keep">{getNoResultsMessage()}</p>
-          {!namedCategory && (
-            <p className="text-sm text-muted-foreground break-words break-keep">
-              {t(HANGUL.test(query) ? 'list.empty.description' : 'list.empty.descriptionLatin')}
-            </p>
-          )}
-          {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
-          {namedCategory && (
-            <Link
-              href={`/${locale}/categories/${encodeURIComponent(namedCategory.slug)}`}
-              className={buttonVariants({ className: 'mt-3 self-start' })}
-              {...trackShortcutActivation(() =>
-                track(AnalyticsEvents.CATEGORY_CHIP_CLICKED, { categorySlug: namedCategory.slug, source: 'empty-grid' })
-              )}
-            >
-              {t('list.empty.openCategory', {
-                name: locale === 'ko' ? namedCategory.labelKo : namedCategory.labelEn,
-              })}
-            </Link>
-          )}
-        </div>
+        noResults
       )}
       {!officialUrl && officialUrlSearch}
       <div className="flex flex-col gap-6">

@@ -68,17 +68,17 @@ export const ProductUserAction = bind(
 
     return (
       <div className="flex flex-col gap-2 sm:items-end">
-        {/* Below sm the official site gets a row of its own and the two secondary actions share the next row. */}
+        {/* The official site leads at every width, as it does for the keyboard; below sm it takes a row of its own. */}
         <div className="flex flex-wrap gap-2 sm:flex-nowrap sm:justify-end">
           <div
             role="group"
             tabIndex={-1}
             aria-label={tDetail('links')}
-            className="order-last flex min-w-0 gap-2 focus:outline-none has-[[data-hero-primary]]:order-first has-[[data-hero-primary]]:basis-full has-[[role=alert]]:basis-full has-[[role=alert]]:flex-wrap sm:order-last sm:has-[[data-hero-primary]]:order-last sm:has-[[data-hero-primary]]:basis-auto"
+            className="order-last flex min-w-0 gap-2 focus:outline-none has-[[data-hero-primary]]:order-first has-[[data-hero-primary]]:basis-full has-[[role=alert]]:basis-full has-[[role=alert]]:flex-wrap sm:has-[[data-hero-primary]]:basis-auto"
           >
             <ProductLinkActions slug={slug} onCopyLink={handleCopyLink} />
           </div>
-          <CompareButton slug={slug} source="direct" className="min-w-0 flex-1 sm:flex-none" />
+          <CompareButton slug={slug} source="direct" className="min-w-fit flex-1 sm:flex-none" />
           <Button
             variant="shadow"
             color="secondary"
@@ -92,7 +92,7 @@ export const ProductUserAction = bind(
             aria-pressed={voted}
             aria-busy={loading || undefined}
             title={voteLabel}
-            className={`group h-10 min-w-0 flex-1 gap-2 px-3.5 sm:h-11 sm:flex-none sm:px-4 ${voted ? 'cursor-default border-foreground bg-muted' : ''}`}
+            className={`group min-h-10 min-w-fit flex-1 gap-2 px-3.5 sm:h-11 sm:flex-none sm:px-4 ${voted ? 'cursor-default border-foreground bg-muted' : ''}`}
           >
             {loading ? (
               <span

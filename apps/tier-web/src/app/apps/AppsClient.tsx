@@ -267,6 +267,7 @@ export default function AppsClient({
     <div className="space-y-6 md:space-y-8">
       <section className="space-y-4 border-b border-border pb-6 md:pb-8">
         <PageHeading
+          size="sm"
           title="전체 앱"
           subtitle="iOS 26 Liquid Glass 디자인에 얼마나 대응했는지 앱마다 티어로 나눕니다."
         />
@@ -329,6 +330,9 @@ export default function AppsClient({
       </section>
 
       <section className="space-y-3">
+        <p aria-live="polite" className="sr-only">
+          {isRefreshing || queryError ? '' : apps.length > 0 ? `앱 ${totalCount}개` : '앱 0개'}
+        </p>
         {!queryError && apps.length > 0 && (
           <p className="text-sm text-muted-foreground">
             총 {totalCount}개 결과 · {tier === undefined ? '티어가 정해진 앱부터 이름순' : '이름순'}

@@ -21,6 +21,7 @@ vi.mock('next-intl', () => ({
 }));
 
 vi.mock('@darun/utils-router', () => ({
+  useNavigate: () => vi.fn(),
   Link: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
   useSearchParams: () => new URLSearchParams({ query: 'url-not-the-request' }),
 }));

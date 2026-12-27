@@ -126,7 +126,7 @@ export const MagazinesList = bind(
                         )}
                         aria-label={`${item.title} 서비스 웹에서 보기 (새 창)`}
                       >
-                        · 보기
+                        보기
                         <ExternalLink size={12} aria-hidden="true" />
                       </a>
                     )}

@@ -15,7 +15,7 @@ for (const width of [1280, 390]) {
     });
 
     await page.goto('/ko/search/product?query=figma');
-    const search = page.getByRole('search').getByRole('searchbox');
+    const search = page.getByRole('search').getByRole('combobox');
     const english = page.getByRole('radio', { name: 'English', exact: true });
     const korean = page.getByRole('radio', { name: '한국어', exact: true });
     const result = page.getByRole('link', { name: /Figma E2E/ });

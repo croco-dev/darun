@@ -25,6 +25,7 @@ export function OfficialUrlSuggestions({ onSelect, disabled }: { onSelect: (url:
     <div className="grid min-w-0 gap-2 text-sm">
       <Button
         type="button"
+        variant="contained"
         color="secondary"
         className="justify-self-start"
         disabled={busy}

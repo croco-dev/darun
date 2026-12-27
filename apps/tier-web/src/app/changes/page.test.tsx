@@ -17,7 +17,7 @@ it('queries the half-open December KST interval and links the public change to t
       {
         id: 'event',
         app_id: 'calendar',
-        apps: { name: '달력' },
+        apps: { name: '달력', icon_url: null },
         previous_tier: 2,
         next_tier: 1,
         changed_at: '2024-11-30T15:00:00Z',
@@ -32,9 +32,12 @@ it('queries the half-open December KST interval and links the public change to t
     'gte.2024-12-01T00:00:00+09:00',
     'lt.2025-01-01T00:00:00+09:00',
   ]);
-  expect(url.searchParams.get('select')).toBe('id,app_id,apps!inner(name),changed_at,previous_tier,next_tier,reason');
+  expect(url.searchParams.get('select')).toBe(
+    'id,app_id,apps!inner(name,icon_url),changed_at,previous_tier,next_tier,reason'
+  );
   expect(html).toContain('href="/apps/calendar"');
-  expect(html).toContain('2티어 → 1티어');
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  expect(text).toContain('오름 2티어 → 에서 1티어');
   expect(html).toContain('검색 개선');
 });
 

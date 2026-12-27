@@ -67,7 +67,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
             <Button
               as={Link}
               href={`/products/${encodeURIComponent(product.slug)}/work-examples`}
-              variant="contained"
+              variant="text"
               color="secondary"
               size="sm"
             >

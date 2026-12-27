@@ -12,7 +12,7 @@ export function AppStoreAddPanel() {
   return (
     <section className="space-y-4 border-b border-border pb-6 md:pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageHeading title="앱 관리" />
+        <PageHeading size="sm" title="앱 관리" />
         <Button
           variant={isOpen ? 'contained' : 'base'}
           color={isOpen ? 'secondary' : 'primary'}

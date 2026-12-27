@@ -1,6 +1,4 @@
 export { Product } from './entities/Product';
-export { FileFormatAction } from './entities/FileFormatAction';
-export { normalizeFileExtension, normalizeFileFormatSourceUrl } from './services/ProductFileFormats';
 export {
   MAX_FEATURE_RELEASE_SOURCE_URL_LENGTH,
   MAX_FEATURE_RELEASE_SUMMARY_LENGTH,

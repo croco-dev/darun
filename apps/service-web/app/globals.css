@@ -35,6 +35,8 @@
   }
 
   body {
+    word-break: keep-all;
+    overflow-wrap: break-word;
     font-family: 'Pretendard Variable', 'Pretendard', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

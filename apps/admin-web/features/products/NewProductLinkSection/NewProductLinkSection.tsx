@@ -31,7 +31,12 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
             {...form.getInputProps('link')}
           />
         </AdminField>
-        <AdminField label="이름" help="비워 두면 링크 역할의 기본 이름을 사용합니다." error={form.errors.title}>
+        <AdminField
+          label="이름"
+          optional
+          help="비워 두면 링크 역할의 기본 이름을 사용합니다."
+          error={form.errors.title}
+        >
           <AdminInput
             type="text"
             placeholder="예: 공식 홈페이지"

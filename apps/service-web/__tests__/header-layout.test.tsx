@@ -78,19 +78,23 @@ it('leaves the header search out on pages that open with their own search field'
 });
 
 it.each([
-  ['ko', ko, '다른 홈'],
-  ['en', en, 'Darun home'],
-] as const)('names the %s logo link after the home page it opens', (locale, messages, name) => {
-  const markup = renderToStaticMarkup(
-    <NextIntlClientProvider locale={locale} messages={messages}>
-      <Header />
-    </NextIntlClientProvider>
-  );
-  const logoLink = new DOMParser().parseFromString(markup, 'text/html').querySelector('header a');
+  ['ko', ko, '다른 홈', '다른'],
+  ['en', en, 'Darun home', 'Darun'],
+] as const)(
+  'shows the %s site name in the logo link and names it after the home page',
+  (locale, messages, name, site) => {
+    const markup = renderToStaticMarkup(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <Header />
+      </NextIntlClientProvider>
+    );
+    const logoLink = new DOMParser().parseFromString(markup, 'text/html').querySelector('header a');
 
-  expect(logoLink?.getAttribute('aria-label')).toBe(name);
-  expect(logoLink?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-});
+    expect(logoLink?.getAttribute('aria-label')).toBe(name);
+    expect(logoLink?.querySelector('span')?.textContent).toBe(site);
+    expect(logoLink?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  }
+);
 
 it.each([
   ['/ko/ranking', ko.Layout.header.ranking],

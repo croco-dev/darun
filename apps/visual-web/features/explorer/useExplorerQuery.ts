@@ -4,6 +4,7 @@ import type { DocumentNode } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient } from '@apollo/client/react';
 import type { VisualCapturePeriod } from '@darun/provider-graphql';
+import type { SearchSuggestionsStatus } from '@darun/ui';
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useProductSearchSuggest } from '../product-search/useProductSearchSuggest';
@@ -52,8 +53,8 @@ export type ExplorerBaseState<TCard> = {
   onClearFilters: () => void;
   onProductClear: () => void;
   retry: () => void;
-  suggestions: ProductSuggestion[];
-  isSearchingSuggestions: boolean;
+  suggestions: readonly ProductSuggestion[];
+  suggestionStatus: SearchSuggestionsStatus;
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;
   onSearchInputFocus: () => void;
@@ -154,7 +155,7 @@ export function useExplorerQuery<TNode, TCard>(
   const navigate = useNavigate();
   const apolloClient = useApolloClient();
 
-  const { suggestions, isSearching: isSearchingSuggestions, clearSuggestions, suggest } = useProductSearchSuggest();
+  const { suggestions, status: suggestionStatus, clearSuggestions, suggest } = useProductSearchSuggest();
 
   const filters = useMemo(() => options.readFilters(searchParams), [options, searchParams]);
   const { query, platform, secondary, product, capturePeriod, screenLanguage, fromScreenType, toScreenType } = filters;
@@ -343,7 +344,7 @@ export function useExplorerQuery<TNode, TCard>(
       firstHref: firstPageHref(options.basePath, searchParams),
     },
     suggestions,
-    isSearchingSuggestions,
+    suggestionStatus,
     onSuggestionSelect,
     onSuggestClose: clearSuggestions,
     onSearchInputFocus,

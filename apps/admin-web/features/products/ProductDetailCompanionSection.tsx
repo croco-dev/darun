@@ -162,7 +162,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 px-4 py-4">
+    <section aria-labelledby={headingId} className="min-w-0 px-5 py-4">
       <h2 id={headingId} className="mb-3 text-base font-semibold text-foreground">
         함께 쓰는 서비스
       </h2>

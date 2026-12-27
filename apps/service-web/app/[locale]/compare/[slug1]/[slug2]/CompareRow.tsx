@@ -44,11 +44,15 @@ export function CompareRow({
         role="rowheader"
         scope="row"
         aria-labelledby={`${rowHeaderId}-label`}
-        className="col-span-2 flex scroll-mt-36 flex-wrap items-baseline justify-between gap-x-3 text-left text-xs font-bold tracking-tight break-words break-keep text-muted-foreground target:text-foreground md:scroll-mt-52"
+        className="col-span-2 flex scroll-mt-36 flex-wrap items-baseline justify-between gap-x-3 text-left text-sm font-bold tracking-tight break-words break-keep text-foreground md:text-base md:scroll-mt-52"
       >
         <span id={`${rowHeaderId}-label`} className="min-w-0">
           {label}
-          {description && <span className="mt-1 block font-normal wrap-anywhere">{description}</span>}
+          {description && (
+            <span className="mt-1 block text-xs font-normal text-muted-foreground wrap-anywhere md:text-sm">
+              {description}
+            </span>
+          )}
         </span>
         {fold && (
           <button

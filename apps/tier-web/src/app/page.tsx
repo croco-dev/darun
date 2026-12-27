@@ -80,7 +80,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       <ContentArea as="div" className="py-8 md:py-10">
         <section className="space-y-5 border-b border-border">
           <div className="space-y-2.5">
-            <PageHeading title="iOS 26 Liquid Glass 대응 앱" />
+            <PageHeading size="sm" title="iOS 26 Liquid Glass 대응 앱" />
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base text-muted-foreground [word-break:keep-all]">
               {getTierDescription(tier)}
               <a

@@ -16,6 +16,7 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: { query: string }) => (values ? `${key} ${values.query}` : key),
 }));
 vi.mock('@darun/utils-router', () => ({
+  useNavigate: () => vi.fn(),
   Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
     <a href={href} {...props}>
       {children}
@@ -307,7 +308,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(container.textContent).not.toContain('Orbit Classic');
   });
 
-  it('opens the category a query names, even when it is far down the category list', async () => {
+  it('answers with the services of the category a query names, even when it is far down the category list', async () => {
     const labels = ['게임', '교육', '금융', '뉴스', '생산성'];
     await render(0, '생산성');
     await act(async () =>
@@ -324,17 +325,51 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
         })
     );
 
+    await act(async () =>
+      requests
+        .find(request => request.name === 'NamedCategoryProductsOnSearch')!
+        .resolve({ productsByCategory: { totalCount: 17, edges: [{ node: { ...product, voteCount: 7 } }] } })
+    );
+
     const links = [...container.querySelectorAll<HTMLAnchorElement>('a[href^="/ko/categories/"]')];
     expect(links.map(link => link.getAttribute('href'))).toEqual([
-      '/ko/categories/category-4',
       '/ko/categories/category-4',
       '/ko/categories/category-0',
       '/ko/categories/category-1',
       '/ko/categories/category-2',
       '/ko/categories/category-3',
     ]);
-    expect(links[0].textContent).toContain('list.empty.openCategory');
-    expect(container.textContent).not.toContain('list.empty.description');
+    expect(links[0].textContent).toContain('list.category.viewAll');
+    expect(container.querySelector('section article')?.textContent).toBe('Orbit');
+    expect(container.textContent).not.toContain('list.empty.noResults');
+  });
+
+  it('says nothing was found when the named category has no public service', async () => {
+    await render(0, '디자인');
+    await act(async () => requests.find(request => request.name === categories)!.resolve(responses[categories]));
+    await act(async () =>
+      requests
+        .find(request => request.name === 'NamedCategoryProductsOnSearch')!
+        .resolve({ productsByCategory: { totalCount: 0, edges: [] } })
+    );
+
+    expect(container.textContent).toContain('list.empty.noResults 디자인');
+    expect(container.querySelector('a[href="/ko/categories/design"]')).toBeNull();
+  });
+
+  it('retries the services of a named category after they fail to load', async () => {
+    await render(0, '디자인');
+    await act(async () => requests.find(request => request.name === categories)!.resolve(responses[categories]));
+    const named = () => requests.filter(request => request.name === 'NamedCategoryProductsOnSearch');
+    await act(async () => named()[0].reject(false));
+
+    expect(container.textContent).not.toContain('list.empty.noResults');
+    await act(async () => container.querySelector<HTMLButtonElement>('section [role="alert"] button')!.click());
+    await act(async () =>
+      named()[1].resolve({ productsByCategory: { totalCount: 1, edges: [{ node: { ...product, voteCount: 7 } }] } })
+    );
+    expect(container.querySelector('section [role="alert"]')).toBeNull();
+    expect(container.querySelector('section article')?.textContent).toBe('Orbit');
   });
 
   it.each([

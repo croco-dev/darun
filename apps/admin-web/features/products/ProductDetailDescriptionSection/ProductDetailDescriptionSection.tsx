@@ -24,7 +24,6 @@ import { useCallback, useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { CollapsibleBlock, detailSectionHeaderClassName } from '../ProductDetailLayout';
-import { ProductFileFormatsModal } from './ProductFileFormatsModal';
 import { ProductUsageConditionsModal } from './ProductUsageConditionsModal';
 
 type ProductDetailDescriptionSectionProps = {
@@ -34,7 +33,6 @@ type ProductDetailDescriptionSectionProps = {
 export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescriptionSectionProps) => {
   const [editorOpened, { open: openEditModal, close: closeEditor }] = useDisclosure(false);
   const [isConditionsModalOpened, { open: openConditionsModal, close: closeConditionsModal }] = useDisclosure(false);
-  const [isFileFormatsOpened, { open: openFileFormats, close: closeFileFormats }] = useDisclosure(false);
   const [isHistoryOpened, { open: openHistory, close: closeHistory }] = useDisclosure(false);
   const [draftBusy, setDraftBusy] = useState(false);
   const hasUnsavedDraft = useRef<() => boolean>(null);
@@ -119,7 +117,6 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
                   <AdminMoreMenu label="소개 도구 더보기">
                     {chooseEvidence}
                     <AdminMoreMenuItem onClick={openConditionsModal}>사용 조건 수정</AdminMoreMenuItem>
-                    <AdminMoreMenuItem onClick={openFileFormats}>파일 형식 수정</AdminMoreMenuItem>
                     <AdminMoreMenuItem onClick={openHistory}>변경 이력</AdminMoreMenuItem>
                   </AdminMoreMenu>
                 </div>
@@ -143,7 +140,6 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
           }}
         />
       )}
-      {isFileFormatsOpened && <ProductFileFormatsModal key={slug} slug={slug} onClose={closeFileFormats} />}
       {isHistoryOpened && (
         <AdminModal opened onClose={closeHistory} title="상품 소개 변경 이력" maxWidth="max-w-4xl">
           <ProductContentHistory

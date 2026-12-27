@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { ToastProvider } from '@darun/ui';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,15 @@ import { CompareButton } from './CompareButton';
 import { CompareTray } from './CompareTray';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// Every page of the site renders inside the toast provider, which the short compare button reports to.
+const createPageRoot = (element: HTMLElement): Root => {
+  const pageRoot = createRoot(element);
+  return {
+    render: node => pageRoot.render(<ToastProvider closeAriaLabel="알림 닫기">{node}</ToastProvider>),
+    unmount: () => pageRoot.unmount(),
+  };
+};
 
 const store = new Map<string, string>();
 Object.defineProperty(window, 'localStorage', {
@@ -62,7 +72,7 @@ let container: HTMLDivElement;
 
 beforeEach(() => {
   container = document.body.appendChild(document.createElement('div'));
-  root = createRoot(container);
+  root = createPageRoot(container);
   localStorage.clear();
   mockTrack.mockClear();
 });

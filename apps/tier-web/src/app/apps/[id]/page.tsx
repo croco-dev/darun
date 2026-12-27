@@ -4,11 +4,20 @@ import { AppIcon } from '@/components/AppIcon';
 import { BackToListLink } from '@/components/BackToListLink';
 import { ExpandableText } from '@/components/ExpandableText';
 import { MemoCard } from '@/components/MemoCard';
+import { TierBadge } from '@/components/TierBadge';
+import { TierHistory } from '@/components/TierHistory';
 import { supabase } from '@/lib/supabase';
 import { getAppStoreUrl } from '@/utils/app-store';
 import { getHighResImage } from '@/utils/image';
-import { formatTierParam, getAppDetailTitle, getTierLabel, TIER_CRITERIA_URL, type TierValue } from '@/utils/tier';
-import { Button, Chip, type ChipColor, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
+import {
+  formatTierParam,
+  getAppDetailTitle,
+  getTierDescription,
+  getTierLabel,
+  TIER_CRITERIA_URL,
+  type TierValue,
+} from '@/utils/tier';
+import { Button, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
@@ -68,11 +77,6 @@ async function getAppDetail(id: string): Promise<AppDetail | null> {
 }
 
 export const revalidate = 3600;
-
-function getTierChipColor(tier: TierValue): ChipColor {
-  if (tier === null) return 'outlineGray';
-  return tier > 0 ? 'filledDark' : 'filledGray';
-}
 
 /** The list that holds apps with this tier: a ranking tab, or the pending filter of the full list. */
 function getTierListHref(tier: TierValue) {
@@ -162,15 +166,17 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
                   aria-label={`${tierLabel} 앱 목록 보기`}
                   className={`inline-flex min-h-10 items-center rounded-md ${focusRingClassName}`}
                 >
-                  <Chip color={getTierChipColor(app.tier)} className="text-sm">
-                    {tierLabel}
-                  </Chip>
+                  <TierBadge tier={app.tier} className="text-sm" />
                 </Link>
                 <a href={TIER_CRITERIA_URL} target="_blank" rel="noopener noreferrer" className={metaLinkClassName}>
                   티어는 어떻게 정하나요?
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               </div>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                {getTierDescription(app.tier)}
+                {app.tier !== null && app.tier > 0 && ' 숫자가 작을수록 높은 티어입니다.'}
+              </p>
 
               <Suspense fallback={null}>
                 <MemoCard appId={app.id} />
@@ -186,6 +192,10 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
                 App Store에서 보기
                 <ExternalLink className="size-4" aria-hidden="true" />
               </Button>
+
+              <Suspense fallback={null}>
+                <TierHistory appId={app.id} />
+              </Suspense>
             </div>
           </article>
         </div>

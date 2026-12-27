@@ -27,7 +27,7 @@ export default async function SettingsPage() {
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <div className="max-w-md space-y-6">
-        <PageHeading title="계정 설정" />
+        <PageHeading size="sm" title="계정 설정" />
         <p className="break-all text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{user.email}</span>로 로그인했습니다.
         </p>

@@ -1,4 +1,4 @@
-import { AdminAccessRetry } from '@/components/AdminAccessRetry';
+import { RetryButton } from '@/components/RetryButton';
 import { StatusScreen } from '@/components/StatusScreen';
 import { AdminAccessError, getAdminAccess } from '@/utils/admin';
 import { buildSignInHref } from '@/utils/auth-redirect';
@@ -14,7 +14,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     if (!(error instanceof AdminAccessError)) throw error;
     return (
       <StatusScreen role="alert" title="관리자 권한을 확인하지 못했습니다" description="잠시 후 다시 시도해 주세요.">
-        <AdminAccessRetry />
+        <RetryButton />
       </StatusScreen>
     );
   }

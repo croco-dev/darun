@@ -877,11 +877,11 @@ describe('suggestion request timing', () => {
       old.resolve({ data: { visualAppSuggestions: [{ id: 'old', name: 'Old', slug: 'old', logoUrl: '' }] } })
     );
     expect(current().suggestions).toEqual([]);
-    expect(current().isSearching).toBe(true);
+    expect(current().status).toBe('searching');
     await act(async () => {
       vi.advanceTimersByTime(300);
     });
-    expect(current().isSearching).toBe(false);
+    expect(current().status).toBe('done');
     await act(async () => current().suggest(''));
     expect(current().suggestions).toEqual([]);
   });
@@ -898,9 +898,10 @@ describe('suggestion request timing', () => {
           inputRef,
           inputValue: 'p',
           suggestions: open ? [suggestion] : [],
-          isSearching: false,
+          status: 'done',
           onSelect: vi.fn(),
           onClose: vi.fn(),
+          onReopen: vi.fn(),
         })
       );
     }

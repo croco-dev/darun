@@ -114,10 +114,10 @@ function OfficialLink({ link }: { link: ProductLink }) {
       title={link.displayLink ? `${label} (${link.displayLink})` : label}
       aria-label={common('opensInNewTab', { label })}
       data-hero-primary=""
-      className="h-10 min-w-0 flex-1 gap-2 px-4 sm:h-11 sm:flex-none"
+      className="min-h-10 min-w-0 flex-1 gap-2 px-4 sm:h-11 sm:flex-none"
     >
       <Globe size={16} aria-hidden="true" className="shrink-0" />
-      <span className="truncate">{label}</span>
+      <span className="line-clamp-2 min-w-0">{label}</span>
       <ExternalLink size={14} aria-hidden="true" className="shrink-0 opacity-70" />
     </Button>
   );

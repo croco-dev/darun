@@ -10,8 +10,10 @@ type VisualSaveButtonProps = {
   kind: 'screenshot' | 'flow';
   id: string;
   enabled: boolean;
-  /** `card` is a compact icon over a thumbnail; its status is read only once the card is on screen. */
+  /** `card` is a compact icon beside a thumbnail's title; its status is read only once the card is on screen. */
   appearance?: 'detail' | 'card';
+  /** Tells the buttons of one list apart in their accessible names. */
+  name?: string;
 };
 
 function currentLocation() {
@@ -19,7 +21,7 @@ function currentLocation() {
 }
 
 /** Saves to the signed-in account. Signed-out users are asked to log in and come back to the same page. */
-export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: VisualSaveButtonProps) {
+export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', name }: VisualSaveButtonProps) {
   const isCard = appearance === 'card';
   const visibilityRef = useRef<HTMLSpanElement>(null);
   const visible = useOnceVisible(visibilityRef, isCard);
@@ -34,6 +36,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
   const [redirectTo, setRedirectTo] = useState('/');
 
   const kindLabel = kind === 'screenshot' ? '화면' : '플로우';
+  const targetLabel = name ? `‘${name}’ ${kindLabel}` : kindLabel;
 
   const pendingToast = useRef<boolean | null>(null);
   const onClick = () => {
@@ -109,10 +112,10 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
           disabled={disabled}
           aria-pressed={pressed}
           aria-busy={busy}
-          aria-label={status === 'error' && !needsLogin ? `${kindLabel} 저장 상태 다시 확인` : `${kindLabel} 저장`}
+          aria-label={status === 'error' && !needsLogin ? `${targetLabel} 저장 상태 다시 확인` : `${targetLabel} 저장`}
           title={label}
           className={cn(
-            'inline-flex size-10 pointer-fine:size-9 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-card backdrop-blur transition hover:bg-background disabled:cursor-wait disabled:opacity-60',
+            'inline-flex size-10 pointer-fine:size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-pressed:text-foreground disabled:cursor-wait disabled:opacity-60',
             focusRingClassName
           )}
         >

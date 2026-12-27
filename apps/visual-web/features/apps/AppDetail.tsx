@@ -34,7 +34,8 @@ function AppScreenshotCard({
       imageUrl={screenshot.imageUrl}
       imageAlt={screenshot.imageAlt || title}
       title={title}
-      action={<VisualSaveButton kind="screenshot" id={screenshot.id} enabled appearance="card" />}
+      action={<VisualSaveButton kind="screenshot" id={screenshot.id} name={title} enabled appearance="card" />}
+      fitWide
     />
   );
 }
@@ -62,7 +63,7 @@ const View = (props: AppDetailState & { slug: string }) => {
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 md:gap-6">
       <Breadcrumb ariaLabel="이동 경로" items={[{ label: '앱', href: '/apps' }, { label: detail.name }]} />
-      <header className="flex min-w-0 items-center gap-3">
+      <header className="flex flex-wrap min-w-0 items-center gap-3">
         <LogoImage
           src={detail.logoUrl}
           fallbackSrc={DEFAULT_ICON}
@@ -72,7 +73,7 @@ const View = (props: AppDetailState & { slug: string }) => {
           height={44}
           className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-border"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 shrink grow basis-28 flex-col gap-1">
           <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] md:text-2xl">
             {detail.name}
           </h1>
@@ -143,7 +144,7 @@ const View = (props: AppDetailState & { slug: string }) => {
                     imageAlt={flow.coverImageAlt || flow.title || `${detail.name} 플로우 첫 화면`}
                     title={flow.title}
                     meta={<span className="tabular-nums">{flow.stepCount}단계</span>}
-                    action={<VisualSaveButton kind="flow" id={flow.id} enabled appearance="card" />}
+                    action={<VisualSaveButton kind="flow" id={flow.id} name={flow.title} enabled appearance="card" />}
                   />
                 ))}
               </GalleryGrid>

@@ -34,12 +34,21 @@
       "title": "다른 - 서비스 비교를 한 곳에서",
       "description": "서비스의 특징과 대안을 한곳에서 찾고 비교합니다. 다양한 소프트웨어, 웹사이트, 애플리케이션을 검색하고 정보를 확인해보세요.",
       "siteName": "다른(darun)",
-      "keywords": ["비교", "대안", "비슷한", "장단점", "다른 사이트", "다른 서비스", "다른 앱"],
+      "keywords": [
+        "비교",
+        "대안",
+        "비슷한",
+        "장단점",
+        "다른 사이트",
+        "다른 서비스",
+        "다른 앱"
+      ],
       "ogImageAlt": "다른 팀이 손수 비교한 서비스들을 찾고, 쓰고, 평가합니다",
       "webSiteName": "다른(darun)"
     },
     "pageSearch": {
-      "label": "서비스 검색"
+      "label": "서비스 검색",
+      "placeholder": "예: 노션, 생산성, 노션 vs Craft"
     },
     "scrollToTop": "맨 위로 이동",
     "changeLanguage": "언어 변경"
@@ -118,31 +127,6 @@
     "retrying": "다시 확인하는 중…",
     "browseServices": "서비스 둘러보기"
   },
-  "FileFormats": {
-    "title": "파일 형식으로 서비스 찾기",
-    "description": "파일을 올리지 않아도 됩니다. 확장자와 하려는 작업을 고르면 편집자가 공식 문서에서 확인한 서비스만 보여 드립니다.",
-    "extension": "파일 확장자",
-    "action": "하려는 작업",
-    "VIEW": "보기",
-    "EDIT": "편집",
-    "EXPORT": "내보내기",
-    "find": "서비스 찾기",
-    "invalid": "확장자는 영문과 숫자 1~16자로 입력해 주세요. 예: .pdf",
-    "required": "확장자를 입력해 주세요. 예: .pdf",
-    "chooseAction": "작업 선택",
-    "actionRequired": "하려는 작업을 골라 주세요.",
-    "unknownFormat": "이 파일 형식을 다룬다고 확인된 서비스가 아직 없습니다.",
-    "emptyAction": "이 형식에서 선택한 작업을 지원한다고 확인한 서비스가 없습니다.",
-    "emptyPage": "이 페이지에 표시할 서비스가 없습니다.",
-    "failed": "파일 형식 검색 결과를 불러오지 못했습니다.",
-    "browse": "카테고리에서 찾아보기",
-    "retry": "다시 시도",
-    "retrying": "다시 불러오는 중…",
-    "source": "{name} 공식 문서",
-    "firstPage": "첫 페이지",
-    "nextPage": "다음 페이지",
-    "placeholder": "예: .pdf"
-  },
   "ActionDiscovery": {
     "title": "서비스 링크",
     "choose": "링크 유형 선택",
@@ -197,6 +181,10 @@
       "categoriesMore": "전체 보기"
     },
     "list": {
+      "category": {
+        "title": "‘{name}’ 카테고리",
+        "viewAll": "{count}개 모두 보기"
+      },
       "resultCount": "총 {count}개의 서비스",
       "discontinuationNotices": "종료 안내",
       "discontinuationError": "종료 안내 검색 결과를 불러오지 못했습니다.",
@@ -227,6 +215,15 @@
         "retry": "다시 시도",
         "categoriesMore": "전체 보기"
       }
+    },
+    "suggestions": {
+      "label": "검색 제안",
+      "searching": "검색 중…",
+      "failed": "제안을 불러오지 못했습니다. Enter를 누르면 검색합니다.",
+      "count": "{count, plural, =0 {일치하는 제안 없음} other {제안 #개}}",
+      "category": "카테고리",
+      "compare": "{first} vs {second} 비교",
+      "alternatives": "{name} 대안 보기"
     }
   },
   "ProductDetail": {
@@ -295,12 +292,14 @@
       "compareWith": "나란히 비교",
       "compareWithLabel": "나란히 비교: {name}",
       "addNamed": "{name} 비교에 담기",
-      "addedNamed": "{name} 비교에 담음, 누르면 뺍니다"
+      "addedNamed": "{name} 비교에 담음, 누르면 뺍니다",
+      "compactAdd": "비교",
+      "compactAdded": "담음"
     },
     "compareTray": {
       "label": "비교할 서비스",
       "remove": "{name} 비교에서 빼기",
-      "emptySlot": "목록에서 고르세요",
+      "emptySlot": "하나 더 고르세요",
       "pickAlternative": "대안에서 고르기",
       "compare": "비교하기"
     },
@@ -569,8 +568,9 @@
       "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다.",
       "features": "기능",
       "otherFeatures": "그 밖의 기능",
-      "sharedFeature": "기능 · {name}",
+      "sharedFeature": "둘 다 있는 기능 · {name}",
       "onlyOneSide": "한쪽에만 등록된 기능",
+      "onlyOneSideNote": "이 사이트에 등록된 정보 기준이라, 빠진 기능이 실제로 없다는 뜻은 아닙니다.",
       "recommend": "어울리는 경우",
       "regret": "아쉬운 점",
       "empty": "등록된 정보 없음",
@@ -582,7 +582,8 @@
       "collapse": "접기",
       "show": "보기",
       "hide": "숨기기",
-      "sameFeatures": "두 서비스 모두 있는 기능"
+      "sameFeatures": "둘 다 있는 기능",
+      "otherSharedFeatures": "그 밖에 둘 다 있는 기능"
     },
     "column": {
       "official": "공식 사이트",

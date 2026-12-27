@@ -44,7 +44,9 @@ export function SectionHeader({
       <div
         className={cn(
           'flex w-full gap-4',
-          isCentered ? 'relative items-center justify-center text-center' : 'items-center justify-between'
+          isCentered
+            ? 'relative items-center justify-center text-center'
+            : 'flex-wrap items-center justify-between gap-y-1'
         )}
       >
         <h2
