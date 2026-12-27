@@ -68,7 +68,7 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange);
 }
 
-export type StartCandidates = readonly [Candidate, Candidate] | 'unavailable' | null;
+export type StartCandidates = [Candidate, Candidate] | { same: Candidate } | 'unavailable' | null;
 
 export function Shortlist({ candidates, startRequested }: { candidates: StartCandidates; startRequested: boolean }) {
   const [client] = useState(
@@ -90,6 +90,7 @@ export function Shortlist({ candidates, startRequested }: { candidates: StartCan
     () => null
   );
   const t = useTranslations('Shortlist');
+  const locale = useLocale();
   return (
     <ApolloProvider client={client}>
       {token === null ? (
@@ -103,6 +104,12 @@ export function Shortlist({ candidates, startRequested }: { candidates: StartCan
             {t('retry')}
           </Button>
         </div>
+      ) : candidates && 'same' in candidates ? (
+        <DeadEnd
+          message={t('startSame', { name: candidates.same.name })}
+          href={`/${locale}/products/${encodeURIComponent(candidates.same.slug)}/alternatives`}
+          action={t('startSameAlternatives', { name: candidates.same.name })}
+        />
       ) : candidates ? (
         <CreateList candidates={candidates} />
       ) : (
@@ -116,14 +123,18 @@ export function Shortlist({ candidates, startRequested }: { candidates: StartCan
 function Missing({ message }: { message: string }) {
   const t = useTranslations('Shortlist');
   const locale = useLocale();
+  return <DeadEnd message={message} href={`/${locale}/ranking`} action={t('ranking')} />;
+}
+
+function DeadEnd({ message, href, action }: { message: string; href: string; action: string }) {
   return (
     <div className="space-y-4">
       <p role="alert">{message}</p>
       <a
         className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 font-semibold text-background"
-        href={`/${locale}/ranking`}
+        href={href}
       >
-        {t('ranking')}
+        {action}
       </a>
     </div>
   );

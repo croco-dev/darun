@@ -584,7 +584,7 @@ createServer((request, response) => {
         return;
       }
     }
-    if (operationName === 'ProductComparisonColumn') {
+    if (operationName === 'ProductComparisonColumn' || operationName === 'ComparedFeatureOriginals') {
       if (variables.slug === 'legacy-compare') {
         response.writeHead(400).end(
           JSON.stringify({

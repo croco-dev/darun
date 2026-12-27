@@ -8,12 +8,14 @@ import { Shortlist, type Candidate, type StartCandidates } from './Shortlist';
 const candidatesQuery = gql`
   query ShortlistStartCandidates($first: String!, $second: String!, $locale: String!) {
     first: productBySlug(slug: $first, locale: $locale) {
+      id
       slug
       name
       summary
       logoUrl
     }
     second: productBySlug(slug: $second, locale: $locale) {
+      id
       slug
       name
       summary
@@ -22,19 +24,22 @@ const candidatesQuery = gql`
   }
 `;
 
+type StartProduct = Candidate & { id: string };
+
 // Only the two public services from the comparison are read here; the share token stays in the address fragment.
 // A failed read is told apart from a missing service, so the reader can retry instead of starting over.
 async function readStartCandidates(locale: string, first?: string, second?: string): Promise<StartCandidates> {
   if (typeof first !== 'string' || typeof second !== 'string') return null;
   const data = await getClient({ static: true })
-    .query<{ first: Candidate | null; second: Candidate | null }>({
+    .query<{ first: StartProduct | null; second: StartProduct | null }>({
       query: candidatesQuery,
       variables: { first, second, locale },
     })
     .then(result => result.data)
     .catch(() => 'unavailable' as const);
   if (data === 'unavailable') return data;
-  return data?.first && data.second ? ([data.first, data.second] as const) : null;
+  if (!data?.first || !data.second) return null;
+  return data.first.id === data.second.id ? { same: data.first } : [data.first, data.second];
 }
 
 export default async function ShortlistPage({

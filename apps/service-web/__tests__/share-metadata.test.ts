@@ -75,7 +75,11 @@ describe('공유 미리보기', () => {
     async name => {
       vi.mocked(getClient).mockReturnValue({
         query: async () => ({
-          data: { product1: { name }, product2: { name }, productBySlug: { name, alternativeDetails: [{}] } },
+          data: {
+            product1: { id: '1', name },
+            product2: { id: '2', name },
+            productBySlug: { name, alternativeDetails: [{}] },
+          },
         }),
       } as unknown as ReturnType<typeof getClient>);
       const params = Promise.resolve({ locale: 'ko', slug: 'one', slug1: 'one', slug2: 'two' });

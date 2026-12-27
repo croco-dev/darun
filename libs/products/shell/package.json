@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./description-fit": "./src/components/ProductDescription/descriptionSections.ts"
+    "./description-fit": "./src/components/ProductDescription/descriptionSections.ts",
+    "./labels": "./src/labels.ts"
   },
   "scripts": {
     "test": "vitest run",

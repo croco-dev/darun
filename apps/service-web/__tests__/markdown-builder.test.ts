@@ -164,6 +164,33 @@ describe('markdown-builder helpers', () => {
       expect(htmlToMarkdown(html)).toBe('> 첫 문단\n>\n> 다음 ``a`b``\n\n````\none\n\n\n  ```two```\n````');
     });
 
+    it.each([
+      '<strong>모바일 앱(Android, iOS)</strong>과 웹',
+      '<strong>“인용”</strong>은 <em>‘기울임’</em>도',
+      '<strong>요금:</strong>무료',
+      '<em>무료(베타)</em>입니다',
+      '이<strong>(중요)</strong>는',
+      '앱<em>“인용”</em>𠮷',
+      '𠮷<strong>[필수]</strong>2단계',
+      '<em><strong>시크릿 챗(Secret Chats)</strong></em>은',
+      '글<em>앞<strong>“인용”</strong></em>은',
+      '<strong>공식 <a href="https://example.com/">안내(영문)</a></strong>를',
+      '<strong><code>run()</code></strong>을',
+      '<span><strong>모두(전체)</strong></span><span>에게</span>',
+      '<strong>가격(₩)</strong>₩100',
+    ])('문장부호로 시작하거나 끝나고 글자와 붙은 강조도 Markdown 해석기가 그대로 읽는다: %s', html => {
+      const rendered = new MarkdownIt().renderInline(htmlToMarkdown(`<p>${html}</p>`));
+      expect(rendered).toBe(html.replace(/<\/?span>/g, ''));
+    });
+
+    it('글자로 끝나는 강조와 떨어져 있는 강조는 바꾸지 않는다', () => {
+      expect(
+        htmlToMarkdown(
+          '<p><strong>무료</strong>입니다 <strong>앱(iOS)</strong> 과 <em>(베타)</em>, <b> 유료 </b>는</p>'
+        )
+      ).toBe('**무료**입니다 **앱\\(iOS\\)** 과 *\\(베타\\)*,  **유료** 는');
+    });
+
     it('지원하지 않는 블록과 잘못 닫은 목록의 읽을 수 있는 내용을 유지한다', () => {
       expect(
         htmlToMarkdown(
@@ -322,6 +349,30 @@ describe('buildProductMarkdown', () => {
       expect.arrayContaining([companyUrl, title, untitledUrl])
     );
     expect(md).not.toContain('제외할 링크');
+  });
+
+  it.each([
+    ['ko', 'Tags: 생산성, 새 분류', ['공식 홈페이지', '문서', 'https://notion.example/unknown']],
+    ['en', 'Tags: Productivity, 새 분류', ['Official Website', 'Documentation', 'https://notion.example/unknown']],
+  ] as const)('%s 문서의 분류와 링크 이름은 상품 화면과 같다', (locale, tags, labels) => {
+    const md = buildProductMarkdown({
+      locale,
+      product: {
+        name: 'Notion',
+        slug: 'notion',
+        tags: [{ name: '생산성' }, { name: '새 분류' }],
+        links: [
+          { title: '공식 홈페이지', url: 'https://notion.example/', role: 'official' },
+          { title: ' ', url: 'https://notion.example/help', role: 'documentation' },
+          { title: '', url: 'https://notion.example/unknown', role: null },
+        ],
+      },
+    });
+
+    expect(md).toContain(tags);
+    const inline = new MarkdownIt().parse(md, {}).flatMap(token => token.children ?? []);
+    const links = inline.flatMap((token, index) => (token.type === 'link_open' ? [inline[index + 1].content] : []));
+    expect(links).toEqual(labels);
   });
 
   it('treats localized product names and summaries as text', () => {

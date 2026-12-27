@@ -1,5 +1,6 @@
 'use client';
 
+import { getCompanyFoundingDate } from '@darun/companies-domain/info';
 import { Button, cn, focusRingClassName, formatCalendarDate } from '@darun/ui';
 import {
   AdminListBody,
@@ -93,7 +94,7 @@ export const AllCompanyListTable = bind(
                 <td
                   className={cn(bodyCell, 'hidden whitespace-nowrap tabular-nums text-muted-foreground sm:table-cell')}
                 >
-                  {formatCalendarDate(company.startAt)}
+                  {formatCalendarDate(getCompanyFoundingDate(company.startAt))}
                 </td>
                 <td
                   className={cn(bodyCell, 'hidden truncate font-mono text-xs text-muted-foreground xl:table-cell')}

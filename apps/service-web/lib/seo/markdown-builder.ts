@@ -1,4 +1,6 @@
 import { productMentionHref } from '@darun/magazines-shell/mentions';
+import { getLocalizedTag, getProductLinkLabel } from '@darun/products-shell/labels';
+import type { ProductLinkRole } from '@darun/provider-graphql';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
 import type { DiscontinuationNotice } from '../productDiscontinuationNotice';
@@ -114,6 +116,26 @@ function markdownEmphasis(marker: '*' | '**', content: string): string {
   return body ? `${before}${marker}${body}${marker}${after}` : content;
 }
 
+const closesEmphasisAfterPunctuation = /(?:\\\*|(?!\*)[\p{P}\p{S}])\*+$/u;
+const opensEmphasisBeforePunctuation = /^\*+(?!\*)[\p{P}\p{S}]/u;
+const firstLetter = /^(?![\s!-/:-@[-`{-~]|\p{P})./u;
+const lastLetter = /(?![\s!-/:-@[-`{-~]|\p{P}).$/u;
+const characterReference = (character: string) => `&#${character.codePointAt(0)};`;
+
+/**
+ * CommonMark reads a marker between punctuation and a letter as plain asterisks (“**앱\(iOS\)**과”). A character
+ * reference starts and ends with punctuation, so writing that letter as one keeps the emphasis and the text.
+ */
+function joinMarkdownInline(before: string, after: string): string {
+  if (before.endsWith('*') && closesEmphasisAfterPunctuation.test(before)) {
+    return before + after.replace(firstLetter, characterReference);
+  }
+  if (after.startsWith('*') && opensEmphasisBeforePunctuation.test(after)) {
+    return before.replace(lastLetter, characterReference) + after;
+  }
+  return before + after;
+}
+
 function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext): string {
   const parts = parent.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context));
   let result = '';
@@ -133,7 +155,7 @@ function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext): s
     if (part === ' ' && result.endsWith('\n')) continue;
     if (part.startsWith('\n\n')) result = result.trimEnd();
     if (result.endsWith('\n\n')) part = part.trimStart();
-    result += part;
+    result = joinMarkdownInline(result, part);
   }
   return result + (inlineCode === undefined ? '' : renderInlineCode(inlineCode, context));
 }
@@ -539,6 +561,40 @@ export function buildHomeMarkdown(params: {
   return lines.join('\n');
 }
 
+type AboutSection = { title: string; description: string };
+
+export function buildAboutMarkdown({
+  locale,
+  title,
+  subtitle,
+  sections,
+  contact,
+}: {
+  locale: PublicLocale;
+  title: string;
+  subtitle: string;
+  sections: readonly AboutSection[];
+  contact: AboutSection & { link: { title: string; url: string } };
+}): string {
+  const lines = [
+    `# ${markdownText(title)}`,
+    '',
+    `Canonical URL: ${absolutePublicUrl(locale, '/about')}`,
+    '',
+    markdownText(subtitle),
+  ];
+  for (const section of [...sections, contact]) {
+    lines.push('', `## ${markdownText(section.title)}`, '', markdownText(section.description));
+  }
+  lines.push(
+    '',
+    externalMarkdownLink(contact.link.url, contact.link.title) ?? '',
+    '',
+    `- [${locale === 'ko' ? '홈으로 가기' : 'Home'}](${absolutePublicUrl(locale, '')})`
+  );
+  return lines.join('\n');
+}
+
 type MarkdownAlternative = {
   name: string;
   slug: string;
@@ -611,7 +667,7 @@ export function buildProductMarkdown(params: {
     features?: Array<{ name: string; emoji?: string | null; summary?: string | null }>;
     tags?: Array<{ name: string }>;
     company?: { name: string; websiteUrl?: string | null } | null;
-    links?: Array<{ title?: string | null; url: string; isPrimary?: boolean }>;
+    links?: Array<{ title?: string | null; url: string; role?: ProductLinkRole | null; isPrimary?: boolean }>;
   };
   alternatives?: MarkdownAlternative[];
 }): string {
@@ -626,7 +682,7 @@ export function buildProductMarkdown(params: {
   }
 
   if (product.tags && product.tags.length > 0) {
-    lines.push('', `Tags: ${product.tags.map(t => markdownText(t.name)).join(', ')}`);
+    lines.push('', `Tags: ${product.tags.map(t => markdownText(getLocalizedTag(t.name, locale))).join(', ')}`);
   }
 
   if (product.description) {
@@ -661,7 +717,11 @@ export function buildProductMarkdown(params: {
   }
 
   const externalLinks = product.links
-    ?.map(({ url, title }) => externalMarkdownLink(url, title))
+    ?.map(({ url, title, role }) => {
+      const address = safeUrl(url) ?? url;
+      const label = getProductLinkLabel({ title: title ?? '', role, displayLink: address, link: address }, locale);
+      return externalMarkdownLink(url, label);
+    })
     .filter(link => link !== null);
   if (externalLinks?.length) {
     lines.push('', isKo ? '## 외부 서비스 링크' : '## External Links', '');

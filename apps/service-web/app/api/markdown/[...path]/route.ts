@@ -1,5 +1,6 @@
 import { ApolloLink, Observable } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { getTranslations } from 'next-intl/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
@@ -8,10 +9,12 @@ import {
   RecentlyVotedProductsOnRankingDocument,
 } from '../../../../../../libs/__generated__/graphql';
 import { getClient } from '../../../../app/getServerClient';
+import { ABOUT_SECTION_IDS } from '../../../../lib/about';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
 import { collectMagazinePages } from '../../../../lib/magazines/collect-pages';
 import { appendVary } from '../../../../lib/seo/accept';
 import {
+  buildAboutMarkdown,
   buildCategoryMarkdown,
   buildCompareMarkdown,
   buildDiscontinuationNoticeMarkdown,
@@ -58,6 +61,7 @@ const PRODUCT_QUERY = graphql(`
       links {
         title
         url: link
+        role
       }
       alternativeDetails {
         reason
@@ -370,24 +374,21 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
 
     // 3. About route
     if (subPath.length === 1 && subPath[0] === 'about') {
-      const isKo = locale === 'ko';
-      const body = [
-        `# ${isKo ? '다른(darun) 소개 및 편집 원칙' : 'About Darun and Editorial Policy'}`,
-        '',
-        `Canonical URL: ${absolutePublicUrl(locale, '/about')}`,
-        '',
-        isKo
-          ? '다른(darun)은 사용자가 자신에게 맞는 소프트웨어와 도구를 쉽게 탐색하고 비교할 수 있도록 돕는 소프트웨어 디스커버리 플랫폼입니다.'
-          : 'Darun is a software discovery and comparison platform helping users find, evaluate, and choose the right tools for their workflows.',
-        '',
-        isKo ? '## 편집 및 데이터 원칙' : '## Editorial & Data Policy',
-        '',
-        isKo
-          ? '- 모든 서비스 정보와 대안 목록은 투명하게 제공됩니다.\n- 외부 서비스의 요금제 및 기능은 변경될 수 있으므로 공식 웹사이트 링크를 함께 확인하시기 바랍니다.\n- 제휴나 후원에 의해 순위나 평가가 임의로 왜곡되지 않습니다.'
-          : '- Product information and alternative recommendations are provided transparently.\n- External service features and pricing may change; always check the verified official website.\n- Rankings and recommendations are not distorted by unauthorized sponsorship.',
-        '',
-        `- [${isKo ? '홈으로 가기' : 'Home'}](${absolutePublicUrl(locale, '')})`,
-      ].join('\n');
+      const t = await getTranslations({ locale, namespace: 'About' });
+      const body = buildAboutMarkdown({
+        locale,
+        title: t('title'),
+        subtitle: t('subtitle'),
+        sections: ABOUT_SECTION_IDS.map(id => ({
+          title: t(`sections.${id}.title`),
+          description: t(`sections.${id}.description`),
+        })),
+        contact: {
+          title: t('contact.title'),
+          description: t('contact.description'),
+          link: { title: t('contact.link'), url: SUBMIT_FORM_URL },
+        },
+      });
       return createResponse(body);
     }
 

@@ -22,11 +22,7 @@ import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense, use } from 'react';
-import {
-  comparisonFeatureRows,
-  pairFeaturesByName,
-  type FeatureComparison,
-} from '../../../../../lib/compare/featureRows';
+import { comparisonFeatureRows, pairFeatures, type FeatureComparison } from '../../../../../lib/compare/featureRows';
 import {
   readComparisonAlternatives,
   withFeaturesToCompare,
@@ -103,6 +99,9 @@ const getCompareProducts = cache(async (slug1: string, slug2: string, locale: st
   return data;
 });
 
+// A previous address leads to the same service, so the services are told apart by id rather than by slug.
+const isSameProduct = (product1: ProductData, product2?: ProductData) => product1.id === product2?.id;
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
@@ -111,11 +110,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const name1 = data?.product1?.name ?? resolvedParams.slug1;
   const name2 = data?.product2?.name ?? resolvedParams.slug2;
 
-  const title = currentLocale === 'en' ? `${name1} vs ${name2} Comparison - Darun` : `${name1} vs ${name2} 비교 - 다른`;
-  const description =
-    currentLocale === 'en'
-      ? `Compare ${name1} and ${name2} side-by-side on Darun.`
-      : `두 서비스를 나란히 비교해보세요: ${name1}, ${name2}`;
+  const isEn = currentLocale === 'en';
+  let title = isEn ? `${name1} vs ${name2} Comparison - Darun` : `${name1} vs ${name2} 비교 - 다른`;
+  let description = isEn
+    ? `Compare ${name1} and ${name2} side-by-side on Darun.`
+    : `두 서비스를 나란히 비교해보세요: ${name1}, ${name2}`;
+  if (data?.product1 && isSameProduct(data.product1, data.product2)) {
+    const t = await getTranslations({ locale: currentLocale, namespace: 'Compare' });
+    title = `${t('same.title')} - ${isEn ? 'Darun' : '다른'}`;
+    description = t('same.description', { name: name1 });
+  }
 
   const alternates = buildAlternates({
     locale: currentLocale,
@@ -147,8 +151,10 @@ export default async function ComparePage({ params }: Props) {
     const missingSlug = data.product1 ? resolvedParams.slug2 : resolvedParams.slug1;
     // The page repeats the missing slug, so only a slug-shaped value is shown; free text in the address stays a 404.
     if (missingSlug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(missingSlug)) return notFound();
-    return <MissingComparison locale={locale} known={known} missingSlug={missingSlug} />;
+    return <PartnerlessComparison locale={locale} known={known} missingSlug={missingSlug} />;
   }
+  if (isSameProduct(data.product1, data.product2))
+    return <PartnerlessComparison locale={locale} known={data.product1} />;
 
   const { product1, product2 } = data;
   const client = getClient({ static: true });
@@ -431,12 +437,12 @@ export default async function ComparePage({ params }: Props) {
   );
 }
 
-// A link that names one unknown service still compares something: the known one leads to its own alternatives.
-async function MissingComparison({
+// A link that names one unknown service, or one service twice, still leads the known one to its own alternatives.
+async function PartnerlessComparison({
   locale,
   known,
   missingSlug,
-}: Readonly<{ locale: string; known: ProductData; missingSlug: string }>) {
+}: Readonly<{ locale: string; known: ProductData; missingSlug?: string }>) {
   const [t, common] = await Promise.all([
     getTranslations({ locale, namespace: 'Compare' }),
     getTranslations({ locale, namespace: 'Common' }),
@@ -452,25 +458,31 @@ async function MissingComparison({
               { label: t('breadcrumb.compare'), ariaCurrent: 'page' },
             ]}
           />
-          <PageHeading size="sm" title={t('missing.title')} />
+          <PageHeading size="sm" title={t(missingSlug ? 'missing.title' : 'same.title')} />
           <EmptyState
-            title={t('missing.description', { slug: safeDecode(missingSlug) })}
+            title={
+              missingSlug
+                ? t('missing.description', { slug: safeDecode(missingSlug) })
+                : t('same.description', { name: known.name })
+            }
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <Button as="a" href={`/${locale}/products/${encodeURIComponent(known.slug)}/alternatives`}>
                   {t('missing.alternatives', { name: known.name })}
                 </Button>
-                <Button
-                  as="a"
-                  href={SUBMIT_FORM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  color="secondary"
-                  variant="shadow"
-                  aria-label={common('opensInNewTab', { label: t('missing.submit') })}
-                >
-                  {t('missing.submit')}
-                </Button>
+                {missingSlug && (
+                  <Button
+                    as="a"
+                    href={SUBMIT_FORM_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    color="secondary"
+                    variant="shadow"
+                    aria-label={common('opensInNewTab', { label: t('missing.submit') })}
+                  >
+                    {t('missing.submit')}
+                  </Button>
+                )}
               </div>
             }
           />
@@ -635,7 +647,7 @@ function renderPoints(points: readonly string[]) {
 }
 
 // Registered features that no comparison criterion already shows, so products without criteria still compare.
-// Features with the same name share a row; the rest are listed under each service in one row.
+// Features with the same name or the same description share a row; the rest are listed under each service in one row.
 function RegisteredFeatureRows({
   pending,
   shownFeatureIds,
@@ -659,7 +671,7 @@ function RegisteredFeatureRows({
   // With one side unknown, an empty cell would read as a missing feature.
   if (!first || !second) return null;
   // Pair before leaving out shown features: one side of a pair may already appear under a criterion.
-  const pairs = pairFeaturesByName(first.features, second.features);
+  const pairs = pairFeatures(first.features, second.features);
   const isUnshown = (feature: { id: string }) => !shownFeatureIds.has(feature.id);
   const shared = pairs.shared.filter(pair => isUnshown(pair.left) || isUnshown(pair.right));
   const leftOnly = pairs.leftOnly.filter(isUnshown);
@@ -686,7 +698,7 @@ function RegisteredFeatureRows({
         <CompareRow
           key={pair.left.id}
           field={`shared-feature-${pair.left.id}`}
-          label={labels.shared(pair.left.name)}
+          label={labels.shared(pair.name)}
           columnIds={columnIds}
           values={[describe(pair.left), describe(pair.right)]}
         />
@@ -698,7 +710,7 @@ function RegisteredFeatureRows({
           columnIds={columnIds}
           values={[null, null]}
           shared={renderComparedFeatures(
-            same.map(pair => pair.left),
+            same.map(pair => ({ ...pair.left, name: pair.name })),
             ''
           )}
         />

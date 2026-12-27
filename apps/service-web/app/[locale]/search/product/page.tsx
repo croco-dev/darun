@@ -1,5 +1,6 @@
-import { normalizeSearchQuery, SearchProductPage } from '@darun/pages-shell';
+import { SearchProductPage } from '@darun/pages-shell';
 import { sanitizeQuery, TITLE_MAX_LENGTH } from '@darun/sanitize';
+import { normalizeSearchQuery } from '@darun/ui-layout';
 import { Metadata } from 'next';
 
 import { NO_INDEX_ROBOTS } from '../../../../lib/seo/indexability';

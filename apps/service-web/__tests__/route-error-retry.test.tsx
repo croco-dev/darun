@@ -27,7 +27,8 @@ vi.mock('@darun/analytics-client', () => ({
 vi.mock('../i18n/navigation', () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
-vi.mock('@darun/ui-layout', () => ({
+vi.mock('@darun/ui-layout', async () => ({
+  ...(await import('../../../libs/shared/ui-layout/src/normalizeSearchQuery')),
   Layout: ({ children }: { children: ReactNode }) => children,
   SearchForm: () => null,
 }));

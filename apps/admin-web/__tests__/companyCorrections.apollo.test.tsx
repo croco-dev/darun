@@ -550,6 +550,75 @@ it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서
   expect(screen.getByLabelText('설립일')).toHaveValue('1995-10-03');
 });
 
+it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
+  '%s 수정 창은 한국 자정으로 저장된 설립일을 서울 날짜로 열고, 이름만 고쳐 저장하면 설립일을 보내지 않는다',
+  async timeZone => {
+    vi.stubEnv('TZ', timeZone);
+    const company = {
+      __typename: 'Company',
+      id: 'company',
+      name: '기존 회사',
+      type: '주식회사',
+      address: '서울',
+      startAt: '2008-12-31T15:00:00.000Z',
+    };
+    const submissions: Record<string, unknown>[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (operation.operationName === 'AdminCompanyDetailOnCompanyDetail') {
+              observer.next({
+                data: {
+                  adminCompanyDetail: {
+                    __typename: 'AdminCompanyDetail',
+                    company,
+                    version: 0,
+                    linkedProductRevision: 'current',
+                    linkedProducts: [],
+                    corrections: [],
+                  },
+                },
+              });
+            } else if (operation.operationName === 'AdminCompanyMergeReceiptOnCompanyDetail') {
+              observer.next({ data: { adminCompanyMergeReceipt: null } });
+            } else {
+              submissions.push(operation.variables.input);
+              observer.next({ errors: [{ message: '시험용 저장 실패' }] });
+            }
+            observer.complete();
+          })
+      ),
+    });
+    const view = render(
+      <ApolloProvider client={client}>
+        <CompanyDetail id={company.id} />
+      </ApolloProvider>
+    );
+    try {
+      const startAt = await screen.findByLabelText('설립일');
+      expect(startAt).toHaveValue('2009-01-01');
+      const save = screen.getByRole('button', { name: '저장' });
+      fireEvent.change(screen.getByRole('textbox', { name: '회사 이름' }), { target: { value: '새 회사' } });
+      fireEvent.click(save);
+      await waitFor(() => expect(submissions).toHaveLength(1));
+      expect(submissions[0]).toMatchObject({ name: '새 회사' });
+      expect(submissions[0].startAt).toBeUndefined();
+
+      await waitFor(() => expect(save).toBeEnabled());
+      fireEvent.change(startAt, { target: { value: '2009-01-02' } });
+      fireEvent.click(save);
+      await waitFor(() => expect(submissions).toHaveLength(2));
+      expect(submissions[1].startAt).toBe('2009-01-02T00:00:00.000Z');
+    } finally {
+      view.unmount();
+      client.stop();
+      vi.unstubAllEnvs();
+    }
+  }
+);
+
 it('기존 이름의 공백만 바꾼 초안은 먼저 정정된 이름을 유지하고 주소와 이력을 저장한다', async () => {
   const company = {
     __typename: 'Company',

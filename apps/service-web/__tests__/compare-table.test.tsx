@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { prerender } from 'react-dom/static';
 import { expect, it, vi } from 'vitest';
-import ComparePage from '../app/[locale]/compare/[slug1]/[slug2]/page';
+import ComparePage, { generateMetadata } from '../app/[locale]/compare/[slug1]/[slug2]/page';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 
@@ -47,8 +47,11 @@ type Alternatives = {
 const featureComparison: { current: unknown } = { current: [] };
 const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column | Error> = {};
+const originals: Record<string, Column['features'] | Error> = {};
+const originalReads: string[] = [];
 const alternatives: Record<string, Alternatives | Error> = {};
 const unknownSecond = { current: false };
+const sameProduct = { current: false };
 
 vi.mock('../app/getServerClient', () => ({
   getClient: () => ({
@@ -59,6 +62,12 @@ vi.mock('../app/getServerClient', () => ({
         const column = columns[variables.slug];
         if (column instanceof Error) throw column;
         return { data: { productBySlug: column ?? emptyColumn } };
+      }
+      if (name === 'ComparedFeatureOriginals') {
+        originalReads.push(`${variables.slug}/${variables.locale}`);
+        const features = originals[variables.slug];
+        if (features instanceof Error) throw features;
+        return { data: { productBySlug: { features: features ?? [] } } };
       }
       if (name === 'ComparableProductAlternatives') {
         const candidates = alternatives[variables.slug];
@@ -71,6 +80,7 @@ vi.mock('../app/getServerClient', () => ({
           data: { first: { featureComparison: featureComparison.current }, second: { featureComparison: [] } },
         };
       }
+      if (sameProduct.current) return { data: { product1, product2: { ...product1 } } };
       return { data: { product1, product2: unknownSecond.current ? null : product2 } };
     },
   }),
@@ -212,6 +222,30 @@ it('leads a comparison with one unknown service to the known service’s alterna
   }
 });
 
+it.each([
+  ['ko', 'studio', 'studio', 'Studio 대안 보기', '서로 다른 서비스를 골라 주세요 - 다른'],
+  ['en', 'studio', 'studio-previous-address', 'See Studio alternatives', 'Pick a different service to compare - Darun'],
+])(
+  'leads a %s comparison of one service at /%s/%s to its alternatives',
+  async (locale, slug1, slug2, action, title) => {
+    sameProduct.current = true;
+    try {
+      const markup = await prerenderAll(await ComparePage({ params: Promise.resolve({ locale, slug1, slug2 }) }));
+
+      const metadata = await generateMetadata({ params: Promise.resolve({ locale, slug1, slug2 }) });
+      expect(metadata.title).toBe(title);
+      expect(metadata.description).toContain('‘Studio’');
+      expect(metadata.openGraph).toMatchObject({ title, description: metadata.description });
+      expect(markup).not.toContain('<table');
+      expect(markup).not.toContain('/shortlist/');
+      expect(markup).toContain('‘Studio’');
+      expect(markup).toMatch(new RegExp(`<a[^>]*href="/${locale}/products/studio/alternatives"[^>]*>${action}</a>`));
+    } finally {
+      sameProduct.current = false;
+    }
+  }
+);
+
 it('puts features with the same name in one row and lists the rest under the service that has them', async () => {
   columns[product1.slug] = {
     links: [],
@@ -305,6 +339,122 @@ it('reads a feature both services describe in the same words once instead of twi
   } finally {
     delete columns[product1.slug];
     delete columns[product2.slug];
+  }
+});
+
+it('pairs the same features in English as in Korean when only one service is translated', async () => {
+  originals[product1.slug] = [
+    { id: 'a1', name: '검색', summary: '이름으로 찾기' },
+    { id: 'a2', name: '결제', summary: '카드로 결제' },
+    { id: 'a3', name: '알림', summary: null },
+  ];
+  originals[product2.slug] = [
+    { id: 'b1', name: '알림', summary: null },
+    { id: 'b2', name: '검 색', summary: '상품 찾기' },
+  ];
+  const pairedRows = async (locale: string) => {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale, slug1: product1.slug, slug2: product2.slug }) })
+    );
+    return rowHeaders(markup).filter(name => /^(기능|Feature) · /.test(name));
+  };
+  try {
+    originalReads.length = 0;
+    columns[product1.slug] = { links: [], features: originals[product1.slug] as Column['features'] };
+    columns[product2.slug] = { links: [], features: originals[product2.slug] as Column['features'] };
+    expect(await pairedRows('ko')).toEqual(['기능 · 검색', '기능 · 알림']);
+    expect(originalReads).toEqual([]);
+
+    columns[product1.slug] = {
+      links: [],
+      features: [
+        { id: 'a1', name: 'Search', summary: 'Find by name' },
+        { id: 'a2', name: 'Payments', summary: 'Pay by card' },
+        { id: 'a3', name: '알림', summary: null },
+      ],
+    };
+    columns[product2.slug] = {
+      links: [],
+      features: [
+        { id: 'b1', name: 'Notifications', summary: null },
+        { id: 'b2', name: '검 색', summary: '상품 찾기' },
+      ],
+    };
+    expect(await pairedRows('en')).toEqual(['Feature · Search', 'Feature · Notifications']);
+    expect(originalReads.sort()).toEqual(['studio/ko', 'workshop/ko']);
+
+    originals[product2.slug] = new Error('original names timed out');
+    expect(await pairedRows('en')).toEqual([]);
+  } finally {
+    for (const slug of [product1.slug, product2.slug]) {
+      delete originals[slug];
+      delete columns[slug];
+    }
+  }
+});
+
+it('reads differently named features with the same description as one feature and shows both names', async () => {
+  const assets = '보유한 모든 자산을 확인할 수 있습니다.';
+  columns[product1.slug] = {
+    links: [],
+    features: [
+      { id: 'a1', name: '자산 관리', summary: assets },
+      { id: 'a2', name: '송금', summary: '연락처로 보내기' },
+      { id: 'a3', name: '인증', summary: ' ' },
+      { id: 'a4', name: '내역', summary: null },
+      { id: 'a5', name: '자산 요약', summary: assets },
+    ],
+  };
+  columns[product2.slug] = {
+    links: [],
+    features: [
+      { id: 'b1', name: '자산 조회', summary: `${assets} ` },
+      { id: 'b2', name: '로그인', summary: ' ' },
+      { id: 'b3', name: '알림', summary: null },
+      { id: 'b4', name: '송금', summary: assets },
+    ],
+  };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    // 송금 pairs by name first, so its description is not used up by 자산 요약.
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['한쪽에만 등록된 기능', '기능 · 송금', '두 서비스 모두 있는 기능']);
+    expect(markup).toMatch(/data-testid="compare-row-same-features"[^>]*>.*자산 관리 \/ 자산 조회/);
+    const oneSided = markup.slice(
+      markup.indexOf('compare-row-registered-features-1'),
+      markup.indexOf('compare-field-shared-feature-a2')
+    );
+    const names = [...oneSided.matchAll(/<strong[^>]*>([^<]+)</g)].map(([, name]) => name);
+    expect(names).toEqual(['인증', '내역', '자산 요약', '로그인', '알림']);
+  } finally {
+    delete columns[product1.slug];
+    delete columns[product2.slug];
+  }
+});
+
+it('pairs by the registered description when only one service is translated', async () => {
+  const summary = '보유한 모든 자산을 확인할 수 있습니다.';
+  originals[product1.slug] = [{ id: 'a1', name: '자산 관리', summary }];
+  originals[product2.slug] = [{ id: 'b1', name: '자산 조회', summary }];
+  columns[product1.slug] = {
+    links: [],
+    features: [{ id: 'a1', name: 'Asset management', summary: 'See every asset you hold.' }],
+  };
+  columns[product2.slug] = { links: [], features: [{ id: 'b1', name: '자산 조회', summary }] };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'en', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(rowHeaders(markup)[0]).toBe('Feature · Asset management / 자산 조회');
+    expect(markup).not.toContain('compare-row-registered-features');
+  } finally {
+    for (const slug of [product1.slug, product2.slug]) {
+      delete originals[slug];
+      delete columns[slug];
+    }
   }
 });
 
