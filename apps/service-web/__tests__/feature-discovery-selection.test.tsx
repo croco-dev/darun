@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { CompareTray } from '@darun/products-shell';
+import { ToastProvider } from '@darun/ui';
 import { NextIntlClientProvider } from 'next-intl';
 import { act, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -41,12 +42,14 @@ function render() {
   act(() =>
     root!.render(
       <NextIntlClientProvider locale="ko" messages={ko} timeZone="Asia/Seoul">
-        <FeatureDiscoveryProducts
-          criterionId="history"
-          locale="ko"
-          initialPage={{ products: [product('paper', 'Paper'), product('notes', 'Notes')], nextAfter: null }}
-        />
-        <CompareTray compareHash="#compare-field-feature-history" />
+        <ToastProvider>
+          <FeatureDiscoveryProducts
+            criterionId="history"
+            locale="ko"
+            initialPage={{ products: [product('paper', 'Paper'), product('notes', 'Notes')], nextAfter: null }}
+          />
+          <CompareTray compareHash="#compare-field-feature-history" />
+        </ToastProvider>
       </NextIntlClientProvider>
     )
   );

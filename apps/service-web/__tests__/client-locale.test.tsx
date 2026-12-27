@@ -11,7 +11,10 @@ import { ClientRootProvider } from '../app/client';
 
 const state = vi.hoisted(() => ({ locale: 'ko', pathname: '/ko' }));
 vi.mock('next-intl', () => ({ useLocale: () => state.locale, useTranslations: () => (key: string) => key }));
-vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }));
+vi.mock('next/navigation', async importOriginal => ({
+  ...(await importOriginal<typeof import('next/navigation')>()),
+  usePathname: () => state.pathname,
+}));
 vi.mock('next-client-cookies', () => ({
   useCookies: () => ({ get: () => undefined, set: () => {}, remove: () => {} }),
 }));
@@ -157,6 +160,6 @@ describe('ClientRootProvider bundle', () => {
   it('ships no animation runtime, since no page animates with it', () => {
     const manifest = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
     expect({ ...manifest.dependencies, ...manifest.devDependencies }).not.toHaveProperty('framer-motion');
-    expect(readFileSync(resolve(__dirname, '../app/client.tsx'), 'utf8')).not.toMatch(/MotionProvider|ui-layout/);
+    expect(readFileSync(resolve(__dirname, '../app/client.tsx'), 'utf8')).not.toMatch(/MotionProvider|framer-motion/);
   });
 });
