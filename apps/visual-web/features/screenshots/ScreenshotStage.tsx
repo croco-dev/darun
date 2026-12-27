@@ -75,9 +75,9 @@ function Stage({
           className="relative min-w-0 touch-pan-y touch-pinch-zoom rounded-2xl bg-muted p-3 md:p-5"
         >
           {image}
-          {/* On a phone the arrows sit under the screen so they never cover the reference; wider stages float them beside it. */}
+          {/* On a phone the arrows share the row of the zoom button under the screen, so nothing covers the reference; wider stages float them beside it. */}
           {(previous || next) && (
-            <div className="mt-3 flex items-center md:contents">
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center *:pointer-events-auto md:contents">
               {previous && <AdjacentLink direction="previous" neighbor={previous} />}
               {next && <AdjacentLink direction="next" neighbor={next} />}
             </div>
