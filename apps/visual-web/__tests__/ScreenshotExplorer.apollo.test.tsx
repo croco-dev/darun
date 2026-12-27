@@ -17,10 +17,11 @@ import { navigate, RouteFixture, subscribe } from './fixtures/routeFixture';
 
 // Account save state needs a signed-in session; these tests cover list rendering and paging.
 vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
-// Filter counts are one session-wide read with their own tests; here every filter stays available.
+// Filter counts are one session-wide read with their own tests; here every filter stays available unless a test sets them.
+const filterCounts = vi.hoisted(() => ({ current: undefined as ReadonlyMap<string, number> | undefined }));
 vi.mock('../features/screenshots/screenshotFilterAvailability', async importOriginal => ({
   ...(await importOriginal<typeof import('../features/screenshots/screenshotFilterAvailability')>()),
-  useScreenshotFilterCounts: () => undefined,
+  useScreenshotFilterCounts: () => filterCounts.current,
 }));
 vi.mock('../features/layout/visualNavAvailability', () => ({ useEmptyVisualTabs: () => new Set() }));
 
@@ -41,6 +42,7 @@ afterEach(async () => {
   cleanup();
   await act(async () => clients.splice(0).forEach(client => client.stop()));
   vi.restoreAllMocks();
+  filterCounts.current = undefined;
 });
 
 async function mountFlowPagination() {
@@ -745,6 +747,17 @@ it.each(['/', '/?platform=IOS'])('explicit reset clears the draft at %s', async 
   await screen.findByText(EMPTY_RESULTS);
   fireEvent.change(input(), { target: { value: '지울 초안' } });
   fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
+  expect(input().value).toBe('');
+  expect(window.location.pathname + window.location.search).toBe('/');
+});
+
+it('keeps the reset button when no filter has a public screen to narrow to', async () => {
+  filterCounts.current = Object.assign(new Map<string, number>(), { get: () => 0 });
+  mount('/?q=지도');
+  await screen.findByText(EMPTY_RESULTS);
+  expect(screen.queryByRole('group', { name: '플랫폼' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: '화면 유형' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '초기화' }));
   expect(input().value).toBe('');
   expect(window.location.pathname + window.location.search).toBe('/');
 });

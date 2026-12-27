@@ -169,6 +169,14 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
     screenLanguage,
     availableFilterOptions(SCREEN_LANGUAGE_OPTIONS, 'screenLanguage', counts, screenLanguage)
   );
+  const showsFilterRow =
+    platformOptions.length > 0 ||
+    screenTypeOptions.length > 0 ||
+    elementOptions.length > 0 ||
+    showsCapturePeriod ||
+    languageOptions.length > 0 ||
+    Boolean(product);
+  const resetButton = hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />;
   return (
     <ExplorerShell
       hero={
@@ -217,62 +225,65 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
             >
               검색
             </Button>
+            {!showsFilterRow && resetButton}
           </div>
-          <FilterRow>
-            {platformOptions.length > 0 && (
-              <SegmentedFilter
-                label="플랫폼"
-                value={platform}
-                options={platformOptions}
-                onChange={props.onPlatformChange}
-              />
-            )}
-            {screenTypeOptions.length > 0 && (
-              <SelectFilter
-                id="screenshot-screen-type"
-                label="화면 유형"
-                value={screenType}
-                options={screenTypeOptions}
-                onChange={props.onScreenTypeChange}
-              />
-            )}
-            {elementOptions.length > 0 && (
-              <SelectFilter
-                id="screenshot-element"
-                label="UI 요소"
-                value={element}
-                options={elementOptions}
-                onChange={props.onElementChange}
-              />
-            )}
-            {showsCapturePeriod && (
-              <SelectFilter
-                id="screenshot-capture-period"
-                label="촬영 시점"
-                value={capturePeriod}
-                options={capturePeriodOptions}
-                onChange={value => props.onCapturePeriodChange(readCapturePeriod(value))}
-              />
-            )}
-            {languageOptions.length > 0 && (
-              <SelectFilter
-                id="screenshot-language"
-                label="화면 언어"
-                value={screenLanguage}
-                options={languageOptions}
-                invalid={props.screenLanguageError}
-                onChange={value => props.onScreenLanguageChange(value || null)}
-              />
-            )}
-            {product && productName && (
-              <RemovableFilterChip
-                label={productName}
-                removeLabel={`${productName} 서비스 필터 해제`}
-                onRemove={props.onProductClear}
-              />
-            )}
-            {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
-          </FilterRow>
+          {showsFilterRow && (
+            <FilterRow>
+              {platformOptions.length > 0 && (
+                <SegmentedFilter
+                  label="플랫폼"
+                  value={platform}
+                  options={platformOptions}
+                  onChange={props.onPlatformChange}
+                />
+              )}
+              {screenTypeOptions.length > 0 && (
+                <SelectFilter
+                  id="screenshot-screen-type"
+                  label="화면 유형"
+                  value={screenType}
+                  options={screenTypeOptions}
+                  onChange={props.onScreenTypeChange}
+                />
+              )}
+              {elementOptions.length > 0 && (
+                <SelectFilter
+                  id="screenshot-element"
+                  label="UI 요소"
+                  value={element}
+                  options={elementOptions}
+                  onChange={props.onElementChange}
+                />
+              )}
+              {showsCapturePeriod && (
+                <SelectFilter
+                  id="screenshot-capture-period"
+                  label="촬영 시점"
+                  value={capturePeriod}
+                  options={capturePeriodOptions}
+                  onChange={value => props.onCapturePeriodChange(readCapturePeriod(value))}
+                />
+              )}
+              {languageOptions.length > 0 && (
+                <SelectFilter
+                  id="screenshot-language"
+                  label="화면 언어"
+                  value={screenLanguage}
+                  options={languageOptions}
+                  invalid={props.screenLanguageError}
+                  onChange={value => props.onScreenLanguageChange(value || null)}
+                />
+              )}
+              {product && productName && (
+                <RemovableFilterChip
+                  label={productName}
+                  removeLabel={`${productName} 서비스 필터 해제`}
+                  onRemove={props.onProductClear}
+                />
+              )}
+              {resetButton}
+            </FilterRow>
+          )}
         </form>
       }
       filterDescription={
