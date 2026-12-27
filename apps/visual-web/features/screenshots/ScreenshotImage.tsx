@@ -95,10 +95,13 @@ function ImageRequest({
         {...imageProps}
         alt={alt}
         fetchPriority={VISUAL_DETAIL_IMAGE_FETCH_PRIORITY}
-        // A shortcut for the zoom button below. The image takes focus only after a retry, when Enter opens it too.
+        // A shortcut for the zoom button below. Enter opens it too while the image holds focus.
         onClick={onZoom}
         onKeyDown={event => {
-          if (event.key === 'Enter') onZoom?.();
+          if (!onZoom || event.key !== 'Enter') return;
+          // Focus moves into the dialog while the key is still down, and the same press would activate its first button.
+          event.preventDefault();
+          onZoom();
         }}
         className={
           variant === 'detail'

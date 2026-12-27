@@ -99,9 +99,9 @@ it.each(['detail', 'step'] as const)('only enables %s zoom after a successful lo
   expect(zoom).toHaveBeenCalledOnce();
 
   const recovered = screen.getByRole('img', { name: '큰 화면' });
-  fireEvent.keyDown(recovered, { key: 'Tab' });
+  expect(fireEvent.keyDown(recovered, { key: 'Tab' })).toBe(true);
   expect(zoom).toHaveBeenCalledOnce();
-  fireEvent.keyDown(recovered, { key: 'Enter' });
+  expect(fireEvent.keyDown(recovered, { key: 'Enter' })).toBe(false);
   expect(zoom).toHaveBeenCalledTimes(2);
 });
 
