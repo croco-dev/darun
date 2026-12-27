@@ -41,7 +41,7 @@ export function ProductDetailHeaderActions({ slug }: SlugProps) {
             type="button"
             disabled={!state}
             onClick={() => replaceParams(search => search.set('edit', 'description'))}
-            variant="text"
+            variant="contained"
             color="secondary"
             size="sm"
           >

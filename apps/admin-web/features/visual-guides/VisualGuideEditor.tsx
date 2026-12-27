@@ -418,7 +418,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                 <AdminEmptyState
                   size="sm"
                   title="선택한 화면이 없습니다."
-                  description="오른쪽 공개 화면 찾기에서 화면을 검색해 추가해 보세요."
+                  description="화면 검색어로 공개 화면을 찾아 추가해 주세요."
                 />
               )}
               {items.length > 0 && (
