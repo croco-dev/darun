@@ -66,13 +66,19 @@ const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof impo
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
 
 function serve(rootValue: Record<string, unknown>) {
-  // Work examples are empty unless a test says otherwise.
-  const value = { publicWorkExamples: [], ...rootValue };
+  // Work examples and the free export list are empty unless a test says otherwise.
+  const value = { publicWorkExamples: [], productsWithFreeExport: { products: [], nextAfter: null }, ...rootValue };
   getClient.mockReturnValue(
     new ApolloClient({ cache: new InMemoryCache(), link: new SchemaLink({ schema, validate: true, rootValue: value }) })
   );
 }
 
+const criterion = [
+  { id: 'history', labelKo: '버전 기록', labelEn: 'Version history', definitionKo: '이전 상태', definitionEn: 'Older' },
+];
+const freeExportProduct = [
+  { id: '1', name: 'Paper', slug: 'paper', sourceUrl: 'https://example.com', checkedOn: '2026-12-01' },
+];
 const link = (id: string) => ({ id, productName: 'Paper', title: '', url: 'https://example.com/docs' });
 
 function renderClient(node: ReactNode, locale: 'ko' | 'en' = 'ko') {
@@ -104,6 +110,60 @@ describe('home entry points', () => {
     expect(html).toContain('href="/actions?role=download"');
     expect(html).not.toContain('/feature-discovery');
     expect(html).not.toContain('role=documentation');
+  });
+
+  it.each([
+    { criteria: 0, freeExports: 0, shown: false },
+    { criteria: 0, freeExports: 1, shown: true },
+    { criteria: 1, freeExports: 0, shown: true },
+    { criteria: 1, freeExports: 1, shown: true },
+  ])(
+    'links to feature discovery ($shown) with $criteria public criteria and $freeExports free export services',
+    async ({ criteria, freeExports, shown }) => {
+      serve({
+        publicFeatureCriteria: criterion.slice(0, criteria),
+        productActionLinks: () => ({ links: [], nextAfter: null }),
+        productsWithFreeExport: { products: freeExportProduct.slice(0, freeExports), nextAfter: null },
+      });
+
+      const html = renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }));
+
+      expect(html.includes('href="/feature-discovery"')).toBe(shown);
+      expect(captureException).not.toHaveBeenCalled();
+    }
+  );
+
+  it('opens the free export list from the home link when no criterion is public', async () => {
+    serve({
+      publicFeatureCriteria: [],
+      productActionLinks: () => ({ links: [], nextAfter: null }),
+      productsWithFreeExport: { products: freeExportProduct, nextAfter: null },
+    });
+
+    expect(renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }))).toContain('href="/feature-discovery"');
+    const destination = renderToStaticMarkup(
+      await FeatureDiscoveryPage({ params: Promise.resolve({ locale: 'ko' }), searchParams: Promise.resolve({}) })
+    );
+    expect(destination).toMatch(/<h2[^>]*>무료 플랜에서 내보내기 가능<\/h2>/);
+    expect(destination).toContain('href="/products/paper"');
+  });
+
+  it('keeps the feature discovery link, and only that one, when just the free export list cannot be read', async () => {
+    const empty = { publicFeatureCriteria: [], productActionLinks: () => ({ links: [], nextAfter: null }) };
+    serve({
+      ...empty,
+      productsWithFreeExport: () => {
+        throw new Error('free export unavailable');
+      },
+    });
+    const html = renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }));
+    expect(html).toContain('href="/feature-discovery"');
+    expect(html).not.toContain('/actions');
+    expect(html).not.toContain('/work-examples');
+    expect(captureException).toHaveBeenCalledOnce();
+
+    serve(empty);
+    expect(renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }))).not.toContain('/feature-discovery');
   });
 
   it('links to work examples only while one is public', async () => {
@@ -244,10 +304,11 @@ describe('home public reads', () => {
 
     expect(Object.fromEntries(cachedReads)).toEqual({
       'home-discovery-destinations': { revalidate: 600 },
+      'home-has-free-export': { revalidate: 600 },
       'home-published-magazines': { revalidate: 600 },
     });
-    // One discovery read per locale and one magazine read shared by both locales.
-    expect(getClient).toHaveBeenCalledTimes(3);
+    // One discovery read per locale, and one free export read and one magazine read shared by both locales.
+    expect(getClient).toHaveBeenCalledTimes(4);
     expect(getClient).toHaveBeenCalledWith({ static: true });
   });
 

@@ -733,6 +733,10 @@ createServer((request, response) => {
       );
       return;
     }
+    if (operationName === 'FreeExportOnDiscovery') {
+      response.end(JSON.stringify({ data: { productsWithFreeExport: { products: [], nextAfter: null } } }));
+      return;
+    }
     if (operationName === 'PublishedMagazinesForMagazineIndex') {
       response.end(
         JSON.stringify({

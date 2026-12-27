@@ -8,6 +8,7 @@ import { Link } from '../../i18n/navigation';
 import { linkButtonClassName } from '../../lib/linkButtonClassName';
 import { magazineArticlePath, normalizeLocale, publicPath } from '../../lib/seo/url';
 import { getClient } from '../getServerClient';
+import { freeExportQuery } from './feature-discovery/query';
 import { GoalNavigation, homeGoals, type GoalSlug } from './goals/GoalNavigation';
 import { publishedMagazinesQuery } from './magazines/query';
 import { homeDiscoveryDestinations } from './query';
@@ -54,6 +55,13 @@ const readDiscoveryDestinations = cacheHomePublicRead('home-discovery-destinatio
           ? ('contribution-guide' as const)
           : null,
   };
+});
+
+// Read apart from the counts above, so a failure here never discards them.
+const readHasFreeExport = cacheHomePublicRead('home-has-free-export', async () => {
+  const { data } = await getClient({ static: true }).query({ query: freeExportQuery, fetchPolicy: 'no-cache' });
+  if (!data) throw new Error('Missing home free export list');
+  return data.productsWithFreeExport.products.length > 0;
 });
 
 const readHomeMagazines = cacheHomePublicRead('home-published-magazines', async () => {
@@ -143,7 +151,8 @@ export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
     getTranslations({ locale, namespace: 'FileFormats' }),
     getTranslations({ locale, namespace: 'home.category' }),
   ]);
-  const showFeatures = destinations?.hasFeatures ?? true;
+  // Without a public criterion, the feature discovery page opens on the free export list.
+  const showFeatures = !destinations || destinations.hasFeatures || (await readHasFreeExport().catch(() => true));
   const shownActionRoles = destinations?.actionRoles ?? actionRoles;
   const workExampleType = destinations ? destinations.workExampleType : 'roadmap';
 
