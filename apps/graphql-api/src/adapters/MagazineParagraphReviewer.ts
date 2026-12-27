@@ -162,23 +162,29 @@ export class MagazineParagraphReviewer {
       result.suggestions.length > 3
     )
       invalidResponse();
-    const reviewed = new Set<number>();
-    return (result.suggestions as unknown[]).flatMap(suggestion => {
+    const answers = result.suggestions as unknown[];
+    const reviewed = answers.flatMap(answer =>
+      answer && typeof answer === 'object' && 'paragraph' in answer ? [answer.paragraph] : []
+    );
+    if (new Set(reviewed).size !== reviewed.length) invalidResponse();
+    let hasMismatch = false;
+    const suggestions = answers.flatMap(suggestion => {
       if (
         !suggestion ||
         typeof suggestion !== 'object' ||
         !('paragraph' in suggestion) ||
         typeof suggestion.paragraph !== 'number' ||
         !Number.isInteger(suggestion.paragraph) ||
-        reviewed.has(suggestion.paragraph) ||
         !('rationale' in suggestion) ||
         typeof suggestion.rationale !== 'string' ||
         !suggestion.rationale.trim() ||
         suggestion.rationale.length > 1000 ||
         !('replacements' in suggestion) ||
         !Array.isArray(suggestion.replacements)
-      )
-        invalidResponse();
+      ) {
+        hasMismatch = true;
+        return [];
+      }
       const paragraph = paragraphs[suggestion.paragraph];
       const replacements: unknown[] = suggestion.replacements;
       if (
@@ -191,13 +197,17 @@ export class MagazineParagraphReviewer {
             !text.includes('\0') &&
             (!paragraph.slots[index]!.linked || !!text.trim())
         )
-      )
-        invalidResponse();
+      ) {
+        hasMismatch = true;
+        return [];
+      }
       const proposed = paragraph.parts
         .map(part => (typeof part === 'string' ? part : replacements[part.slot]))
         .join('');
-      if (!proposed.trim()) invalidResponse();
-      reviewed.add(suggestion.paragraph);
+      if (!proposed.trim()) {
+        hasMismatch = true;
+        return [];
+      }
       if (proposed === paragraph.original) return [];
       let offset = paragraph.start;
       let replacementHtml = '';
@@ -217,5 +227,7 @@ export class MagazineParagraphReviewer {
         proposed,
       };
     });
+    if (hasMismatch && !suggestions.length) invalidResponse();
+    return suggestions;
   }
 }

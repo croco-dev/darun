@@ -68,7 +68,16 @@ export function ProductVisibilityControl({
     variables: { slug },
     fetchPolicy: 'network-only',
   });
-  const [save, { loading }] = useMutation(SetAdminProductVisibilityDocument);
+  const [save, { loading }] = useMutation(SetAdminProductVisibilityDocument, {
+    update: (cache, { data: result }) => {
+      if (!result) return;
+      cache.writeQuery({
+        query: AdminProductVisibilityDocument,
+        variables: { slug },
+        data: { adminProductVisibility: result.setAdminProductVisibility },
+      });
+    },
+  });
   const [draft, setDraft] = useState<SetAdminProductVisibilityInput | null>(null);
   const refreshRequest = useRef<symbol | null>(null);
   const [error, setError] = useState('');

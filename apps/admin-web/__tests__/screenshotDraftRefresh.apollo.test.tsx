@@ -985,6 +985,23 @@ it.each([false, true])(
   }
 );
 
+it('화면 언어를 이름으로 고쳐 저장하고, 나라 코드를 적으면 저장 전에 알린다', async () => {
+  const { queries, writes } = mountSection(['A']);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
+  const code = screen.getByLabelText<HTMLInputElement>('화면 언어 선택');
+  fireEvent.change(code, { target: { value: 'kr' } });
+  expect(screen.getByText(/한국어 필터에 나오지 않습니다/)).toBeTruthy();
+  expect(code.value).toBe('kr');
+  expect(screen.getByRole('button', { name: /^저장$/ })).toHaveProperty('disabled', false);
+
+  fireEvent.change(screen.getByRole('combobox', { name: '화면 언어 이름' }), { target: { value: 'ko' } });
+  expect(screen.queryByText(/한국어 필터에 나오지 않습니다/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
+  await finishQuery(queries);
+  expect(writes).toEqual([expect.objectContaining({ id: 'A', screenLocale: 'ko' })]);
+});
+
 it.each(['new image', 'previous image'])(
   'refreshes capture values after a flow query writes the %s URL',
   async timing => {

@@ -637,6 +637,72 @@ describe('useGenerateProductDescriptionButton', () => {
     });
   });
 
+  describe('a failed job', () => {
+    const exhausted =
+      '여러 번 시도했지만 제한 시간 안에 소개를 만들지 못했습니다. 다시 생성할 수 있습니다. 계속 실패하면 「생성 근거 선택」에서 근거를 줄여 주세요.';
+    const unknown = 'AI 소개 생성에 실패했습니다. LLM 작업 목록에서 원인을 확인해 주세요.';
+    const answer = (status: string, error: string) => ({
+      data: {
+        tempProductBySlug: { id: 'prod-1' },
+        productDescriptionJob: {
+          id: 'job-1',
+          productId: 'prod-1',
+          status,
+          error,
+          message: 'AI 소개 생성에 실패했습니다.',
+          candidateHtml: null,
+        },
+      },
+    });
+
+    it('explains exhausted retries while the screen is waiting', async () => {
+      vi.useFakeTimers();
+      generateMutateFn.mockResolvedValueOnce({
+        data: {
+          generateProductDescription: {
+            product: { id: 'prod-1' },
+            job: { id: 'job-1', productId: 'prod-1', status: 'pending' },
+          },
+        },
+      });
+      lazyQueryFn.mockResolvedValue(answer('failed', 'RETRY_EXHAUSTED'));
+      const { result } = renderHook(() => useGenerateProductDescriptionButton(defaultSlug));
+      await act(async () => {
+        const generating = result.current.handleGenerate();
+        await vi.advanceTimersByTimeAsync(2_000);
+        await generating;
+      });
+      vi.useRealTimers();
+      expect(notifications.show).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '생성 실패', message: exhausted })
+      );
+    });
+
+    it.each([
+      ['failed', 'RETRY_EXHAUSTED', exhausted],
+      ['failed', 'UNLISTED_CODE', unknown],
+      [
+        'superseded',
+        'stale: 제품 정보가 생성 도중 변경되었습니다.',
+        '제품 정보 변경으로 후보가 폐기되었습니다. 다시 생성해 주세요.',
+      ],
+    ])('explains a %s job (%s) opened by its address or its ID', async (status, error, message) => {
+      lazyQueryFn.mockResolvedValue(answer(status, error));
+      const notice = expect.objectContaining({ title: '후보 다시 열기 실패', message });
+
+      const address = renderHook(() => useGenerateProductDescriptionButton(defaultSlug, 'job-1'));
+      await act(async () => {});
+      expect(notifications.show).toHaveBeenCalledExactlyOnceWith(notice);
+      address.unmount();
+      vi.mocked(notifications.show).mockClear();
+
+      const { result } = renderHook(() => useGenerateProductDescriptionButton(defaultSlug));
+      act(() => result.current.setJobIdInput('job-1'));
+      await act(() => result.current.handleReopenJob());
+      expect(notifications.show).toHaveBeenCalledExactlyOnceWith(notice);
+    });
+  });
+
   describe('the finished candidate in the address', () => {
     const openCandidate = async () => {
       lazyQueryFn.mockResolvedValue({

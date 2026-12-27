@@ -262,7 +262,12 @@ async function finishGenerationAtOwnAddress(fixture: Fixture, ending: 'completed
       expectCandidate('B');
       await closePreview();
     } else {
-      expect(notices()).toContainEqual(expect.objectContaining({ title: '생성 실패', message: '합성 생성 실패' }));
+      expect(notices()).toContainEqual(
+        expect.objectContaining({
+          title: '생성 실패',
+          message: 'AI 소개 생성에 실패했습니다. LLM 작업 목록에서 원인을 확인해 주세요.',
+        })
+      );
     }
   }
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -429,7 +434,12 @@ describe('candidate reopen authority through the shared component and real Apoll
         expect(screen.getByRole('heading', { name: 'B 저장된 소개' })).toBeTruthy();
         await closePreview();
       } else {
-        expect(notices()).toContainEqual(expect.objectContaining({ title: '생성 실패', message: '합성 생성 실패' }));
+        expect(notices()).toContainEqual(
+          expect.objectContaining({
+            title: '생성 실패',
+            message: 'AI 소개 생성에 실패했습니다. LLM 작업 목록에서 원인을 확인해 주세요.',
+          })
+        );
         expect(screen.queryByRole('dialog')).toBeNull();
       }
       expect(input().value).toBe('B');
