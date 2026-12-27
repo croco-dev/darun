@@ -1,5 +1,5 @@
 import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
-import { MagazineArticleGrid } from '@darun/magazines-shell';
+import { formatMagazineDate, MagazineArticleGrid } from '@darun/magazines-shell';
 import {
   Breadcrumb,
   Button,
@@ -7,7 +7,6 @@ import {
   ContentArea,
   EmptyState,
   focusRingClassName,
-  formatCalendarDate,
   PageHeading,
   pageFrameClassName,
 } from '@darun/ui';
@@ -232,7 +231,7 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
                   {node.title}
                 </NextLink>
                 <p className="text-sm text-muted-foreground">
-                  <time dateTime={node.changedAt ?? undefined}>{formatCalendarDate(node.changedAt, '', locale)}</time> ·{' '}
+                  <time dateTime={node.changedAt ?? undefined}>{formatMagazineDate(node.changedAt, locale)}</time> ·{' '}
                   {node.changeReason}
                 </p>
               </li>

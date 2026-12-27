@@ -82,7 +82,7 @@ describe('public magazine index', () => {
     expect(html).toContain('href="/magazines"');
   });
 
-  it('변경 목록은 최초 발행일과 별도로 변경일과 이유, 원문 주소를 보여 준다', async () => {
+  it('변경 목록은 최초 발행일과 별도로 한국 시각의 변경일과 이유, 원문 주소를 보여 준다', async () => {
     mockPublishedList(args => {
       expect(args).toMatchObject({ changedOnly: true });
       return [
@@ -99,7 +99,7 @@ describe('public magazine index', () => {
     });
     const html = renderToStaticMarkup(await Page({ ...props('ko'), searchParams: Promise.resolve({ changed: '1' }) }));
     expect(html).toContain('가격 변경');
-    expect(html).toContain('2026. 10. 11.');
+    expect(html).toContain('<time dateTime="2026-10-11T15:20:00Z">2026. 10. 12.</time>');
     expect(html).toContain('href="/ko/magazines/guide"');
   });
   it.each([
