@@ -2,13 +2,23 @@
 
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { ToastProvider } from '@darun/ui';
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductRow } from '../components/ProductRowList';
 import { RecentlyVotedProductList } from '../components/RecentlyVotedProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// Every page of the site renders inside the toast provider, which the short compare button reports to.
+const createPageRoot = (element: HTMLElement): Root => {
+  const pageRoot = createRoot(element);
+  return {
+    render: node => pageRoot.render(<ToastProvider closeAriaLabel="알림 닫기">{node}</ToastProvider>),
+    unmount: () => pageRoot.unmount(),
+  };
+};
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -48,7 +58,7 @@ it('sends readers to the overall ranking when no service was recommended this we
   });
   const container = document.createElement('div');
   document.body.appendChild(container);
-  const root = createRoot(container);
+  const root = createPageRoot(container);
 
   await act(async () => {
     root.render(
@@ -96,7 +106,7 @@ it('draws the last-7-days ranking with the same ranked row as the overall rankin
     ),
   });
   const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
+  const root = createPageRoot(container);
 
   await act(async () => {
     root.render(

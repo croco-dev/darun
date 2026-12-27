@@ -2,6 +2,7 @@
 
 import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { ToastProvider } from '@darun/ui';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,15 @@ import { RankedProductList } from '../components/RankedProductList/RankedProduct
 import { useRankedProductList } from '../components/RankedProductList/useRankedProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// Every page of the site renders inside the toast provider, which the short compare button reports to.
+const createPageRoot = (element: HTMLElement): Root => {
+  const pageRoot = createRoot(element);
+  return {
+    render: node => pageRoot.render(<ToastProvider closeAriaLabel="알림 닫기">{node}</ToastProvider>),
+    unmount: () => pageRoot.unmount(),
+  };
+};
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => {
@@ -83,7 +93,7 @@ describe('RankedProductList', () => {
   beforeEach(() => {
     container = document.createElement('div');
     document.body.appendChild(container);
-    root = createRoot(container);
+    root = createPageRoot(container);
     vi.mocked(useRankedProductList).mockReturnValue({
       products: mockProducts,
       locale: 'ko',

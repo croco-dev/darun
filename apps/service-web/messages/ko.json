@@ -34,7 +34,15 @@
       "title": "다른 - 서비스 비교를 한 곳에서",
       "description": "서비스의 특징과 대안을 한곳에서 찾고 비교합니다. 다양한 소프트웨어, 웹사이트, 애플리케이션을 검색하고 정보를 확인해보세요.",
       "siteName": "다른(darun)",
-      "keywords": ["비교", "대안", "비슷한", "장단점", "다른 사이트", "다른 서비스", "다른 앱"],
+      "keywords": [
+        "비교",
+        "대안",
+        "비슷한",
+        "장단점",
+        "다른 사이트",
+        "다른 서비스",
+        "다른 앱"
+      ],
       "ogImageAlt": "다른 팀이 손수 비교한 서비스들을 찾고, 쓰고, 평가합니다",
       "webSiteName": "다른(darun)"
     },
@@ -227,6 +235,13 @@
         "retry": "다시 시도",
         "categoriesMore": "전체 보기"
       }
+    },
+    "suggestions": {
+      "label": "검색 제안",
+      "searching": "검색 중…",
+      "category": "카테고리",
+      "compare": "{first} vs {second} 비교",
+      "alternatives": "{name} 대안 보기"
     }
   },
   "ProductDetail": {
@@ -295,7 +310,9 @@
       "compareWith": "나란히 비교",
       "compareWithLabel": "나란히 비교: {name}",
       "addNamed": "{name} 비교에 담기",
-      "addedNamed": "{name} 비교에 담음, 누르면 뺍니다"
+      "addedNamed": "{name} 비교에 담음, 누르면 뺍니다",
+      "compactAdd": "비교",
+      "compactAdded": "담음"
     },
     "compareTray": {
       "label": "비교할 서비스",

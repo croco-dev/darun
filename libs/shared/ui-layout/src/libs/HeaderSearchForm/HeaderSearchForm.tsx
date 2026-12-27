@@ -3,7 +3,8 @@
 import { focusRingClassName, Search, X } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
-import { ChangeEvent, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { SearchInput } from '../SearchInput';
 import { useHeaderSearchForm } from './useHeaderSearchForm';
 
 const subscribePlatform = () => () => {};
@@ -44,15 +45,15 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
         className="pointer-events-none absolute left-3.5 text-muted-foreground transition-colors duration-200 group-focus-within:text-foreground"
         aria-hidden="true"
       />
-      <input
+      <SearchInput
         aria-label={t('searchAriaLabel')}
         type="search"
         enterKeyHint="search"
         placeholder={t('searchPlaceholder')}
-        ref={inputRef}
+        inputRef={inputRef}
         className="w-full min-w-0 self-stretch appearance-none rounded-xl border-none bg-transparent pr-3 pl-10 text-base tracking-tight text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-none sm:text-sm md:text-base [&::-webkit-search-cancel-button]:hidden"
         value={query}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
+        onValueChange={setQuery}
       />
       {query ? (
         <button

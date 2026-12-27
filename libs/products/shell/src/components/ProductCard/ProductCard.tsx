@@ -1,11 +1,13 @@
 'use client';
 
+import type { ProductAttributionSource } from '@darun/analytics-client';
 import { Chip, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale } from 'next-intl';
 import type { MouseEventHandler, ReactNode } from 'react';
 import { ProductItem, RankBadge } from '../../uis';
 import { getLocalizedTag } from '../../utils/localization';
+import { CompareButton } from '../CompareButton';
 import { ProductVoteCount } from '../ProductVoteCount';
 
 type ProductFragment = {
@@ -39,6 +41,8 @@ type ProductCardProps = {
     | 'company'
     | 'magazine';
   layoutId?: string;
+  /** Lists people choose from offer the comparison here; it takes the corner a ranked card uses for its rank. */
+  compareSource?: ProductAttributionSource;
   children?: ReactNode;
   onClick?: () => void;
   onAuxClick?: MouseEventHandler<HTMLAnchorElement>;
@@ -62,6 +66,7 @@ export const ProductCard = ({
   onClick,
   onAuxClick,
   children,
+  compareSource,
   showCategory = true,
 }: ProductCardProps) => {
   const locale = useLocale();
@@ -75,6 +80,15 @@ export const ProductCard = ({
         <div className="absolute right-4 top-4 sm:right-5 sm:top-5">
           <RankBadge rank={rank} size="sm" />
         </div>
+      )}
+      {compareSource && (
+        <CompareButton
+          slug={product.slug}
+          name={product.name}
+          source={compareSource}
+          compact
+          className="absolute right-3 top-3 z-10 sm:right-4 sm:top-4"
+        />
       )}
       <Link
         href={href}

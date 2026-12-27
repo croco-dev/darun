@@ -1,11 +1,13 @@
 'use client';
 
+import type { ProductAttributionSource } from '@darun/analytics-client';
 import { Chip, LogoImage, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { RankBadge } from '../../uis';
 import { getLocalizedTag } from '../../utils/localization';
+import { CompareButton } from '../CompareButton';
 
 const listClassName =
   'flex w-full flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-background';
@@ -42,6 +44,7 @@ export function ProductRow({
   href,
   rank,
   trailing,
+  compareSource,
   nameAs: Name = 'h2',
   onClick,
   itemRef,
@@ -51,6 +54,7 @@ export function ProductRow({
   rank?: number;
   /** Read-only value at the end of the row, such as the vote count or the date it was added. */
   trailing?: ReactNode;
+  compareSource?: ProductAttributionSource;
   nameAs?: 'h2' | 'h3';
   onClick?: () => void;
   itemRef?: (item: HTMLLIElement | null) => void;
@@ -96,6 +100,15 @@ export function ProductRow({
         </Chip>
       )}
       {trailing && <div className="relative z-10 flex min-w-12 shrink-0 justify-end sm:min-w-16">{trailing}</div>}
+      {compareSource && (
+        <CompareButton
+          slug={product.slug}
+          name={product.name}
+          source={compareSource}
+          compact
+          className="relative z-10 shrink-0"
+        />
+      )}
     </li>
   );
 }

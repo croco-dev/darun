@@ -15,9 +15,11 @@ import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { Component, memo, Suspense, useDeferredValue, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ALL_CATEGORIES } from '../allCategories';
 import { CategoriesMoreLink } from '../CategoriesMoreLink';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
+import { SearchIntentLink, useSearchIntentSuggestion } from '../SearchSuggestions';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
 import { OfficialUrlSearch, officialUrlFromQuery } from './OfficialUrlSearch';
 import {
@@ -83,15 +85,17 @@ type EmptyProductSearchState = 'loading' | 'hidden' | 'no-matches';
 function SearchProductMatches({ query, locale }: { query: string; locale: string }) {
   const t = useTranslations('Search');
   const { data, loading, error, refetch } = useSearchDiscontinuationNotices(query.trim());
+  const intent = useSearchIntentSuggestion(query);
   const notices = !loading && !error ? data?.searchProductDiscontinuationNotices : undefined;
   // The notices often load while the results are still hydrating. An urgent prop change would make React drop the
   // server-rendered results and show the skeleton, so the results receive it as a deferred one.
   const emptyState = useDeferredValue<EmptyProductSearchState>(
-    loading ? 'loading' : notices?.length ? 'hidden' : 'no-matches'
+    notices?.length || intent.suggestion ? 'hidden' : loading || intent.loading ? 'loading' : 'no-matches'
   );
 
   return (
     <div className="flex flex-col gap-6">
+      {intent.suggestion && <SearchIntentLink suggestion={intent.suggestion} />}
       {!!notices?.length && (
         <section
           aria-labelledby="search-discontinuation-notices"
@@ -220,6 +224,7 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
             product={product}
             href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=search`}
             source="search"
+            compareSource="search"
           >
             {product.match && (
               <p className="mt-3 text-xs leading-relaxed break-words text-muted-foreground">
@@ -251,13 +256,11 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
   );
 }
 
-const ALL_CATEGORIES = 50;
 const SHOWN_CATEGORIES = 8;
 const HANGUL = /\p{Script=Hangul}/u;
 
 function useAllCategories(locale: string) {
   return useQuery(CompactCategoriesForSearchProductListDocument, {
-    // The whole short list is read so a query that names a category can lead to it.
     variables: { first: ALL_CATEGORIES, locale },
   });
 }

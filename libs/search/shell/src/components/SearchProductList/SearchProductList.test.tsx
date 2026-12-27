@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
-import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client';
+import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider, useQuery } from '@apollo/client/react';
 import { initPostHog, ProductDetailViewTracker } from '@darun/analytics-client';
 import {
   CompactCategoriesForSearchProductListDocument,
   CompactTrendingPreviewForSearchProductListDocument,
 } from '@darun/provider-graphql';
+import { ToastProvider } from '@darun/ui';
 import { mockedMethods } from '@darun/utils-vitest-config/testing';
 import posthog from 'posthog-js';
 import React, { act } from 'react';
@@ -16,6 +17,15 @@ import { SearchProductList } from './SearchProductList';
 import { useSearchProductList } from './useSearchProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// Every page of the site renders inside the toast provider, which the short compare button reports to.
+const createPageRoot = (element: HTMLElement): Root => {
+  const pageRoot = createRoot(element);
+  return {
+    render: node => pageRoot.render(<ToastProvider closeAriaLabel="알림 닫기">{node}</ToastProvider>),
+    unmount: () => pageRoot.unmount(),
+  };
+};
 
 const { countState, navigation } = vi.hoisted(() => ({
   countState: { value: 10 as number | null },
@@ -116,7 +126,7 @@ describe('SearchProductList', () => {
     client = new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() });
     container = document.createElement('div');
     document.body.appendChild(container);
-    root = createRoot(container);
+    root = createPageRoot(container);
     localStorage?.clear();
     mockPush.mockClear();
     mockNavigate.mockClear();
@@ -208,6 +218,42 @@ describe('SearchProductList', () => {
     renderResults('협업툴');
     expect(categoryLink()).toBeNull();
     expect(container.querySelector('[data-source="search"]')).not.toBeNull();
+  });
+
+  it('leads an "A vs B" query without results to the comparison instead of saying nothing matched', async () => {
+    const services: Record<string, unknown[]> = {
+      notion: [{ __typename: 'Product', id: 'n', name: 'Notion (노션)', slug: 'notion', logoUrl: '' }],
+      craft: [{ __typename: 'Product', id: 'c', name: 'Craft', slug: 'craft', logoUrl: '' }],
+    };
+    client.setLink(
+      new ApolloLink(
+        ({ variables }) =>
+          new Observable(observer => {
+            observer.next({ data: { searchProducts: services[variables.query] ?? [] } });
+            observer.complete();
+          })
+      )
+    );
+    vi.mocked(useSearchProductList).mockReturnValue([]);
+    renderResults('notion vs craft');
+    expect(container.textContent).not.toContain('검색 결과가 없습니다');
+    await vi.waitFor(() => expect(container.querySelector('a[href="/ko/compare/notion/craft"]')).not.toBeNull());
+    expect(container.textContent).not.toContain('검색 결과가 없습니다');
+  });
+
+  it('says nothing matched when an "A vs B" query names an unknown service', async () => {
+    client.setLink(
+      new ApolloLink(
+        () =>
+          new Observable(observer => {
+            observer.next({ data: { searchProducts: [] } });
+            observer.complete();
+          })
+      )
+    );
+    vi.mocked(useSearchProductList).mockReturnValue([]);
+    renderResults('notion vs zzz');
+    await vi.waitFor(() => expect(container.textContent).toContain('검색 결과가 없습니다'));
   });
 
   it('offers the screenshot view only when a result has a screenshot to show', () => {

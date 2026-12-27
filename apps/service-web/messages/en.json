@@ -235,6 +235,13 @@
         "retry": "Try again",
         "categoriesMore": "View all"
       }
+    },
+    "suggestions": {
+      "label": "Search suggestions",
+      "searching": "Searching…",
+      "category": "Category",
+      "compare": "Compare {first} vs {second}",
+      "alternatives": "Alternatives to {name}"
     }
   },
   "ProductDetail": {
@@ -303,7 +310,9 @@
       "compareWith": "Compare side by side",
       "compareWithLabel": "Compare side by side: {name}",
       "addNamed": "Add to compare: {name}",
-      "addedNamed": "Added to compare: {name}, press to remove"
+      "addedNamed": "Added to compare: {name}, press to remove",
+      "compactAdd": "Compare",
+      "compactAdded": "Added"
     },
     "compareTray": {
       "label": "Comparison selection",
