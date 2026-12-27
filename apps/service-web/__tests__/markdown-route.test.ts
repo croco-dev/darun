@@ -68,6 +68,14 @@ const magazineSlugs = [
   ['review.md', 'review%2Emd'],
 ] as const;
 
+const llmsText = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
+const publicCategories = Array.from({ length: 17 }, (_, index) => ({
+  id: `category-${index}`,
+  slug: `category-${index}`,
+  labelKo: `분류 ${index}`,
+  labelEn: `Category ${index}`,
+}));
+
 let failRelations = false;
 let companyName = 'Alpha Labs';
 const fieldReads: string[] = [];
@@ -238,6 +246,15 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
           schema,
           validate: true,
           rootValue: {
+            publicProductCategories: publicCategories,
+            categories: ({ first }: { first: number }) =>
+              [{ ...publicCategories[0], id: 'unused', slug: 'unused' }, ...publicCategories].slice(0, first),
+            categoryBySlug: ({ slug }: { slug: string }) => publicCategories.find(category => category.slug === slug),
+            productsByCategory: {
+              edges: [{ node: product('alpha') }],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+            rankedProducts: () => [{ ...product('alpha'), voteCount: 3 }],
             recentlyVotedProducts: () => {
               if (rankingState === 'error') throw new Error('fixture ranking query failure');
               return {
@@ -794,6 +811,62 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     }
     expect(rendered).toContain(`<a href="${SUBMIT_FORM_URL}">${escapeHtml(About.contact.link)}</a>`);
     expect(rendered).not.toMatch(/[{}]|&lt;/);
+  });
+
+  it.each(['ko', 'en'])('%s 홈 문서는 카테고리 화면에 나오는 카테고리를 모두 싣는다', async locale => {
+    const response = await GET(...request([locale], true));
+    expect(response.status).toBe(200);
+    const slugs = [...(await response.text()).matchAll(/\/categories\/([^)]+)\)/g)].map(([, slug]) => slug);
+    expect(slugs.toSorted()).toEqual(publicCategories.map(({ slug }) => slug).toSorted());
+  });
+
+  describe('llms.txt', () => {
+    const section = (heading: string) => llmsText.split(`## ${heading}\n`)[1]?.split('\n## ')[0] ?? '';
+    const addresses = (text: string) => text.match(/https:\/\/www\.darun\.io\/[^\s)`]+/g) ?? [];
+    const open = async (address: string, accept: string) => {
+      const request = new NextRequest(address, { headers: { Accept: accept } });
+      expect(unstable_doesMiddlewareMatch({ config, url: request.url })).toBe(true);
+      const rewrite = middleware(request)?.headers.get('x-middleware-rewrite');
+      if (!rewrite) return 'html';
+      const params = matchMarkdownRoute(new URL(rewrite).pathname);
+      if (!params || !Array.isArray(params.path)) throw new Error(`No Markdown route for ${rewrite}`);
+      return (await GET(request, { params: Promise.resolve({ path: params.path }) })).status;
+    };
+    const markdownAddresses = addresses(section('Markdown Documents'));
+    const htmlOnlyAddresses = addresses(section('HTML-Only Pages'));
+
+    it('Markdown으로 받을 수 있다고 적은 문서 종류는 두 언어 모두 .md 주소로 열린다', async () => {
+      expect(markdownAddresses).toHaveLength(10);
+      const examples = markdownAddresses.map(address =>
+        address
+          .replace('/products/{slug}', '/products/alpha')
+          .replace('/categories/{slug}', '/categories/category-0')
+          .replace('/compare/{slug1}/{slug2}', '/compare/alpha/beta')
+          .replace('/magazines/{slug}', '/magazines/design')
+      );
+      for (const example of [...examples, ...examples.map(address => address.replace('.io/ko', '.io/en'))]) {
+        expect(example).toMatch(/^[^{}]+\.md$/);
+        expect([example, await open(example, '*/*')]).toEqual([example, 200]);
+      }
+    });
+
+    it('HTML로만 있다고 적은 화면은 Markdown을 요청해도 HTML로 답하고 .md 주소가 없다', async () => {
+      for (const locale of ['ko', 'en']) {
+        expect(htmlOnlyAddresses).toContain(`https://www.darun.io/${locale}/categories`);
+        expect(htmlOnlyAddresses).toContain(`https://www.darun.io/${locale}/recent`);
+      }
+      for (const address of htmlOnlyAddresses) {
+        const example = address.replace(/\{[^}]+\}/g, 'notes');
+        expect([example, await open(example, 'text/markdown')]).toEqual([example, 'html']);
+        expect([example, await open(`${example}.md`, '*/*')]).toEqual([example, 404]);
+      }
+    });
+
+    it('순위 설명은 화면처럼 추천 수와 등록 시점을 함께 적는다', () => {
+      const rankings = llmsText.split('\n').filter(line => line.includes('/ranking)'));
+      expect(rankings).toHaveLength(2);
+      for (const line of rankings) expect(line).toContain('votes and publication recency');
+    });
   });
 
   it.each([

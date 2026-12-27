@@ -8,6 +8,7 @@ import {
   ProductDiscontinuationNoticeOnDetailDocument,
   RecentlyVotedProductsOnRankingDocument,
 } from '../../../../../../libs/__generated__/graphql';
+import { sortCategories } from '../../../../app/[locale]/categories/sortCategories';
 import { getClient } from '../../../../app/getServerClient';
 import { ABOUT_SECTION_IDS } from '../../../../lib/about';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
@@ -108,8 +109,8 @@ const COMPARE_PRODUCT_QUERY = graphql(`
 `);
 
 const CATEGORIES_QUERY = graphql(`
-  query CategoriesOnMarkdown($first: Int!, $locale: String!) {
-    categories(first: $first, locale: $locale) {
+  query CategoriesOnMarkdown {
+    publicProductCategories {
       id
       slug
       labelKo
@@ -319,17 +320,14 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
     // 1. Home route
     if (subPath.length === 0) {
       const [catResult, rankResult] = await Promise.all([
-        client.query({
-          query: CATEGORIES_QUERY,
-          variables: { first: 12, locale },
-        }),
+        client.query({ query: CATEGORIES_QUERY }),
         client.query({
           query: RANKED_PRODUCTS_QUERY,
           variables: { first: 10, locale },
         }),
       ]);
 
-      const categories = (catResult.data?.categories ?? []).map(c => ({
+      const categories = sortCategories(catResult.data?.publicProductCategories ?? [], locale).map(c => ({
         slug: c.slug,
         label: locale === 'ko' ? c.labelKo : c.labelEn,
       }));
