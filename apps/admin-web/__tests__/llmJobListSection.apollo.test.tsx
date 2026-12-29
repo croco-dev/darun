@@ -519,6 +519,42 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(screen.queryByText('일부 작업 목록을 조회하지 못했습니다.')).toBeNull();
   });
 
+  it('실패 이력을 더 읽는 동안에는 새로고침을 누를 수 없고, 끝난 뒤 누르면 새 실패와 펼친 이력을 함께 보여 준다', async () => {
+    const fixture = await firstTranslationPage();
+    await flush(() => fireEvent.click(screen.getByText('실패', { selector: 'button' })));
+    const rows = Array.from({ length: 101 }, (_, i) => translationRow(i, 'failed'));
+    const first = await fixture.take('GetTranslationJobsOnAdmin');
+    await flush(() => first.resolve({ translationJobs: rows.slice(0, 100) }));
+    const refreshButton = screen.getByText('새로고침').closest('button')!;
+    await waitFor(() => expect(refreshButton.disabled).toBe(false));
+
+    await flush(() => fireEvent.click(screen.getByText('더 보기 (최대 100건)').closest('button')!));
+    const next = await fixture.take('GetTranslationJobsOnAdmin');
+    expect(refreshButton.disabled).toBe(true);
+    await flush(() => next.resolve({ translationJobs: rows.slice(100) }));
+    await waitFor(() => expect(refreshButton.disabled).toBe(false));
+    const requestCount = fixture.log.length;
+
+    const updated = [translationRow(200, 'failed'), ...rows];
+    await flush(() => {
+      fireEvent.click(refreshButton);
+      fireEvent.click(refreshButton);
+      fireEvent.click(refreshButton);
+    });
+    const freshFirst = await fixture.take('GetTranslationJobsOnAdmin');
+    expect(freshFirst.variables).toEqual({ status: 'failed', first: 100 });
+    expect(refreshButton.disabled).toBe(true);
+    await flush(() => freshFirst.resolve({ translationJobs: updated.slice(0, 100) }));
+    const freshNext = await fixture.take('GetTranslationJobsOnAdmin');
+    await flush(() => freshNext.resolve({ translationJobs: updated.slice(100) }));
+
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(102));
+    const shown = [...document.querySelectorAll('tbody tr')];
+    expect(within(shown[0] as HTMLElement).getByTitle('translation-200')).toBeTruthy();
+    expect(within(shown.at(-1) as HTMLElement).getByTitle('translation-100')).toBeTruthy();
+    expect(fixture.log).toHaveLength(requestCount + 2);
+  });
+
   it('refreshes the pages opened while a translation retry was pending', async () => {
     const fixture = setup();
     const first = await fixture.take('GetTranslationJobsOnAdmin');

@@ -280,6 +280,7 @@ export function LlmJobListSection() {
   });
   const translationLoading = translation.loading;
   const descriptionLoading = description.loading;
+  const isReading = translationLoading || descriptionLoading;
 
   const [retryTranslation] = useMutation(RetryTranslationJobOnAdminDocument);
   const [retryDescription] = useMutation(RetryProductDescriptionJobOnAdminDocument);
@@ -561,11 +562,12 @@ export function LlmJobListSection() {
             color="secondary"
             size="sm"
             onClick={() => void refetchAll()}
+            disabled={isReading}
             className="inline-flex items-center gap-1.5 motion-reduce:transform-none"
           >
             <RefreshCw
               size={13}
-              className={`shrink-0 ${translationLoading || descriptionLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+              className={`shrink-0 ${isReading ? 'animate-spin motion-reduce:animate-none' : ''}`}
               aria-hidden="true"
             />
             <span className="whitespace-nowrap">새로고침</span>
@@ -579,7 +581,14 @@ export function LlmJobListSection() {
             title="일부 작업 목록을 조회하지 못했습니다."
             error={queryError}
             action={
-              <Button type="button" onClick={() => void refetchAll()} variant="contained" color="secondary" size="sm">
+              <Button
+                type="button"
+                onClick={() => void refetchAll()}
+                disabled={isReading}
+                variant="contained"
+                color="secondary"
+                size="sm"
+              >
                 <span className="whitespace-nowrap">다시 시도</span>
               </Button>
             }
@@ -814,7 +823,7 @@ export function LlmJobListSection() {
               color="secondary"
               size="sm"
               onClick={() => void loadMore()}
-              disabled={translationLoading || descriptionLoading}
+              disabled={isReading}
             >
               <span className="whitespace-nowrap">더 보기 ({nextCountLabel})</span>
             </Button>
