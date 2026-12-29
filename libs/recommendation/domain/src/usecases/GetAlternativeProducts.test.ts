@@ -51,7 +51,7 @@ describe('GetAlternativeProducts', () => {
     } satisfies AlternativeProductRepository;
     const productRepository = {
       findPublishedOneById: vi.fn().mockResolvedValue(createProduct('prod-1', ['cat-1'])),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
+      findPublishedSharingTags: vi.fn().mockResolvedValue([]),
       findPublishedByCategoryIdAndLimit: vi
         .fn()
         .mockResolvedValue([
@@ -130,7 +130,7 @@ describe('GetAlternativeProducts', () => {
     } satisfies AlternativeProductRepository;
     const productRepository = {
       findPublishedOneById: vi.fn().mockResolvedValue(createProduct('prod-1', ['cat-1'])),
-      findTopNSortByPublishedAtDesc: vi
+      findPublishedSharingTags: vi
         .fn()
         .mockResolvedValue([createProduct('tag-only'), createProduct('category-1', ['cat-1'])]),
       findPublishedByCategoryIdAndLimit: vi
@@ -216,7 +216,7 @@ describe('GetAlternativeProducts', () => {
     } satisfies AlternativeProductRepository;
     const productRepository = {
       findPublishedOneById: vi.fn().mockResolvedValue(createProduct('prod-1', ['cat-1'])),
-      findTopNSortByPublishedAtDesc: vi
+      findPublishedSharingTags: vi
         .fn()
         .mockResolvedValue([createProduct('auto-1'), createProduct('auto-2'), createProduct('auto-3')]),
       findPublishedByCategoryIdAndLimit: vi.fn().mockResolvedValue([]),
@@ -254,7 +254,7 @@ describe('GetAlternativeProducts', () => {
     } satisfies AlternativeProductRepository;
     const productRepository = {
       findPublishedOneById: vi.fn().mockResolvedValue(createProduct('prod-1', ['cat-1', 'cat-2'])),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
+      findPublishedSharingTags: vi.fn().mockResolvedValue([]),
       findPublishedByCategoryIdAndLimit: vi.fn().mockImplementation(async (categoryId: string) => {
         if (categoryId === 'cat-1') {
           return [createProduct('dup-1', ['cat-1']), createProduct('dup-2', ['cat-1'])];
@@ -293,7 +293,7 @@ describe('GetAlternativeProducts', () => {
     } satisfies AlternativeProductRepository;
     const productRepository = {
       findPublishedOneById: vi.fn().mockResolvedValue(createProduct('prod-1', ['cat-1'])),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
+      findPublishedSharingTags: vi.fn().mockResolvedValue([]),
       findPublishedByCategoryIdAndLimit: vi.fn().mockResolvedValue([]),
     };
     const tagRepository = {
@@ -327,7 +327,7 @@ describe('GetAlternativeProducts', () => {
     const ts = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
     const productRepository = {
       findPublishedOneById: vi.fn().mockResolvedValue(createProduct('prod-1', ['cat-1'])),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
+      findPublishedSharingTags: vi.fn().mockResolvedValue([]),
       findPublishedByCategoryIdAndLimit: vi
         .fn()
         .mockResolvedValue([

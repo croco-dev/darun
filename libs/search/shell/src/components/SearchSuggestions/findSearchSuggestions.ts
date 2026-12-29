@@ -6,7 +6,7 @@ import {
   SearchProductsOnSearchSuggestionsDocument,
   type SearchProductsOnSearchSuggestionsQuery,
 } from '@darun/provider-graphql';
-import { ALL_CATEGORIES } from '../allCategories';
+import { normalizeCategoryName } from '../normalizeCategoryName';
 import { parseSearchIntent, pickNamedProduct, type SearchIntent } from './searchIntent';
 
 gql`
@@ -92,12 +92,13 @@ export async function findIntentSuggestions(
 async function findCategories(client: Client, query: string, locale: string): Promise<SearchSuggestion[]> {
   const { data } = await client.query({
     query: CompactCategoriesForSearchProductListDocument,
-    variables: { first: ALL_CATEGORIES, locale },
     errorPolicy: 'none',
   });
-  const wanted = query.normalize('NFC').toLowerCase();
-  return (data?.categories ?? [])
-    .filter(category => [category.labelKo, category.labelEn].some(label => label.toLowerCase().includes(wanted)))
+  const wanted = normalizeCategoryName(query);
+  return (data?.publicProductCategories ?? [])
+    .filter(category =>
+      [category.labelKo, category.labelEn].some(label => normalizeCategoryName(label).includes(wanted))
+    )
     .slice(0, MAX_CATEGORIES)
     .map(category => ({
       kind: 'category',

@@ -1,6 +1,6 @@
 'use client';
 import { useNavigate, usePathname, useSearchParams } from '@darun/utils-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { routing } from '../../i18n/routing';
 import { normalizeSearchQuery } from '../../normalizeSearchQuery';
 
@@ -29,15 +29,15 @@ function resolveSearchPath(pathname: string | null): string {
   return `/${localePrefix}/search/product`;
 }
 
-// 검색 주소는 페이지 URL이나 영구 저장소에 남기지 않고 현재 탭의 다음 화면에만 전달한다.
-let pendingAddress: { id: string; url: string } | undefined;
+// 검색 주소는 페이지 URL이나 영구 저장소에 남기지 않고 현재 탭이 열려 있는 동안에만 기억한다.
+const officialSearchAddresses = new Map<string, string>();
+
+export function rememberOfficialSearchAddress(id: string, url: string) {
+  officialSearchAddresses.set(id, url.split('#', 1)[0]);
+}
 
 export function useOfficialSearchAddress(id: string) {
-  const address = pendingAddress?.id === id ? pendingAddress.url : '';
-  useEffect(() => {
-    if (pendingAddress?.id === id) pendingAddress = undefined;
-  }, [id]);
-  return address;
+  return officialSearchAddresses.get(id) ?? '';
 }
 
 export function useHeaderSearchForm() {
@@ -58,10 +58,9 @@ export function useHeaderSearchForm() {
     e.preventDefault();
     const normalizedQuery = query.trim();
 
-    pendingAddress = undefined;
     if (/^https?:\/\//i.test(normalizedQuery)) {
       const id = crypto.randomUUID();
-      pendingAddress = { id, url: normalizedQuery.split('#', 1)[0] };
+      rememberOfficialSearchAddress(id, normalizedQuery);
       setQuery('');
       navigate(`${searchPath}?official=${id}`);
       return;

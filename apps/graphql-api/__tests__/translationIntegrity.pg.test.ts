@@ -351,6 +351,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       locale: 'en',
       field: 'name',
       value,
+      sourceHash: computeSourceHash('이름', 'name'),
     });
     await db
       .insert(translations)
@@ -373,8 +374,62 @@ suite('Translation integrity in isolated PostgreSQL', () => {
 
     await db
       .insert(translationOverrides)
-      .values({ ...nameRow(corrected!, 'Hushed Path'), sourceHash: 'fixture', sourceRevision: 0n, revision: 1 });
+      .values({ ...nameRow(corrected!, 'Hushed Path'), sourceRevision: 0n, revision: 1 });
     expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
+  });
+
+  it('finds public products only by the English name their page shows now', async () => {
+    const seeded = await Promise.all([seedProduct(), seedProduct()]);
+    const [edited, current] = seeded.map(({ product }) => product).sort((a, b) => (a.id < b.id ? -1 : 1));
+    await db
+      .update(products)
+      .set({ publishedAt: new Date() })
+      .where(inArray(products.id, [edited!.id, current!.id]));
+    const nameRow = (entityId: string, value: string, source = '이름') => ({
+      entityType: 'Product',
+      entityId,
+      locale: 'en',
+      field: 'name',
+      value,
+      sourceHash: computeSourceHash(source, 'name'),
+    });
+    await db
+      .insert(translations)
+      .values([nameRow(edited!.id, 'Amber Harbor'), nameRow(current!.id, 'Amber Harbor Desktop')]);
+    const find = (name: string, limit = 10) => repository.findProductsByName({ name, locale: 'en', limit });
+    const shownName = async () => {
+      const result = await runGraphQL(
+        'query ($slug: String!) { productBySlug(slug: $slug, locale: "en") { name } }',
+        { slug: edited!.slug },
+        false
+      );
+      return result.data?.['productBySlug'];
+    };
+    const partial = { entityId: current!.id, exact: false };
+
+    expect(await shownName()).toEqual({ name: 'Amber Harbor' });
+    expect(await find('amber harbor')).toEqual([{ entityId: edited!.id, exact: true }, partial]);
+
+    await db
+      .insert(translationOverrides)
+      .values({ ...nameRow(edited!.id, 'Copper Bay'), sourceRevision: 0n, revision: 1 });
+    expect(await shownName()).toEqual({ name: 'Copper Bay' });
+    expect(await find('amber harbor')).toEqual([partial]);
+    expect(await find('amber', 1)).toEqual([partial]);
+    expect(await find('copperbay')).toEqual([{ entityId: edited!.id, exact: true }]);
+
+    await new EditProduct(productRepository).execute({ id: edited!.id, name: '새 이름' });
+    expect(await shownName()).toEqual({ name: '새 이름' });
+    expect(await find('amber harbor')).toEqual([partial]);
+    expect(await find('copper bay')).toEqual([]);
+
+    await db
+      .update(translations)
+      .set(nameRow(edited!.id, 'Amber Harbor Pro', '새 이름'))
+      .where(eq(translations.entityId, edited!.id));
+    expect(await shownName()).toEqual({ name: 'Amber Harbor Pro' });
+    expect(await find('AmberHarbor Pro')).toEqual([{ entityId: edited!.id, exact: true }]);
+    expect(await find('amber harbor')).toEqual([{ entityId: edited!.id, exact: false }, partial]);
   });
 
   it('keeps a manual correction through worker commits and applies source and revision checks on the real GraphQL path', async () => {

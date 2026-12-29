@@ -116,6 +116,7 @@ export type {
   AdminProductPosition,
   AdminProductStatus,
   ProductRepository,
+  PublishedCandidate,
   RecentProductPosition,
 } from './repositories/ProductRepository';
 export { PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS, ProductRepositoryToken } from './repositories/ProductRepository';

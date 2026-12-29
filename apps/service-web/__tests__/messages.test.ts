@@ -83,6 +83,43 @@ describe('messages i18n formatting', () => {
     expect(label).not.toContain('{name}');
   });
 
+  it.each([
+    ['ko', koMessages, '서비스 1개를 표시합니다', '서비스 20개를 표시합니다'],
+    ['en', enMessages, 'Showing 1 service', 'Showing 20 services'],
+  ] as const)('%s search count speaks of the services on screen, not of every match', (locale, messages, one, many) => {
+    const t = createTranslator({ locale, messages });
+    expect(t('Search.list.resultCount', { count: 1 })).toBe(one);
+    expect(t('Search.list.resultCount', { count: 20 })).toBe(many);
+  });
+
+  it('calls the votes visitors give upvotes everywhere on the English site', () => {
+    const t = createTranslator({ locale: 'en', messages: enMessages });
+    const copy = [
+      t('Ranking.recent.title'),
+      t('Ranking.recent.description'),
+      t('Ranking.recent.votes', { count: 2 }),
+      t('Ranking.recent.empty'),
+      t('About.sections.architecture.description'),
+      t('About.sections.neutrality.description'),
+    ];
+    for (const text of copy) {
+      expect(text).toMatch(/upvote/i);
+      expect(text).not.toMatch(/recommend/i);
+    }
+  });
+
+  it.each([
+    ['ko', koMessages, '확인하지 못했습니다', /찾지 못했|없습니다|등록되지/],
+    ['en', enMessages, 'couldn’t check', /not found|no service|listed/i],
+  ] as const)(
+    '%s official address failure says the check failed, not that nothing is listed',
+    (locale, messages, failed, missing) => {
+      const text = createTranslator({ locale, messages })('Search.official.error');
+      expect(text).toContain(failed);
+      expect(text).not.toMatch(missing);
+    }
+  );
+
   it('ko and en define the same message keys', () => {
     const keys = (value: unknown, prefix = ''): string[] =>
       typeof value === 'object' && value !== null && !Array.isArray(value)

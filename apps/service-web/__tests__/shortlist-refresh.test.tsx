@@ -9,17 +9,23 @@ const text = ko.Shortlist;
 let failing = false;
 let added = true;
 const requests: string[] = [];
+const addedSlugs: string[] = [];
 
 beforeEach(() => {
   failing = false;
   added = true;
   requests.length = 0;
+  addedSlugs.length = 0;
   window.location.hash = '#fixture';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: { body: string }) => {
-      const { operationName } = JSON.parse(init.body) as { operationName: string };
+      const { operationName, variables } = JSON.parse(init.body) as {
+        operationName: string;
+        variables: { slug: string };
+      };
       requests.push(operationName);
+      if (operationName === 'AddShortlistItem') addedSlugs.push(variables.slug);
       if (failing) throw new TypeError('network is down');
       const data =
         operationName === 'AddShortlistItem'
@@ -110,4 +116,26 @@ it('후보를 더하다 연결이 끊기면 작성한 주소와 이유를 남긴
 
   await screen.findByText(text.addError);
   expect([field(text.product).value, field(text.reason).value]).toEqual([notion, '문서 공유']);
+});
+
+it.each([
+  ['https://www.darun.io/ko/products/a.b', 'a.b'],
+  ['https://www.darun.io/en/products/a.b/?from=search', 'a.b'],
+  ['https://www.darun.io/ko/products/%ED%88%B4', '툴'],
+])('상세 화면이 열리는 주소면 형식이 달라도 후보로 더한다: %s', async (address, slug) => {
+  await openList();
+  await submitCandidate(address, '예전부터 쓰던 주소');
+  await screen.findByText(text.added);
+  expect(addedSlugs).toEqual([slug]);
+});
+
+it.each([
+  'https://example.com/ko/products/a.b',
+  'https://www.darun.io/ko/products/a.b/alternatives',
+  'https://www.darun.io/ko/products/%E0%A4%A',
+])('서비스 상세 주소가 아니면 보내지 않는다: %s', async address => {
+  await openList();
+  await submitCandidate(address, '예전부터 쓰던 주소');
+  await screen.findByText(text.addError);
+  expect(addedSlugs).toEqual([]);
 });

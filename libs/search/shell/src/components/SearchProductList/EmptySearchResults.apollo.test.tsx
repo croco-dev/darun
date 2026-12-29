@@ -7,12 +7,14 @@ import { SearchProductList } from './SearchProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const page = vi.hoisted(() => ({ locale: 'ko' }));
+
 vi.mock('@darun/analytics-client', () => ({
   AnalyticsEvents: {},
   track: vi.fn(),
 }));
 vi.mock('next-intl', () => ({
-  useLocale: () => 'ko',
+  useLocale: () => page.locale,
   useTranslations: () => (key: string, values?: { query: string }) => (values ? `${key} ${values.query}` : key),
 }));
 vi.mock('@darun/utils-router', () => ({
@@ -52,7 +54,7 @@ const product = {
 };
 const responses = {
   [categories]: {
-    categories: [
+    publicProductCategories: [
       {
         __typename: 'Category',
         id: 'c1',
@@ -73,11 +75,13 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   const requests: {
     name: string;
     query?: string;
+    locale?: string;
     resolve: (data: Record<string, unknown>) => void;
     reject: (graphql: boolean) => void;
   }[] = [];
 
   beforeEach(() => {
+    page.locale = 'ko';
     requests.length = 0;
     notices = [];
     container = document.createElement('div');
@@ -100,6 +104,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
             requests.push({
               name: operation.operationName ?? '',
               query: operation.variables.query ?? operation.variables.candidate ?? operation.variables.url,
+              locale: operation.variables.locale,
               resolve: data => {
                 observer.next({ data });
                 observer.complete();
@@ -177,6 +182,94 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(section.querySelector('a')?.getAttribute('href')).toBe('/ko/products/orbit?from=search');
     expect(section.textContent).not.toContain('sent');
   });
+
+  describe('공식 주소 제보가 끝나기 전에 다른 주소를 입력했을 때', () => {
+    const first = 'https://first.example';
+    const second = 'https://second.example';
+    const suggestions = () => requests.filter(request => request.name === 'SuggestOfficialUrl');
+    const section = () => container.querySelector('input[inputmode=url]')!.closest('section')!;
+    const button = (label: string) =>
+      Array.from(section().querySelectorAll('button')).find(candidate => candidate.textContent === label);
+
+    async function type(url: string) {
+      const input = section().querySelector<HTMLInputElement>('input[inputmode=url]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, url);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+
+    async function lookUp(url: string) {
+      await type(url);
+      await act(async () => section().querySelector('form')!.requestSubmit());
+      await act(async () =>
+        requests[requests.length - 1]!.resolve({ productsByOfficialUrl: { matches: [], canSuggest: true } })
+      );
+    }
+
+    beforeEach(async () => {
+      await render();
+      await lookUp(first);
+      await act(async () => button('send')!.click());
+      await type(second);
+    });
+
+    it('보낸 주소와 함께 접수 결과를 알리고 새 주소에는 붙이지 않는다', async () => {
+      expect(section().textContent).toContain(first);
+      expect(section().textContent).toContain('sending');
+      await lookUp(second);
+      expect(button('send')?.disabled).toBe(true);
+
+      await act(async () => suggestions()[0].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      const outcome = section().querySelector(`[data-suggested-url="${first}"]`);
+      expect(outcome?.textContent).toContain(first);
+      expect(outcome?.textContent).toContain('sent');
+      expect(section().textContent).toContain('missing');
+      expect(button('send')?.disabled).toBe(false);
+      expect(suggestions().map(request => request.query)).toEqual([first]);
+    });
+
+    it('실패를 보낸 주소와 함께 알리고 그 주소로만 다시 보낸다', async () => {
+      await lookUp(second);
+      await act(async () => suggestions()[0].reject(true));
+      const outcome = () => section().querySelector(`[data-suggested-url="${first}"]`);
+      expect(outcome()?.textContent).toContain('failed');
+      expect(suggestions()).toHaveLength(1);
+
+      await act(async () => outcome()!.querySelector('button')!.click());
+      expect(suggestions().map(request => request.query)).toEqual([first, first]);
+      await act(async () => suggestions()[1].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      expect(outcome()?.textContent).toContain('sent');
+      expect(button('send')?.disabled).toBe(false);
+    });
+
+    it('보낸 주소로 돌아온 조회가 진행 중이거나 실패해도 제보 상태를 알린다', async () => {
+      const outcome = () => section().querySelector(`[data-suggested-url="${first}"]`)?.textContent;
+      await type(first);
+      await act(async () => section().querySelector('form')!.requestSubmit());
+      expect(section().textContent).toContain('loading');
+      expect(outcome()).toContain('sending');
+
+      await act(async () => requests[requests.length - 1]!.reject(true));
+      expect(section().textContent).toContain('error');
+      expect(outcome()).toContain('sending');
+      await act(async () => suggestions()[0].reject(true));
+      expect(outcome()).toContain('failed');
+      await act(async () => button('retry')!.click());
+      await act(async () => suggestions()[1].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      expect(outcome()).toContain('sent');
+      expect(section().textContent).toContain('error');
+    });
+
+    it('보낸 주소로 돌아오면 이미 접수했다고 알린다', async () => {
+      await act(async () => suggestions()[0].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      await lookUp(first);
+      expect(section().querySelector('[data-suggested-url]')).toBeNull();
+      expect(section().textContent).toContain('sent');
+      expect(button('send')).toBeUndefined();
+    });
+  });
+
   it('주소 모양의 검색어는 다시 입력하지 않아도 https 주소로 공식 주소를 조회한다', async () => {
     await render(0, 'notion.so');
     const lookup = requests.find(request => request.name === 'LookupOfficialUrl');
@@ -315,7 +408,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
       requests
         .find(request => request.name === categories)!
         .resolve({
-          categories: labels.map((labelKo, index) => ({
+          publicProductCategories: labels.map((labelKo, index) => ({
             __typename: 'Category',
             id: `c${index}`,
             slug: `category-${index}`,
@@ -342,6 +435,35 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(links[0].textContent).toContain('list.category.viewAll');
     expect(container.querySelector('section article')?.textContent).toBe('Orbit');
     expect(container.textContent).not.toContain('list.empty.noResults');
+  });
+
+  describe.each([0, 1])('공개 카테고리 51개 중 마지막 이름을 자모가 나뉜 한글로 찾을 때 (결과 %i건)', count => {
+    it('그 카테고리를 한 번만 앞에 보여 준다', async () => {
+      await render(count, '협업 도구'.normalize('NFD'));
+      const list = Array.from({ length: 51 }, (_, index) => ({
+        __typename: 'Category',
+        id: `c${index}`,
+        slug: index === 50 ? 'collaboration' : `category-${index}`,
+        labelKo: index === 50 ? '협업 도구' : `분류 ${index}`,
+        labelEn: index === 50 ? 'Collaboration' : `Category ${index}`,
+      }));
+      await act(async () =>
+        requests.find(request => request.name === categories)!.resolve({ publicProductCategories: list })
+      );
+      if (!count) {
+        await act(async () =>
+          requests
+            .find(request => request.name === 'NamedCategoryProductsOnSearch')!
+            .resolve({ productsByCategory: { totalCount: 1, edges: [{ node: { ...product, voteCount: 7 } }] } })
+        );
+      }
+      const links = [...container.querySelectorAll('a[href^="/ko/categories/"]')].map(link =>
+        link.getAttribute('href')
+      );
+      expect(links[0]).toBe('/ko/categories/collaboration');
+      expect(links).toHaveLength(count ? 1 : 9);
+      expect(new Set(links).size).toBe(links.length);
+    });
   });
 
   it('says nothing was found when the named category has no public service', async () => {
@@ -441,6 +563,21 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     }
   );
 
+  it.each([
+    ['display name', 'Figma', '/en/search/product?query=Figma'],
+    ['part of a name', 'Figma Slides', undefined],
+    ['failed lookup', undefined, undefined],
+  ])('checks a correction on the English page against the names shown there: %s', async (_case, name, href) => {
+    page.locale = 'en';
+    await render(0, '랴흠');
+    const candidate = requests.find(request => request.name === 'SearchProductNamesForKeyboardCorrection')!;
+    expect(candidate.locale).toBe('en');
+    await act(async () =>
+      name ? candidate.resolve({ searchProducts: [{ ...product, name }] }) : candidate.reject(true)
+    );
+    expect(correctionLink()?.getAttribute('href')).toBe(href);
+  });
+
   it.each(['no match', 'fuzzy match', 'lookup failure'])('keeps the original empty results after %s', async outcome => {
     await render(0, 'shtus');
     const candidate = requests.find(request => request.query === '노션');
@@ -475,7 +612,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expectStaticResults();
     expect(requests.map(request => request.name)).toEqual([search, categories, trending]);
     await act(async () => {
-      requests[1].resolve({ categories: [] });
+      requests[1].resolve({ publicProductCategories: [] });
       requests[2].resolve({ rankedProducts: [] });
     });
     expect(container.textContent).toContain('list.empty.categoriesEmpty');

@@ -1009,6 +1009,10 @@ createServer((request, response) => {
                 ? { ...product, ownedCompany: delayedCompany }
                 : product,
           searchProducts: searchResults,
+          productsByOfficialUrl: {
+            matches: [{ slug: 'figma-e2e', name: 'Orbit official', exact: true }],
+            canSuggest: false,
+          },
           searchMagazineTitles: [],
           visualFlows: { edges: [] },
           productSearchResults:
@@ -1040,6 +1044,7 @@ createServer((request, response) => {
                   match: null,
                 })),
           categories: [],
+          publicProductCategories: [],
           categoryBySlug:
             [...discoveryCategories, ...directoryCategories].find(category => category.slug === variables?.slug) ??
             null,

@@ -18,7 +18,7 @@ type Candidate = {
 
 type ProductReader = Pick<
   ProductRepository,
-  'findPublishedOneById' | 'findPublishedByCategoryIdAndLimit' | 'findTopNSortByPublishedAtDesc'
+  'findPublishedOneById' | 'findPublishedByCategoryIdAndLimit' | 'findPublishedSharingTags'
 >;
 
 @Service()
@@ -137,8 +137,9 @@ export class AutoRecommender {
       return 0;
     }
 
-    const products = await this.productRepository.findTopNSortByPublishedAtDesc(
-      PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.recent
+    const products = await this.productRepository.findPublishedSharingTags(
+      product.id,
+      PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.perTag
     );
     const candidateProducts = new Map<string, Pick<Product, 'id' | 'publishedAt'>>(
       [...candidates.values()].map(candidate => [

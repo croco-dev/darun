@@ -159,7 +159,7 @@
       "invalid": "사이트 주소를 확인해 주세요. 예: notion.so",
       "check": "찾기",
       "loading": "공식 주소를 확인하는 중입니다.",
-      "error": "서비스를 찾지 못했습니다. 주소를 확인한 뒤 다시 시도해 주세요.",
+      "error": "공식 주소를 확인하지 못했습니다. 주소가 맞는지 보고 다시 시도해 주세요.",
       "retry": "다시 시도",
       "exact": "공식 주소 일치",
       "domain": "같은 도메인의 다른 주소",
@@ -186,7 +186,7 @@
         "title": "‘{name}’ 카테고리",
         "viewAll": "{count}개 모두 보기"
       },
-      "resultCount": "총 {count}개의 서비스",
+      "resultCount": "서비스 {count}개를 표시합니다",
       "discontinuationNotices": "종료 안내",
       "discontinuationError": "종료 안내 검색 결과를 불러오지 못했습니다.",
       "screenView": "화면으로 보기",

@@ -25,8 +25,8 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { ALL_CATEGORIES } from '../allCategories';
 import { CategoriesMoreLink } from '../CategoriesMoreLink';
+import { normalizeCategoryName } from '../normalizeCategoryName';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { SearchIntentLink, trackIntentSelection, useSearchIntentSuggestion } from '../SearchSuggestions';
@@ -51,8 +51,8 @@ function trackShortcutActivation(trackClick: () => void) {
 }
 
 gql`
-  query CompactCategoriesForSearchProductList($first: Int!, $locale: String!) {
-    categories(first: $first, locale: $locale) {
+  query CompactCategoriesForSearchProductList {
+    publicProductCategories {
       id
       slug
       labelKo
@@ -78,8 +78,8 @@ gql`
 `;
 
 gql`
-  query SearchProductNamesForKeyboardCorrection($candidate: String!) {
-    searchProducts(query: $candidate) {
+  query SearchProductNamesForKeyboardCorrection($candidate: String!, $locale: String!) {
+    searchProducts(query: $candidate, locale: $locale) {
       id
       name
     }
@@ -277,22 +277,21 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
 const SHOWN_CATEGORIES = 8;
 const HANGUL = /\p{Script=Hangul}/u;
 
-function useAllCategories(locale: string) {
-  return useQuery(CompactCategoriesForSearchProductListDocument, {
-    variables: { first: ALL_CATEGORIES, locale },
-  });
+function usePublicCategories() {
+  return useQuery(CompactCategoriesForSearchProductListDocument);
 }
 
 function findNamedCategory<T extends { labelKo: string; labelEn: string }>(categories: readonly T[], query: string) {
+  const wanted = normalizeCategoryName(query);
   return categories.find(category =>
-    [category.labelKo, category.labelEn].some(label => label.toLowerCase() === query.toLowerCase())
+    [category.labelKo, category.labelEn].some(label => normalizeCategoryName(label) === wanted)
   );
 }
 
 function NamedCategoryLink({ query }: Readonly<{ query: string }>) {
   const t = useTranslations('Search');
   const locale = useLocale();
-  const category = findNamedCategory(useAllCategories(locale).data?.categories ?? [], query);
+  const category = findNamedCategory(usePublicCategories().data?.publicProductCategories ?? [], query);
   if (!category) return null;
   return (
     <Link
@@ -315,14 +314,14 @@ function EmptySearchResults({ query }: { query: string }) {
   const locale = useLocale();
   const candidate = convertKoreanKeyboard(query);
   const officialUrl = officialUrlFromQuery(query);
-  const categoriesQuery = useAllCategories(locale);
+  const categoriesQuery = usePublicCategories();
   const trendingQuery = useQuery(CompactTrendingPreviewForSearchProductListDocument, {
     fetchPolicy: 'no-cache',
     context: { queryDeduplication: false },
     variables: { first: 3, locale },
   });
 
-  const allCategories = categoriesQuery.data?.categories ?? [];
+  const allCategories = categoriesQuery.data?.publicProductCategories ?? [];
   const namedCategory = findNamedCategory(allCategories, query);
   const categories = allCategories.filter(category => category !== namedCategory).slice(0, SHOWN_CATEGORIES);
   const trendingProducts = trendingQuery.data?.rankedProducts ?? [];
@@ -442,8 +441,7 @@ function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
   const t = useTranslations('Search');
   const normalizedCandidate = candidate.toLowerCase();
   const { data, dataState, error, loading } = useQuery(SearchProductNamesForKeyboardCorrectionDocument, {
-    // The default locale returns the original names used by the search index.
-    variables: { candidate: normalizedCandidate },
+    variables: { candidate: normalizedCandidate, locale },
     fetchPolicy: 'no-cache',
     context: { queryDeduplication: false },
   });

@@ -83,7 +83,10 @@ function fixture() {
     { execute: vi.fn(async () => ({ products, getTotalCount: async () => products.length })) } as never,
     new TranslationService(translationRepository),
     unused,
-    { findVisualAppCover: vi.fn().mockResolvedValue(null) } as never
+    {
+      findVisualAppCover: vi.fn().mockResolvedValue(null),
+      findPublishedByRegisteredName: vi.fn().mockResolvedValue([]),
+    } as never
   );
   const schema = buildSchemaSync({
     resolvers: [ProductQueryResolver],

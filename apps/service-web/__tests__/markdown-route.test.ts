@@ -358,7 +358,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(response.headers.get('link')).toBe('<https://www.darun.io/en/ranking/recent>; rel="canonical"');
     const body = await response.text();
     expect(body).toContain('2026-11-01T08:30:00.000Z – 2026-11-08T08:30:00.000Z');
-    expect(body).toContain('[Alpha 도구](https://www.darun.io/en/products/alpha) — 3 recommendations');
+    expect(body).toContain('[Alpha 도구](https://www.darun.io/en/products/alpha) — 3 upvotes');
   });
 
   it.each([

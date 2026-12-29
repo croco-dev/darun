@@ -186,7 +186,7 @@
         "title": "‘{name}’ category",
         "viewAll": "{count, plural, one {View the # service} other {View all # services}}"
       },
-      "resultCount": "{count, plural, one {# service found} other {# services found}}",
+      "resultCount": "{count, plural, one {Showing # service} other {Showing # services}}",
       "discontinuationNotices": "Discontinuation notices",
       "discontinuationError": "Could not load discontinuation notices.",
       "screenView": "Show screenshots",
@@ -425,12 +425,12 @@
       "button": "Browse services"
     },
     "recent": {
-      "title": "Most Recommended in the Last 7 Days",
-      "description": "Public services ranked by recommendations received in the past seven days.",
+      "title": "Most Upvoted in the Last 7 Days",
+      "description": "Public services ranked by upvotes received in the past seven days.",
       "back": "View popular ranking",
       "period": "Period {period}",
-      "votes": "{count, plural, one {# recommendation} other {# recommendations}}",
-      "empty": "No public services received recommendations during this period.",
+      "votes": "{count, plural, one {# upvote} other {# upvotes}}",
+      "empty": "No public services received upvotes during this period.",
       "loading": "Loading recent rankings.",
       "error": "Could not load recent rankings.",
       "retry": "Retry"
@@ -682,11 +682,11 @@
       },
       "architecture": {
         "title": "Information Architecture on Product Pages",
-        "description": "Each service page lists a summary, key features, an editorial introduction, the recommendation count, category tags, the operating company, alternatives, and links to the official site. Every alternative opens a side-by-side comparison on the same fields."
+        "description": "Each service page lists a summary, key features, an editorial introduction, the upvote count, category tags, the operating company, alternatives, and links to the official site. Every alternative opens a side-by-side comparison on the same fields."
       },
       "neutrality": {
         "title": "Editorial & Neutrality Policy",
-        "description": "Rankings and alternative lists are never changed in exchange for payments from advertisers or vendors. Rankings use the number of recommendations visitors give and when a service was listed. Summaries and descriptions drafted with generative AI are based on official sources."
+        "description": "Rankings and alternative lists are never changed in exchange for payments from advertisers or vendors. Rankings use the number of upvotes visitors give and when a service was listed. Summaries and descriptions drafted with generative AI are based on official sources."
       },
       "sources": {
         "title": "Verification with Primary Sources",

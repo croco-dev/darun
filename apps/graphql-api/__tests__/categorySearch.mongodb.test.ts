@@ -294,7 +294,7 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
         fixture('primary', term),
         fixture('secondary', '합성 상품', term),
         fixture('hidden', term, '', false),
-        ...Array.from({ length: 22 }, (_, index) => fixture(`broad-${index}`, broadQuery)),
+        ...Array.from({ length: 22 }, (_, index) => fixture(`broad-${index}`, `${broadQuery} ${index}`)),
       ])
       .returning();
     const [primary, secondary, hidden] = rows;

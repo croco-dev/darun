@@ -271,14 +271,19 @@ docker compose -f docker-compose.yml -f docker-compose.search.yml up -d --wait -
 종료됩니다. 준비가 끝난 뒤 `searchProducts: []`는 일치하는 문서가 없다는 뜻입니다.
 새 문서가 검색에 표시되기까지는 인덱스 반영 시간이 걸릴 수 있습니다.
 
-이전 이름 검색은 `previousNames` 필드를 사용합니다. 기존 배포의 정적 mapping에 이 필드가 없으면
-검색 API는 현재 이름·요약·본문·태그·카테고리만으로 검색하고 이전 이름 일치만 생략합니다. 배포 후
-`searchable_products_index`가 `previousNames` 문자열을 검색하도록 mapping을 갱신해야 이전 이름
-검색이 켜집니다. 운영 index mapping 변경은 배포에서 자동 실행하지 않습니다.
+색인의 이전 이름 검색은 `previousNames` 필드를 사용합니다. 기존 배포의 정적 mapping에 이 필드가 없으면
+색인은 현재 이름·요약·본문·태그·카테고리만으로 검색하고 이전 이름 일치만 생략합니다. 배포 후
+`searchable_products_index`가 `previousNames` 문자열을 검색하도록 mapping을 갱신해야 색인의 이전 이름
+검색이 켜집니다. 정확히 같은 이전 이름은 mapping과 상관없이 아래의 PostgreSQL 조회로 찾습니다. 운영 index
+mapping 변경은 배포에서 자동 실행하지 않습니다.
 
 색인에서 일치하는 공개 서비스가 하나도 없으면 PostgreSQL에서 이름·slug·이전 이름의 부분 일치로 한 번 더
-찾습니다. 이렇게 찾은 결과가 있으면 API 로그에 `Product search index missed registered names`를 남깁니다. 이
-경고가 계속 나오면 색인이 비었거나 `searchable_products_index`가 없는 상태이므로 색인을 먼저 복구합니다.
+찾습니다. 색인 결과가 있으면 이름·slug·이전 이름이 검색어와 같은 서비스만(띄어쓰기 차이는 무시)
+PostgreSQL에서 찾아 색인 결과에 없는 것을 더합니다. 이름이나 이전 이름으로 찾은 서비스가 있으면 API 로그에
+`Product search index missed registered names`를 남깁니다. 색인 검색은 slug를 보지 않으므로 slug로만 찾은 서비스는
+세지 않습니다. 발행이나 이름 변경이 아직 색인되지 않았을 때와, 색인 검색의 기본 20건 한도 밖으로 밀린 서비스를
+더했을 때도 남을 수 있습니다. 이 경고가 계속 나오면 색인이 비었거나 `searchable_products_index`가 없는 상태일 수
+있으므로 색인을 먼저 확인하고 복구합니다.
 요약·본문·태그·카테고리 검색은 색인만 사용합니다.
 
 로컬 관리자에서 테스트 상품을 발행하고 이름, 본문, 태그에 서로 다른 검색어를 넣은 뒤 아래의

@@ -111,6 +111,9 @@ const createProductRepository = (overrides: Partial<ProductRepository> = {}): Pr
   findRecentPublishedPage: vi.fn(),
   findPublishedByIds: vi.fn<ProductRepository['findPublishedByIds']>().mockResolvedValue([]),
   findPublishedByName: vi.fn<ProductRepository['findPublishedByName']>().mockResolvedValue([]),
+  findPublishedByRegisteredName: vi.fn<ProductRepository['findPublishedByRegisteredName']>().mockResolvedValue([]),
+  findPublishedCandidatesByIds: vi.fn<ProductRepository['findPublishedCandidatesByIds']>().mockResolvedValue([]),
+  findNewestPublishedCandidates: vi.fn<ProductRepository['findNewestPublishedCandidates']>().mockResolvedValue([]),
   findPublishedOneById: vi.fn<ProductRepository['findPublishedOneById']>().mockResolvedValue(null),
   findOneBySlug: vi.fn<ProductRepository['findOneBySlug']>().mockResolvedValue(null),
   findOneById: vi.fn<ProductRepository['findOneById']>().mockResolvedValue(null),
@@ -128,6 +131,7 @@ const createProductRepository = (overrides: Partial<ProductRepository> = {}): Pr
   findVisualAppCover: vi.fn().mockResolvedValue(null),
   countVisualAppScreenshots: vi.fn().mockResolvedValue(0),
   hasPublishedAlternatives: vi.fn().mockResolvedValue(false),
+  findPublishedSharingTags: vi.fn<ProductRepository['findPublishedSharingTags']>().mockResolvedValue([]),
   findPublishedByCategoryIdAndLimit: vi
     .fn<ProductRepository['findPublishedByCategoryIdAndLimit']>()
     .mockResolvedValue([]),
@@ -503,22 +507,147 @@ describe('ProductQueryResolver', () => {
       expect(lookup).not.toHaveBeenCalled();
     });
 
-    it('leaves indexed results and blank searches to the search index', async () => {
-      const repository = createProductRepository({ findPublishedByIds: vi.fn().mockResolvedValue([figma]) });
-      const indexed = createProductQueryResolver({
-        productRepository: repository,
-        searchProductUseCase: searchProductUseCase([{ id: 'figma' }]),
-      });
-      expect(await indexed.searchProducts('design', 'ko')).toHaveLength(1);
+    describe('when names shown on the English page cannot be looked up', () => {
+      const unavailable = Object.assign(new Error('lookup of Footprints failed'), { name: 'StorageError' });
+      const searches = (indexed: DomainProduct[], findPublishedByName = vi.fn().mockResolvedValue([])) => {
+        const translationService = createTranslationService();
+        vi.spyOn(translationService, 'findProductsByName').mockRejectedValue(unavailable);
+        const resolver = createProductQueryResolver({
+          productRepository: createProductRepository({
+            findPublishedByIds: vi.fn(async (ids: string[]) =>
+              ids.map(id => indexed.find(product => product.id === id) ?? null)
+            ),
+            findPublishedByName,
+          }),
+          searchProductUseCase: searchProductUseCase([{ id: 'paused' }, ...indexed]),
+          translationService,
+        });
+        return [
+          () => resolver.searchProducts('Footprints', 'en'),
+          async () => (await resolver.productSearchResults('Footprints', 'en')).map(result => result.product),
+        ];
+      };
+      const other = new DomainProduct({ ...figma, id: 'other', slug: 'other' });
 
-      const blankRepository = createProductRepository();
-      const blank = createProductQueryResolver({
-        productRepository: blankRepository,
+      it('keeps the public services already found in their order', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        for (const search of searches([other, figma])) {
+          expect((await search()).map(product => product.slug)).toEqual(['other', 'figma']);
+        }
+        expect(logged.mock.calls).toEqual(
+          Array.from({ length: 2 }, () => ['Translated product name lookup failed', 'StorageError'])
+        );
+      });
+
+      it('reports the failure instead of an empty result when nothing else was found', async () => {
+        for (const search of searches([])) await expect(search()).rejects.toBe(unavailable);
+      });
+    });
+
+    describe('when the index only holds services that mention the searched name', () => {
+      const service = (id: string, name: string, previousNames: string[] = []) =>
+        new DomainProduct({ ...figma, id, slug: id, name, previousNames });
+      const mention = service('mention', '디자인 도구');
+      const partial = service('orbit-notes', 'Orbit Notes');
+      const search = (indexed: DomainProduct[], registered: DomainProduct[] | Error) => {
+        const findPublishedByRegisteredName = vi.fn(async () => {
+          if (registered instanceof Error) throw registered;
+          return registered;
+        });
+        const resolver = createProductQueryResolver({
+          productRepository: createProductRepository({
+            findPublishedByIds: vi.fn(async (ids: string[]) =>
+              ids.map(id => indexed.find(product => product.id === id) ?? null)
+            ),
+            findPublishedByRegisteredName,
+          }),
+          searchProductUseCase: searchProductUseCase(indexed),
+        });
+        const slugs = async (query: string) => {
+          const found = (await resolver.searchProducts(query, 'ko')).map(product => product.slug);
+          const results = await resolver.productSearchResults(query, 'ko');
+          expect(results.map(result => result.product.slug)).toEqual(found);
+          return found;
+        };
+        return { slugs };
+      };
+
+      it.each([
+        ['name', service('new', 'Orbit (오빗)'), 'orbit'],
+        ['name in another spacing', service('new', 'Or Bit'), 'orbit'],
+        ['previous name', service('new', 'Comet', ['Orbit']), 'Orbit'],
+        ['slug', service('orbit', '궤도'), 'ORBIT'],
+      ])(
+        'puts the service registered under that %s first without the other name matches',
+        async (_case, named, query) => {
+          warn();
+          const { slugs } = search([mention, partial], [named]);
+          expect(await slugs(query)).toEqual([named.slug, 'mention', 'orbit-notes']);
+        }
+      );
+
+      it('lists a service that the index already found only once and keeps the index order', async () => {
+        const named = service('orbit', 'Orbit');
+        const logged = warn();
+        expect(await search([named, mention, partial], [named]).slugs('orbit')).toEqual([
+          'orbit',
+          'mention',
+          'orbit-notes',
+        ]);
+        expect(logged).not.toHaveBeenCalled();
+        const spaced = service('orbit-app', 'Or Bit');
+        expect(await search([spaced, mention], [named, spaced]).slugs('orbit')).toEqual([
+          'orbit',
+          'orbit-app',
+          'mention',
+        ]);
+      });
+
+      it('adds the service that took over a name the index only knows as the previous name of another', async () => {
+        warn();
+        const former = service('comet', 'Comet', ['Orbit']);
+        const { slugs } = search([former, mention, partial], [former, service('new', 'Orbit')]);
+        expect(await slugs('orbit')).toEqual(['new', 'comet', 'mention', 'orbit-notes']);
+      });
+
+      it('reports only services that the index should have found by name', async () => {
+        const logged = warn();
+        const slugOnly = service('orbit', '궤도');
+        expect(await search([mention], [slugOnly]).slugs('orbit')).toEqual(['orbit', 'mention']);
+        expect(logged).not.toHaveBeenCalled();
+        await search([mention], [slugOnly, service('new', 'Or Bit'), service('comet', 'Comet', ['Orbit'])]).slugs(
+          'orbit'
+        );
+        expect(logged).toHaveBeenCalledWith('Product search index missed registered names', { matched: 2 });
+      });
+
+      it('keeps the indexed services when the registered names cannot be read', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        expect(await search([mention], new Error('names of orbit unavailable')).slugs('orbit')).toEqual(['mention']);
+        expect(logged).toHaveBeenCalledWith('Registered product name lookup failed', 'Error');
+        expect(JSON.stringify(logged.mock.calls)).not.toContain('orbit');
+      });
+    });
+
+    it('does not report a service found only by its slug when the search index has no hits', async () => {
+      const logged = warn();
+      const slugOnly = new DomainProduct({ ...figma, name: '피그마' });
+      const resolver = createProductQueryResolver({
+        productRepository: createProductRepository({ findPublishedByName: vi.fn().mockResolvedValue([slugOnly]) }),
         searchProductUseCase: searchProductUseCase([]),
       });
-      expect(await blank.searchProducts('   ', 'ko')).toEqual([]);
+      expect(await resolver.searchProducts('fig', 'ko')).toHaveLength(1);
+      expect(logged).not.toHaveBeenCalled();
+    });
+
+    it('leaves blank searches to the search index', async () => {
+      const repository = createProductRepository();
+      const resolver = createProductQueryResolver({
+        productRepository: repository,
+        searchProductUseCase: searchProductUseCase([]),
+      });
+      expect(await resolver.searchProducts('   ', 'ko')).toEqual([]);
       expect(mockedMethods(repository).findPublishedByName).not.toHaveBeenCalled();
-      expect(mockedMethods(blankRepository).findPublishedByName).not.toHaveBeenCalled();
     });
 
     it.each(['figma', '카카오 맵'])(

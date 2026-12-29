@@ -104,7 +104,7 @@ vi.mock('@apollo/client/react', async importOriginal => ({
     error: undefined,
     refetch: vi.fn(),
     data: {
-      categories: [{ id: '1', slug: 'collaboration', labelKo: '협업툴', labelEn: 'Collaboration' }],
+      publicProductCategories: [{ id: '1', slug: 'collaboration', labelKo: '협업툴', labelEn: 'Collaboration' }],
       rankedProducts: [{ id: '100', name: 'Product A', slug: 'product-a', voteCount: countState.value, tags: [] }],
     },
   })),
@@ -303,9 +303,7 @@ describe('SearchProductList', () => {
 
     expect(container.textContent).toContain('검색 결과가 없습니다');
     expect(container.querySelector('a[href="/ko/categories"]')).not.toBeNull();
-    expect(useQuery).toHaveBeenCalledWith(CompactCategoriesForSearchProductListDocument, {
-      variables: { first: 50, locale: 'ko' },
-    });
+    expect(useQuery).toHaveBeenCalledWith(CompactCategoriesForSearchProductListDocument);
     expect(useQuery).toHaveBeenCalledWith(CompactTrendingPreviewForSearchProductListDocument, {
       variables: { first: 3, locale: 'ko' },
       fetchPolicy: 'no-cache',
