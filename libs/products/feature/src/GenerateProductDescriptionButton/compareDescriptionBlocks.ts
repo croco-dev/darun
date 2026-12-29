@@ -9,12 +9,23 @@ export type DescriptionList = {
   items: { content: DescriptionContent[]; value?: number }[];
 };
 
+type DescriptionTableCell = {
+  header: boolean;
+  colSpan: number;
+  rowSpan: number;
+  content: DescriptionContent[];
+  media: string[];
+};
+
+export type DescriptionTable = { rows: DescriptionTableCell[][] };
+
 type GroupBoundary = 'single' | 'start' | 'middle' | 'end';
 
 type DescriptionBlock = {
   kind: string;
   content: DescriptionContent[];
   list: DescriptionList | null;
+  table: DescriptionTable | null;
   media: string[];
   quoteBoundaries: GroupBoundary[];
   section?: { label: string; boundary: GroupBoundary };
@@ -101,7 +112,28 @@ function describeList(element: Element): DescriptionList {
   };
 }
 
+function readMedia(root: Element): string[] {
+  return [...(root.tagName === 'IMG' ? [root] : []), ...root.querySelectorAll('img')].map(image =>
+    [image.getAttribute('alt'), image.getAttribute('src')].filter(Boolean).join(' · ')
+  );
+}
+
+function describeTable(element: HTMLTableElement): DescriptionTable {
+  return {
+    rows: Array.from(element.rows, row =>
+      Array.from(row.cells, cell => ({
+        header: cell.tagName === 'TH',
+        colSpan: cell.colSpan,
+        rowSpan: cell.rowSpan,
+        content: readContent(cell),
+        media: readMedia(cell),
+      }))
+    ),
+  };
+}
+
 function describeMeaning(key: string, value: unknown): unknown {
+  if (key === 'header') return undefined;
   return key === 'text' && typeof value === 'string' ? value.replace(/\s+/g, ' ') : value;
 }
 
@@ -155,14 +187,12 @@ function readDescriptionBlocks(html: string): DescriptionBlock[] {
       });
     }
 
-    const media = element
-      ? [...(tag === 'IMG' ? [element] : []), ...element.querySelectorAll('img')].map(image =>
-          [image.getAttribute('alt'), image.getAttribute('src')].filter(Boolean).join(' · ')
-        )
-      : [];
+    const table = element instanceof HTMLTableElement ? describeTable(element) : null;
+    const source = element instanceof HTMLTableElement ? element.caption : node;
+    const media = source instanceof Element ? readMedia(source) : [];
     const list = element && listTags.has(tag) ? describeList(element) : null;
-    const content = list ? [] : readContent(node);
-    const structure = tag === 'TABLE' ? '표' : tag === 'HR' ? '구분선' : tag === 'VIDEO' ? '동영상' : null;
+    const content = list || !source ? [] : readContent(source);
+    const structure = table ? '표' : tag === 'HR' ? '구분선' : tag === 'VIDEO' ? '동영상' : null;
     if (!content.length && !list?.items.length && !media.length && !structure) return [];
     const kind = structure ?? (/^H[1-6]$/.test(tag) ? `제목 ${tag[1]}` : list ? '목록' : '문단');
 
@@ -171,10 +201,11 @@ function readDescriptionBlocks(html: string): DescriptionBlock[] {
         kind,
         content,
         list,
+        table,
         media,
         quoteBoundaries: tag === 'BLOCKQUOTE' ? ['single'] : [],
         markup: element ? readFormatting(element) : JSON.stringify(content),
-        meaning: JSON.stringify([kind, content, list, media], describeMeaning),
+        meaning: JSON.stringify([kind, content, list, table, media], describeMeaning),
       },
     ];
   }
