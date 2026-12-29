@@ -1,11 +1,12 @@
 'use client';
 
-import { Button, cn, Dialog, EmptyState, useToast } from '@darun/ui';
+import { Button, cn, Dialog, EmptyState, LogoImage, useToast } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
+import { useOnceVisible } from '../perf/useOnceVisible';
 import {
   COLLECTION_MEMO_MAX_LENGTH,
   NamedCollection,
@@ -18,6 +19,7 @@ import {
   updateCollectionMemo,
   useCollections,
 } from './collectionStore';
+import { useSavedItemUnavailable } from './useSavedItemUnavailable';
 
 const KIND_LABEL: Record<SavedItemKind, string> = {
   screenshot: '화면',
@@ -75,6 +77,8 @@ function SavedCard({
   item: SavedItem;
 }>) {
   const [removing, setRemoving] = useState(false);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const unavailable = useSavedItemUnavailable(item, useOnceVisible(footerRef, true));
   const { addToast } = useToast();
   const remove = async (trigger: HTMLButtonElement) => {
     if (removing) return;
@@ -109,7 +113,7 @@ function SavedCard({
   };
   return (
     <GalleryCard
-      href={item.href}
+      href={unavailable ? null : item.href}
       imageUrl={item.imageUrl}
       imageAlt={item.title}
       title={item.title}
@@ -121,16 +125,26 @@ function SavedCard({
       thumbnail={
         item.kind === 'app' ? (
           <div className={cn(SCREEN_THUMB_FRAME_CLASS_NAME, 'flex items-center justify-center')}>
-            <img
+            <LogoImage
               src={item.imageUrl}
+              fallbackSrc="/images/default-product-icon.svg"
+              fallbackLabel={item.productName}
               alt=""
+              aria-hidden
+              width={64}
+              height={64}
               className="h-16 w-16 rounded-2xl border border-border bg-background object-cover"
             />
           </div>
         ) : undefined
       }
       footer={
-        <div className="flex w-full min-w-0 flex-col gap-1">
+        <div ref={footerRef} className="flex w-full min-w-0 flex-col gap-1">
+          {unavailable && (
+            <p className="text-xs break-words [word-break:keep-all] text-muted-foreground">
+              삭제되었거나 비공개로 바뀌어 지금은 볼 수 없어요.
+            </p>
+          )}
           {item.memo ? (
             <p
               data-sentry-block

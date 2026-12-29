@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@apollo/client/react', () => ({
   useApolloClient: () => activeClient,
   useLazyQuery: () => [mocks.search],
+  useQuery: () => ({}),
 }));
 const client = { query: mocks.query, mutate: mocks.mutate };
 let activeClient: ApolloClient | typeof client = client;

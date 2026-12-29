@@ -2,7 +2,8 @@
 
 import { Bookmark, Button, cn, focusRingClassName, useToast, withObjectParticle } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOnceVisible } from '../perf/useOnceVisible';
 import { LoginPromptDialog } from './LoginPromptDialog';
 import { useVisualSaveButton } from './useVisualSaveButton';
 
@@ -161,24 +162,4 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
       {loginDialog}
     </div>
   );
-}
-
-function useOnceVisible(ref: RefObject<HTMLElement | null>, watch: boolean) {
-  const [visible, setVisible] = useState(() => !watch || typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    const element = ref.current;
-    if (visible || !element) return;
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px' }
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref, visible]);
-  return visible;
 }

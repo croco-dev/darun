@@ -7,6 +7,7 @@ import { savedIn, type NamedCollection } from '../features/collections/collectio
 import { SaveButton } from '../features/collections/SaveButton';
 import { RECORD_KEY } from './fixtures/collectionPersistence';
 
+vi.mock('../features/collections/useSavedItemUnavailable', () => ({ useSavedItemUnavailable: () => false }));
 vi.mock('../features/collections/collectionPersistence', () => import('./fixtures/collectionPersistence'));
 
 const KEY = 'darun-visual-collections-v1';
