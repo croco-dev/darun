@@ -8,13 +8,14 @@ import {
   VisualFlowsOnExplorerDocument,
 } from '@darun/provider-graphql';
 import { Button, cn, EmptyState, focusRingClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Link, useSearchParams } from '@darun/utils-router';
 import { useEffect } from 'react';
 import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { VISUAL_FLOWS_PAGE_SIZE } from './explorerDocuments';
 import { VISUAL_FLOW_TYPE_LABELS, VISUAL_PLATFORM_LABELS } from './flowClassifications';
-import { flowComparisonHref } from './flowComparisonHref';
+import { COMPARISON_STEP_KEYS, type ComparisonSide, flowComparisonHref } from './flowComparisonHref';
 import { FlowComparisonPanel } from './FlowComparisonPanel';
+import { readStepNumber } from './stepSearch';
 import type { InitialFlowDetail } from './useFlowDetail';
 
 function usePublicFlow(id: string | undefined) {
@@ -42,7 +43,15 @@ function usePublicFlow(id: string | undefined) {
   };
 }
 
+/** Starts over with another flow: the base flow stays on its step and the previous counterpart's step is dropped. */
+function useChooseAgainHref(flow: InitialFlowDetail | null) {
+  const leftStep = readStepNumber(useSearchParams().get(COMPARISON_STEP_KEYS.left), flow?.steps.length ?? 0);
+  return (left: string, options: { right?: string; after?: string } = {}) =>
+    flowComparisonHref(left, { ...options, leftStep });
+}
+
 function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?: string }>) {
+  const chooseHref = useChooseAgainHref(flow);
   const { data, loading, error, refetch } = useQuery(VisualFlowsOnExplorerDocument, {
     variables: { flowType: flow.flowType, first: VISUAL_FLOWS_PAGE_SIZE, after },
     fetchPolicy: 'no-cache',
@@ -59,7 +68,7 @@ function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?
                 void refetch().catch(() => {});
               }
         }
-        restartHref={after ? flowComparisonHref(flow.id) : undefined}
+        restartHref={after ? chooseHref(flow.id) : undefined}
       />
     );
   }
@@ -79,7 +88,7 @@ function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?
           {candidates.map(({ node }) => (
             <li key={node.id}>
               <Link
-                href={flowComparisonHref(flow.id, { right: node.id })}
+                href={chooseHref(flow.id, { right: node.id })}
                 prefetch={false}
                 className={cn(
                   'flex flex-col gap-1 rounded-2xl p-3 [overflow-wrap:anywhere] hover:bg-muted',
@@ -107,7 +116,7 @@ function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?
           {after && (
             <Button
               as={Link}
-              href={flowComparisonHref(flow.id)}
+              href={chooseHref(flow.id)}
               variant="shadow"
               color="secondary"
               size="sm"
@@ -119,7 +128,7 @@ function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?
           {pageInfo.hasNextPage && pageInfo.endCursor && (
             <Button
               as={Link}
-              href={flowComparisonHref(flow.id, { after: pageInfo.endCursor })}
+              href={chooseHref(flow.id, { after: pageInfo.endCursor })}
               variant="shadow"
               color="secondary"
               size="sm"
@@ -179,16 +188,23 @@ function FlowReadStatus({
   );
 }
 
-function ReadyFlowPanel({ flow }: Readonly<{ flow: InitialFlowDetail }>) {
+function ReadyFlowPanel({ flow, side }: Readonly<{ flow: InitialFlowDetail; side: ComparisonSide }>) {
   return (
-    <FlowComparisonPanel key={flow.id} id={flow.id} title={flow.title} steps={flow.steps} appName={flow.product.name} />
+    <FlowComparisonPanel
+      key={flow.id}
+      side={side}
+      id={flow.id}
+      title={flow.title}
+      steps={flow.steps}
+      appName={flow.product.name}
+    />
   );
 }
 
 function PrimaryFlowPanel({ id, result }: Readonly<{ id?: string; result: ReturnType<typeof usePublicFlow> }>) {
   if (result.loading) return <FlowReadStatus loading label="기준 플로우를 불러오는 중입니다." />;
   if (result.error) return <FlowReadStatus label="기준 플로우를 불러오지 못했습니다." retry={result.retry} />;
-  if (result.flow) return <ReadyFlowPanel flow={result.flow} />;
+  if (result.flow) return <ReadyFlowPanel flow={result.flow} side="left" />;
   return <FlowReadStatus label={id ? '기준 플로우를 볼 수 없습니다.' : '플로우 상세에서 비교를 시작해 주세요.'} />;
 }
 
@@ -196,6 +212,7 @@ function SelectedFlowPanel({
   base,
   result,
 }: Readonly<{ base: ReturnType<typeof usePublicFlow>; result: ReturnType<typeof usePublicFlow> }>) {
+  const chooseHref = useChooseAgainHref(base.flow);
   if (base.loading || result.loading) return <FlowReadStatus loading label="선택한 플로우를 불러오는 중입니다." />;
   if (result.error) return <FlowReadStatus label="선택한 플로우를 불러오지 못했습니다." retry={result.retry} />;
 
@@ -203,11 +220,11 @@ function SelectedFlowPanel({
   const selected = result.flow;
   const sameTaskAndDifferentApp =
     selected && primary && selected.flowType === primary.flowType && selected.product.id !== primary.product.id;
-  if (selected && (!primary || sameTaskAndDifferentApp)) return <ReadyFlowPanel flow={selected} />;
+  if (selected && (!primary || sameTaskAndDifferentApp)) return <ReadyFlowPanel flow={selected} side="right" />;
   return (
     <FlowReadStatus
       label={selected ? '같은 유형의 다른 앱 플로우를 선택해 주세요.' : '선택한 플로우를 볼 수 없습니다.'}
-      restartHref={primary ? flowComparisonHref(primary.id) : undefined}
+      restartHref={primary ? chooseHref(primary.id) : undefined}
       restartLabel="다른 플로우 선택"
     />
   );
