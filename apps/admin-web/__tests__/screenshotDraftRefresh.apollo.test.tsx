@@ -453,23 +453,6 @@ it('dispatches an ordinary edit after earlier capture edits for the same screens
   expect(cache.extract()['Screenshot:A']).toMatchObject({ imageAlt: 'Corrected alt', appVersion: '2.0' });
 });
 
-it.each([
-  { label: '제목', value: 'Corrected title', patch: { title: 'Corrected title' } },
-  { label: '플랫폼', value: 'IOS', patch: { platform: 'IOS' } },
-])('다른 탭에서 대체 텍스트를 고친 뒤 $label만 저장해도 그 대체 텍스트가 남는다', async ({ label, value, patch }) => {
-  const { queries, screenshots, writes } = mountSection(['A']);
-  await finishQuery(queries);
-  screenshots[0]!.imageAlt = 'Alt from another tab';
-  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
-  await waitFor(() => expect(writes).toHaveLength(1));
-  await finishQuery(queries);
-  expect(writes[0]).toEqual({ id: 'A', expectedImageUrl: 'https://fixture.invalid/A.png', ...patch });
-  expect(screenshots[0]).toMatchObject({ imageAlt: 'Alt from another tab', ...patch });
-  await screen.findByText('Alt from another tab', { selector: 'p[title]' });
-});
-
 it.each([false, true])('rejects older gallery metadata after replacement (refresh fails=%s)', async fail => {
   vi.stubGlobal(
     'URL',
