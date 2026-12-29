@@ -389,8 +389,11 @@ function AddItem({ token, refresh, disabled }: { token: string; refresh: () => P
           return;
         }
         setStatus(result.data.addShortlistItem ? 'added' : 'duplicate');
-        setAddress('');
-        setReason('');
+        // The list keeps the reason stored first, so a duplicate leaves this one with its author.
+        if (result.data.addShortlistItem) {
+          setAddress('');
+          setReason('');
+        }
         await refresh();
       }}
     >
