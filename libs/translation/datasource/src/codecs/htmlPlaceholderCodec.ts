@@ -83,16 +83,18 @@ const MONTH_NAME = `\\b(?:(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\.|(
 const MONTH_BEFORE = new RegExp(`${MONTH_NAME}\\s*$`);
 const MONTH_AFTER = new RegExp(`^(st|nd|rd|th)?\\s*(of\\s+)?${MONTH_NAME}(\\s+[A-Za-z])?`);
 const DAY_SIZED = /^\d{1,2}(?:[.,/-]\d{1,2})*$/;
-const LISTED_NUMBERS = /(?:(?:[^\dA-Za-z가-힣\n]|부터|에서|과|와|및){1,5}\d{1,2}){0,12}/;
-const DAY = new RegExp(`^${LISTED_NUMBERS.source}\\s*일`);
+const INLINE_TAG = /<\/?(?:a|b|code|em|i|mark|span|strong|u)\b[^>]*>/;
+const LISTED_NUMBERS = new RegExp(
+  `(?:(?:${INLINE_TAG.source}|[^\\dA-Za-z가-힣\\n]|부터|에서|과|와|및){1,8}\\d{1,2}){0,12}(?:${INLINE_TAG.source}|[\\s*_~])*`
+);
+const DAY = new RegExp(`^${LISTED_NUMBERS.source}일`, 'i');
 const SHORT_YEAR = /^\d{2}\s*년/;
-const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}\\s*월`);
+const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}월`, 'i');
 const LOOKAHEAD = 120;
-const INLINE_MARK = /<\/?(?:a|b|code|em|i|mark|span|strong|u)\b[^>]*>|\*+|__|~~/gi;
 
 function countKind(number: string, following: string): Count | undefined {
   if (!DAY_SIZED.test(number)) return undefined;
-  const readable = following.replace(ENTITY, ' ').replace(INLINE_MARK, '');
+  const readable = following.replace(ENTITY, ' ');
   if (DAY.test(readable) || SHORT_YEAR.test(number + readable)) return undefined;
   return LISTED_MONTH.test(readable) ? 'listed' : 'separate';
 }
@@ -144,6 +146,17 @@ function referenceRanges(document: MarkdownNode): Span[] {
   return (document.children ?? []).flatMap(referenceRanges);
 }
 
+/** An attribute, a comment or an encoded character alone does not make the content a Korean name. */
+function hasKoreanText(content: string): boolean {
+  const walk = (node: DefaultTreeAdapterMap['node']): boolean => {
+    const location = node.sourceCodeLocation;
+    if (node.nodeName === '#text' && location)
+      return /\p{Script=Hangul}/u.test(content.slice(location.startOffset, location.endOffset));
+    return 'childNodes' in node && node.childNodes.some(walk);
+  };
+  return walk(parseFragment(content, { sourceCodeLocationInfo: true }));
+}
+
 function closedCodeElements(source: string) {
   const document = markdown.parse(source) as MarkdownNode;
   const references = referenceRanges(document);
@@ -159,12 +172,11 @@ function closedCodeElements(source: string) {
       for (const child of node.childNodes) walk(child);
       return;
     }
-    const content = source.slice(startTag.endOffset, endTag.startOffset).replace(/<[^>]*>/g, '');
     elements.push({
       tags: [startTag.startOffset + 1, endTag.startOffset + 2],
       // A Markdown reference label must stay equal to its definition.
       korean:
-        /\p{Script=Hangul}/u.test(content) &&
+        hasKoreanText(source.slice(startTag.endOffset, endTag.startOffset)) &&
         !references.some(({ start, end }) => start >= startTag.endOffset && end <= endTag.startOffset),
     });
   };

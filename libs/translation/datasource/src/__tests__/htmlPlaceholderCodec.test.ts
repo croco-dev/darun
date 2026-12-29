@@ -737,6 +737,29 @@ describe('Document placeholder fidelity', () => {
       expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
     });
 
+    it('꺾쇠 기호 사이에 쓴 한글도 번역한다', () => {
+      const source = '<p><code>5 < 가격 > 3</code></p>';
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(encoded.encodedText.replace('가격', 'price'), encoded);
+      expect(translated).toBe('<p><code>5 < price > 3</code></p>');
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each([
+      ['이미지 설명', '<img src="/a.png" alt="화면">'],
+      ['꺾쇠가 든 이미지 설명', 'npm <img src="/a.png" alt="홈 > 화면">'],
+      ['꺾쇠가 든 속성', '<b title="홈 > 화면">npm</b>'],
+      ['꺾쇠가 든 주석', 'npm <!-- 홈 > 화면 -->'],
+      ['entity로 쓴 글자', 'npm &#xCE74;'],
+    ])('%s에만 한글이 있는 code는 그대로 보호한다', (_kind, content) => {
+      for (const source of [`<p><code>${content}</code></p>`, `설치 <code>${content}</code>`]) {
+        const encoded = encodeHtml(source, koreanCode);
+        expect(encoded.encodedText).not.toMatch(/npm|화면/);
+        expect([...encoded.placeholders.values()].some(value => value.includes(content))).toBe(true);
+        expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+      }
+    });
+
     it.each(['[카카오]', '[카카오][]', '[이름][카카오]', '![카카오]'])(
       'code 안의 실제 참조 %s는 목적지를 잃지 않게 그대로 보호한다',
       reference => {
