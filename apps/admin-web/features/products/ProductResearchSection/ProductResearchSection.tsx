@@ -48,6 +48,7 @@ import {
 } from './ResearchFieldEvidence';
 import {
   clearSentSupplementQuestion,
+  hasUnsavedSharedDraft,
   clearWorkspacePendingResearch,
   listWorkspaceDrafts,
   readWorkspaceDraft,
@@ -366,6 +367,7 @@ export const ProductResearchSection = () => {
   const [isMaterializing, setIsMaterializing] = useState(false);
   const materializePendingRef = useRef(false);
   const [supplementQuestion, setSupplementQuestion] = useState('');
+  const [restoredQuestion, setRestoredQuestion] = useState('');
   const supplementAcceptanceRef = useRef(new Set<string>());
   const [acceptingSupplementOn, setAcceptingSupplementOn] = useState<ReadonlySet<string>>(() => new Set());
   const onSupplementAcceptance = useCallback((jobId: string, working: boolean) => {
@@ -617,6 +619,7 @@ export const ProductResearchSection = () => {
     setReview(stored?.review ?? createInitialWorkspaceReview());
     setTagsInput(null);
     setSupplementQuestion(stored?.supplementQuestion ?? '');
+    setRestoredQuestion(stored?.supplementQuestion?.trim() ?? '');
     setUploadedLogoUrl(stored?.uploadedLogoUrl ?? null);
     if (stored?.review.logoUrl.trim()) {
       setLogoSelection({ kind: 'url', logoUrl: stored.review.logoUrl });
@@ -723,6 +726,25 @@ export const ProductResearchSection = () => {
   }, [refreshDrafts]);
 
   useEffect(() => {
+    const keepShownContent = () => {
+      if (!activeDraft) return;
+      try {
+        if (!hasUnsavedSharedDraft(window.localStorage, activeDraft.id, workspaceContent)) return;
+      } catch {
+        setDraftStorageError(true);
+        return;
+      }
+      saveDraft(pendingResearchRef.current);
+    };
+    window.addEventListener('storage', keepShownContent);
+    window.addEventListener('focus', keepShownContent);
+    return () => {
+      window.removeEventListener('storage', keepShownContent);
+      window.removeEventListener('focus', keepShownContent);
+    };
+  }, [activeDraft, workspaceContent, saveDraft]);
+
+  useEffect(() => {
     return () => {
       // 다른 route로 떠난 화면도 후착 등록·로고 후처리의 권한을 잃는다.
       requestSeqRef.current += 1;
@@ -817,17 +839,30 @@ export const ProductResearchSection = () => {
     }
   }
 
-  function handleSupplementQuestionSent(parentJobId: string, question: string) {
-    try {
-      // 응답 전에 다른 조사를 열었거나 화면을 떠났어도 보낸 질문이 원래 조사에 다시 나오지 않게 한다.
-      clearSentSupplementQuestion(window.localStorage, parentJobId, question);
-    } catch {
-      setDraftStorageError(true);
-    }
-    if (jobIdRef.current !== parentJobId) return;
-    setSupplementQuestion(previous => (previous.trim() === question ? '' : previous));
-    refreshDrafts();
-  }
+  const handleSupplementQuestionSent = useCallback(
+    (parentJobId: string, question: string) => {
+      try {
+        // 응답 전에 다른 조사를 열었거나 화면을 떠났어도 보낸 질문이 원래 조사에 다시 나오지 않게 한다.
+        clearSentSupplementQuestion(window.localStorage, parentJobId, question);
+      } catch {
+        setDraftStorageError(true);
+      }
+      if (jobIdRef.current !== parentJobId) return;
+      setSupplementQuestion(previous => (previous.trim() === question ? '' : previous));
+      refreshDrafts();
+    },
+    [refreshDrafts]
+  );
+
+  // 응답을 받기 전에 떠난 질문은 비우지 못한 채 복원된다. 이미 접수됐으면 다시 보내지 않게 비운다.
+  const restoredQuestionWasSent =
+    restoredQuestion !== '' &&
+    supplements.records.some(record => record.status !== 'failed' && record.question === restoredQuestion);
+  useEffect(() => {
+    if (!jobId || !restoredQuestionWasSent) return;
+    handleSupplementQuestionSent(jobId, restoredQuestion);
+    setRestoredQuestion('');
+  }, [jobId, restoredQuestion, restoredQuestionWasSent, handleSupplementQuestionSent]);
 
   const resetWorkspaceForJob = useCallback(
     (nextJobId: string, requestedUrl: string, nextResearchedUrl: string) => {
@@ -1231,7 +1266,7 @@ export const ProductResearchSection = () => {
                     <p>{draft.workspace.review.name || '이름 없는 초안'}</p>
                     <p className="text-xs text-dark-500">{draft.workspace.review.summary}</p>
                     {draft.workspace.supplementQuestion && (
-                      <p className="text-xs text-dark-500">보충 질문 · {draft.workspace.supplementQuestion}</p>
+                      <p className="text-xs text-muted-foreground">보충 질문 · {draft.workspace.supplementQuestion}</p>
                     )}
                     <p className="text-xs text-dark-500">
                       {new Date(draft.updatedAt).toLocaleString('ko-KR', {
@@ -1384,7 +1419,10 @@ export const ProductResearchSection = () => {
                 parentJobId={job.id}
                 supplements={supplements}
                 question={supplementQuestion}
-                onQuestionChange={setSupplementQuestion}
+                onQuestionChange={question => {
+                  setSupplementQuestion(question);
+                  setRestoredQuestion('');
+                }}
                 onQuestionSent={handleSupplementQuestionSent}
                 disabled={isMaterializing || acceptingSupplementOn.has(job.id)}
                 onAcceptance={onSupplementAcceptance}

@@ -1225,6 +1225,42 @@ it('고치지 않고 다시 연 화면에서 이름을 고치면 원래 편집�
   expect(await screen.findByRole('button', { name: '고친 이름 편집본 복원' })).toBeTruthy();
 });
 
+it('다른 탭과 같은 편집본을 열어 둔 동안 그 탭이 고쳐도 이 탭이 보던 내용을 남긴다', async () => {
+  testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+  const open = () => {
+    const scenario = newScenario();
+    scenario.jobResponses = [completedJob];
+    return render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+  };
+  const name = (view: ReturnType<typeof open>) =>
+    waitFor(() => {
+      const input = view.container.querySelector<HTMLInputElement>('[name="review-name"]');
+      expect(input?.value).toBeTruthy();
+      return input!;
+    });
+  const editing = open();
+  fireEvent.change(await name(editing), { target: { value: '첫 수정' } });
+  const reading = open();
+  expect((await name(reading)).value).toBe('첫 수정');
+
+  fireEvent.change(await name(editing), { target: { value: '둘째 수정' } });
+  act(() => fireEvent(window, new StorageEvent('storage', { key: 'other-tab', storageArea: localStorage })));
+
+  expect((await name(reading)).value).toBe('첫 수정');
+  expect(
+    listWorkspaceDrafts(localStorage, 'job-1')
+      .map(draft => draft.workspace.review.name)
+      .sort()
+  ).toEqual(['둘째 수정', '첫 수정']);
+  reading.unmount();
+  editing.unmount();
+  expect((await name(open())).value).toBe('첫 수정');
+});
+
 it('초안 저장 실패를 알리고 입력을 유지한 채 같은 화면에서 다시 저장한다', async () => {
   const original = seedResearchWorkspace();
   localStorage.setItem(
@@ -1472,6 +1508,30 @@ describe('admin research workspace flow', () => {
       second.unmount();
       render(openJob('job-1').workspace);
       expect((await question()).value).toBe('');
+    });
+
+    it('응답을 받기 전에 화면을 떠난 질문은 접수돼 있으면 비우고 접수되지 않았으면 남긴다', async () => {
+      const first = openJob('job-1');
+      const view = render(first.workspace);
+      await write('접수된 질문');
+      fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+      await waitFor(() => expect(first.requests).toHaveLength(1));
+      view.unmount();
+
+      const notReceived = render(openJob('job-1').workspace);
+      await screen.findByText('실패한 질문');
+      expect((await question()).value).toBe('접수된 질문');
+      notReceived.unmount();
+
+      const received = openJob('job-1');
+      received.scenario.supplementRecords = [
+        { ...failedSupplement, id: 'received', question: '접수된 질문', status: 'completed', errorMessage: null },
+      ];
+      const reopened = render(received.workspace);
+      await waitFor(async () => expect((await question()).value).toBe(''));
+      await write('접수된 질문');
+      expect((await question()).value).toBe('접수된 질문');
+      reopened.unmount();
     });
 
     it('보낸 뒤 다른 조사를 열어도 그 조사의 질문은 두고 보낸 질문만 비운다', async () => {

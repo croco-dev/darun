@@ -49,6 +49,7 @@ async function mount(
     adopted: (featureId: string) => EvidenceFixture | null;
     latestApplied?: EvidenceFixture & { jobId: string };
     start?: () => Error | string;
+    promptVersion?: string;
   } = { sources: [], adopted: () => null }
 ) {
   const apply = vi.fn();
@@ -70,7 +71,7 @@ async function mount(
                     status: 'completed',
                     officialUrl: 'https://example.com',
                     result: {
-                      promptVersion: 'research-v6',
+                      promptVersion: research.promptVersion ?? 'research-v6',
                       features: suggestions.map(proposal => ({
                         ...proposal,
                         evidenceType: null,
@@ -679,6 +680,17 @@ it('조건을 불러오지 못한 제안은 고르면 이유를 알리고 반영
   fireEvent.change(within(proposal(1)).getByRole('combobox'), { target: { value: '' } });
   fireEvent.change(within(proposal(0)).getByRole('combobox'), { target: { value: 'collaboration' } });
   expect(submit().disabled).toBe(false);
+});
+
+it('조건을 따로 뽑지 않던 버전의 제안은 조건이 없어도 반영할 수 있다', async () => {
+  const { form, proposal } = await mount(features, [{ ...proposals[2]!, scopeAnchors: null }], {
+    sources: [],
+    adopted: () => null,
+    promptVersion: 'research-v3',
+  });
+  fireEvent.change(within(proposal(0)).getByRole('combobox'), { target: { value: 'add' } });
+  expect(within(form).queryByText(/기능 조건을 아직 불러올 수 없습니다/)).toBeNull();
+  expect(within(form).getByRole<HTMLButtonElement>('button', { name: '선택한 기능 1개 반영' }).disabled).toBe(false);
 });
 
 it.each([null, '회의 참가자에게 화면을 보여 줍니다.'])(

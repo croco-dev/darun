@@ -1,3 +1,4 @@
+import { normalizeReviewedResearchUrl } from '@darun/products-domain/research';
 import {
   RESEARCH_WORKSPACE_STORAGE_KEY,
   parseWorkspaceState,
@@ -61,9 +62,23 @@ export type ResearchWorkspaceContent = Pick<
   'jobId' | 'officialUrl' | 'review' | 'logoFileName' | 'uploadedLogoUrl' | 'supplementQuestion'
 >;
 
+// 다시 열면 올린 로고는 파일 이름 대신 URL로, https://를 뺀 주소는 전체 주소로 바뀌므로 그 차이는 편집으로 보지 않는다.
 function contentKey(content: ResearchWorkspaceContent): string {
   const { jobId, officialUrl, review, logoFileName, uploadedLogoUrl, supplementQuestion } = content;
-  return JSON.stringify([jobId, officialUrl, review, logoFileName, uploadedLogoUrl, supplementQuestion]);
+  return JSON.stringify([
+    jobId,
+    officialUrl,
+    { ...review, officialUrl: withScheme(review.officialUrl) },
+    review.logoUrl.trim() ? null : logoFileName,
+    uploadedLogoUrl,
+    supplementQuestion,
+  ]);
+}
+
+function withScheme(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed || /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) return url;
+  return normalizeReviewedResearchUrl(`https://${trimmed}`) ?? url;
 }
 
 // 결과가 채워지기 전에 저장된 초안은 복원해도 조사 제안이 그대로 다시 채워진다.
@@ -138,6 +153,11 @@ export function saveWorkspaceDraft(
   const activeId = same?.id ?? id;
   session.setItem(`${ACTIVE_PREFIX}${scope(workspace.jobId)}`, activeId);
   session.setItem(LAST_ACTIVE_KEY, draftKey(workspace.jobId, activeId));
+}
+
+// 같은 내용의 편집본을 가리키기만 한 화면은, 그 편집본을 다른 탭이 고치면 보여 주던 내용이 저장소에 남지 않는다.
+export function hasUnsavedSharedDraft(storage: Storage, id: string, content: ResearchWorkspaceContent): boolean {
+  return storage.getItem(draftKey(content.jobId, id)) === null && !isAwaitingResult(content);
 }
 
 function findSameDraft(storage: Storage, workspace: ResearchWorkspacePersistedState) {

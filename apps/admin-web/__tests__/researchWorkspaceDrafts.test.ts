@@ -4,6 +4,7 @@ import {
   listWorkspaceDrafts,
   readWorkspaceDraft,
   saveWorkspaceDraft,
+  selectOtherDrafts,
 } from '../features/products/ProductResearchSection/researchWorkspaceDrafts';
 import {
   RESEARCH_WORKSPACE_STORAGE_KEY,
@@ -140,6 +141,28 @@ describe('research workspace draft persistence', () => {
     saveWorkspaceDraft(localStorage, b, 'draft-b', workspace('job-1', '원래 이름'));
     saveWorkspaceDraft(localStorage, a, 'draft-a', workspace('job-1', 'A 이름'));
     expect(readWorkspaceDraft(localStorage, b, 'job-1')?.review.name).toBe('원래 이름');
+  });
+
+  it('올린 로고 파일과 https://를 뺀 주소는 다시 열 때 바뀌어도 고친 것으로 보지 않는다', () => {
+    const saved = workspace('job-1', '조사한 이름');
+    const logoUrl = 'https://res.cloudinary.com/demo/image/upload/v1/logo.png';
+    const uploaded = {
+      ...saved,
+      review: { ...saved.review, logoUrl, officialUrl: 'linear.app' },
+      logoFileName: 'logo.png',
+      uploadedLogoUrl: logoUrl,
+    };
+    const reopened = {
+      ...uploaded,
+      review: { ...uploaded.review, officialUrl: 'https://linear.app/' },
+      logoFileName: null,
+    };
+    saveWorkspaceDraft(localStorage, sessionStore(), 'first', uploaded);
+    saveWorkspaceDraft(localStorage, sessionStore(), 'reopened', reopened);
+    const drafts = listWorkspaceDrafts(localStorage, 'job-1');
+    expect(drafts.map(draft => draft.id)).toEqual(['first']);
+    expect(selectOtherDrafts(drafts, reopened)).toEqual([]);
+    expect(selectOtherDrafts(drafts, { ...saved, logoFileName: 'logo.png' })).toHaveLength(1);
   });
 
   it('다른 탭의 편집본을 고치지 않고 연 탭은 그 탭이 나중에 보낸 재조사 키를 이어받지 않는다', () => {
