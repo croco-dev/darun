@@ -338,9 +338,15 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         expect((await run(write, { input, exclusionNote: '첫 메모' })).data).toEqual({
           setProductAlternativeExclusion: true,
         });
-        expect((await run(write, { input, exclusionNote: '재전송한 메모' })).data).toEqual({
+        expect((await run(write, { input, exclusionNote: '첫 메모' })).data).toEqual({
           setProductAlternativeExclusion: true,
         });
+        for (const exclusionNote of ['다른 메모', null]) {
+          expect((await run(write, { input, exclusionNote })).errors?.[0]).toMatchObject({
+            message: '이미 다른 사유로 제외한 서비스입니다. 저장된 사유: 첫 메모',
+            extensions: { code: 'alternative-product/conflict' },
+          });
+        }
         expect((await run(management)).data).toEqual({
           tempProductBySlug: {
             alternativeManagement: {
