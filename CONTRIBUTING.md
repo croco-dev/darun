@@ -277,8 +277,11 @@ docker compose -f docker-compose.yml -f docker-compose.search.yml up -d --wait -
 검색이 켜집니다. 운영 index mapping 변경은 배포에서 자동 실행하지 않습니다.
 
 색인에서 일치하는 공개 서비스가 하나도 없으면 PostgreSQL에서 이름·slug·이전 이름의 부분 일치로 한 번 더
-찾습니다. 이렇게 찾은 결과가 있으면 API 로그에 `Product search index missed registered names`를 남깁니다. 이
-경고가 계속 나오면 색인이 비었거나 `searchable_products_index`가 없는 상태이므로 색인을 먼저 복구합니다.
+찾습니다. 색인 결과가 있어도 이름·slug·이전 이름이 정확히 같은 서비스가 없으면 PostgreSQL에서 그 이름과
+같은 서비스만(띄어쓰기 차이는 무시) 찾아 더합니다. 이렇게 찾은 결과가 있으면 API 로그에
+`Product search index missed registered names`를 남깁니다. 발행이나 이름 변경이 아직 색인되지 않았을 때도
+남습니다. 이 경고가 계속 나오면 색인이 비었거나 `searchable_products_index`가 없는 상태일 수 있으므로 색인을
+먼저 확인하고 복구합니다.
 요약·본문·태그·카테고리 검색은 색인만 사용합니다.
 
 로컬 관리자에서 테스트 상품을 발행하고 이름, 본문, 태그에 서로 다른 검색어를 넣은 뒤 아래의
