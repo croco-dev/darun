@@ -132,7 +132,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     screenshots: undefined,
     flows: undefined,
   });
-  const firstAccount = useRef<string | null | undefined>(undefined);
+  const cursorAccount = useRef<string | undefined>(undefined);
   const discardedAfter = useRef<string | null>(null);
   const [dataAccount, setDataAccount] = useState<string | null | undefined>(undefined);
   const searchParams = useSearchParams();
@@ -237,12 +237,14 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   pageTab.current = tab;
   useEffect(() => {
     if (!account) return;
-    // Save cursors belong to one account, so only the first account seen keeps the page in the URL.
-    if (firstAccount.current === undefined) firstAccount.current = account;
-    const keepsPage = firstAccount.current === account;
-    const currentAfter = keepsPage ? pageAfter.current : null;
-    if (!keepsPage && pageAfter.current !== null) {
+    // Save cursors belong to one account, so the page in the URL is kept only for the account that opened it.
+    if (cursorAccount.current !== undefined && cursorAccount.current !== account) {
       discardedAfter.current = pageAfter.current;
+    }
+    cursorAccount.current = account;
+    const isDiscarded = pageAfter.current !== null && pageAfter.current === discardedAfter.current;
+    const currentAfter = isDiscarded ? null : pageAfter.current;
+    if (isDiscarded) {
       navigate(pageTab.current === 'screenshots' ? '/saves' : `/saves?tab=${pageTab.current}`, {
         replace: true,
         preventScrollReset: true,

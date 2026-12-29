@@ -479,6 +479,23 @@ describe('saved account state', () => {
     (activeClient as ApolloClient).stop();
   });
 
+  it('starts from the first page when the account seen first comes back after another account paged on', async () => {
+    mocks.query.mockResolvedValue(connection('screenshots', true, 30));
+    mocks.params = new URLSearchParams();
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('Z');
+    await signIn(null);
+    await signIn('A');
+    await act(async () => navigate('/saves?after=owned-by-A&trail='));
+    mocks.query.mockClear();
+    await signIn('Z');
+    expect(mocks.query.mock.calls.map(([{ variables }]) => variables['after'])).toEqual([undefined, undefined]);
+    expect(mocks.params.get('after')).toBeNull();
+  });
+
   it('reads each list once when another account signs in after a refusal', async () => {
     mocks.query.mockRejectedValue(
       new CombinedGraphQLErrors({ errors: [{ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } }] })
