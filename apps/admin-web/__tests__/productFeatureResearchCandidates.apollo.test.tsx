@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductFeatureResearchPanel } from '../features/products/ProductDetailFeatureSection/ProductFeatureResearchPanel';
 
 vi.mock('@darun/ui-admin', async importOriginal => ({
@@ -48,6 +48,7 @@ async function mount(
     sources: ReturnType<typeof source>[];
     adopted: (featureId: string) => EvidenceFixture | null;
     latestApplied?: EvidenceFixture & { jobId: string };
+    start?: () => Error | string;
   } = { sources: [], adopted: () => null }
 ) {
   const apply = vi.fn();
@@ -65,7 +66,7 @@ async function mount(
                   canApply: true,
                   features: existing,
                   job: {
-                    id: 'job-1',
+                    id: operation.variables['jobId'] ?? 'job-1',
                     status: 'completed',
                     officialUrl: 'https://example.com',
                     result: {
@@ -105,6 +106,13 @@ async function mount(
           } else if (operation.operationName === 'ApplyAdminProductFeatureResearch') {
             apply(operation.variables);
             observer.next({ data: { applyProductFeatureResearch: { jobId: 'job-1', changes: [] } } });
+          } else if (operation.operationName === 'RequestAdminProductFeatureResearch' && research.start) {
+            const started = research.start();
+            if (started instanceof Error) {
+              observer.error(started);
+              return;
+            }
+            observer.next({ data: { requestProductFeatureResearch: { id: started } } });
           } else {
             observer.error(new Error('Unexpected operation: ' + operation.operationName));
           }
@@ -731,4 +739,52 @@ it('같은 이름의 기능이 없으면 안내 없이 새 기능으로 추가�
 
   expect(within(form).queryByText('이름이 같은 기능이 이미 있습니다.')).toBeNull();
   expect(within(form).getByRole<HTMLButtonElement>('button', { name: '선택한 기능 1개 반영' }).disabled).toBe(false);
+});
+
+describe('반영하지 않은 선택이 있을 때 새 조사 요청', () => {
+  const requestResearch = () => fireEvent.click(screen.getByText('기능 재조사 요청'));
+  const discardDialog = () => screen.findByRole('dialog', { name: '고른 내용을 버리고 다시 조사할까요?' });
+  const target = (group: HTMLElement) => within(group).getByRole<HTMLSelectElement>('combobox').value;
+
+  it('취소하면 요청하지 않고, 요청이 실패하면 고른 내용으로 반영하며, 성공하면 새 제안을 선택 없이 연다', async () => {
+    const start = vi.fn<() => Error | string>().mockReturnValueOnce(new Error('연결 실패')).mockReturnValue('job-2');
+    const { form, proposal } = await mount(features, proposals, { sources: [], adopted: () => null, start });
+    fireEvent.change(within(proposal(0)).getByRole('combobox'), { target: { value: 'collaboration' } });
+    fireEvent.change(within(proposal(2)).getByRole('combobox'), { target: { value: 'add' } });
+
+    requestResearch();
+    fireEvent.click(within(await discardDialog()).getByRole('button', { name: '계속 수정' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(start).not.toHaveBeenCalled();
+    expect([target(proposal(0)), target(proposal(2))]).toEqual(['collaboration', 'add']);
+
+    requestResearch();
+    fireEvent.click(within(await discardDialog()).getByRole('button', { name: '변경 내용 버리기' }));
+    await screen.findByText(/조사를 요청하지 못했습니다/);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect([target(proposal(0)), target(proposal(2))]).toEqual(['collaboration', 'add']);
+    expect(within(form).getByRole<HTMLButtonElement>('button', { name: '선택한 기능 2개 반영' }).disabled).toBe(false);
+
+    requestResearch();
+    fireEvent.click(within(await discardDialog()).getByRole('button', { name: '변경 내용 버리기' }));
+    await screen.findByRole('button', { name: '선택한 기능 0개 반영' });
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('고른 내용이 없거나 이미 반영했으면 묻지 않고 요청한다', async () => {
+    const start = vi.fn(() => 'job-1');
+    const { form, proposal } = await mount(features, proposals, { sources: [], adopted: () => null, start });
+    const select = within(proposal(2)).getByRole('combobox');
+    fireEvent.change(select, { target: { value: 'add' } });
+    fireEvent.change(select, { target: { value: '' } });
+    requestResearch();
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(within(proposal(2)).getByRole('combobox'), { target: { value: 'add' } });
+    fireEvent.click(await within(form).findByRole('button', { name: '선택한 기능 1개 반영' }));
+    await screen.findByText('선택한 기능과 근거를 반영했습니다.');
+    requestResearch();
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

@@ -5,8 +5,8 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
 import { Button, ChevronRight } from '@darun/ui';
-import { AdminField, AdminInput, AdminSectionBody, AdminSelect } from '@darun/ui-admin';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { AdminField, AdminInput, AdminSectionBody, AdminSelect, useDiscardConfirmation } from '@darun/ui-admin';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
 import {
@@ -242,6 +242,7 @@ function FeatureComparison({
   features,
   canApply,
   busy,
+  hasSelections,
   onApply,
 }: {
   slug: string;
@@ -249,6 +250,7 @@ function FeatureComparison({
   features: Workspace['features'];
   canApply: boolean;
   busy: boolean;
+  hasSelections: Ref<() => boolean>;
   onApply: (selections: ApplyVariables['input']['selections']) => void;
 }) {
   const baseId = useId();
@@ -264,6 +266,7 @@ function FeatureComparison({
     const target = choices[proposal]?.target;
     return target ? [{ proposal, featureId: target === 'add' ? null : target }] : [];
   });
+  useImperativeHandle(hasSelections, () => () => canApply && selections.length > 0);
   const changedIds = selections.flatMap(({ featureId }) => (featureId ? [featureId] : []));
   const duplicate = new Set(changedIds).size !== changedIds.length;
   const conditionsUnavailable =
@@ -494,6 +497,11 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
   const [jobId, setJobId] = useState<string>();
   const [url, setUrl] = useState<string>();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string }>();
+  const hasSelections = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasSelections.current?.() ?? false, {
+    title: '고른 내용을 버리고 다시 조사할까요?',
+    message: '아직 반영하지 않은 선택이 있습니다. 새 조사가 시작되면 고른 내용이 사라집니다.',
+  });
   const pendingRequest = useRef<{ url: string; id: string } | null>(null);
   const pendingApplication = useRef<{ jobId: string; productId: string; conflict?: string } | null>(null);
   const { data, error, loading, refetch, startPolling, stopPolling } = useQuery<
@@ -521,10 +529,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
     return stopPolling;
   }, [comparing, startPolling, stopPolling]);
 
-  async function startResearch(event: FormEvent<HTMLFormElement>, productId: string, officialUrl: string) {
-    event.preventDefault();
-    const trimmed = officialUrl.trim();
-    if (!trimmed) return;
+  async function startResearch(productId: string, trimmed: string) {
     const current = pendingRequest.current;
     const requestId = current?.url === trimmed ? current.id : crypto.randomUUID();
     pendingRequest.current = { url: trimmed, id: requestId };
@@ -643,7 +648,11 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
               공식 사이트 주소로 기능 다시 조사하기
             </summary>
             <form
-              onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
+              onSubmit={event => {
+                event.preventDefault();
+                const trimmed = officialUrl.trim();
+                if (trimmed) confirmDiscard(() => void startResearch(workspace.productId, trimmed));
+              }}
               className="mt-2 grid max-w-2xl gap-2"
             >
               <AdminField label="확인한 공식 사이트 주소">
@@ -681,6 +690,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
               features={workspace.features}
               canApply={workspace.canApply && !error}
               busy={busy}
+              hasSelections={hasSelections}
               onApply={selections => void applySelections(selections)}
             />
           )}
@@ -699,6 +709,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
           {feedback.text}
         </p>
       )}
+      {discardGuard}
     </AdminSectionBody>
   );
 }
