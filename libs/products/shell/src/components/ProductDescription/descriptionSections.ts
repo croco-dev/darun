@@ -50,10 +50,17 @@ const labelPattern = (keywords: readonly string[], subtitledLabel: string) =>
   );
 const RECOMMEND_LABEL = labelPattern(RECOMMEND_KEYWORDS, '추천한다면');
 const REGRET_LABEL = labelPattern(REGRET_KEYWORDS, '아쉽다면');
+// Introductions written without HTML also head their drawbacks with this title.
+const PLAIN_REGRET_LABEL = labelPattern([...REGRET_KEYWORDS, '고려가 필요'], '아쉽다면');
 
 const classifyByLabel: ClassifyTitle = title => {
   if (RECOMMEND_LABEL.test(title)) return 'recommend';
   return REGRET_LABEL.test(title) ? 'regret' : 'default';
+};
+
+const classifyPlainTitle: ClassifyTitle = title => {
+  if (RECOMMEND_LABEL.test(title)) return 'recommend';
+  return PLAIN_REGRET_LABEL.test(title) ? 'regret' : 'default';
 };
 
 function readTitle(heading: Element): string {
@@ -113,15 +120,33 @@ export function readDescriptionSections(description: string): DescriptionSection
 
 export type DescriptionFit = { recommend: string[]; regret: string[] };
 
+const HTML_TAG = /<\/?[a-z][^>]*>/i;
+// A title on a line of its own, sometimes with a subtitle: "[이런 분께 추천해요] - 편견 없는 내비게이션".
+const BRACKETED_TITLE = /^\[([^\]]+)\](?:\s*[-–—:：].*)?$/;
+
 /**
  * The points under the "recommended if" and "drawbacks" headings, as plain text for places that cannot show the article.
  * Those places drop the heading, so a section with an unclear one is left out.
  */
 export function readDescriptionFit(description: string | null | undefined): DescriptionFit {
+  if (description && !HTML_TAG.test(description)) return readPlainFit(description);
   const sections = description ? readSections(description, classifyByLabel) : [];
   const pointsOf = (type: DescriptionSection['type']) =>
     sections.filter(section => section.type === type).flatMap(section => readPoints(section.html));
   return { recommend: pointsOf('recommend'), regret: pointsOf('regret') };
+}
+
+// The closing paragraph and the byline follow a blank line, so the points end there.
+function readPlainFit(description: string): DescriptionFit {
+  const fit: DescriptionFit = { recommend: [], regret: [] };
+  let type: DescriptionSection['type'] = 'default';
+  for (const line of description.split('\n').map(text => text.trim())) {
+    const title = BRACKETED_TITLE.exec(line)?.[1].trim();
+    if (title !== undefined) type = classifyPlainTitle(title);
+    else if (!line) type = 'default';
+    else if (type !== 'default') fit[type].push(line.replace(/^[+-]\s*/, ''));
+  }
+  return fit;
 }
 
 function readPoints(html: string): string[] {
