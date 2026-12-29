@@ -15,10 +15,11 @@ const particle = [
 ].join('|');
 const onlyParticle = '만(?:은|이|을|의)?';
 
-// After a later slash the same letters are a page name ("/w/에도"), and "만" after a digit is a number ("100만").
+// After a later slash most particles read as a page name ("/w/에도"), and "만" after a digit is a number ("100만").
 const hostSlash = '^[^/?#]+/';
+const particleAfterSlash = '(?:에게서|에게|에서|으로)(?:부터|까지)?(?:는|도|만|의)?|에는|입니다';
 const particleAfterPath = new RegExp(
-  `(?:(?<=[a-z0-9]|${hostSlash})(?:${particle})|(?<=[a-z]|${hostSlash})${onlyParticle})$`,
+  `(?:(?<=[a-z0-9]|${hostSlash})(?:${particle})|(?<=[a-z]|${hostSlash})${onlyParticle}|(?<=/)(?:${particleAfterSlash}))$`,
   'i'
 );
 
