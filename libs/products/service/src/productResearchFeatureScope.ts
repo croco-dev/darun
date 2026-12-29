@@ -215,6 +215,35 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
   );
 }
 
+const companyPathSegment =
+  /^(?:blog|careers?|changelog|company|contact|customers?|docs|documentation|download|enterprise|faqs?|guides?|help|help-center|integrations?|learn|legal|news|plans?|press|privacy|releases?|resources|security|solutions?|support|templates?|terms|updates?|use-cases?)$/iu;
+
+function productPathSegments(url: URL): string[] {
+  const segments = url.pathname.split('/').filter(Boolean).map(decodePathSegment);
+  return segments.length > 0 && localePathSegment.test(segments[0]!) ? segments.slice(1) : segments;
+}
+
+/** 입력한 사이트의 페이지가 조사 대상이 아닌 다른 제품의 경로인지 읽는다. 요금·도움말 같은 공용 페이지는 아니다. */
+export function isOtherProductPath(inputUrl: URL, sourceUrl: URL, targetNames: readonly string[]): boolean {
+  const requested = productPathSegments(inputUrl);
+  const cited = productPathSegments(sourceUrl);
+  const namesOther = (segment: string | undefined) =>
+    segment !== undefined &&
+    !genericPathSegment.test(segment) &&
+    !companyPathSegment.test(segment) &&
+    ![...targetNames, ...requested.map(productWords)].includes(productWords(segment));
+
+  const explicit = cited.findIndex(segment => /^products?$/iu.test(segment));
+  if (explicit >= 0) return namesOther(cited[explicit + 1]);
+  if (!namesProductPath(requested)) return false;
+  const divergence = requested.findIndex((segment, index) => segment !== cited[index]);
+  return divergence >= 0 && namesOther(cited[divergence]);
+}
+
+function namesProductPath(segments: string[]): boolean {
+  return segments.some(segment => !genericPathSegment.test(segment) && !companyPathSegment.test(segment));
+}
+
 function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
   const inputHost = publisherHost(inputUrl);
   if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';

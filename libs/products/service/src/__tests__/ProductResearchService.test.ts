@@ -7590,6 +7590,61 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     });
   });
 
+  describe('다른 제품이 섞였다는 주의', () => {
+    const warningsOf = (originalUrl: string, otherPages: string[], warnings: string[] = []) =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          name: 'Suite',
+          nameAnchors: [{ sourceId: 's1', excerpt: 'Suite는 협업 서비스입니다.' }],
+          features: [],
+          warnings,
+        },
+        originalUrl,
+        sources: [originalUrl, ...otherPages.map(page => new URL(page, originalUrl).href)].map((url, index) =>
+          source({
+            id: `s${index + 1}`,
+            url,
+            hostname: new URL(url).hostname,
+            title: 'Suite',
+            snippet: 'Suite는 협업 서비스입니다.',
+          })
+        ),
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      }).warnings;
+
+    it.each([
+      ['https://suite.example/', ['/pricing', '/help', '/help/start', '/ko/pricing', '/docs/api', '/blog/launch']],
+      ['https://suite.example/ko', ['/', '/en', '/ko/pricing', '/help']],
+      ['https://www.suite.example/', ['https://suite.example/pricing', '/products', '/product/features']],
+      ['https://suite.example/', ['/products/suite']],
+      ['https://suite.example/tool', ['/', '/tool/pricing', '/pricing', '/ko/tool', '/help/tool']],
+      ['https://suite.example/products/mail', ['/', '/products', '/products/mail/pricing', '/mail', '/pricing']],
+      ['https://github.com/suite/app', ['/suite/app/releases', '/suite/app/blob/main/README.md']],
+    ])('%s의 같은 제품 페이지에는 붙이지 않는다', (originalUrl, pages) => {
+      expect(warningsOf(originalUrl, pages)).not.toContain('AMBIGUOUS_PRODUCT');
+    });
+
+    it.each([
+      ['https://suite.example/', '/products/calendar'],
+      ['https://suite.example/', '/ko/products/calendar/pricing'],
+      ['https://suite.example/ko', '/products/calendar'],
+      ['https://www.suite.example/', 'https://suite.example/products/calendar'],
+      ['https://suite.example/tool', '/another-tool'],
+      ['https://suite.example/tool', '/another-tool/pricing'],
+      ['https://suite.example/products/mail', '/products/calendar'],
+      ['https://suite.example/apps/mail', '/apps/calendar'],
+      ['https://github.com/suite/app', '/suite/other'],
+    ])('%s의 자료에 %s가 섞이면 붙인다', (originalUrl, page) => {
+      expect(warningsOf(originalUrl, ['/pricing', page])).toContain('AMBIGUOUS_PRODUCT');
+    });
+
+    it('모델이 보낸 주의는 그대로 남긴다', () => {
+      expect(warningsOf('https://suite.example/', ['/pricing'], ['AMBIGUOUS_PRODUCT'])).toContain('AMBIGUOUS_PRODUCT');
+    });
+  });
+
   it('같은 hostname의 다른 제품 경로는 서버 경고를 만들고 외부 근거를 독립 검증으로 승격하지 않는다', () => {
     const draft = ProductResearchService.buildDraftValidator({
       raw: {
@@ -7677,7 +7732,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         [
           { title: 'Linear', url: 'https://support.linear.app/start', description: 'Linear는 이슈 트래킹 도구입니다' },
           { title: 'Linear', url: 'https://notlinear.app/', description: '빠르게 이슈를 관리합니다' },
-          { title: 'Pricing', url: 'https://linear.app/pricing', description: '요금 안내' },
+          { title: 'Calendar', url: 'https://linear.app/products/calendar', description: '일정 안내' },
         ],
         new URL(originalUrl).hostname
       );

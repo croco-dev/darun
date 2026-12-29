@@ -57,6 +57,7 @@ import { randomUUID } from 'node:crypto';
 import {
   createFeatureProductScope,
   explicitResearchProductName,
+  isOtherProductPath,
   searchableProductName,
   type FeatureProductScope,
 } from './productResearchFeatureScope';
@@ -1987,12 +1988,11 @@ export class ProductResearchService {
     }
 
     pushWarnings(payload.warnings);
-    const inputPath = new URL(originalUrl).pathname.replace(/\/$/, '') || '/';
     if (
       sources.some(
         source =>
           hostnameWithoutWww(source.hostname) === hostnameWithoutWww(inputHostname) &&
-          (new URL(source.url).pathname.replace(/\/$/, '') || '/') !== inputPath
+          isOtherProductPath(inputUrl, new URL(source.url), classifyFeatureAnchor.targetNames)
       )
     ) {
       warnings.add('AMBIGUOUS_PRODUCT');
