@@ -127,7 +127,7 @@ export function readDescriptionSections(description: string): DescriptionSection
 
 export type DescriptionFit = { recommend: string[]; regret: string[] };
 
-const HTML_TAG = /<\/?[a-z][^>]*>/i;
+const HTML_TAG = /<\/?[a-z][^<>]*>/i;
 // A title on a line of its own, sometimes with a subtitle: "[이런 분께 추천해요] - 편견 없는 내비게이션".
 const BRACKETED_TITLE = /^\[([^\]]+)\](?:\s*[-–—:：].*)?$/;
 
