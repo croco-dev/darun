@@ -304,3 +304,45 @@ it.each([
   });
   expect(complete).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['JSON이 아닌 답', '이 기능은 iOS 앱에서도'],
+  ['중간에 끊긴 답', JSON.stringify(matched).slice(0, 40)],
+  ['코드 블록으로 감싼 답', `\`\`\`json\n${JSON.stringify(matched)}\n\`\`\``],
+  ['답과 이유가 모두 없는 답', JSON.stringify({ ...matched, answer: null, anchors: [] })],
+  ['답과 이유가 모두 빈 답', JSON.stringify({ ...matched, answer: ' ', unresolvedReason: '' })],
+  ['필드가 없는 답', '{}'],
+])('읽지 못한 답은 결론으로 저장하지 않고 다시 묻는다 (%s)', async (_, broken) => {
+  const { run, complete, jobRepository } = fixture(matched);
+  complete.mockResolvedValueOnce(broken);
+  await run();
+  expect(jobRepository.completeJob).not.toHaveBeenCalled();
+  expect(jobRepository.failJob).not.toHaveBeenCalled();
+  expect(jobRepository.retryJobLease).toHaveBeenCalledExactlyOnceWith({
+    jobId: 'supplement-id',
+    leaseToken: expect.any(String),
+    errorCode: 'INVALID_GENERATION',
+    errorMessage: 'AI의 답을 읽지 못했습니다. 질문을 다시 요청해 주세요.',
+  });
+});
+
+it('첫 답이 깨져도 저장한 검색 결과로 다시 물어 정상 답을 남긴다', async () => {
+  const { run, search, complete, jobRepository } = fixture(matched);
+  complete.mockResolvedValueOnce('{"answer":');
+  await run();
+  const searchCount = search.mock.calls.length;
+  const { claimed, job } = await jobRepository.claimJob();
+  const { searches } = jobRepository.saveSupplementSearches.mock.lastCall![0];
+  jobRepository.claimJob.mockResolvedValue({ claimed, job: { ...job, supplement: { ...job.supplement, searches } } });
+
+  expect(await run()).toMatchObject({ answer: matched.answer, unresolvedReason: null });
+  expect(search).toHaveBeenCalledTimes(searchCount);
+  expect(complete).toHaveBeenCalledTimes(2);
+});
+
+it('이유와 함께 답할 수 없다고 하면 미확인과 그 이유를 남긴다', async () => {
+  const unresolvedReason = '두 발췌의 지원 버전이 서로 다릅니다.';
+  const { run, jobRepository } = fixture({ ...matched, answer: null, anchors: [], unresolvedReason });
+  expect(await run()).toMatchObject({ answer: null, anchors: [], unresolvedReason });
+  expect(jobRepository.retryJobLease).not.toHaveBeenCalled();
+});

@@ -1015,6 +1015,17 @@ function parseStrictJsonObject(raw: string): Record<string, unknown> {
   return JSON.parse(trimmed) as Record<string, unknown>;
 }
 
+function readSupplementAnswer(response: string): Record<string, unknown> | undefined {
+  let raw: Record<string, unknown>;
+  try {
+    raw = parseStrictJsonObject(response);
+  } catch {
+    return undefined;
+  }
+  const isStated = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+  return isStated(raw.answer) || isStated(raw.unresolvedReason) ? raw : undefined;
+}
+
 type DraftPayload = {
   name?: unknown;
   suggestedSlug?: unknown;
@@ -2630,11 +2641,14 @@ export class ProductResearchService {
         }
         if (!canSettle()) return job;
         if (supplement) {
-          let raw: Record<string, unknown>;
-          try {
-            raw = parseStrictJsonObject(rawResponse);
-          } catch {
-            raw = {};
+          const raw = readSupplementAnswer(rawResponse);
+          if (!raw) {
+            return await deps.jobRepository.retryJobLease({
+              jobId,
+              leaseToken,
+              errorCode: 'INVALID_GENERATION',
+              errorMessage: 'AI의 답을 읽지 못했습니다. 질문을 다시 요청해 주세요.',
+            });
           }
           return await deps.jobRepository.completeJob({
             jobId,
