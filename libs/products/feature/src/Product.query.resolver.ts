@@ -476,7 +476,13 @@ export class ProductQueryResolver {
   private async includeTranslatedNames(products: PublishedProduct[], query: string, locale: 'ko' | 'en') {
     const name = query.normalize('NFC').trim();
     if (locale === 'ko' || !name) return products;
-    const matches = await this.translationService.findProductsByName({ name, locale, limit: MAX_SEARCH_RESULTS });
+    const matches = await this.translationService
+      .findProductsByName({ name, locale, limit: MAX_SEARCH_RESULTS })
+      .catch((error: unknown) => {
+        if (products.length === 0) throw error;
+        console.error('Translated product name lookup failed', error instanceof Error ? error.name : typeof error);
+        return [];
+      });
     if (matches.length === 0) return products;
     const translated = await this.findPublishedInOrder(matches.map(match => match.entityId));
     const exactIds = new Set(matches.filter(match => match.exact).map(match => match.entityId));

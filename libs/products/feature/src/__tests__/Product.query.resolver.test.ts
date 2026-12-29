@@ -503,6 +503,43 @@ describe('ProductQueryResolver', () => {
       expect(lookup).not.toHaveBeenCalled();
     });
 
+    describe('when names shown on the English page cannot be looked up', () => {
+      const unavailable = Object.assign(new Error('lookup of Footprints failed'), { name: 'StorageError' });
+      const searches = (indexed: DomainProduct[], findPublishedByName = vi.fn().mockResolvedValue([])) => {
+        const translationService = createTranslationService();
+        vi.spyOn(translationService, 'findProductsByName').mockRejectedValue(unavailable);
+        const resolver = createProductQueryResolver({
+          productRepository: createProductRepository({
+            findPublishedByIds: vi.fn(async (ids: string[]) =>
+              ids.map(id => indexed.find(product => product.id === id) ?? null)
+            ),
+            findPublishedByName,
+          }),
+          searchProductUseCase: searchProductUseCase([{ id: 'paused' }, ...indexed]),
+          translationService,
+        });
+        return [
+          () => resolver.searchProducts('Footprints', 'en'),
+          async () => (await resolver.productSearchResults('Footprints', 'en')).map(result => result.product),
+        ];
+      };
+      const other = new DomainProduct({ ...figma, id: 'other', slug: 'other' });
+
+      it('keeps the public services already found in their order', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        for (const search of searches([other, figma])) {
+          expect((await search()).map(product => product.slug)).toEqual(['other', 'figma']);
+        }
+        expect(logged.mock.calls).toEqual(
+          Array.from({ length: 2 }, () => ['Translated product name lookup failed', 'StorageError'])
+        );
+      });
+
+      it('reports the failure instead of an empty result when nothing else was found', async () => {
+        for (const search of searches([])) await expect(search()).rejects.toBe(unavailable);
+      });
+    });
+
     it('leaves indexed results and blank searches to the search index', async () => {
       const repository = createProductRepository({ findPublishedByIds: vi.fn().mockResolvedValue([figma]) });
       const indexed = createProductQueryResolver({
