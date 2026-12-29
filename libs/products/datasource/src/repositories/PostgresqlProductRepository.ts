@@ -70,6 +70,13 @@ import { searchWords } from './searchWords';
 import { appNameContains } from './visualAppName';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
+const byRecency = sql.join(newestProductsFirst, sql`, `);
+
+function newestPublicProductIdsWithTag(tagId: SQLWrapper, limit: number) {
+  return sql`select ${products.id} from ${productTags} join ${products} on ${products.id} = ${productTags.productId}
+    where ${productTags.tagId} = ${tagId} and ${publicProduct} order by ${byRecency} limit ${limit}`;
+}
+
 function matchesCategoryIds(currentIds: ReadonlySet<string>, ids: readonly string[]) {
   return currentIds.size === ids.length && ids.every(id => currentIds.has(id));
 }
@@ -184,9 +191,8 @@ export class PostgresqlProductRepository implements ProductRepository {
 
   private readonly alternativesExistenceLoader = new DataLoader<string, boolean>(
     async ids => {
-      // Only sources with exclusions need the exact bounded category window.
-      // Evaluate that window once per distinct category in the batch.
-      const byRecency = sql.join(newestProductsFirst, sql`, `);
+      // Only sources with exclusions need the exact bounded category and tag windows.
+      // Evaluate those windows once per distinct category or tag in the batch.
       const rows = await this.db.execute<{ id: string; value: boolean }>(sql`
         with source_products as materialized (
           select id, ${publicProduct} as is_public, category_ids,
@@ -205,9 +211,16 @@ export class PostgresqlProductRepository implements ProductRepository {
             where ${publicProduct} and category_ids::jsonb @> jsonb_build_array(category.category_id)
             order by ${byRecency} limit ${PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.perCategory}
           ) candidate
-        ), recent_candidates as materialized (
-          select id from ${products} where ${publicProduct}
-          order by ${byRecency} limit ${PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.recent}
+        ), source_tags as materialized (
+          select source.id as source_id, tag.tag_id
+          from source_products source join product_tags tag on tag.product_id = source.id
+          where source.is_public and source.has_exclusions
+        ), tag_candidates as materialized (
+          select tag.tag_id, candidate.id
+          from (select distinct tag_id from source_tags) tag
+          cross join lateral (
+            ${newestPublicProductIdsWithTag(sql`tag.tag_id`, PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.perTag)}
+          ) candidate
         )
         select source.id, (
           exists (select 1 from alternative_products a join ${products} on ${products.id} = a.alternative_product_id
@@ -221,12 +234,15 @@ export class PostgresqlProductRepository implements ProductRepository {
               where sc.source_id = source.id and p.id <> source.id
                 and not exists (select 1 from alternative_product_exclusions e
                   where e.product_id = source.id and e.alternative_product_id = p.id)))
-            or exists (select 1 from recent_candidates p
-              join product_tags candidate on candidate.product_id = p.id
-              join product_tags source_tag on source_tag.tag_id = candidate.tag_id
-              where source_tag.product_id = source.id and p.id <> source.id
+            or (not source.has_exclusions and exists (select 1 from product_tags source_tag
+              join product_tags candidate on candidate.tag_id = source_tag.tag_id
+              join ${products} on ${products.id} = candidate.product_id
+              where source_tag.product_id = source.id and ${products.id} <> source.id and ${publicProduct}))
+            or (source.has_exclusions and exists (select 1 from source_tags st
+              join tag_candidates p on p.tag_id = st.tag_id
+              where st.source_id = source.id and p.id <> source.id
                 and not exists (select 1 from alternative_product_exclusions e
-                  where e.product_id = source.id and e.alternative_product_id = p.id))
+                  where e.product_id = source.id and e.alternative_product_id = p.id)))
           ))
         ) as value from source_products source
       `);
@@ -728,6 +744,21 @@ export class PostgresqlProductRepository implements ProductRepository {
 
   async countVisualAppScreenshots(productId: string): Promise<number> {
     return this.screenshotCountLoader.load(productId);
+  }
+
+  async findPublishedSharingTags(
+    productId: string,
+    limitPerTag: number
+  ): Promise<Pick<Product, 'id' | 'publishedAt'>[]> {
+    const candidateIds = sql`(select candidate.id
+      from (select tag_id from product_tags where product_id = ${productId}) tag
+      cross join lateral (${newestPublicProductIdsWithTag(sql`tag.tag_id`, limitPerTag)}) candidate)`;
+    return this.db
+      .select({ id: products.id, publishedAt: products.publishedAt })
+      .from(products)
+      .where(inArray(products.id, candidateIds))
+      .orderBy(...newestProductsFirst)
+      .then(rows => rows.map(({ id, publishedAt }) => ({ id, publishedAt: publishedAt ?? undefined })));
   }
 
   async findPublishedByCategoryIdAndLimit(categoryId: string, limit: number): Promise<Product[]> {

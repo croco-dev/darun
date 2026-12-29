@@ -68,6 +68,8 @@ export interface ProductRepository {
   countVisualAppScreenshots(productId: string): Promise<number>;
   hasPublishedAlternatives(productId: string): Promise<boolean>;
   findPublishedByCategoryIdAndLimit(categoryId: string, limit: number): Promise<Product[]>;
+  /** The newest published products of every tag the product carries, the product itself included. */
+  findPublishedSharingTags(productId: string, limitPerTag: number): Promise<Pick<Product, 'id' | 'publishedAt'>[]>;
   countPublishedAll(): Promise<number>;
   countAll(pausedOnly?: boolean): Promise<number>;
   insert(values: Product, officialSite?: { url: string; hostname: string }): Promise<Product | null>;
@@ -75,4 +77,4 @@ export interface ProductRepository {
 
 export const ProductRepositoryToken = new Token<ProductRepository>('ProductRepository');
 
-export const PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS = { perCategory: 30, recent: 50 } as const;
+export const PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS = { perCategory: 30, perTag: 50 } as const;

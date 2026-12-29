@@ -33,6 +33,7 @@ export function createMockRepository(): ProductRepository {
     countVisualAppScreenshots: vi.fn(),
     hasPublishedAlternatives: vi.fn(),
     findPublishedByCategoryIdAndLimit: vi.fn(),
+    findPublishedSharingTags: vi.fn(),
     countPublishedAll: vi.fn(),
     countAll: vi.fn(),
     insert: vi.fn(),

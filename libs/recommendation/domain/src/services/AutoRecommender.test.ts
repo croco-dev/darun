@@ -25,7 +25,7 @@ describe('AutoRecommender category reads', () => {
             pending.set(id, resolve);
           })
       ),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
+      findPublishedSharingTags: vi.fn().mockResolvedValue([]),
     };
     const recommender = new AutoRecommender(reader, {
       findOneByProductId: vi.fn().mockResolvedValue(null),
@@ -41,7 +41,7 @@ describe('AutoRecommender category reads', () => {
 });
 
 describe('AutoRecommender tag scoring', () => {
-  it('scores older category candidates and overlapping recent candidates once in one bounded batch', async () => {
+  it('scores older category candidates and overlapping tag candidates once in one bounded batch', async () => {
     const source = product('source', ['category']);
     const older = product('older-matching-tags', [], '2020-01-01');
     const overlap = product('recent-overlap', [], '2025-01-01');
@@ -59,7 +59,7 @@ describe('AutoRecommender tag scoring', () => {
           overlap,
           product('missing-tags', [], '2019-01-01'),
         ]),
-      findTopNSortByPublishedAtDesc: vi
+      findPublishedSharingTags: vi
         .fn()
         .mockResolvedValue([source, product('manual'), overlap, overlap, recentOnly, ...noise]),
     };
@@ -95,7 +95,7 @@ describe('AutoRecommender tag scoring', () => {
       recentOnly.id,
     ]);
     expect(reader.findPublishedByCategoryIdAndLimit).toHaveBeenCalledExactlyOnceWith('category', 30);
-    expect(reader.findTopNSortByPublishedAtDesc).toHaveBeenCalledExactlyOnceWith(50);
+    expect(reader.findPublishedSharingTags).toHaveBeenCalledExactlyOnceWith(source.id, 50);
     expect(tagRepository.findOneByProductId).toHaveBeenCalledExactlyOnceWith(source.id);
     expect(tagRepository.findByProductIds).toHaveBeenCalledExactlyOnceWith([
       'newer-no-matching-tags',
@@ -107,13 +107,37 @@ describe('AutoRecommender tag scoring', () => {
     ]);
   });
 
-  it('keeps category ordering without loading recent products when the source has no tags', async () => {
+  it('recommends a service without a category by a shared tag however long ago it was published', async () => {
+    const source = product('source');
+    const old = product('old', [], '2010-01-01');
+    const music = (productId: string) =>
+      new ProductTag({ productId, tags: [new Tag({ id: 'music', name: 'music', type: TagType.Featured })] });
+    const reader = {
+      findPublishedOneById: vi.fn().mockResolvedValue(source),
+      findPublishedByCategoryIdAndLimit: vi.fn(),
+      findTopNSortByPublishedAtDesc: vi
+        .fn()
+        .mockResolvedValue([source, ...Array.from({ length: 49 }, (_, i) => product(`newer-${i}`))]),
+      findPublishedSharingTags: vi.fn().mockResolvedValue([source, old]),
+    };
+    const recommender = new AutoRecommender(reader, {
+      findOneByProductId: vi.fn().mockResolvedValue(music(source.id)),
+      findByProductIds: vi.fn(async (ids: string[]) => ids.filter(id => id === old.id).map(music)),
+    });
+    const recommend = async (excludeProductIds: string[]) =>
+      (await recommender.recommend({ productId: source.id, excludeProductIds })).map(item => item.alternativeProductId);
+
+    expect(await recommend([])).toEqual(['old']);
+    expect(await recommend(['old'])).toEqual([]);
+  });
+
+  it('keeps category ordering without looking for shared tags when the source has no tags', async () => {
     const reader = {
       findPublishedOneById: vi.fn().mockResolvedValue(product('source', ['category'])),
       findPublishedByCategoryIdAndLimit: vi
         .fn()
         .mockResolvedValue([product('older', [], '2020-01-01'), product('first-tie'), product('second-tie')]),
-      findTopNSortByPublishedAtDesc: vi.fn(),
+      findPublishedSharingTags: vi.fn(),
     };
     const tagRepository = {
       findOneByProductId: vi.fn().mockResolvedValue(null),
@@ -125,7 +149,7 @@ describe('AutoRecommender tag scoring', () => {
     });
 
     expect(result.map(row => row.alternativeProductId)).toEqual(['first-tie', 'second-tie', 'older']);
-    expect(reader.findTopNSortByPublishedAtDesc).not.toHaveBeenCalled();
+    expect(reader.findPublishedSharingTags).not.toHaveBeenCalled();
     expect(tagRepository.findByProductIds).not.toHaveBeenCalled();
   });
 });

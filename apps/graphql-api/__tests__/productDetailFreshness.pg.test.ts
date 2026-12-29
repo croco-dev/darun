@@ -3853,9 +3853,9 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       expect(await read('z-source-000', 'z-source-003', 'z-source-004')).toEqual([true, false, false]);
     });
 
-    it('최신 50개 밖의 태그 전용 후보는 기존처럼 존재 판정에서 제외한다', async () => {
+    it('최신 50개 밖의 태그 전용 후보도 대안이 있다고 판정한다', async () => {
       await writer`update products set published_at = '2020-01-01' where id = 'tag'`;
-      expect(await productRepository.hasPublishedAlternatives('z-source-004')).toBe(false);
+      expect(await productRepository.hasPublishedAlternatives('z-source-004')).toBe(true);
     });
 
     it('SQL 실패를 false로 숨기지 않고 다음 요청에서 다시 조회한다', async () => {

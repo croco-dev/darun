@@ -128,6 +128,7 @@ const createProductRepository = (overrides: Partial<ProductRepository> = {}): Pr
   findVisualAppCover: vi.fn().mockResolvedValue(null),
   countVisualAppScreenshots: vi.fn().mockResolvedValue(0),
   hasPublishedAlternatives: vi.fn().mockResolvedValue(false),
+  findPublishedSharingTags: vi.fn<ProductRepository['findPublishedSharingTags']>().mockResolvedValue([]),
   findPublishedByCategoryIdAndLimit: vi
     .fn<ProductRepository['findPublishedByCategoryIdAndLimit']>()
     .mockResolvedValue([]),
