@@ -4,6 +4,8 @@ import { truncateText } from './truncateText';
 
 const MAX_SOURCE_SNIPPET_CHARS = 700;
 const MAX_EXTRA_SNIPPETS_PER_SOURCE = 3;
+// 보충 조사는 결과를 다섯 건까지 받고, 결과마다 설명 하나와 추가 발췌 다섯 개가 온다.
+const MAX_SUPPLEMENT_PASSAGES = 5 * (1 + 5);
 
 export const RESEARCH_LIMITS = {
   maxSearchQueries: 5,
@@ -11,6 +13,7 @@ export const RESEARCH_LIMITS = {
   maxUniqueSources: 15,
   maxSnippetChars: MAX_SOURCE_SNIPPET_CHARS,
   maxExtraSnippetsPerSource: MAX_EXTRA_SNIPPETS_PER_SOURCE,
+  maxSupplementPassages: MAX_SUPPLEMENT_PASSAGES,
   maxFeatures: 8,
   maxTags: 10,
   maxAlternatives: 8,
@@ -75,12 +78,16 @@ export type RawSearchSource = {
 
 export function normalizeResearchSources(
   rawSources: RawSearchSource[],
-  inputHostname: string
+  inputHostname: string,
+  limits = {
+    maxResults: RESEARCH_LIMITS.maxSearchQueries * RESEARCH_LIMITS.resultsPerQuery,
+    maxExtraSnippets: RESEARCH_LIMITS.maxExtraSnippetsPerSource as number,
+  }
 ): NormalizedResearchSource[] {
   const sourceByUrl = new Map<string, NormalizedResearchSource>();
   const collected: NormalizedResearchSource[] = [];
 
-  for (const raw of rawSources.slice(0, RESEARCH_LIMITS.maxSearchQueries * RESEARCH_LIMITS.resultsPerQuery)) {
+  for (const raw of rawSources.slice(0, limits.maxResults)) {
     const canonical = normalizeResearchSourceUrl(raw.url)?.canonicalUrl;
     if (!canonical) {
       continue;
@@ -118,7 +125,7 @@ export function normalizeResearchSources(
       }
       if (!source.snippet) {
         source.snippet = snippet;
-      } else if (source.extraSnippets.length < MAX_EXTRA_SNIPPETS_PER_SOURCE) {
+      } else if (source.extraSnippets.length < limits.maxExtraSnippets) {
         source.extraSnippets.push(snippet);
       }
     }

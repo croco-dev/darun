@@ -1085,12 +1085,12 @@ export class ProductResearchService {
             anchors: { type: 'array', maxItems: 5, items: researchAnchorSchema },
             passageAssessments: {
               type: 'array',
-              maxItems: 5 * (1 + RESEARCH_LIMITS.maxExtraSnippetsPerSource),
+              maxItems: RESEARCH_LIMITS.maxSupplementPassages,
               items: {
                 type: 'object',
                 properties: {
                   sourceId: { type: 'string' },
-                  passageIndex: { type: 'integer', minimum: 0, maximum: RESEARCH_LIMITS.maxExtraSnippetsPerSource },
+                  passageIndex: { type: 'integer', minimum: 0, maximum: RESEARCH_LIMITS.maxSupplementPassages - 1 },
                   assessment: { type: 'string', enum: ['SUPPORTS', 'CONFLICTS', 'INSUFFICIENT'] },
                 },
                 required: ['sourceId', 'passageIndex', 'assessment'],
@@ -2563,7 +2563,9 @@ export class ProductResearchService {
             url: source.url,
             hostname: source.hostname,
             snippet: truncateText(source.snippet, 700),
-            extraSnippets: source.extraSnippets.slice(0, 3),
+            extraSnippets: supplement
+              ? source.extraSnippets
+              : source.extraSnippets.slice(0, RESEARCH_LIMITS.maxExtraSnippetsPerSource),
             relationToInput: source.relationToInput,
           })),
         },
@@ -2739,7 +2741,10 @@ export class ProductResearchService {
       (extraSnippets ?? []).map(description => ({ title, url, description }))
     );
     const passages = [...primary, ...extra];
-    const sources = normalizeResearchSources(passages, hostname).map(source => ({
+    const sources = normalizeResearchSources(passages, hostname, {
+      maxResults: RESEARCH_LIMITS.maxSupplementPassages,
+      maxExtraSnippets: RESEARCH_LIMITS.maxSupplementPassages - 1,
+    }).map(source => ({
       ...source,
       snippet: jsonbResearchText(source.snippet),
       extraSnippets: source.extraSnippets.map(jsonbResearchText),
