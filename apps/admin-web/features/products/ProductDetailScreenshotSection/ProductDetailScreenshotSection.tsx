@@ -366,7 +366,7 @@ function ScreenshotMetadataEditor({
     fetchPolicy: 'no-cache',
   });
 
-  const saveMetadata = async (input: UpdateProductScreenshotInput, changesCapture: boolean, changesAlt: boolean) => {
+  const saveMetadata = async (input: UpdateProductScreenshotInput, changesCapture: boolean) => {
     const writes = pendingMetadataWrites.get(cache) ?? new Map<string, Promise<unknown>>();
     pendingMetadataWrites.set(cache, writes);
     const screenshotId = String(input.id);
@@ -375,19 +375,14 @@ function ScreenshotMetadataEditor({
     const write = previous
       .catch(() => undefined)
       .then(async () => {
-        const fragment = ScreenshotWithCaptureOnDetailSectionFragmentDoc;
         if (!changesCapture) {
-          const id = cache.identify({ __typename: 'Screenshot', id: screenshotId });
-          const latest = !changesAlt && id ? cache.readFragment({ id, fragment, returnPartialData: true }) : null;
-          const imageAlt =
-            latest && latest.imageUrl === input.expectedImageUrl ? (latest.imageAlt ?? input.imageAlt) : input.imageAlt;
-          const result = await updateScreenshot({ variables: { input: { ...input, imageAlt } } });
+          const result = await updateScreenshot({ variables: { input } });
           if (result.data?.updateProductScreenshot?.screenshot) await refreshScreenshots();
           return result;
         }
-        const { imageAlt, ...captureInput } = input;
+        const fragment = ScreenshotWithCaptureOnDetailSectionFragmentDoc;
         const result = await updateScreenshotWithCapture({
-          variables: { input: changesAlt ? { ...captureInput, imageAlt } : captureInput },
+          variables: { input },
           update(store, { data }) {
             const confirmed = readFragment(fragment, data?.updateProductScreenshot?.screenshot);
             if (confirmed) retainSavedCapture(store, confirmed);
@@ -426,8 +421,8 @@ function ScreenshotMetadataEditor({
       }
       const input = {
         id: screenshot.id,
-        imageAlt: trimmedAlt,
         expectedImageUrl: screenshot.imageUrl,
+        ...(trimmedAlt !== initialDraft.imageAlt.trim() ? { imageAlt: trimmedAlt } : {}),
         ...(trimmedTitle !== initialDraft.title.trim() ? { title: trimmedTitle || null } : {}),
         ...(draft.platform !== initialDraft.platform ? { platform: draft.platform || null } : {}),
         ...(draft.screenType !== initialDraft.screenType ? { screenType: draft.screenType || null } : {}),
@@ -435,11 +430,7 @@ function ScreenshotMetadataEditor({
         ...(editedUiElements !== undefined ? { uiElements: editedUiElements } : {}),
       };
       // On older schemas the capture selection fails validation before input coercion can echo capture values.
-      const result = await saveMetadata(
-        input,
-        Object.keys(captureChanges).length > 0,
-        trimmedAlt !== initialDraft.imageAlt.trim()
-      );
+      const result = await saveMetadata(input, Object.keys(captureChanges).length > 0);
       if (result.data?.updateProductScreenshot?.screenshot) {
         notifications.show({ message: '메타데이터가 저장되었습니다.', color: 'teal' });
         onSavingChange(false);
