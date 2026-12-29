@@ -1,5 +1,6 @@
+import { GapCursor } from '@tiptap/pm/gapcursor';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Extension, type Editor } from '@tiptap/react';
 
 type ImageInsertion = { from: number; to: number };
@@ -37,31 +38,53 @@ export const ImageInsertionTracking = Extension.create({
   },
 });
 
-function containsImage(doc: ProseMirrorNode, image: ProseMirrorNode) {
-  let found = false;
-  doc.descendants(node => {
-    if (node === image) found = true;
-    return !found;
+function findImage(doc: ProseMirrorNode, image: ProseMirrorNode): number | null {
+  let found: number | null = null;
+  doc.descendants((node, position) => {
+    if (node === image) found = position;
+    return found === null;
   });
   return found;
 }
 
+// A gap cursor opens a new paragraph on the first keystroke. The bookmark falls back to the text that already follows.
+export function moveCaretAfterImage(tr: Transaction, imagePosition: number) {
+  const afterImage = tr.doc.resolve(imagePosition + 1);
+  tr.setSelection(new GapCursor(afterImage).getBookmark().resolve(tr.doc));
+}
+
 export function insertUploadedImage(editor: Editor, insertion: ImageInsertion, src: string, alt: string) {
   const image = editor.schema.nodes.image.create({ src, alt });
+  const { selection } = editor.state;
+  const caretStayed = selection.from === insertion.from && selection.to === insertion.to;
+  const { parent } = selection.$from;
+  const replacesEmptyLine = selection.empty && parent.isTextblock && !parent.childCount;
   const inserted = editor
     .chain()
     .insertContentAt(insertion, image, { updateSelection: false })
     .command(({ tr }) => {
+      const position = findImage(tr.doc, image);
       // The editor may be unable to fit a block image at this range. Do not apply a partial edit.
-      if (!containsImage(tr.doc, image)) {
+      if (position === null) {
         tr.setMeta('preventDispatch', true);
         return false;
       }
       tr.setMeta(imageInsertionKey, null);
+      if (!caretStayed) return true;
+
+      const nextLine = editor.schema.nodes.paragraph.create();
+      const $image = tr.doc.resolve(position);
+      const afterImage = $image.index() + 1;
+      if (replacesEmptyLine && $image.parent.canReplaceWith(afterImage, afterImage, nextLine.type)) {
+        tr.insert(position + 1, nextLine);
+        tr.setSelection(TextSelection.create(tr.doc, position + 2));
+      } else {
+        moveCaretAfterImage(tr, position);
+      }
       return true;
     })
     .run();
 
   // A plugin can reject the insertion transaction even when the command returns true.
-  return inserted && containsImage(editor.state.doc, image);
+  return inserted && findImage(editor.state.doc, image) !== null;
 }

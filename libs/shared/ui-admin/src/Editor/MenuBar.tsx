@@ -10,7 +10,7 @@ import type { ImageCaption } from './CaptionedImage';
 import { descriptionSectionLabels, getDescriptionSectionSelection, setDescriptionSection } from './descriptionSections';
 import { ImageAltFields } from './ImageAltFields';
 import { ImageCaptionFields } from './ImageCaptionFields';
-import { imageInsertionKey, insertUploadedImage } from './imageInsertion';
+import { imageInsertionKey, insertUploadedImage, moveCaretAfterImage } from './imageInsertion';
 import { LinkFields } from './LinkFields';
 import { applyLink, getCurrentLinkSelection, getLinkSelection, type LinkSelection } from './linkSelection';
 import { MenuItem, menuItemVariants } from './MenuItem';
@@ -176,7 +176,15 @@ export function MenuBar({
         color: 'red',
       });
     } else {
-      editor.chain().setNodeSelection(selection.from).updateAttributes('image', attributes).run();
+      editor
+        .chain()
+        .setNodeSelection(selection.from)
+        .updateAttributes('image', attributes)
+        .command(({ tr }) => {
+          moveCaretAfterImage(tr, selection.from);
+          return true;
+        })
+        .run();
     }
     closeImageFields();
   }

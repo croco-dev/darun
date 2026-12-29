@@ -102,6 +102,27 @@ it('캡션과 출처를 각 이미지에 저장하고 재열기·이동·제거�
   }
 });
 
+it('캡션을 적용하고 이어 써도 이미지가 남고 글은 이미지 다음 문단에 들어간다', () => {
+  const editor = new Editor({
+    extensions: createAdminEditorExtensions(),
+    content: '<p>앞 문장</p><img src="/first.png"><p>뒤 문장</p>',
+  });
+  const view = render(<MenuBar editor={editor} />);
+  try {
+    act(() => void editor.commands.setNodeSelection(editor.state.doc.child(0).nodeSize));
+    fireEvent.click(screen.getByText('이미지 캡션·출처 편집', { selector: 'button' }));
+    fireEvent.change(screen.getByLabelText('캡션'), { target: { value: '첫 화면' } });
+    fireEvent.click(screen.getByText('캡션·출처 적용', { selector: 'button' }));
+    act(() => editor.view.dispatch(editor.state.tr.insertText('글 ')));
+    const doc = new DOMParser().parseFromString(editor.getHTML(), 'text/html');
+    expect(doc.querySelector('figure img[src="/first.png"] + figcaption')?.textContent).toBe('첫 화면');
+    expect([...doc.querySelectorAll('p')].map(p => p.textContent)).toEqual(['앞 문장', '글 뒤 문장']);
+  } finally {
+    view.unmount();
+    editor.destroy();
+  }
+});
+
 it.each([
   '<img src="/first.png"><img src="/second.png"><figcaption><span>두 화면 비교</span></figcaption>',
   '<img src="/first.png"><figcaption><span>두 화면 비교<img src="/second.png"></span></figcaption>',

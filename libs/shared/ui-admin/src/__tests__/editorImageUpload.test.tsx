@@ -152,6 +152,73 @@ describe('본문 이미지 삽입 위치', { timeout: 15_000 }, () => {
   });
 });
 
+describe('이미지를 넣은 뒤 이어 쓰기', { timeout: 15_000 }, () => {
+  const imageUrl = 'https://example.com/inserted.png';
+  const image = `<img src="${imageUrl}" alt="">`;
+
+  it.each([
+    ['빈 본문', '', 1, `${image}<p>다음 문단</p>`],
+    ['마지막 빈 줄', '<p>첫 문단</p><p></p>', 7, `<p>첫 문단</p>${image}<p>다음 문단</p>`],
+    [
+      '문단 사이 빈 줄',
+      '<p>첫 문단</p><p></p><p>끝 문단</p>',
+      7,
+      `<p>첫 문단</p>${image}<p>다음 문단</p><p>끝 문단</p>`,
+    ],
+    ['글이 있는 마지막 문단', '<p>첫 문단</p>', 5, `<p>첫 문단</p>${image}<p>다음 문단</p>`],
+  ])('%s에 이미지를 넣고 바로 쓰면 이미지 아래 새 문단에 들어간다', async (_place, value, caret, expected) => {
+    upload.mockResolvedValueOnce(imageUrl);
+    const view = render(<Editor value={value} />);
+    const input = await screen.findByLabelText('본문 이미지 업로드');
+    const { editor } = view.container.querySelector<HTMLElement & { editor: TiptapEditor }>('.ProseMirror')!;
+    act(() => void editor.commands.setTextSelection(caret));
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('checkbox', { name: '장식용 이미지' }));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '이미지 삽입' })));
+    act(() => editor.view.dispatch(editor.state.tr.insertText('다음 문단')));
+
+    expect(editor.getHTML()).toBe(expected);
+  });
+
+  it.each([
+    ['<p>앞 문단</p>', '<p>뒤 문단</p>', '<p>글뒤 문단</p>'],
+    ['', '', '<p>글</p>'],
+    ['<p>앞 문단</p>', '<img src="/next.png">', '<p>글</p><img src="/next.png">'],
+  ])('대체 텍스트를 고친 뒤 이어 써도 이미지가 남는다 (%s 이미지 %s)', (before, after, expectedAfter) => {
+    const editor = new TiptapEditor({
+      content: `${before}<img src="${imageUrl}">${after}`,
+      extensions: createAdminEditorExtensions(),
+    });
+    const view = render(<MenuBar editor={editor} />);
+    try {
+      act(() => void editor.commands.setNodeSelection(before ? editor.state.doc.child(0).nodeSize : 0));
+      fireEvent.click(screen.getByRole('button', { name: '이미지 대체 텍스트 수정' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: '장식용 이미지' }));
+      fireEvent.click(screen.getByRole('button', { name: '대체 텍스트 적용' }));
+      expect(editor.getHTML()).toBe(`${before}${image}${after}`);
+      act(() => editor.view.dispatch(editor.state.tr.insertText('글')));
+      expect(editor.getHTML()).toBe(`${before}${image}${expectedAfter}`);
+    } finally {
+      view.unmount();
+      editor.destroy();
+    }
+  });
+
+  it('직접 선택한 이미지는 입력한 글로 덮어쓴다', () => {
+    const editor = new TiptapEditor({
+      content: `<p>앞 문단</p><img src="${imageUrl}"><p>뒤 문단</p>`,
+      extensions: createAdminEditorExtensions(),
+    });
+    try {
+      editor.commands.setNodeSelection(editor.state.doc.child(0).nodeSize);
+      editor.view.dispatch(editor.state.tr.insertText('글'));
+      expect(editor.getHTML()).not.toContain('<img');
+    } finally {
+      editor.destroy();
+    }
+  });
+});
+
 describe('편집기 이미지 업로드 수명', () => {
   it('중복 선택을 막고 이미지가 onChange에 반영된 뒤 업로드 완료를 알린다', async () => {
     let complete!: (url: string) => void;
