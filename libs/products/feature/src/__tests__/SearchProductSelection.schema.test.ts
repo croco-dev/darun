@@ -103,7 +103,10 @@ function fixture() {
     unused,
     new TranslationService(translationRepository),
     unused,
-    { findVisualAppCover: vi.fn().mockResolvedValue(null) } as never
+    {
+      findVisualAppCover: vi.fn().mockResolvedValue(null),
+      findPublishedByName: vi.fn().mockResolvedValue([]),
+    } as never
   );
   const featureResolver = new FeatureQueryResolver({ execute: vi.fn().mockResolvedValue([]) } as never, unused);
   const schema = buildSchemaSync({
