@@ -393,7 +393,74 @@ describe('Document placeholder fidelity', () => {
     ['7ㆍ8월', 'July and August'],
     ['7・8월', 'July and August'],
     ['7·8·9월', 'July, August, and September'],
+    ['7 · 8월', 'July and August'],
+    ['7‧8월', 'July and August'],
+    ['7 ㆍ 8월', 'July and August'],
+    ['3〜4월', 'March–April'],
+    ['3 〜 4월', 'March to April'],
   ])('같은 달을 한 번만 쓰거나 약어로 쓴 번역도 받는다: %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  it.each([
+    ['8, 9월', 'September {8}'],
+    ['8, 9월', 'Sept. {8}'],
+    ['8, 9월', '{8} September'],
+    ['8, 9월', '{8}th September'],
+    ['8, 9월', 'the {8}th of September'],
+    ['8, 9월', '{8} of September'],
+    ['8, 9월 출시', '{8} September release'],
+    ['8 - 9월', 'September {8}'],
+    ['8과 9월', 'September {8}'],
+    ['8 | 9월', 'September {8}'],
+    ['8,9월', 'September {8,9}'],
+    ['8/9월', 'September {8/9}'],
+    ['7, 8, 9월', 'September {7}, {8}'],
+    ['버전 8, 2024년 9월 출시', 'Released September {8}, {2024}'],
+    ['8월에 5개 출시', 'Launched August {5}'],
+    ['8월에 5개 출시', 'Launched {5} August.'],
+    ['8월 3주차', 'August {3}'],
+    ['3년 만에 8월 출시', 'Launched August {3}'],
+  ])('날짜가 아닌 숫자를 달 이름에 붙여 날짜로 만들면 거절한다: %s → %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).toThrow(/into a date/);
+  });
+
+  it('같은 문장에 날과 값이 같은 수가 있으면 서로 자리를 바꿔 써도 받는다', () => {
+    const encoded = encodeHtml('8월 5일에 5명이 씁니다');
+    const [day, people] = encoded.tokenOrder;
+    expect(decodeHtml(`On August ${people}, ${day} people use it`, encoded)).toBe('On August 5, 5 people use it');
+  });
+
+  it.each([
+    ['2024년 8월', 'August {2024}'],
+    ['24년 8월', 'August {24}'],
+    ['8월 15일', '{15} August'],
+    ['8월 15일', 'the {15}th of August'],
+    ['8월 15일', 'Aug. {15}'],
+    ['8월 1~5일', 'August {1} to {5}'],
+    ['8월 1-5일', 'August {1-5}'],
+    ['8월 15 ~ 20일', 'August {15} to {20}'],
+    ['8월 1, 2, 3일', 'August {1}, {2}, and {3}'],
+    ['8월 1부터 5일까지', 'From August {1} to {5}'],
+    ['8월 15&nbsp;~&nbsp;20일', 'August {15}{&nbsp;}to{&nbsp;}{20}'],
+    ['<p><b>8월 15</b>일</p>', '{<p><b>}August {15}{</b>}{</p>}'],
+    ['**8월 15**일', '{**}August {15}{**}'],
+    ['8월에 5명이 씁니다', 'In August, {5} people use it'],
+    ['8월에 출시했습니다. 5명이 씁니다.', 'Launched in August. {5} people use it.'],
+    ['8월 3주차', 'week {3} of August'],
+    ['8월 3주 챌린지', 'August {3}-week challenge'],
+    ['8월 50% 할인', 'August {50%} discount'],
+    ['8월 행사 5개', '{5} August events'],
+    ['8월 AI 앱 5개', '{5} August {AI} apps'],
+    ['제3회 8월 모임', 'The {3}rd August meetup'],
+    ['버전 5, 8월 출시', 'Version {5}, released in August'],
+    ['버전 5, 8월 출시', 'Version {5}, August release'],
+    ['앱 10 - 12월 인기', 'Top {10} apps - popular in December'],
+    ['앱 10 - 12월 인기', 'App {10} - December hits'],
+  ])('날과 연도, 달과 떨어진 숫자는 자연스러운 번역 그대로 받는다: %s → %s', (source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
   });

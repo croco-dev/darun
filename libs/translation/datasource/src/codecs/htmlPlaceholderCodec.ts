@@ -10,12 +10,15 @@ interface TextRegion {
   lastSentence: number;
 }
 
+/** A number that is neither a day nor a year. `listed` ones stand next to a month, as the 8 in `8, 9월`. */
+type Count = 'listed' | 'separate';
+
 export interface HtmlCodecResult {
   encodedText: string;
   placeholders: Map<string, string>;
   tokenOrder: string[];
   /** Names and numbers that may follow English word order, with the place they came from. */
-  movableTokens: Map<string, { container: number; sentence: number }>;
+  movableTokens: Map<string, { container: number; sentence: number; count?: Count }>;
   /** Indexed by the number of fixed tokens that precede the region. */
   regions: TextRegion[];
   months: Array<{ container: number; sentence: number; month: number }>;
@@ -38,7 +41,7 @@ const markdown = unified().use(remarkParse);
 const FIXED_TEXT = /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
 // A range or list can name `월` only once, as in `8~9월`.
 const MONTH =
-  /(?<!\d)(?<!\d[.,:/%~～∼-])((?:(?:1[0-2]|0?[1-9])(?: ?[~～∼] ?|[·ㆍ・–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
+  /(?<!\d)(?<!\d[.,:/%~～∼〜-])((?:(?:1[0-2]|0?[1-9])(?: ?[~～∼〜·ㆍ・‧] ?|[–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
 const AMOUNT = /[$€£¥₩]?\d+(?:[.,:/%-]\d+)*%?/;
 const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[A-Za-z\d]+)*/;
 // A multi-word name or a number with its unit is one token, so reordering cannot split it.
@@ -74,6 +77,25 @@ const MONTH_NAMES = [
   'Dec(?:ember)?',
 ];
 const TRANSLATED_MONTH = new RegExp(`\\b(?:${MONTH_NAMES.map(name => `(${name})`).join('|')})\\b|${MONTH.source}`, 'g');
+
+// Only an abbreviation keeps its period; after a full name the period ends the sentence.
+const MONTH_NAME = `\\b(?:(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\.|(?:${MONTH_NAMES.join('|')})\\b)`;
+const MONTH_BEFORE = new RegExp(`${MONTH_NAME}\\s*$`);
+const MONTH_AFTER = new RegExp(`^(st|nd|rd|th)?\\s*(of\\s+)?${MONTH_NAME}(\\s+[A-Za-z])?`);
+const DAY_SIZED = /^\d{1,2}(?:[.,/-]\d{1,2})*$/;
+const LISTED_NUMBERS = /(?:(?:[^\dA-Za-z가-힣\n]|부터|에서|과|와|및){1,5}\d{1,2}){0,12}/;
+const DAY = new RegExp(`^${LISTED_NUMBERS.source}\\s*일`);
+const SHORT_YEAR = /^\d{2}\s*년/;
+const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}\\s*월`);
+const LOOKAHEAD = 120;
+const INLINE_MARK = /<\/?(?:a|b|code|em|i|mark|span|strong|u)\b[^>]*>|\*+|__|~~/gi;
+
+function countKind(number: string, following: string): Count | undefined {
+  if (!DAY_SIZED.test(number)) return undefined;
+  const readable = following.replace(ENTITY, ' ').replace(INLINE_MARK, '');
+  if (DAY.test(readable) || SHORT_YEAR.test(number + readable)) return undefined;
+  return LISTED_MONTH.test(readable) ? 'listed' : 'separate';
+}
 
 function monthNumbers(text: string): number[] {
   return Array.from(text.matchAll(/\d+/g), ([digits]) => Number(digits));
@@ -350,7 +372,7 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   };
   // Syntax comes from parser offsets, not a tag regex (which fails on quoted '>').
   // Entities, literal token-shaped text, URLs, existing Latin names/codes and numbers are immutable.
-  const protectText = (text: string, container: number) => {
+  const protectText = (text: string, container: number, following: string) => {
     const stops = sentenceStops(text);
     let region = openRegion(container);
     return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string, offset = 0) => {
@@ -362,7 +384,9 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
       }
       if (movable !== undefined) {
         const token = addToken(movable, '_TEXT');
-        movableTokens.set(token, { container, sentence });
+        const end = offset + part.length;
+        const count = countKind(movable, text.slice(end, end + LOOKAHEAD) + following);
+        movableTokens.set(token, { container, sentence, count });
         return token;
       }
       if (month !== undefined)
@@ -378,7 +402,8 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
     encodedText += protect(source.slice(cursor, span.start));
     const start = span.format ? protect(span.unquoted ? '"' : '', true) : '';
     encodedText += start;
-    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span.container);
+    const following = span.format ? '' : source.slice(span.end, span.end + LOOKAHEAD);
+    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span.container, following);
     if (span.format) {
       const end = protect(span.unquoted ? '"' : '', true);
       encodedText += end;
@@ -480,6 +505,28 @@ function assertMonths(encodedText: string, { movableTokens, regions, months }: H
   }
 }
 
+/** `8, 9월` must not become "September 8", whatever separator the source uses. */
+function assertDates(encodedText: string, { movableTokens, placeholders }: HtmlCodecResult): void {
+  const parts = encodedText.split(/(⟦HTML_[^⟧]*⟧)/);
+  const place = (token: string) => {
+    const { container, sentence } = movableTokens.get(token)!;
+    return `${container}:${sentence}:${placeholders.get(token)}`;
+  };
+  const dates = new Set([...movableTokens.keys()].filter(token => !movableTokens.get(token)!.count).map(place));
+  parts.forEach((part, index) => {
+    const count = movableTokens.get(part)?.count;
+    if (!count || dates.has(place(part))) return;
+    const next = parts[index + 2] ?? '';
+    const after = parts[index + 1]! + (movableTokens.has(next) ? placeholders.get(next)! : '');
+    // "August 3-week challenge" modifies a noun.
+    const dayAfterMonth = MONTH_BEFORE.test(parts[index - 1]!) && !/^-[A-Za-z]/.test(after);
+    const [dayBeforeMonth, ordinal, of, noun] = MONTH_AFTER.exec(after) ?? [];
+    // "5 August events" and "week 3 of August" count something, unless the source lists the number with a month.
+    const counted = count === 'separate' && (of ? !ordinal : noun);
+    if (dayAfterMonth || (dayBeforeMonth && !counted)) throw new Error('Translation turned a number into a date');
+  });
+}
+
 export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): string {
   const { placeholders, altSlots } = encoded;
   const rejectHtml = (text: string) => {
@@ -490,12 +537,14 @@ export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): strin
     if (/⟦HTML_[^⟧]*⟧/.test(encodedText)) throw new Error('Translation introduced document placeholder');
     assertTokenPlacement(encodedText, encoded);
     assertMonths(encodedText, encoded);
+    assertDates(encodedText, encoded);
     return encodedText;
   }
   const nonce = [...placeholders.keys()][0]!.match(/^⟦HTML_([a-f\d]+)_/)?.[1];
   if (!nonce) throw new Error('Invalid document placeholder namespace');
   assertTokenPlacement(encodedText, encoded);
   assertMonths(encodedText, encoded);
+  assertDates(encodedText, encoded);
   const boundaries = new Map<string, 'html' | 'markdown' | null>();
   for (const slot of altSlots) {
     boundaries.set(slot.start, slot.format);
