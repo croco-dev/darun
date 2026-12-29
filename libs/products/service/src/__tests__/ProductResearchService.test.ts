@@ -7311,6 +7311,73 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     expect(draft.heldFeatures?.[0]?.summary).not.toContain(summary);
   });
 
+  describe('원문에 적힌 이용 조건', () => {
+    const draftOf = (excerpt: string, summary = '기능을 설명합니다.') => {
+      const payload = llmPayload();
+      return ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          features: [{ ...payload.features[0], summary, anchors: [{ sourceId: 's1', excerpt }], scopeAnchors: [] }],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source({ extraSnippets: [excerpt] })],
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+    };
+
+    it.each([
+      'This action is available on the Business and Enterprise Plans.',
+      'Available to workspaces on our Enterprise plan',
+      'Linear SAML SSO is available on Business and Enterprise plans.',
+      'Linear offers audit logs on Plus, Business, and Enterprise plans.',
+      'Linear includes SSO with the Business plan or higher.',
+      'Linear은 비즈니스 요금제 이상에서 SAML SSO를 제공합니다.',
+      'Linear은 프로 플랜 이용자에게 분석을 제공합니다.',
+      'Linear supports payments only in the US.',
+      'Linear payments are available in the United States only.',
+      'Linear is only available to customers in the U.K.',
+      'Linear은 미국에서만 결제 기능을 지원합니다.',
+      'Linear은 베트남에서만 결제 기능을 지원합니다.',
+      'Linear은 국내 사용자에게만 환급을 제공합니다.',
+      'Linear은 멤버십 회원에게만 오프라인 저장을 제공합니다.',
+      'Linear의 오프라인 저장은 구독자만 사용할 수 있습니다.',
+      'Linear offers downloads exclusively for Premium members.',
+      'Linear의 녹음은 가입자만 쓸 수 있습니다.',
+      'Linear은 안드로이드에서만 위젯을 지원합니다.',
+      'Linear의 위젯은 아이폰 전용입니다.',
+    ])('모델이 표시하지 않은 조건도 등록 전에 확인하게 한다 (%s)', excerpt => {
+      expect(draftOf(excerpt).features).toMatchObject([{ scopeAnchors: [{ sourceId: 's1', excerpt }] }]);
+    });
+
+    it.each([
+      '미국 드라마를 볼 수 있습니다.',
+      '미국에서 결제할 수 있습니다.',
+      '한국어와 일본어를 지원합니다.',
+      '구독자에게만 공개할 글을 쓸 수 있습니다.',
+      '멤버십 회원을 관리합니다.',
+      '여러 요금제를 비교합니다.',
+      '안드로이드 앱을 만들 수 있습니다.',
+      'Watch the latest shows from the US.',
+      'Plan trips across the US.',
+      'Make travel plans with your friends.',
+      'Import events from Google Calendar.',
+      'Send newsletters to subscribers.',
+    ])('이용을 제한하지 않는 문장에는 조건을 붙이지 않는다 (%s)', excerpt => {
+      expect(draftOf(excerpt).features).toMatchObject([{ scopeAnchors: [] }]);
+    });
+
+    it.each([
+      'Linear은 미국에서만 CSV 내보내기를 지원합니다.',
+      'Linear offers CSV export on Business and Enterprise plans.',
+    ])('제한된 이용 조건은 모든 플랫폼이나 무료의 근거가 되지 않는다 (%s)', excerpt => {
+      const draft = draftOf(excerpt, '모든 플랫폼에서 무료로 CSV를 내보냅니다.');
+      expect(draft.features).toEqual([]);
+      expect(draft.heldFeatures).toMatchObject([{ scopeAnchors: [{ sourceId: 's1', excerpt }] }]);
+    });
+  });
+
   it('keeps the target feature and discards a condition explicitly attributed to another product', () => {
     const identity = 'Mail handles email.';
     const mailExcerpt = 'Mail exports CSV files.';

@@ -63,6 +63,7 @@ import {
 import {
   explicitPaidResearchCondition,
   featureTailHasUnverifiedConditions,
+  limitsFeatureUse,
   productClaimWithQuotedConditions,
   quotedPriceTerms,
   quotesHaveDistinctConditions,
@@ -1049,7 +1050,7 @@ const RESEARCH_SYSTEM_PROMPT = `당신은 Darun의 서비스 리서치 에디터
 절대 불변 원칙:
 1. 근거에 없는 사실(가격, 사용자 수, 수상, 수치, 출시일)을 추가하거나 추론하지 마십시오.
 2. 모든 핵심 진술(name, summary, features)은 해당 출처의 발췌(excerpt)를 anchors에 명시해야 합니다. 발췌는 출처 텍스트에 그대로 존재해야 합니다.
-3. 기능의 요금제·플랫폼 조건이 출처에 명시되어 있으면 같은 기능의 제한을 포함한 원문을 scopeAnchors와 anchors에 함께 인용하고 기능 이름·요약에도 해당 조건을 보존하십시오. 요약에 조건을 담지 못해도 scopeAnchors의 발췌는 유지하십시오. 명시된 조건이 없으면 scopeAnchors는 []로 두고 무료, 모든 요금제, 전체 플랫폼처럼 범위를 추정하지 마십시오.
+3. 기능의 요금제·회원 등급·플랫폼·지역 조건이 출처에 명시되어 있으면 같은 기능의 제한을 포함한 원문을 scopeAnchors와 anchors에 함께 인용하고 기능 이름·요약에도 해당 조건을 보존하십시오. 요약에 조건을 담지 못해도 scopeAnchors의 발췌는 유지하십시오. 명시된 조건이 없으면 scopeAnchors는 []로 두고 무료, 모든 요금제, 전체 플랫폼, 모든 지역처럼 범위를 추정하지 마십시오.
 4. hostname 일치는 검색 힌트일 뿐 공식 인증이나 서로 독립된 검증이 아닙니다. 같은 호스트의 다른 제품 경로를 동일 제품으로 단정하지 마십시오.
 5. 출력은 JSON 객체 하나만 허용됩니다. 코드 블록, 설명 문구를 포함하지 마십시오.
 originalUrl의 제품 경로와 출처에 명시된 제품 이름으로 조사 대상을 식별하십시오.
@@ -1394,8 +1395,10 @@ export class ProductResearchService {
       const citedScope = anchors.filter(anchor => mentionsFeatureScope(anchor.excerpt));
       const scopeAnchors = [
         ...reportedScope,
-        ...citedScope.filter(
-          anchor => !reportedScope.some(scope => scope.sourceId === anchor.sourceId && scope.excerpt === anchor.excerpt)
+        ...anchors.filter(
+          anchor =>
+            (citedScope.includes(anchor) || limitsFeatureUse(anchor.excerpt)) &&
+            !reportedScope.some(scope => scope.sourceId === anchor.sourceId && scope.excerpt === anchor.excerpt)
         ),
       ];
       const featureCopy = `${featureName} ${featureSummary}`;
