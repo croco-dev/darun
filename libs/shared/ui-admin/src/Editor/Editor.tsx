@@ -13,6 +13,8 @@ type EditorProps = {
   defaultValue?: string;
   onChange?: (content: string) => void;
   onImageUploadingChange?: (uploading: boolean) => void;
+  /** Link, caption or alt text fields are open, so `value` does not contain what the author typed in them yet. */
+  onPendingFieldsChange?: (pending: boolean) => void;
   editable?: boolean;
   disabled?: boolean;
   descriptionSections?: boolean;
@@ -30,6 +32,7 @@ export function Editor({
   defaultValue,
   onChange,
   onImageUploadingChange,
+  onPendingFieldsChange,
   editable = true,
   disabled = false,
   descriptionSections = false,
@@ -148,6 +151,7 @@ export function Editor({
         disabled={!isEditable}
         descriptionSections={descriptionSections}
         onImageUploadingChange={onImageUploadingChange}
+        onPendingFieldsChange={onPendingFieldsChange}
       />
       <EditorContent
         editor={editor}

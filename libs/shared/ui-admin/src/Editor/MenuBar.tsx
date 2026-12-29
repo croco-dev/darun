@@ -24,6 +24,7 @@ type MenuBarProps = {
   disabled?: boolean;
   descriptionSections?: boolean;
   onImageUploadingChange?: (uploading: boolean) => void;
+  onPendingFieldsChange?: (pending: boolean) => void;
 };
 
 type ImageDraft = { kind: 'upload'; file: File } | { kind: 'alt' | 'caption'; selection: NodeSelection };
@@ -39,6 +40,7 @@ export function MenuBar({
   disabled = false,
   descriptionSections,
   onImageUploadingChange,
+  onPendingFieldsChange,
 }: MenuBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const editImageButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -53,7 +55,15 @@ export function MenuBar({
     controller: AbortController;
     onImageUploadingChange?: (uploading: boolean) => void;
   } | null>(null);
-  const toolbarDisabled = disabled || isUploading || imageDraft !== null || linkDraft !== null;
+  const hasPendingFields = imageDraft !== null || linkDraft !== null;
+  const toolbarDisabled = disabled || isUploading || hasPendingFields;
+  const reportPendingFields = useEffectEvent((pending: boolean) => onPendingFieldsChange?.(pending));
+
+  useEffect(() => {
+    if (!hasPendingFields) return;
+    reportPendingFields(true);
+    return () => reportPendingFields(false);
+  }, [hasPendingFields]);
 
   function openLinkEditor() {
     if (!modalOpen || toolbarDisabled || !editor.isEditable || activeUpload.current) return false;
