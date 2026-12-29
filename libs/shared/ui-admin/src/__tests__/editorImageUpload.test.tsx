@@ -10,6 +10,7 @@ import { MenuBar } from '../Editor/MenuBar';
 const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
 vi.mock('@darun/utils-image-upload', () => ({
   useImageUpload: () => ({ upload }),
+  isUploadedImageUrl: (url: string) => url.startsWith('https://images.test/'),
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
@@ -389,5 +390,90 @@ describe('편집기 이미지 업로드 수명', () => {
     expect(change).not.toHaveBeenCalled();
     expect(notifications.show).not.toHaveBeenCalled();
     expect(uploading.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+describe('붙여넣은 이미지 안내', { timeout: 15_000 }, () => {
+  const saved = 'https://old.example/saved.png';
+  const external = 'https://notion.example/a.png?X-Amz-Expires=3600';
+
+  async function openEditor(value: string) {
+    const view = render(<Editor value={value} />);
+    await screen.findByLabelText('본문 이미지 업로드');
+    const { editor } = view.container.querySelector<HTMLElement & { editor: TiptapEditor }>('.ProseMirror')!;
+    const paste = (html: string) =>
+      act(() => {
+        editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+        editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+      });
+    return { editor, paste };
+  }
+
+  it('다른 서비스 주소의 이미지는 개수와 위치를 알리고 다시 올리면 안내를 거둔다', async () => {
+    const { editor, paste } = await openEditor(`<img src="${saved}"><p>본문</p>`);
+    paste(
+      `<p>초안</p><img src="${external}"><p>사이</p><img src="https://images.test/ours.png"><img src="https://docs.example/b.png"><p>끝</p>`
+    );
+
+    expect(screen.getByRole('status').textContent).toContain('이미지 2개');
+    expect(screen.getAllByRole('button', { name: /번째 이미지 선택/ }).map(button => button.textContent)).toEqual([
+      '2번째 이미지 선택',
+      '4번째 이미지 선택',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '2번째 이미지 선택' }));
+    upload.mockResolvedValueOnce('https://images.test/new.png');
+    fireEvent.change(screen.getByLabelText('본문 이미지 업로드'), { target: { files: [file] } });
+    fireEvent.change(screen.getByRole('textbox', { name: '대체 텍스트' }), { target: { value: '첫 화면' } });
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '이미지 삽입' })));
+
+    expect(editor.getHTML()).not.toContain('notion.example');
+    expect(screen.getByRole('status').textContent).toContain('이미지 1개');
+    fireEvent.click(screen.getByRole('button', { name: '4번째 이미지 선택' }));
+    act(() => void editor.commands.deleteSelection());
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('문서에 직접 담긴 이미지가 빠지면 빠진 개수를 알린다', async () => {
+    const { editor, paste } = await openEditor('<p>본문</p>');
+    paste('<p>앞</p><img src="data:image/png;base64,AA=="><p>뒤</p><p><img src="data:image/png;base64,BB=="></p>');
+
+    expect(editor.getHTML()).not.toContain('<img');
+    expect(screen.getByRole('status').textContent).toContain('이미지 2개');
+    fireEvent.click(screen.getByRole('button', { name: '안내 닫기' }));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it.each([
+    ['이미지가 없는 글', '<p>초안 <strong>강조</strong></p>'],
+    ['우리 저장소에 올린 이미지', '<p>초안</p><img src="https://images.test/ours.png">'],
+  ])('%s은 안내 없이 붙는다', async (_name, html) => {
+    const { paste } = await openEditor('<p>본문</p>');
+    paste(html);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('같은 편집기 안에서 잘라 옮긴 이미지는 저장된 외부 주소여도 안내하지 않는다', async () => {
+    const { editor, paste } = await openEditor(`<img src="${saved}"><p>본문</p>`);
+    act(() => void editor.commands.setNodeSelection(0));
+    const clipboardData = { clearData: vi.fn(), setData: vi.fn(), getData: () => '' };
+    act(() => void fireEvent.cut(editor.view.dom, { clipboardData }));
+    expect(editor.getHTML()).toBe('<p>본문</p>');
+    const html = clipboardData.setData.mock.calls.find(([type]) => type === 'text/html')?.[1] as string;
+    paste(html);
+
+    expect(editor.getHTML()).toContain(saved);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('표가 너무 커서 붙여넣기를 거절하면 이미지가 빠졌다고 알리지 않는다', async () => {
+    const { editor, paste } = await openEditor('<p>본문</p>');
+    const rows = '<tr><td>칸</td></tr>'.repeat(1_001);
+    paste(`<img src="data:image/png;base64,AA=="><table><tbody>${rows}</tbody></table>`);
+
+    expect(editor.getHTML()).toBe('<p>본문</p>');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => void editor.view.pasteText('이어 쓴 글', new Event('paste') as ClipboardEvent));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });
