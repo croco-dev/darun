@@ -7504,6 +7504,77 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       ).toEqual([['UNCONFIRMED'], ['TARGET']]);
     });
 
+    const scopeOf = (name: string, excerpt: string, productNames = [name]) => {
+      const payload = llmPayload();
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          name,
+          nameAnchors: [{ sourceId: 's1', excerpt: `${name}는 유용한 서비스입니다.` }],
+          summary: null,
+          summaryAnchors: [],
+          features: [
+            {
+              ...payload.features[0],
+              name: '주요 기능',
+              summary: '기능을 설명합니다.',
+              anchors: [{ sourceId: 'quote', excerpt, productNames }],
+            },
+          ],
+        },
+        originalUrl: 'https://service.example/',
+        sources: [
+          source({ url: 'https://service.example/', title: name, snippet: `${name}는 유용한 서비스입니다.` }),
+          source({ id: 'quote', url: 'https://service.example/help', title: '도움말', snippet: excerpt }),
+        ].map(item => ({ ...item, extraSnippets: [], hostname: 'service.example' })),
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+      return [...draft.features, ...(draft.heldFeatures ?? [])][0]?.anchors[0]?.productScope;
+    };
+
+    it.each([
+      ['Notion', 'Notion에서는 다른 사람과 쉽게 협업할 수 있어요.'],
+      ['노션', '노션에서는 댓글을 남길 수 있습니다.'],
+      ['노션', '노션에서도 댓글을 남길 수 있습니다.'],
+      ['노션', '노션으로는 문서를 함께 쓸 수 있습니다.'],
+      ['노션', '노션은 로그인하지 않은 사람도 댓글을 남기게 해 줍니다.'],
+      ['노션', '노션은 확인하지 않은 알림을 모아 보여 줍니다.'],
+      ['노션', '노션은 인터넷에 연결하지 않아도 문서를 엽니다.'],
+      ['노션', '노션에서는 가입하지 않고 문서를 볼 수 있습니다.'],
+      ['노션', '노션은 일정을 놓치지 않도록 미리 알려 줍니다.'],
+      ['노션', '노션은 다른 사람이 볼 수 없는 개인 페이지를 제공합니다.'],
+      ['런데이', '런데이는 초보자를 위한 달리기 코칭을 제공합니다.'],
+      ['런데이', '런데이는 달리는 동안 심박수를 기록합니다.'],
+      ['Notion', 'Notion supports several views, e.g. tables and boards.'],
+      ['Notion', 'Notion from Notion Labs, Inc. supports comments.'],
+      ['Notion', 'Notion imports tasks, notes, etc. from other apps.'],
+    ])('%s의 기능을 설명한 문장을 대상의 근거로 쓴다 (%s)', (name, excerpt) => {
+      expect(scopeOf(name, excerpt)).toBe('TARGET');
+    });
+
+    it.each([
+      ['노션', '노션은 CSV 내보내기를 지원하지 않습니다.', undefined],
+      ['노션', '노션에서는 CSV 내보내기를 제공하지 않아요.', undefined],
+      ['노션', '노션에서는 CSV를 내보낼 수 없습니다.', undefined],
+      ['노션', '노션으로는 CSV 내보내기가 불가능합니다.', undefined],
+      ['노션', '노션은 CSV 내보내기를 지원하지 않는 서비스입니다.', undefined],
+      ['노션', '노션은 로그인하지 않은 사람에게 댓글을 허용하지 않습니다.', undefined],
+      ['노션', '노션은 데이터를 내보내지 않고 보관합니다.', undefined],
+      ['노션', '에버노트와 달리 노션은 표를 지원합니다.', ['노션']],
+      ['노션', '에버노트와는 달리 노션에서는 표를 쓸 수 있습니다.', ['노션']],
+      ['노션', '노션과 달리 에버노트는 표를 지원합니다.', ['노션', '에버노트']],
+      ['노션', '노션에서는 표를, 에버노트에서는 메모를 쓸 수 있습니다.', ['노션', '에버노트']],
+      ['토스', '토스뱅크는 대출을 제공합니다.', undefined],
+      ['토스', '토스뱅크에서는 대출을 받을 수 있습니다.', undefined],
+      ['Notion', 'Notion does not support CSV export.', undefined],
+      ['Notion', 'Notion supports tables. Calendar supports boards.', undefined],
+      ['Notion', 'Notion integrates with Acme Inc. Calendar supports boards.', undefined],
+    ])('%s의 지원을 확정하지 않는 문장은 확인이 필요하다 (%s)', (name, excerpt, productNames) => {
+      expect(scopeOf(name, excerpt, productNames)).toBe('UNCONFIRMED');
+    });
+
     it('이름과 같은 두 글자 경로는 요청한 제품으로 본다', () => {
       expect(
         productScopes({

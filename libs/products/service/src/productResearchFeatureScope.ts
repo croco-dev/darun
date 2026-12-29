@@ -4,15 +4,29 @@ import { comparisonExcerptClaim } from './productResearchQuotedConditions';
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
 type AttributionPurpose = 'support' | 'comparison';
 
-const koreanParticles = ['은', '는', '이', '가', '을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'];
-const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|only product)\b|제외|달리/u;
-const negativeAttribution = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|지원하지/u;
+const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
+const koreanParticles = [
+  ...comparisonSubjectParticles,
+  ...['을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'],
+  ...['으로는', '으로도', '로는', '로도', '에는', '에도'],
+];
+const contrastingAttribution =
+  /\b(?:whereas|unlike|except|difference between|only product)\b|제외|(?<!\p{L})달리(?!\p{L})/u;
+const englishDenial = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b/u;
+const koreanSupportDenial =
+  /지원하지|(?:제공|포함|허용|가능)(?:하|되)지(?:는|도)? (?:않|못)|(?:사용|이용|지원|제공)할 수 없|미지원|불가능?(?:합니다|하다|해요|함)/u;
+// 「로그인하지 않은 사람」처럼 뒤의 명사나 서술을 꾸미는 부정은 기능의 지원을 부정하지 않는다.
+const koreanPredicateDenial =
+  /않(?!(?:은|는|을|던|았던|도록|게|아도|고도|으면|더라도|는지|은지)(?!\p{L})|고(?!\p{L}).* 수 있)|수 없(?!(?:는|을|던|었던|도록|게|어도|으면|더라도|는지|이)(?!\p{L}))/u;
+const negativeAttribution = new RegExp(
+  [englishDenial, koreanSupportDenial, koreanPredicateDenial].map(pattern => pattern.source).join('|'),
+  'u'
+);
 const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
 const comparisonContrast = /\b(?:but|while|although)\b|반면|하지만/u;
 const delegatedClaim = /\b(?:allows?|lets?|enables?|helps?)\s+[^,;:.]*\b(?:offer|provide|support|charge)\b/iu;
 const comparisonPredicate =
   /^(?:both\s+)?(?:does|doesn|do|don|can|cannot|may|will|now|currently|never|no longer|is|are|has|have|offers?|supports?|provides?|includes?|charges?|requires?|allows?|lets?|features?|omits?|limits?|restricts?)\b/u;
-const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
 const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
@@ -34,6 +48,13 @@ const githubProductSections = new Set([
 
 export function maskCalendarAbbreviationStops(text: string): string {
   return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
+}
+
+function hasFollowingSentence(excerpt: string): boolean {
+  const text = maskCalendarAbbreviationStops(excerpt)
+    .replace(/\b([Ee]\.g|[Ii]\.e|[Vv]s)\.(?=\s)/gu, '$1')
+    .replace(/\b(Inc|Ltd|Corp|Co|etc)\.(?=\s+\p{Ll})/gu, '$1');
+  return /\p{Sentence_Terminal}\s+\S/u.test(text);
 }
 
 function sharesAttribution(words: string, names: string[]): boolean {
@@ -238,13 +259,6 @@ function containsTargetComparisonClaim(excerpt: string, names: string[], targetN
   );
 }
 
-function mentionsFeatureProduct(words: string, name: string, purpose: AttributionPurpose): boolean {
-  if (mentionsName(words, name)) return true;
-  return (
-    purpose === 'comparison' && comparisonSubjectParticles.some(particle => containsName(words, `${name}${particle}`))
-  );
-}
-
 function inspectComparisonAttribution(excerpt: string, names: string[], competingNames: string[]) {
   const claim = comparisonExcerptClaim(excerpt);
   const claimWords = productWords(claim);
@@ -284,7 +298,7 @@ function needsTargetAttributionReview(
     comparison?.attributed === false ||
     contrastingAttribution.test(excerptWords) ||
     (negativeAttribution.test(excerptWords) && !comparison?.directlyAttributedDenial) ||
-    /\p{Sentence_Terminal}\s+\S/u.test(maskCalendarAbbreviationStops(excerpt)) ||
+    hasFollowingSentence(excerpt) ||
     limitedToAnotherProduct ||
     !sharesAttribution(excerptWords, uniqueNames)
   );
@@ -505,7 +519,7 @@ export function createFeatureProductScope(
     }
     if (rawNames.length === 0) return classifyUnnamedQuote(purpose, inputUrl, targetNames, sourceUrl);
     const excerptWords = productWords(excerpt);
-    const mentioned = (product: string) => mentionsFeatureProduct(excerptWords, product, purpose);
+    const mentioned = (product: string) => mentionsName(excerptWords, product);
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
