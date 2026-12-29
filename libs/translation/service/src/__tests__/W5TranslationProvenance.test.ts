@@ -176,4 +176,50 @@ describe('Source complete translation orchestration', () => {
       expect.objectContaining({ error: 'source reread failed' })
     );
   });
+  it('상품과 기능의 ID가 같아도 각자의 원문을 번역하고 응답 순서와 무관하게 저장한다', async () => {
+    const fixture = translationJobFixture({ entityType: 'Product', entityId: 'shared', fields: null });
+    const values = [
+      { entityType: 'Product' as const, entityId: 'shared', field: 'name', value: '상품 이름' },
+      { entityType: 'Product' as const, entityId: 'shared', field: 'summary', value: '상품 요약' },
+      { entityType: 'Product' as const, entityId: 'shared', field: 'description', value: '상품 본문' },
+      { entityType: 'ProductFeature' as const, entityId: 'other', field: 'name', value: '다른 기능' },
+      { entityType: 'ProductFeature' as const, entityId: 'other', field: 'summary', value: '다른 기능 요약' },
+      { entityType: 'ProductFeature' as const, entityId: 'shared', field: 'name', value: '기능 이름' },
+      { entityType: 'ProductFeature' as const, entityId: 'shared', field: 'summary', value: '기능 요약' },
+    ];
+    fixture.source.read.mockResolvedValue({
+      ...fixture.snapshot,
+      product: { name: '상품 이름', summary: '상품 요약', description: '상품 본문' },
+      values,
+    });
+    const english = (value: string) => `English ${value}`;
+    fixture.provider.translateProductBundle.mockImplementation(async request => ({
+      product: {
+        name: english(request.name),
+        summary: english(request.summary),
+        description: english(request.description),
+      },
+      features: request.features
+        .map((feature: { id: string; name: string; summary: string }) => ({
+          id: feature.id,
+          name: english(feature.name),
+          summary: english(feature.summary),
+        }))
+        .reverse(),
+      model: 'test-model',
+      promptVersion: 'v2',
+    }));
+    await fixture.service.executeTranslationJob('job-1', { entityType: 'Product', entityId: 'shared' });
+    expect(fixture.provider.translateProductBundle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: '상품 이름',
+        features: [
+          { id: 'other', name: '다른 기능', summary: '다른 기능 요약' },
+          { id: 'shared', name: '기능 이름', summary: '기능 요약' },
+        ],
+      })
+    );
+    const { rows } = fixture.source.commit.mock.calls[0]![0];
+    expect(rows).toMatchObject(values.map(source => ({ ...source, value: english(source.value) })));
+  });
 });

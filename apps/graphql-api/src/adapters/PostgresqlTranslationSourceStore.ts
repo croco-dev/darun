@@ -378,7 +378,12 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
       if (current.archived || input.snapshot.archived || current.sourceHash !== input.snapshot.sourceHash) {
         await tx
           .update(translationJobs)
-          .set({ status: 'superseded', message: '원문이 변경되어 번역 결과를 폐기했습니다.', updatedAt: new Date() })
+          .set({
+            status: 'superseded',
+            message: '원문이 변경되어 번역 결과를 폐기했습니다.',
+            error: null,
+            updatedAt: new Date(),
+          })
           .where(eq(translationJobs.id, job.id));
         return 'superseded';
       }

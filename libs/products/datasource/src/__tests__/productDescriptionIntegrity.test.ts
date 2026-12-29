@@ -276,4 +276,66 @@ describe('description integrity contracts', () => {
       ).resolves.toMatchObject({ candidateHtml: '<p>후보</p>' });
     });
   });
+
+  const mixedLanguageEvidence: ProductDescriptionEvidence = {
+    ...evidence,
+    items: [
+      ...evidence.items,
+      {
+        id: 'feature:pay',
+        kind: 'feature',
+        title: '네이버Pay 결제',
+        text: '株式会社ドワンゴ의 サーバー를 지원합니다.',
+      },
+    ],
+  };
+  const writtenIn = {
+    '도입 문장': (text: string) => ({ ...doc, intro: { ...doc.intro, text } }),
+    '마무리 문장': (text: string) => ({ ...doc, closing: { ...doc.closing, text } }),
+    '섹션 제목': (text: string) => ({ ...doc, sections: [{ title: text, paragraphs: [doc.intro] }] }),
+    '섹션 문단': (text: string) => ({ ...doc, sections: [{ title: '저장', paragraphs: [{ ...doc.intro, text }] }] }),
+    '추천 상황': (text: string) => ({ ...doc, recommendedIf: [{ ...doc.intro, text }] }),
+    '목록 항목': (text: string) => ({ ...doc, intro: { ...doc.intro, bullets: [text] } }),
+    '링크 문구': (text: string) => ({
+      ...doc,
+      intro: {
+        ...doc.intro,
+        evidenceRefs: ['product:summary', 'link:a'],
+        link: { label: text, url: 'https://example.com/a' },
+      },
+    }),
+  };
+
+  it.each(Object.entries(writtenIn))(
+    '%s에 근거에 없는 외국 문자나 한국어에 붙은 영어 조각이 있으면 거절한다',
+    (_name, write) => {
+      for (const text of [
+        '하나의 협업 플랫폼에서handling하도록 돕습니다.',
+        '매력적인選択肢입니다.',
+        '팀과 함께すぐに 씁니다.',
+        '새 データベース를 만듭니다.',
+        '파일을 문서Pay로 보냅니다.',
+      ])
+        expect(() => validateProductDescriptionDocument(write(text), mixedLanguageEvidence), text).toThrow(
+          /근거에 없는/
+        );
+    }
+  );
+
+  it.each(Object.entries(writtenIn))(
+    '%s에 영어로 쓴 이름과 용어, 근거에 있는 외국 문자 이름은 허용한다',
+    (_name, write) => {
+      for (const text of [
+        'macOS의 메뉴 막대에서 엽니다.',
+        'Pull Request는 검토 뒤 병합합니다.',
+        'software를 만드는 단계를 돕습니다.',
+        '생성형AI와 카카오T를 연결합니다.',
+        '문서(Docs)·표(Sheets)를 저장합니다.',
+        '가로x세로 크기를 정합니다.',
+        '네이버Pay로 결제합니다.',
+        '株式会社ドワンゴ의 サーバー를 지원합니다.',
+      ])
+        expect(() => validateProductDescriptionDocument(write(text), mixedLanguageEvidence), text).not.toThrow();
+    }
+  );
 });
