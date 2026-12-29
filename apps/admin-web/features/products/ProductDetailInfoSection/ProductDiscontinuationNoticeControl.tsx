@@ -12,9 +12,16 @@ import {
   useFragment as readFragment,
 } from '@darun/provider-graphql';
 import { Button, Chip } from '@darun/ui';
-import { AdminActions, AdminField, AdminInput, AdminModal, useDiscardConfirmation } from '@darun/ui-admin';
+import {
+  AdminActions,
+  AdminField,
+  AdminInput,
+  AdminModal,
+  FieldConflictChoice,
+  rebaseFields,
+  useDiscardConfirmation,
+} from '@darun/ui-admin';
 import { useState, type FormEvent } from 'react';
-import { FieldConflictChoice, rebaseFields } from '../../../lib/fieldConflicts';
 
 gql`
   fragment DiscontinuationNoticeAdminFields on AdminProductDiscontinuationNotice {

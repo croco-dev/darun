@@ -29,6 +29,7 @@ export { AdminCheckbox } from './AdminCheckbox';
 export { AdminSelect } from './AdminSelect';
 export { AdminModal, type AdminModalProps } from './AdminModal';
 export { AdminConfirmDialog, type AdminConfirmDialogProps } from './AdminConfirmDialog';
+export { FieldConflictChoice, rebaseFields } from './fieldConflicts';
 export { notifySavedWithRefresh } from './notifySavedWithRefresh';
 export {
   ADMIN_LIST_PAGE_SIZE,

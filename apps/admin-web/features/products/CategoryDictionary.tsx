@@ -21,10 +21,11 @@ import {
   AdminPanel,
   AdminSectionBody,
   AdminSectionHeader,
+  FieldConflictChoice,
+  rebaseFields,
   useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { FieldConflictChoice, rebaseFields } from '../../lib/fieldConflicts';
 
 gql`
   query AdminCategoryDictionaryOnCategoryDictionary {

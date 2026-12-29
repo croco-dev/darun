@@ -8,9 +8,8 @@ import {
   type MagazineQuestionInboxQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminSectionBody, useDiscardConfirmation } from '@darun/ui-admin';
+import { AdminSectionBody, FieldConflictChoice, rebaseFields, useDiscardConfirmation } from '@darun/ui-admin';
 import { useEffect, useState } from 'react';
-import { FieldConflictChoice, rebaseFields } from '../../../lib/fieldConflicts';
 
 gql`
   query MagazineQuestionInbox($magazineId: ID!, $before: ID) {
