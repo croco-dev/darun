@@ -14,6 +14,7 @@ import {
 import { Button, Chip } from '@darun/ui';
 import { AdminActions, AdminField, AdminInput, AdminModal, useDiscardConfirmation } from '@darun/ui-admin';
 import { useState, type FormEvent } from 'react';
+import { FieldConflictChoice, rebaseFields } from '../../../lib/fieldConflicts';
 
 gql`
   fragment DiscontinuationNoticeAdminFields on AdminProductDiscontinuationNotice {
@@ -60,8 +61,28 @@ gql`
 
 type NoticeDraft = { name: string; endedOn: string; officialUrl: string; successorSlug: string };
 type NoticeAction =
-  | { kind: 'publish'; version: string; opened: NoticeDraft; draft: NoticeDraft }
+  | {
+      kind: 'publish';
+      version: string;
+      opened: NoticeDraft;
+      draft: NoticeDraft;
+      conflicts: (keyof NoticeDraft)[];
+    }
   | { kind: 'withdraw'; version: string };
+
+const fieldLabels = [
+  ['name', '공개 이름'],
+  ['endedOn', '종료일'],
+  ['officialUrl', '공식 공지 URL'],
+  ['successorSlug', '후속 제품 주소'],
+] as const;
+
+const noticeValues = ({ productName, notice }: DiscontinuationNoticeAdminFieldsFragment): NoticeDraft => ({
+  name: notice?.name ?? productName,
+  endedOn: notice?.endedOn ?? '',
+  officialUrl: notice?.officialUrl ?? '',
+  successorSlug: notice?.successorSlug ?? '',
+});
 
 const isEdited = (opened: NoticeDraft, draft: NoticeDraft) =>
   draft.name !== opened.name ||
@@ -88,6 +109,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState('');
   const pending = publishing || withdrawing;
+  const undecided = action?.kind === 'publish' && action.conflicts.length > 0;
   const { confirmDiscard, discardGuard } = useDiscardConfirmation(
     action?.kind === 'publish' && isEdited(action.opened, action.draft)
   );
@@ -99,14 +121,9 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
     setMessage('');
   }
 
-  function startPublish({ version, productName, notice }: DiscontinuationNoticeAdminFieldsFragment) {
-    const opened = {
-      name: notice?.name ?? productName,
-      endedOn: notice?.endedOn ?? '',
-      officialUrl: notice?.officialUrl ?? '',
-      successorSlug: notice?.successorSlug ?? '',
-    };
-    start({ kind: 'publish', version, opened, draft: opened });
+  function startPublish(state: DiscontinuationNoticeAdminFieldsFragment) {
+    const opened = noticeValues(state);
+    start({ kind: 'publish', version: state.version, opened, draft: opened, conflicts: [] });
   }
 
   function close() {
@@ -115,7 +132,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || !state || pending || stale) return;
+    if (!action || !state || pending || stale || undecided) return;
     setError('');
     const variables = { productId: state.productId, expectedVersion: action.version };
     try {
@@ -156,7 +173,17 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
         result.data?.adminProductDiscontinuationNotice
       );
       if (action?.kind === 'publish' && latest?.canPublish) {
-        setAction({ ...action, version: latest.version });
+        const latestValues = noticeValues(latest);
+        setAction(current =>
+          current?.kind === 'publish'
+            ? {
+                ...current,
+                ...rebaseFields({ opened: current.opened, draft: current.draft, latest: latestValues }),
+                version: latest.version,
+                opened: latestValues,
+              }
+            : current
+        );
         setStale(false);
         setMessage('최신 상태를 불러왔습니다. 입력한 내용을 확인한 뒤 공개해 주세요.');
       } else {
@@ -218,7 +245,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
         {action && (
           <form onSubmit={submit} className="grid gap-4">
             {action.kind === 'publish' ? (
-              <fieldset disabled={pending} className="grid min-w-0 gap-4">
+              <fieldset disabled={pending || loading} className="grid min-w-0 gap-4">
                 <p>아래 내용만 기존 서비스 주소와 검색에 공개합니다.</p>
                 <AdminField label="공개 이름">
                   <AdminInput
@@ -259,6 +286,22 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
                     }
                   />
                 </AdminField>
+                {fieldLabels.map(([field, label]) => {
+                  if (!action.conflicts.includes(field)) return null;
+                  const conflicts = action.conflicts.filter(item => item !== field);
+                  return (
+                    <FieldConflictChoice
+                      key={field}
+                      label={label}
+                      latest={action.opened[field]}
+                      mine={action.draft[field]}
+                      onKeepMine={() => setAction({ ...action, conflicts })}
+                      onUseLatest={() =>
+                        setAction({ ...action, conflicts, draft: { ...action.draft, [field]: action.opened[field] } })
+                      }
+                    />
+                  );
+                })}
               </fieldset>
             ) : (
               <p>종료 안내를 기존 서비스 주소와 검색에서 숨깁니다. 서비스 공개 중지는 유지됩니다.</p>
@@ -290,7 +333,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
                 variant="contained"
                 color={action.kind === 'withdraw' ? 'danger' : 'primary'}
                 size="sm"
-                disabled={pending || stale}
+                disabled={pending || stale || undecided}
               >
                 {action.kind === 'withdraw' ? '안내 철회' : '안내 공개'}
               </Button>

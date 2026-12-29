@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
+import { ApolloProvider } from '@apollo/client/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { ProductDiscontinuationNoticeControl } from '../features/products/ProductDetailInfoSection/ProductDiscontinuationNoticeControl';
+
+const clients: ApolloClient[] = [];
+afterEach(() => {
+  cleanup();
+  clients.splice(0).forEach(client => client.stop());
+});
+
+it('종료 안내가 충돌하면 고치지 않은 칸은 최신 값으로 채우고, 같은 칸은 고른 뒤에만 최신 버전으로 공개한다', async () => {
+  const opened = {
+    __typename: 'AdminDiscontinuationNoticeDetails',
+    name: '예시 서비스',
+    endedOn: '2026-11-01',
+    officialUrl: 'https://example.com/notice',
+    successorSlug: null as string | null,
+  };
+  const state = {
+    __typename: 'AdminProductDiscontinuationNotice',
+    productId: 'product-1',
+    productName: '예시 서비스',
+    version: '1:1',
+    published: true,
+    canPublish: true,
+    canWithdraw: true,
+    notice: opened,
+  };
+  const submissions: Record<string, unknown>[] = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const { expectedVersion, notice } = operation.variables;
+          if (operation.operationName === 'AdminProductDiscontinuationNotice') {
+            observer.next({ data: { adminProductDiscontinuationNotice: structuredClone(state) } });
+          } else {
+            submissions.push({ expectedVersion, ...notice });
+            if (expectedVersion === state.version) {
+              Object.assign(state, { version: '1:9', notice: { ...opened, ...notice } });
+              observer.next({ data: { publishAdminProductDiscontinuationNotice: structuredClone(state) } });
+            } else {
+              observer.next({ errors: [{ message: '충돌', extensions: { code: 'DISCONTINUATION_NOTICE_STALE' } }] });
+            }
+          }
+          observer.complete();
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <ApolloProvider client={client}>
+      <ProductDiscontinuationNoticeControl slug="sample" />
+    </ApolloProvider>
+  );
+  const input = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label);
+  const change = (label: string | RegExp, value: string) => fireEvent.change(input(label), { target: { value } });
+  const publish = () => screen.getByRole<HTMLButtonElement>('button', { name: '안내 공개' });
+  const submit = () => fireEvent.submit(publish().closest('form')!);
+  const refresh = async () => fireEvent.click(await screen.findByRole('button', { name: '최신 상태 확인' }));
+
+  fireEvent.click(await screen.findByRole('button', { name: '종료 안내 수정' }));
+  change(/후속 제품 주소/, 'notion');
+  Object.assign(state, { version: '1:2', notice: { ...opened, endedOn: '2026-11-15' } });
+  submit();
+  await refresh();
+  await waitFor(() => expect(input('종료일').value).toBe('2026-11-15'));
+  expect(input(/후속 제품 주소/).value).toBe('notion');
+  expect(publish().disabled).toBe(false);
+
+  change('공식 공지 URL', 'https://example.com/mine');
+  Object.assign(state, {
+    version: '1:3',
+    notice: { ...opened, endedOn: '2026-11-15', officialUrl: 'https://example.com/theirs' },
+  });
+  submit();
+  await refresh();
+  const choice = await screen.findByRole('group', { name: '공식 공지 URL 충돌' });
+  expect(choice.textContent).toContain('https://example.com/theirs');
+  expect(choice.textContent).toContain('https://example.com/mine');
+  expect(screen.getAllByRole('group', { name: /충돌$/ })).toHaveLength(1);
+  expect(publish().disabled).toBe(true);
+  submit();
+  expect(submissions).toHaveLength(2);
+
+  fireEvent.click(within(choice).getByRole('button', { name: '최신 값 사용' }));
+  expect(input('공식 공지 URL').value).toBe('https://example.com/theirs');
+  submit();
+  await screen.findByText('종료 안내를 공개했습니다.');
+  expect(submissions.map(({ expectedVersion }) => expectedVersion)).toEqual(['1:1', '1:2', '1:3']);
+  expect(submissions[2]).toEqual({
+    expectedVersion: '1:3',
+    name: '예시 서비스',
+    endedOn: '2026-11-15',
+    officialUrl: 'https://example.com/theirs',
+    successorSlug: 'notion',
+  });
+});
