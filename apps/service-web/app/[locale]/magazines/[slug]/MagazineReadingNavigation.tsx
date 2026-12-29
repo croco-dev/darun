@@ -1,9 +1,10 @@
-import { focusRingClassName } from '@darun/ui';
+import { EmptyState, focusRingClassName } from '@darun/ui';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
 import { magazineArticlePath } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { RefreshPageButton } from '../../RefreshPageButton';
 
 const readingQuery = graphql(`
   query MagazineReadingOnArticle($slug: String!) {
@@ -43,9 +44,18 @@ export async function MagazineReadingNavigation({ locale, slug }: { locale: 'ko'
   const result = await getClient({ static: true })
     .query({ query: readingQuery, variables: { slug }, fetchPolicy: 'no-cache' })
     .catch(() => null);
-  if (!result?.data?.magazineReading) return null;
+  if (result?.data && !result.data.magazineReading) return null;
 
   const t = await getTranslations({ locale, namespace: 'Magazine.reading' });
+  if (!result?.data?.magazineReading) {
+    return (
+      <EmptyState
+        tone="error"
+        title={t('navigationFailed')}
+        action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+      />
+    );
+  }
   const { series, otherArticles, hasMoreArticles, authorId } = result.data.magazineReading;
   const articleHref = (item: ArticleLink) => magazineArticlePath(item.slug);
   const firstIsLinkedElsewhere = series?.first.slug === slug || series?.first.slug === series?.previous?.slug;

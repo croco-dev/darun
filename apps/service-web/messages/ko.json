@@ -493,7 +493,12 @@
       "previous": "이전 편",
       "next": "다음 편",
       "authorArticles": "같은 작성자의 다른 글",
-      "allAuthorArticles": "이 작성자의 글 모두 보기"
+      "allAuthorArticles": "이 작성자의 글 모두 보기",
+      "backgroundFailed": "배경지식 목록을 불러오지 못했습니다.",
+      "returnFailed": "원래 글로 돌아가는 링크를 불러오지 못했습니다.",
+      "navigationFailed": "이어 읽을 글을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "retrying": "다시 불러오는 중…"
     },
     "relatedToProduct": {
       "title": "이 서비스를 소개한 글",
