@@ -1,5 +1,6 @@
 'use client';
 
+import { markUpPlainProductDescription } from '@darun/products-domain/info';
 import { Button } from '@darun/ui';
 import { AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
@@ -46,7 +47,7 @@ export function SavedProductDescription({ description }: Readonly<{ description?
     );
   }
 
-  const sanitizedDescription = domPurify.sanitize(description);
+  const sanitizedDescription = domPurify.sanitize(markUpPlainProductDescription(description));
 
   return (
     <div
