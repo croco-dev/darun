@@ -620,7 +620,7 @@ function betaInMixedAvailability(excerpt: string, featureName: string | undefine
 }
 
 function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
-  const conditions = excerpt.replace(availabilityLead, '').replace(standardPlanRestriction, '');
+  const conditions = withoutContentSharing(excerpt).replace(availabilityLead, '').replace(standardPlanRestriction, '');
   const rolloutConditions = hasReleaseProof ? conditions.replace(exclusiveRoleAccess, '') : conditions;
   return (
     restrictedRolloutAudience.test(excerpt) ||
@@ -629,7 +629,7 @@ function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
     requiresInvitation.test(excerpt) ||
     hasUnresolvedRoleRequirement(excerpt) ||
     (!!matchAudienceDenial(excerpt) && (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
-    restrictedAvailability.test(withoutContentSharing(rolloutConditions))
+    restrictedAvailability.test(rolloutConditions)
   );
 }
 

@@ -5387,6 +5387,28 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         { audience: '사람에게만', attach: subject, states: '표시됩니다', because: '표시되어', modifies: '표시되는' },
         { audience: '사람에게만', attach: subject, states: '보입니다', because: '보여서', modifies: '보이는' },
         { audience: '멤버에게만', attach: subject, states: '공개됩니다', because: '공개되어', modifies: '공개되는' },
+        {
+          audience: '사람에게만',
+          attach: object,
+          states: '공유합니다',
+          because: '공유하도록 설정해',
+          modifies: '공유하는',
+        },
+        { audience: '팀원에게만', attach: object, states: '공개해요', because: '공개하거나', modifies: '공개하는' },
+        {
+          audience: '멤버에게만',
+          attach: object,
+          states: '공유할 수 있습니다',
+          because: '공유할 수 있어',
+          modifies: '공유할 수 있는',
+        },
+        {
+          audience: '사람에게만',
+          attach: object,
+          states: '공개할 수 있어요',
+          because: '공개할 수 있어서',
+          modifies: '공개할 수 있는',
+        },
       ];
       type Permission = (typeof permissions)[number];
       const orders: [string, (noun: string, permission: Permission) => string][] = [
@@ -5402,8 +5424,12 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
           (noun, { audience, modifies }) =>
             `Linear에서는 초대받은 ${audience} ${modifies} ${object(noun)} 만들 수 있습니다.`,
         ],
+        [
+          '사람이 앞에 오고 기능으로 끝난다',
+          (noun, { audience, attach, modifies }) => `초대받은 ${audience} ${attach(noun)} ${modifies} 기능입니다.`,
+        ],
       ];
-      const contents = ['페이지', '채널', '워크스페이스', '팀스페이스', '그룹', '대시보드', '화이트보드'];
+      const contents = ['페이지', '비공개 채널', '워크스페이스', '팀스페이스', '비공개 그룹', '대시보드', '화이트보드'];
       const features = ['이 기능', 'AI 요약', '문서 요약', '페이지 분석', '에버노트', 'AI 문서'];
       const previews = ['알파', '프리뷰', '미리보기', '테스트', '시험', '얼리 액세스', '베타'].map(
         stage => `${stage} 채널`
@@ -5413,12 +5439,15 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         nouns.flatMap(noun => permissions.map(permission => write(noun, permission)));
 
       it.each(orders)('콘텐츠의 공유 권한은 등록 후보로 둔다 (%s)', (_, write) => {
-        const privateContents = contents.map(content => `비공개 ${content}`);
-        expect(sentences([...contents, ...privateContents], write).filter(isHeld)).toEqual([]);
+        expect(sentences(contents, write).filter(isHeld)).toEqual([]);
       });
 
-      it.each(orders)('기능과 출시 전 콘텐츠는 보류한다 (%s)', (_, write) => {
-        expect(sentences([...features, ...previews], write).filter(original => !isHeld(original))).toEqual([]);
+      it.each(orders)('초대받은 사람만 쓰는 기능은 보류한다 (%s)', (_, write) => {
+        expect(sentences(features, write).filter(original => !isHeld(original))).toEqual([]);
+      });
+
+      it.each(orders)('출시 전 콘텐츠는 초대받은 사람만 쓴다고 하면 보류한다 (%s)', (_, write) => {
+        expect(sentences(previews, write).filter(original => !isHeld(original))).toEqual([]);
       });
 
       it.each(['사용 가능합니다', '이용 가능해요', '사용할 수 있습니다', '이용할 수 있어 편리합니다'])(
@@ -5432,7 +5461,73 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         }
       );
 
+      it('콘텐츠를 초대받은 사람만 쓰는 기능이라고 소개하면 보류한다', () => {
+        const introduced = sentences(
+          ['화이트보드', '문서', '비공개 페이지', 'AI 요약', '에버노트'],
+          (noun, { audience, modifies }) => `${topic(noun)} 초대받은 ${audience} ${modifies} 기능입니다.`
+        );
+        expect(introduced.filter(original => !isHeld(original))).toEqual([]);
+      });
+
+      it.each(['현재', '현재는', '지금은', '우선', '먼저', '당분간', '아직', '아직은'])(
+        '%s 초대받은 사람에게만 열었다고 하면 단계적 공개일 수 있어 보류한다',
+        timing => {
+          const limited = orders.flatMap(([, write]) =>
+            sentences(['대시보드'], write).flatMap(sentence => [
+              `${timing} ${sentence}`,
+              sentence.replace('초대받은', `${timing} 초대받은`),
+            ])
+          );
+          const granted = [
+            `${timing} 일부 사용자에게만 문서를 공유할 수 있습니다.`,
+            `Linear에서는 ${timing} 일부 사용자에게만 편집 권한을 줄 수 있습니다.`,
+          ];
+          expect([...limited, ...granted].filter(original => !isHeld(original))).toEqual([]);
+        }
+      );
+
+      it.each(['실시간으로', '브라우저에서', '함께', '자유롭게'])(
+        '콘텐츠를 %s 다룬다고 덧붙여도 등록 후보로 둔다',
+        manner => {
+          const originals = ['비공개 문서', '비공개 페이지', '대시보드'].flatMap(noun => [
+            `${topic(noun)} 초대받은 사람만 ${manner} 편집할 수 있습니다.`,
+            `${topic(noun)} 초대받은 멤버만 ${manner} 볼 수 있어요.`,
+            `${topic(noun)} 초대받은 사람에게만 ${manner} 공유합니다.`,
+          ]);
+          expect(originals.filter(isHeld)).toEqual([]);
+        }
+      );
+
       it.each([
+        '비공개 페이지는 초대받은 사람에게만 공개됩니다.',
+        '초대받은 사람만 문서를 볼 수 있는 기능입니다.',
+        '비공개 문서는 초대받은 사람만 실시간으로 편집할 수 있습니다.',
+        '비공개 페이지는 초대받은 사람만 브라우저에서 볼 수 있습니다.',
+        '초대받은 사람에게만 문서를 공유합니다.',
+        '초대받은 사람에게만 공개하는 페이지를 만들 수 있습니다.',
+        '우선순위 보드는 초대받은 사람만 볼 수 있습니다.',
+      ])('콘텐츠를 누가 볼 수 있는지 말한 문장은 등록 후보로 둔다 (%s)', original => {
+        expect(isHeld(original)).toBe(false);
+      });
+
+      it.each([
+        '화이트보드는 초대받은 고객만 접근할 수 있는 기능입니다.',
+        '문서는 초대받은 고객만 볼 수 있는 기능입니다.',
+        '화이트보드는 현재 초대받은 고객에게만 공개됩니다.',
+        '현재 초대받은 고객에게만 대시보드가 공개됩니다.',
+        '대시보드는 현재 초대받은 고객만 접근할 수 있습니다.',
+        'AI 요약은 초대받은 고객만 페이지에서 볼 수 있습니다.',
+        '문서 요약은 초대받은 고객만 링크로 공유할 수 있습니다.',
+        '신규 폴더는 초대받은 고객만 링크로 볼 수 있습니다.',
+        '문서는 초대받은 고객만 베타에서 볼 수 있습니다.',
+        '문서는 초대받은 고객만 AI로 편집할 수 있습니다.',
+        '문서는 초대받은 고객만 요약을 볼 수 있습니다.',
+        '초대받은 고객에게만 AI 요약을 공유합니다.',
+        '초대받은 고객에게만 새 대시보드를 공개합니다.',
+        '초대받은 고객에게만 대시보드가 공개되었습니다.',
+        '초대받은 고객에게만 문서를 공유하는 기능을 제공합니다.',
+        '초대받은 고객에게만 공개되는 대시보드를 제공합니다.',
+        '초대받은 고객에게만 공개하는 화이트보드 기능을 제공합니다.',
         '초대받은 고객에게만 문서를 편집할 수 있는 기능을 제공합니다.',
         '초대받은 베타 사용자만 페이지를 볼 수 있습니다.',
         '초대받은 테스터만 페이지에 접근 가능합니다.',

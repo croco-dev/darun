@@ -123,39 +123,46 @@ const unconfirmedModifier = `(?:${releaseStage}|신규|새|새로운)`;
 const audienceName = String.raw`(?:(?!${releaseStage}\s)\p{L}+\s+){0,2}?(?!\p{L}*테스터)\p{L}+`;
 const contentAccess =
   '(?:볼|보|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|편집|수정|작성|달|남길|공유|공개)';
-const shownState =
-  '(?:(?:표시|노출|공개|공유)(?:됩니다|돼|되(?:어|며|고|게|도록))|보(?:입니다|여|이(?:며|고|게|도록)))';
+const canDo = String.raw`\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만)`;
 // states는 권한을 말하고 끝나거나 다음 절로 이어지는 서술이고, modifies는 뒤의 명사를 꾸미는 서술이다.
 const permissions = [
   {
     audience: String.raw`초대받은\s+${audienceName}(?<!에게)만(?:이)?`,
-    states: String.raw`${contentAccess}(?:\p{L}*\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만)|\s*가능(?:합니다|해|하(?:다|고|며|게|도록|지만))|\p{L}*(?:합니다|해요|도록|거나))`,
+    states: String.raw`${contentAccess}(?:\p{L}*${canDo}|\s*가능(?:합니다|해|하(?:다|고|며|게|도록|지만))|\p{L}*(?:합니다|해요|도록|거나))`,
     modifies: String.raw`${contentAccess}(?:\p{L}*(?:\s*수\s*있)?는|\s*가능한)`,
   },
   {
     audience: String.raw`초대받은\s+${audienceName}에게만`,
-    states: String.raw`(?:${shownState}|(?:공개|공유)할\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만))`,
-    modifies: '(?:(?:표시|노출|공개|공유)되는|보이는)',
+    states: String.raw`(?:(?:표시|노출|공개|공유)(?:됩니다|돼|되(?:어|며|고|게|도록))|보(?:입니다|여|이(?:며|고|게|도록))|(?:공개|공유)(?:합니다|해요|하(?:거나|도록)|할${canDo}))`,
+    // 「고객에게만 공개되는 보드를 제공합니다」의 「에게만」은 제공 대상을 말할 수도 있다.
+    modifies: String.raw`(?:(?:표시|노출|공개|공유)되는|보이는|(?:공개|공유)(?:하는|할\s*수\s*있는))(?![^.!?]*(?:을|를)\s+(?:\p{L}+\s+)?${offer})`,
   },
 ];
-const withoutParticle = String.raw`(?:(?!\p{L}+(?:을|를|은|는|이|가|에|에서|로)\s)\p{L}+\s+)?`;
-const contentObject = String.raw`(?!${unconfirmedModifier}\s)${withoutParticle}${koreanObject}`;
-// 「비공개 페이지는 초대받은 사람만 볼 수 있습니다」처럼 권한을 정한 콘텐츠가 앞에 온 문장이다.
+// 「AI 요약은 초대받은 고객만 페이지에서 볼 수 있습니다」의 페이지는 권한을 준 콘텐츠가 아니라 기능을 쓰는 곳이다.
+const contentObject = String.raw`(?!${unconfirmedModifier}\s)(?:(?!\p{L}+(?:을|를|은|는|이|가|에|에서|로)\s)\p{L}+\s+)?${koreanContent}(?:을|를|이|가|은|는|에|와|과|도)(?!\p{L})`;
 const contentTopic = String.raw`(?<=(?<!\p{L}|${unconfirmedModifier}\s+(?:\p{L}+\s+){0,2})${koreanContent}(?:은|는|이|가|을|를|도|에는)\s+(?:(?!\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+){0,2})`;
-const sharingOrders = permissions.flatMap(({ audience, states, modifies }) => {
-  const statement = String.raw`(?:${states}|${modifies}\s+${sharingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원)))(?!${usesFeature}|${offersOtherFeature})`;
+const manner = String.raw`(?:(?!${releaseStage}|\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+)?`;
+const invitedAccess = permissions.flatMap(({ audience, states, modifies }) => {
+  const isFeature = String.raw`${modifies}\s+${sharingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원))`;
   const sharedContent = String.raw`(?:(?!${releaseStage}\s)\p{L}+\s+){0,2}?(?:${koreanContent}(?:${copula}|\s+${sharingFeature}|(?:을|를)\s+(?:\p{L}+\s+){0,2}?${contentMaking})|${koreanObject}(?!${usesFeature}|${offersFeature}))`;
   return [
-    String.raw`(?:${contentTopic}${audience}\s+${withoutParticle}|${audience}\s+${contentObject}\s+(?:\p{L}+\s+)?)${statement}`,
+    // 콘텐츠가 주제어면 「화이트보드는 고객만 접근할 수 있는 기능입니다」처럼 기능을 소개하는 말일 수 있어 서술만 읽는다.
+    String.raw`${contentTopic}${audience}\s+${manner}${states}(?!${usesFeature}|${offersOtherFeature})`,
+    String.raw`${audience}\s+${contentObject}\s+(?:\p{L}+\s+)?(?:${states}|${isFeature})(?!${usesFeature}|${offersOtherFeature})`,
     String.raw`${audience}\s+${modifies}\s+${sharedContent}`,
   ];
 });
 const selectedAudience = String.raw`(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)(?:들)?(?:에게|에)만`;
 const grantable = String.raw`\p{L}*\s*수\s*있(?:습니다|어요|다|고|으며|게|도록|는\s+${sharingFeature}${copula})`;
 const grantedAccess = String.raw`${selectedAudience}\s+(?:${koreanObject}\s+(?:공개|공유|보여\s*줄)|(?:\p{L}+\s+){0,2}?권한(?:을|를)\s+(?:줄|부여|설정))(?:${grantable}|하(?:거나|도록))(?!${usesFeature}|${offersFeature})`;
-const contentSharing = new RegExp(String.raw`(?<!\p{L})(?:${[...sharingOrders, grantedAccess].join('|')})`, 'gu');
+const contentSharing = new RegExp(String.raw`(?<!\p{L})(?:${[...invitedAccess, grantedAccess].join('|')})`, 'gu');
+
+// 「현재 초대받은 고객에게만 공개됩니다」처럼 시점을 한정하면 아직 일부에게만 제공하는 기능일 수 있다.
+const provisionalTiming = /(?<!\p{L})(?:현재|지금|우선(?!순위)|먼저|당분간|한동안|일단|아직)/u;
 
 /** 「초대받은 사람만 볼 수 있는 보드」처럼 공유한 콘텐츠의 권한을 말하는 표현을 지운 문장을 돌려준다. */
 export function withoutContentSharing(statement: string): string {
-  return statement.replace(contentSharing, '');
+  return statement.replace(/[^.!?]+/gu, sentence =>
+    provisionalTiming.test(sentence) ? sentence : sentence.replace(contentSharing, '')
+  );
 }
