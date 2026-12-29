@@ -170,10 +170,55 @@ describe('GetRankedProducts', () => {
     ).execute({ limit: 1 });
 
     expect(result).toEqual([product]);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenCalledWith(2);
   });
 
-  it('expands candidate collection when unpublished products cause initial shortage', async () => {
+  describe('when the home page asks for four services and the ranking page for thirty', () => {
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * MILLISECONDS_PER_HOUR);
+    const series = (prefix: string, length: number, hours: number) =>
+      Array.from({ length }, (_, index) => createProduct({ id: `${prefix}-${index}`, publishedAt: hoursAgo(hours) }));
+    const rank = async (products: Product[], votes: { targetId: string; count: number }[], getNow = () => now) => {
+      const { voteRepository, productRepository } = createRepository({ votes, products });
+      const newest = [...products].sort((a, b) => b.publishedAt!.getTime() - a.publishedAt!.getTime());
+      voteRepository.findTopNByVoteCount.mockImplementation(async n => votes.slice(0, n));
+      productRepository.findTopNSortByPublishedAtDesc.mockImplementation(async n => newest.slice(0, n));
+      const ranking = new GetRankedProducts(voteRepository, productRepository, clockAt(getNow));
+      const slugs = async (limit: number) => (await ranking.execute({ limit })).map(product => product.id);
+      return { home: await slugs(4), page: await slugs(30) };
+    };
+    const popular = series('popular', 8, 24 * 365);
+    const latest = series('latest', 8, 0.5);
+    const rising = createProduct({ id: 'rising', publishedAt: hoursAgo(1) });
+    const tenVotes = (products: readonly { id: string }[]) => products.map(({ id }) => ({ targetId: id, count: 10 }));
+
+    it('puts a service that is ninth by votes and by date first on both', async () => {
+      const { home, page } = await rank(
+        [...popular, ...latest, rising],
+        [...tenVotes(popular), { targetId: rising.id, count: 1 }]
+      );
+      expect(home[0]).toBe('rising');
+      expect(home).toEqual(page.slice(0, 4));
+    });
+
+    it('shows the same first four when many voted services are not public', async () => {
+      const hidden = Array.from({ length: 30 }, (_, index) => ({ id: `hidden-${index}` }));
+      const { home, page } = await rank(
+        [...popular, ...latest, rising],
+        [...tenVotes(hidden), ...tenVotes(popular), { targetId: rising.id, count: 1 }]
+      );
+      expect(home[0]).toBe('rising');
+      expect(home).toEqual(page.slice(0, 4));
+    });
+
+    it('orders services with the same votes and date by id even while time passes', async () => {
+      const tied = series('tied', 40, 24);
+      let elapsed = 0;
+      const { home, page } = await rank([...tied].reverse(), tenVotes(tied), () => new Date(now.getTime() + elapsed++));
+      expect(home).toEqual(['tied-0', 'tied-1', 'tied-10', 'tied-11']);
+      expect(home).toEqual(page.slice(0, 4));
+    });
+  });
+
+  it('fills the list with published products when voted products are unpublished', async () => {
     const published = [createProduct({ id: 'published-1' }), createProduct({ id: 'published-2' })];
     const allVotes = [
       { targetId: 'unpublished-1', count: 100 },
@@ -215,12 +260,10 @@ describe('GetRankedProducts', () => {
     });
 
     expect(result.map(p => p.id)).toEqual(['published-1', 'published-2']);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenCalledTimes(2);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenNthCalledWith(1, 4);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenNthCalledWith(2, 6);
+    expect(voteRepository.findTopNByVoteCount).toHaveBeenCalledOnce();
   });
 
-  it('stops at hard cap when not enough published products exist', async () => {
+  it('returns fewer products when not enough published products exist', async () => {
     const allVotes = Array.from({ length: 29 }, (_, i) => ({
       targetId: `unpublished-${i}`,
       count: 100 - i,
@@ -260,11 +303,7 @@ describe('GetRankedProducts', () => {
     });
 
     expect(result.map(p => p.id)).toEqual(['published-1']);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenCalledTimes(4);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenNthCalledWith(1, 10);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenNthCalledWith(2, 15);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenNthCalledWith(3, 20);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenNthCalledWith(4, 25);
+    expect(voteRepository.findTopNByVoteCount).toHaveBeenCalledOnce();
   });
 
   it('breaks ties deterministically by publishedAt desc then id asc', async () => {
@@ -378,7 +417,7 @@ describe('GetRankedProducts', () => {
 
     expect(result.map(product => product.id)).toEqual(['recent', 'older']);
     expect(voteRepository.findByTargetIds).toHaveBeenCalledExactlyOnceWith(['older', 'zero', 'recent']);
-    expect(productRepository.findTopNSortByPublishedAtDesc).toHaveBeenCalledWith(4);
+    expect(productRepository.findTopNSortByPublishedAtDesc).toHaveBeenCalledOnce();
   });
 
   it('투표 상위 후보도 최종 batch의 최신 투표 수로 평가하고 없는 행은 0표로 처리한다', async () => {
@@ -538,7 +577,6 @@ describe('GetRankedProducts', () => {
     ).execute({ limit: 1 });
 
     expect(result.map(p => p.id)).toEqual([publishedLowVote.id]);
-    expect(voteRepository.findTopNByVoteCount).toHaveBeenCalledWith(2);
   });
 
   describe('candidate quality gate logging', () => {

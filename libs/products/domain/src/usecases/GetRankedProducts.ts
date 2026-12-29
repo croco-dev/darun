@@ -11,13 +11,10 @@ import { SystemClock } from '../services/SystemClock';
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 
-const INITIAL_RANKING_CANDIDATE_MULTIPLIER = 2;
-const RANKING_CANDIDATE_MULTIPLIER_STEP = 1;
-const MAX_RANKING_CANDIDATE_MULTIPLIER = 5;
-const MAX_RANKING_CANDIDATES = 250;
 const MAX_RANKED_PRODUCTS_LIMIT = 100;
-const LATEST_BUFFER_MULTIPLIER = 2;
-const LATEST_BUFFER_HARD_CAP = 50;
+/** Every list scores the same candidates whatever its length, so a short list is always the start of a longer one. */
+const VOTED_CANDIDATES = 250;
+const LATEST_CANDIDATES = 50;
 
 @Service()
 export class GetRankedProducts {
@@ -35,58 +32,17 @@ export class GetRankedProducts {
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RANKED_PRODUCTS_LIMIT) {
       throw productInvalidArgs('limit must be an integer between 1 and 100.');
     }
-    const seenProductIds = new Set<string>();
-    const publishedProducts: Product[] = [];
-
-    let multiplier = INITIAL_RANKING_CANDIDATE_MULTIPLIER;
-
-    while (multiplier <= MAX_RANKING_CANDIDATE_MULTIPLIER) {
-      const fetchSize = Math.min(limit * multiplier, MAX_RANKING_CANDIDATES);
-
-      const votes = await this.voteRepository.findTopNByVoteCount(fetchSize);
-      if (votes.length === 0) {
-        break;
-      }
-
-      const newIds = votes.map(vote => vote.targetId).filter(id => !seenProductIds.has(id));
-      if (newIds.length === 0) {
-        break;
-      }
-
-      const products = await this.productRepository.findPublishedByIds(newIds);
-
-      for (let i = 0; i < products.length; i++) {
-        seenProductIds.add(newIds[i]);
-        const product = products[i];
-        if (product !== null) {
-          publishedProducts.push(product);
-        }
-      }
-
-      if (publishedProducts.length >= limit) {
-        break;
-      }
-
-      if (votes.length < fetchSize) {
-        break;
-      }
-
-      const nextMultiplier = multiplier + RANKING_CANDIDATE_MULTIPLIER_STEP;
-      const nextFetchSize = Math.min(limit * nextMultiplier, MAX_RANKING_CANDIDATES);
-      if (nextFetchSize <= fetchSize) {
-        break;
-      }
-
-      multiplier = nextMultiplier;
-    }
+    const votedIds = (await this.voteRepository.findTopNByVoteCount(VOTED_CANDIDATES)).map(vote => vote.targetId);
+    const votedProducts = votedIds.length > 0 ? await this.productRepository.findPublishedByIds(votedIds) : [];
+    const seenProductIds = new Set(votedIds);
+    const publishedProducts = votedProducts.filter(product => product !== null);
 
     const voteCandidateCount = seenProductIds.size;
     const votePublishedCount = publishedProducts.length;
     const filteredUnpublishedCount = voteCandidateCount - votePublishedCount;
 
     // Fetch latest-published candidates to improve recall for recent low-vote products
-    const latestBufferSize = Math.min(limit * LATEST_BUFFER_MULTIPLIER, LATEST_BUFFER_HARD_CAP);
-    const latestProducts = await this.productRepository.findTopNSortByPublishedAtDesc(latestBufferSize);
+    const latestProducts = await this.productRepository.findTopNSortByPublishedAtDesc(LATEST_CANDIDATES);
     const latestCandidateCount = latestProducts.length;
 
     // Union: add latest-published products not already in vote candidates
@@ -134,33 +90,24 @@ export class GetRankedProducts {
     const candidateVotes = await this.voteRepository.findByTargetIds(publishedProducts.map(product => product.id));
     const voteCountByProductId = new Map(candidateVotes.map(vote => [vote.targetId, vote.count]));
 
+    const now = this.clock.now();
+
     return publishedProducts
-      .sort((a, b) => {
-        const scoreDiff = this.score(b, voteCountByProductId) - this.score(a, voteCountByProductId);
-        if (scoreDiff !== 0) {
-          return scoreDiff;
-        }
-
-        const now = this.clock.now();
-        const aPublished = a.publishedAt ?? now;
-        const bPublished = b.publishedAt ?? now;
-        const publishedDiff = bPublished.getTime() - aPublished.getTime();
-        if (publishedDiff !== 0) {
-          return publishedDiff;
-        }
-
-        return a.id.localeCompare(b.id);
-      })
-      .slice(0, limit);
+      .map(product => ({
+        product,
+        score: this.score(product, voteCountByProductId.get(product.id) ?? 0, now),
+        publishedAt: (product.publishedAt ?? now).getTime(),
+      }))
+      .sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt || a.product.id.localeCompare(b.product.id))
+      .slice(0, limit)
+      .map(({ product }) => product);
   }
 
   invalidateProduct(productId: string): void {
     this.rankingCache.invalidate(productId);
   }
 
-  private score(product: Product, voteCountByProductId: ReadonlyMap<string, number>): number {
-    const votes = voteCountByProductId.get(product.id) ?? 0;
-    const now = this.clock.now();
+  private score(product: Product, votes: number, now: Date): number {
     const publishedAt = product.publishedAt ?? now;
     const ageHours = Math.max(0, now.getTime() - publishedAt.getTime()) / MILLISECONDS_PER_HOUR;
     const ageBucket = Math.floor(ageHours * 12);
