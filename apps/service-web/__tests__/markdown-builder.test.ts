@@ -375,6 +375,18 @@ describe('buildProductMarkdown', () => {
     expect(links).toEqual(labels);
   });
 
+  it.each([
+    ['공식 사이트', 'official', 'Official website'],
+    ['토스 공식 사이트', 'official', 'Official website'],
+    ['공식 사이트', null, '공식 사이트'],
+    ['토스 공식 사이트', 'download', '토스 공식 사이트'],
+    ['토스 공식 사이트 안내', 'official', '토스 공식 사이트 안내'],
+  ] as const)('이름이 「%s」이고 역할이 %s인 링크는 영어 문서에 「%s」로 나온다', (title, role, label) => {
+    const product = { name: '토스', slug: 'toss', links: [{ title, url: 'https://toss.example/', role }] };
+    expect(buildProductMarkdown({ locale: 'en', product })).toContain(`- [${label}](https://toss.example/)`);
+    expect(buildProductMarkdown({ locale: 'ko', product })).toContain(`- [${title}](https://toss.example/)`);
+  });
+
   it('treats localized product names and summaries as text', () => {
     const md = buildProductMarkdown({
       locale: 'en',

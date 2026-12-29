@@ -241,7 +241,7 @@ for (const [suffix, groupName] of [
 
 for (const [locale, width, groupName, official, more, labels] of [
   ['ko', 1280, '서비스 링크', 'Linear 공식 사이트', '더보기', ['링크 복사', '문서', '공식 홈페이지']],
-  ['en', 390, 'Service links', 'Linear 공식 사이트', 'More', ['Copy link', 'Documentation', 'Official Website']],
+  ['en', 390, 'Service links', 'Official website', 'More', ['Copy link', 'Documentation', 'Official Website']],
 ] as const) {
   test(`${locale} product links promote only the official site and fold the rest into the menu`, async ({
     page,

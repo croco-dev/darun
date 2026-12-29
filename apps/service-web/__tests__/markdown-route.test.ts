@@ -704,7 +704,8 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(body).toContain('태그');
     expect(body).toContain('기능 요약');
     expect(body).toContain('alpha 공개 본문');
-    expect(body).toContain('[공식 사이트](https://alpha.example/start)');
+    const officialLabel = locale === 'en' ? 'Official website' : '공식 사이트';
+    expect(body).toContain(`[${officialLabel}](https://alpha.example/start)`);
     expect(body).not.toContain('Website:');
     expect(response.headers.get('Link')).toBe(`<https://www.darun.io/${locale}/products/alpha>; rel="canonical"`);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, follow');
