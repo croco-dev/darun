@@ -7,9 +7,6 @@ import {
   PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH,
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
-  PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
-  PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION,
-  PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   inspectReviewedResearchFeature,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
@@ -38,27 +35,31 @@ import { ProductResearchSupplements, useProductResearchSupplements } from './Pro
 import {
   HeldResearchFeatures,
   type HeldResearchFeature,
-  ResearchAnchorProductScope,
+  ResearchFeatureConditions,
   ResearchFeatureSourceComparisons,
   ResearchFeatureAvailability,
   type ResearchFeatureAvailabilityEvidence,
   ResearchFieldEvidence,
   ResearchProposalValues,
-  ResearchSourceLink,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSourceComparison,
   type ResearchSource,
 } from './ResearchFieldEvidence';
 import {
+  clearSentSupplementQuestion,
+  hasUnsavedSharedDraft,
   clearWorkspacePendingResearch,
   listWorkspaceDrafts,
   readWorkspaceDraft,
   saveWorkspaceDraft,
+  selectOtherDrafts,
   type ResearchWorkspaceDraft,
 } from './researchWorkspaceDrafts';
 import {
   createInitialWorkspaceReview,
+  expectsFeatureConditions,
+  expectsFeatureSourceComparisons,
   newRequestId,
   parseTagsInput,
   prefillReviewFromResult,
@@ -365,6 +366,8 @@ export const ProductResearchSection = () => {
   const [uploadedLogoUrl, setUploadedLogoUrl] = useState<string | null>(null);
   const [isMaterializing, setIsMaterializing] = useState(false);
   const materializePendingRef = useRef(false);
+  const [supplementQuestion, setSupplementQuestion] = useState('');
+  const [supplementSentAfter, setSupplementSentAfter] = useState<string[]>();
   const supplementAcceptanceRef = useRef(new Set<string>());
   const [acceptingSupplementOn, setAcceptingSupplementOn] = useState<ReadonlySet<string>>(() => new Set());
   const onSupplementAcceptance = useCallback((jobId: string, working: boolean) => {
@@ -448,12 +451,10 @@ export const ProductResearchSection = () => {
   const needsFeatureReview = !job?.materializedProductId;
   const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
   const hasSourceComparisons = result?.features?.some(feature => feature.sourceComparisons?.length);
-  const expectsSourceComparisons =
-    result?.promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION ||
-    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION;
+  const expectsSourceComparisons = expectsFeatureSourceComparisons(result?.promptVersion);
   const scopeEvidenceUnavailable =
     needsFeatureReview &&
-    (expectsSourceComparisons || result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION) &&
+    expectsFeatureConditions(result?.promptVersion) &&
     result?.features?.some(feature => feature.scopeAnchors == null);
   const sourceComparisonsUnavailable =
     needsFeatureReview &&
@@ -617,6 +618,8 @@ export const ProductResearchSection = () => {
     setOfficialUrl(stored?.officialUrl ?? '');
     setReview(stored?.review ?? createInitialWorkspaceReview());
     setTagsInput(null);
+    setSupplementQuestion(stored?.supplementQuestion ?? '');
+    setSupplementSentAfter(stored?.supplementSentAfter);
     setUploadedLogoUrl(stored?.uploadedLogoUrl ?? null);
     if (stored?.review.logoUrl.trim()) {
       setLogoSelection({ kind: 'url', logoUrl: stored.review.logoUrl });
@@ -654,6 +657,22 @@ export const ProductResearchSection = () => {
     });
   }, [hydrated, activeDraft, jobId, researchJobIdParam, restoreRequest, materializedSlug, loadJob, pollJob]);
 
+  const workspaceContent = useMemo(
+    () => ({
+      officialUrl,
+      jobId,
+      review,
+      logoFileName: logoSelection && logoSelection.kind !== 'url' ? logoSelection.fileName : null,
+      uploadedLogoUrl,
+      ...(supplementQuestion ? { supplementQuestion } : {}),
+    }),
+    [officialUrl, jobId, review, logoSelection, uploadedLogoUrl, supplementQuestion]
+  );
+  const visibleOtherDrafts = useMemo(
+    () => selectOtherDrafts(otherDrafts, workspaceContent),
+    [otherDrafts, workspaceContent]
+  );
+
   const saveDraft = useCallback(
     (pending: PendingResearchRequest | undefined, latestRequestId = requestId) => {
       if (
@@ -669,12 +688,9 @@ export const ProductResearchSection = () => {
           version: 1,
           requestId: latestRequestId,
           pendingResearch: pending,
-          officialUrl,
-          jobId,
-          review,
+          ...workspaceContent,
+          supplementSentAfter,
           prefilledJobId: prefilledJobRef.current,
-          logoFileName: logoSelection && logoSelection.kind !== 'url' ? logoSelection.fileName : null,
-          uploadedLogoUrl,
           materializedSlug,
         });
         setDraftStorageError(false);
@@ -690,11 +706,8 @@ export const ProductResearchSection = () => {
       researchJobIdParam,
       restoreRequest,
       requestId,
-      officialUrl,
-      jobId,
-      review,
-      logoSelection,
-      uploadedLogoUrl,
+      workspaceContent,
+      supplementSentAfter,
       materializedSlug,
     ]
   );
@@ -703,15 +716,16 @@ export const ProductResearchSection = () => {
     saveDraft(pendingResearchRef.current);
   }, [saveDraft, saveAttempt]);
 
-  useEffect(() => {
+  const refreshDrafts = useCallback(() => {
     if (!activeDraft) return;
-    const refreshDrafts = () => {
-      try {
-        setOtherDrafts(listWorkspaceDrafts(window.localStorage, jobId).filter(draft => draft.id !== activeDraft.id));
-      } catch {
-        setDraftStorageError(true);
-      }
-    };
+    try {
+      setOtherDrafts(listWorkspaceDrafts(window.localStorage, jobId).filter(draft => draft.id !== activeDraft.id));
+    } catch {
+      setDraftStorageError(true);
+    }
+  }, [activeDraft, jobId]);
+
+  useEffect(() => {
     refreshDrafts();
     window.addEventListener('storage', refreshDrafts);
     window.addEventListener('focus', refreshDrafts);
@@ -719,7 +733,26 @@ export const ProductResearchSection = () => {
       window.removeEventListener('storage', refreshDrafts);
       window.removeEventListener('focus', refreshDrafts);
     };
-  }, [activeDraft, jobId]);
+  }, [refreshDrafts]);
+
+  useEffect(() => {
+    const keepShownContent = () => {
+      if (!activeDraft) return;
+      try {
+        if (!hasUnsavedSharedDraft(window.localStorage, activeDraft.id, workspaceContent)) return;
+      } catch {
+        setDraftStorageError(true);
+        return;
+      }
+      saveDraft(pendingResearchRef.current);
+    };
+    window.addEventListener('storage', keepShownContent);
+    window.addEventListener('focus', keepShownContent);
+    return () => {
+      window.removeEventListener('storage', keepShownContent);
+      window.removeEventListener('focus', keepShownContent);
+    };
+  }, [activeDraft, workspaceContent, saveDraft]);
 
   useEffect(() => {
     return () => {
@@ -816,6 +849,32 @@ export const ProductResearchSection = () => {
     }
   }
 
+  const handleSupplementQuestionSent = useCallback(
+    (parentJobId: string, question: string) => {
+      try {
+        // 응답 전에 다른 조사를 열었거나 화면을 떠났어도 보낸 질문이 원래 조사에 다시 나오지 않게 한다.
+        clearSentSupplementQuestion(window.localStorage, parentJobId, question);
+      } catch {
+        setDraftStorageError(true);
+      }
+      if (jobIdRef.current !== parentJobId) return;
+      setSupplementQuestion(previous => (previous.trim() === question ? '' : previous));
+      setSupplementSentAfter(undefined);
+      refreshDrafts();
+    },
+    [refreshDrafts]
+  );
+
+  // 응답을 받지 못한 질문은 비워지지 않는다. 보낸 뒤에 생긴 같은 질문의 조사가 있으면 접수된 것이다.
+  const sentQuestion = supplementSentAfter && supplementQuestion.trim();
+  const questionWasReceived = supplements.records.some(
+    record =>
+      record.question === sentQuestion && record.status !== 'failed' && !supplementSentAfter?.includes(record.id)
+  );
+  useEffect(() => {
+    if (jobId && sentQuestion && questionWasReceived) handleSupplementQuestionSent(jobId, sentQuestion);
+  }, [jobId, sentQuestion, questionWasReceived, handleSupplementQuestionSent]);
+
   const resetWorkspaceForJob = useCallback(
     (nextJobId: string, requestedUrl: string, nextResearchedUrl: string) => {
       stopPolling();
@@ -825,6 +884,8 @@ export const ProductResearchSection = () => {
       setOfficialUrl(requestedUrl);
       setReview({ ...createInitialWorkspaceReview(nextResearchedUrl) });
       setTagsInput(null);
+      setSupplementQuestion('');
+      setSupplementSentAfter(undefined);
       setLogoSelection(null);
       setUploadedLogoUrl(null);
       setMaterializedSlug(null);
@@ -1202,20 +1263,23 @@ export const ProductResearchSection = () => {
             </Button>
           </div>
         )}
-        {otherDrafts.length > 0 && (
+        {visibleOtherDrafts.length > 0 && (
           <details className="min-w-0 rounded-lg border border-dark-200 p-3">
             <summary className="cursor-pointer text-sm font-semibold">
-              저장된 다른 편집본 ({otherDrafts.length}개)
+              저장된 다른 편집본 ({visibleOtherDrafts.length}개)
             </summary>
             <p className="mt-2 text-xs text-dark-500" role="status">
               다른 탭의 변경은 현재 입력에 덮어쓰지 않습니다. 복원하면 현재 초안도 별도로 남습니다.
             </p>
             <ul className="mt-3 flex max-h-64 flex-col gap-3 overflow-auto">
-              {otherDrafts.map(draft => (
+              {visibleOtherDrafts.map(draft => (
                 <li key={draft.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 flex-1 break-words text-sm">
                     <p>{draft.workspace.review.name || '이름 없는 초안'}</p>
                     <p className="text-xs text-dark-500">{draft.workspace.review.summary}</p>
+                    {draft.workspace.supplementQuestion && (
+                      <p className="text-xs text-muted-foreground">보충 질문 · {draft.workspace.supplementQuestion}</p>
+                    )}
                     <p className="text-xs text-dark-500">
                       {new Date(draft.updatedAt).toLocaleString('ko-KR', {
                         timeZone: 'Asia/Seoul',
@@ -1229,7 +1293,9 @@ export const ProductResearchSection = () => {
                     color="secondary"
                     disabled={draftStorageError || isRequesting || isRetrying || isMaterializing}
                     aria-label={`${draft.workspace.review.name || '이름 없는 초안'} 편집본 복원`}
-                    onClick={() => setRestoreRequest({ ...draft })}
+                    onClick={() => {
+                      if (saveDraft(pendingResearchRef.current)) setRestoreRequest({ ...draft });
+                    }}
                   >
                     이 편집본 복원
                   </Button>
@@ -1364,6 +1430,19 @@ export const ProductResearchSection = () => {
                 key={job.id}
                 parentJobId={job.id}
                 supplements={supplements}
+                question={supplementQuestion}
+                onQuestionChange={question => {
+                  setSupplementQuestion(question);
+                  setSupplementSentAfter(undefined);
+                }}
+                onQuestionSending={question =>
+                  setSupplementSentAfter(
+                    supplements.ready
+                      ? supplements.records.filter(record => record.question === question).map(record => record.id)
+                      : undefined
+                  )
+                }
+                onQuestionSent={handleSupplementQuestionSent}
                 disabled={isMaterializing || acceptingSupplementOn.has(job.id)}
                 onAcceptance={onSupplementAcceptance}
               />
@@ -1580,42 +1659,24 @@ export const ProductResearchSection = () => {
                         )}
                       </ResearchFeatureSourceComparisons>
                     )}
-                    {scopeAnchors.length > 0 && (
-                      <div className="flex min-w-0 flex-col gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
-                        <p id={`${citation.targetId}-scope`} className="font-medium">
-                          원문에 나온 요금제·플랫폼 조건
-                        </p>
-                        <ul aria-labelledby={`${citation.targetId}-scope`} className="grid gap-2">
-                          {scopeAnchors.map(anchor => {
-                            const source = sources.get(anchor.sourceId);
-                            return (
-                              <li key={`${anchor.sourceId}-${anchor.excerpt}`}>
-                                <ResearchAnchorProductScope productScope={anchor.productScope} />
-                                <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
-                                {source && (
-                                  <div className="flex flex-wrap items-baseline gap-x-2">
-                                    <ResearchSourceLink source={source} />
-                                    <span className="text-xs text-dark-600">{source.hostname}</span>
-                                  </div>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                        {needsFeatureReview && feature.excluded !== true && (
-                          <label className="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              className="mt-0.5 h-4 w-4 shrink-0"
-                              checked={feature.scopeReviewed === true}
-                              onChange={event => updateFeature(index, { scopeReviewed: event.currentTarget.checked })}
-                              aria-describedby={`${citation.targetId}-scope`}
-                            />
-                            <span>{`기능 ${index + 1} 이름과 설명에 원문 조건을 반영했습니다`}</span>
-                          </label>
-                        )}
-                      </div>
-                    )}
+                    <ResearchFeatureConditions
+                      id={`${citation.targetId}-scope`}
+                      anchors={scopeAnchors}
+                      sources={sources}
+                    >
+                      {needsFeatureReview && feature.excluded !== true && (
+                        <label className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            checked={feature.scopeReviewed === true}
+                            onChange={event => updateFeature(index, { scopeReviewed: event.currentTarget.checked })}
+                            aria-describedby={`${citation.targetId}-scope`}
+                          />
+                          <span>{`기능 ${index + 1} 이름과 설명에 원문 조건을 반영했습니다`}</span>
+                        </label>
+                      )}
+                    </ResearchFeatureConditions>
                     <ResearchFieldEvidence field={citation} sources={sources}>
                       <ResearchProposalValues
                         values={[
