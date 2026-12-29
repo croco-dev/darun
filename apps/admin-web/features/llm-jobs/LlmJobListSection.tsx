@@ -175,6 +175,13 @@ const STATUS_BADGES: Record<string, { label: string; color: ChipColor }> = {
   superseded: { label: '폐기', color: 'outlineGray' },
 };
 
+/** The service page opens a finished candidate and waits for a running one; it has nothing to show for the rest. */
+const DESCRIPTION_LINK_LABELS: Record<string, string | undefined> = {
+  pending: '진행 확인',
+  in_progress: '진행 확인',
+  completed: '후보 열기',
+};
+
 function StatusBadge({ status }: { status: string }) {
   const badge = STATUS_BADGES[status];
   return (
@@ -601,6 +608,8 @@ export function LlmJobListSection() {
               <tbody>
                 {jobs.map(job => {
                   const isRetrying = retryingKeys.has(`${job.jobType}:${job.id}`);
+                  const descriptionLinkLabel =
+                    job.jobType === 'description' && job.productSlug ? DESCRIPTION_LINK_LABELS[job.status] : undefined;
                   const hasError = job.status !== 'completed' && Boolean(job.error);
 
                   return (
@@ -703,13 +712,13 @@ export function LlmJobListSection() {
                       {/* Actions */}
                       <td className="px-4 py-2.5 text-right text-xs">
                         <div className="flex flex-col items-end gap-1">
-                          {job.jobType === 'description' && job.productSlug && (
+                          {job.productSlug && descriptionLinkLabel && (
                             <Link
                               href={`/products/${encodeURIComponent(job.productSlug)}?descriptionJobId=${encodeURIComponent(job.id)}`}
                               className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                              aria-label={`${job.id} 소개 후보 열기`}
+                              aria-label={`${job.id} 소개 ${descriptionLinkLabel}`}
                             >
-                              후보 열기
+                              {descriptionLinkLabel}
                             </Link>
                           )}
                           {job.status === 'failed' ? (
@@ -731,7 +740,7 @@ export function LlmJobListSection() {
                             </Button>
                           ) : job.status === 'pending' || job.status === 'in_progress' ? (
                             <span className="whitespace-nowrap text-xs font-medium text-warning">처리 중</span>
-                          ) : !job.productSlug ? (
+                          ) : !descriptionLinkLabel ? (
                             <span className="text-xs text-muted-foreground/60">—</span>
                           ) : null}
                         </div>

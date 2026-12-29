@@ -166,6 +166,38 @@ describe('LlmJobListSection', () => {
     }
   });
 
+  it.each([
+    ['completed', '후보 열기', false],
+    ['pending', '진행 확인', false],
+    ['in_progress', '진행 확인', false],
+    ['failed', null, true],
+    ['superseded', null, false],
+  ] as const)('%s 소개 작업은 실제로 할 수 있는 동작만 보여 준다', (status, linkText, canRetry) => {
+    watchJobLists({
+      descriptions: [
+        {
+          id: 'description-job',
+          productId: 'product-target',
+          productSlug: 'target/service',
+          status,
+          message: null,
+          error: status === 'failed' ? '공급자 오류' : null,
+          createdAt: '2026-09-17T06:00:00.000Z',
+          updatedAt: '2026-09-17T06:01:00.000Z',
+        },
+      ],
+    });
+
+    render(<LlmJobListSection />);
+    const row = within(screen.getByText('product-target').closest('tr')!);
+    expect(row.queryAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual(
+      linkText ? [[linkText, '/products/target%2Fservice?descriptionJobId=description-job']] : []
+    );
+    expect(row.queryAllByRole('button', { name: '재시도' })).toHaveLength(canRetry ? 1 : 0);
+    const actions = row.getAllByRole('cell').at(-1)!;
+    expect(actions.textContent).not.toBe('');
+  });
+
   it('번역 작업과 소개 생성 작업을 모두 올바르게 통합 렌더링한다', () => {
     const mockTranslationJobs = [
       {

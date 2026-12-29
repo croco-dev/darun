@@ -221,7 +221,7 @@ function setup(translation = false) {
               : []),
         });
       });
-      await waitFor(() => expect(screen.getByRole('link', { name: 'failed-A 소개 후보 열기' })).toBeTruthy());
+      await waitFor(() => expect(descriptionRow('failed-A')).toBeTruthy());
     },
   };
 }
@@ -237,9 +237,14 @@ async function navigate(path: string) {
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
 }
+function descriptionRow(id: string) {
+  return screen
+    .queryAllByTitle(id)
+    .map(cell => cell.closest('tr')!)
+    .find(row => within(row).queryByText('상품 AI 소개 생성'));
+}
 function retryButton(id = 'failed-A') {
-  const row = screen.getByRole('link', { name: `${id} 소개 후보 열기` }).closest('tr')!;
-  return within(row).getByRole<HTMLButtonElement>('button', { name: '재시도' });
+  return within(descriptionRow(id)!).getByRole<HTMLButtonElement>('button', { name: '재시도' });
 }
 
 beforeEach(() => {
@@ -381,8 +386,8 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     });
     await flush(() => old.resolve({ productDescriptionJobs: [description('stale')] }));
     expect(document.querySelectorAll('tbody tr')).toHaveLength(1);
-    expect(document.querySelector('a[aria-label="stale 소개 후보 열기"]')).toBeNull();
-    expect(document.querySelector('a[aria-label="filtered 소개 후보 열기"]')).toBeTruthy();
+    expect(descriptionRow('stale')).toBeUndefined();
+    expect(descriptionRow('filtered')).toBeTruthy();
   });
 
   it('자동 갱신은 소개의 과거 페이지와 선택한 오류 작업을 유지한다', async () => {
@@ -443,7 +448,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(document.querySelectorAll('tbody tr')).toHaveLength(102);
     expect(document.querySelector('a[aria-label="newer-job 소개 후보 열기"]')).toBeTruthy();
     expect(within(document.querySelector<HTMLElement>('[role="dialog"]')!).getByText('job-100')).toBeTruthy();
-    expect(document.querySelector('a[aria-label="job-100 소개 후보 열기"]')).toBeTruthy();
+    expect(descriptionRow('job-100')).toBeTruthy();
     vi.useRealTimers();
   });
 
@@ -476,7 +481,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     await waitFor(() => expect(screen.getByTitle('Product: entity-1')).toBeTruthy());
 
     await flush(() => fireEvent.click(screen.getByRole('button', { name: '영문 번역' })));
-    expect(screen.queryByRole('link', { name: 'failed-A 소개 후보 열기' })).toBeNull();
+    expect(descriptionRow('failed-A')).toBeUndefined();
     expect(screen.getByTitle('Product: entity-1')).toBeTruthy();
   });
 
@@ -600,9 +605,6 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     async ending => {
       const fixture = setup();
       await fixture.lists();
-      expect(screen.getByRole('link', { name: 'failed-A 소개 후보 열기' }).getAttribute('href')).toBe(
-        '/products/current-address?descriptionJobId=failed-A'
-      );
       await flush(() => fireEvent.click(retryButton()));
       const old = await fixture.take('RetryProductDescriptionJobOnAdmin');
       expect(old.variables).toEqual({
@@ -662,7 +664,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     await fixture.lists();
     await flush(() => fireEvent.click(retryButton()));
     const request = await fixture.take('RetryProductDescriptionJobOnAdmin');
-    const row = screen.getByRole('link', { name: 'failed-A 소개 후보 열기' }).closest('tr')!;
+    const row = descriptionRow('failed-A')!;
     await flush(() => fireEvent.click(within(row).getByRole('button', { name: '에러 상세 보기' })));
     const modalRetry = screen.getByRole<HTMLButtonElement>('button', {
       name: '지금 재시도',
