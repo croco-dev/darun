@@ -66,12 +66,10 @@ function captureRemovalFocus(
 function SavedCard({
   collectionId,
   item,
-  position,
   onRemoved,
   onEditMemo,
 }: Readonly<{
   collectionId: string;
-  position: number;
   onRemoved: OnRemoved;
   onEditMemo: OnEditMemo;
   item: SavedItem;
@@ -85,13 +83,14 @@ function SavedCard({
     const focus = card ? captureRemovalFocus(trigger, card, '[data-remove-item]', heading) : undefined;
     setRemoving(true);
     try {
-      if (await removeFromCollection(collectionId, item.kind, item.id)) {
-        onRemoved('', focus);
+      const removed = await removeFromCollection(collectionId, item.kind, item.id);
+      if (removed.status !== 'failed') onRemoved('', focus);
+      if (removed.status === 'removed') {
         addToast(`${item.title} 항목을 컬렉션에서 뺐어요.`, 'success', {
           action: {
             label: '되돌리기',
             onClick: () => {
-              void addToCollection(collectionId, item, position).then(result => {
+              void addToCollection(collectionId, removed.item, removed.position).then(result => {
                 if (result === 'saved' || result === 'already-saved') return;
                 addToast(
                   result === 'collection-removed'
@@ -273,7 +272,6 @@ function CollectionSection({
               key={`${item.kind}:${item.id}`}
               collectionId={collection.id}
               item={item}
-              position={collection.items.indexOf(item)}
               onRemoved={onRemoved}
               onEditMemo={onEditMemo}
             />

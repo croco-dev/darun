@@ -546,20 +546,27 @@ function insertAt(items: SavedItem[], item: SavedItem, position: number | undefi
   return [...items.slice(0, index), item, ...items.slice(index)];
 }
 
+export type RemovedItem = { item: SavedItem; position: number };
+
+type RemoveFromCollectionResult =
+  | ({ status: 'removed' } & RemovedItem)
+  | { status: 'already-removed' }
+  | { status: 'failed' };
+
+/** Returns the item as it was stored, which another tab may have changed since this one rendered it. */
 export function removeFromCollection(collectionId: string, kind: SavedItemKind, id: string) {
-  return withCollectionWrite(false, async current => {
+  return withCollectionWrite<RemoveFromCollectionResult>({ status: 'failed' }, async current => {
+    const collection = current.collections.find(c => c.id === collectionId);
+    const item = collection?.items.find(i => i.kind === kind && i.id === id);
+    if (!collection || !item) {
+      setSnapshot(current);
+      return { status: 'already-removed' };
+    }
     await persist(
       current,
-      current.collections.map(c =>
-        c.id !== collectionId
-          ? c
-          : {
-              ...c,
-              items: c.items.filter(i => !(i.kind === kind && i.id === id)),
-            }
-      )
+      current.collections.map(c => (c === collection ? { ...c, items: c.items.filter(i => i !== item) } : c))
     );
-    return true;
+    return { status: 'removed', item, position: collection.items.indexOf(item) };
   });
 }
 

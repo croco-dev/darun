@@ -9,7 +9,7 @@ import {
   createCollection,
   normalizeCollectionMemo,
   removeFromCollection,
-  type SavedItem,
+  type RemovedItem,
   updateCollectionMemo,
   useCollections,
 } from './collectionStore';
@@ -36,7 +36,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   // Unchecking a collection deletes the item's memo there, so checking it again before the dialog closes
   // puts the same item back where it was.
-  const [removedHere, setRemovedHere] = useState<ReadonlyMap<string, { item: SavedItem; position: number }>>(new Map());
+  const [removedHere, setRemovedHere] = useState<ReadonlyMap<string, RemovedItem>>(new Map());
   const titleId = useId();
   const memoId = useId();
   const memoRef = useRef<HTMLTextAreaElement>(null);
@@ -63,7 +63,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
     setOpen(true);
   };
 
-  const rememberRemoved = (collectionId: string, removed: { item: SavedItem; position: number } | null) =>
+  const rememberRemoved = (collectionId: string, removed: RemovedItem | null) =>
     setRemovedHere(current => {
       const next = new Map(current);
       if (removed) next.set(collectionId, removed);
@@ -90,10 +90,9 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   };
 
   const remove = async (collectionId: string) => {
-    const items = collections.find(c => c.id === collectionId)?.items ?? [];
-    const position = items.findIndex(i => i.kind === item.kind && i.id === item.id);
     const removed = await removeFromCollection(collectionId, item.kind, item.id);
-    if (removed && position >= 0) rememberRemoved(collectionId, { item: items[position], position });
+    if (removed.status === 'failed') return;
+    if (removed.status === 'removed') rememberRemoved(collectionId, removed);
     rememberSaved(collectionId, null);
   };
 

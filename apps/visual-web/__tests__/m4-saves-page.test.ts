@@ -1237,7 +1237,7 @@ describe('browser collection write boundaries', () => {
       expect(await store.createCollection('New')).toBeNull();
       expect(await store.deleteCollection('c')).toBe('failed');
       await store.addToCollection('c', item);
-      expect(await store.removeFromCollection('c', 'screenshot', 's')).toBe(false);
+      expect(await store.removeFromCollection('c', 'screenshot', 's')).toEqual({ status: 'failed' });
       expect(localStorage.getItem(KEY)).toBe(raw);
     }
   );

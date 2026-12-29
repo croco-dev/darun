@@ -538,3 +538,69 @@ describe('담기 창에서 체크를 푼 항목', () => {
     expect(persisted()).toEqual([]);
   });
 });
+
+describe.each(['Collections', 'SaveButton'] as const)('다른 탭의 변경을 아직 모르는 %s에서 항목 빼기', surface => {
+  const other = { ...item, id: 'other', title: '다른 화면' };
+  const store = (items: (typeof item & { memo?: string })[]) =>
+    localStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items }],
+        legacyKeys: [],
+      })
+    );
+
+  async function open() {
+    store([{ ...item, memo: '예전 메모' }]);
+    await act(async () => {
+      render(<ToastProvider>{surface === 'Collections' ? <Collections /> : <SaveButton item={item} />}</ToastProvider>);
+      window.dispatchEvent(new Event('focus'));
+    });
+    if (surface === 'SaveButton') fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  }
+  const remove = () =>
+    act(async () => {
+      fireEvent.click(
+        surface === 'Collections'
+          ? screen.getByRole('button', { name: '결제 확인 항목을 컬렉션에서 제거' })
+          : screen.getByRole('checkbox', { name: /결제 사례/ })
+      );
+    });
+  const undo = () =>
+    act(async () => {
+      fireEvent.click(
+        surface === 'Collections'
+          ? screen.getByRole('button', { name: '되돌리기' })
+          : screen.getByRole('checkbox', { name: /결제 사례/ })
+      );
+    });
+
+  it('되돌리면 빼기 직전의 메모와 위치가 돌아온다', async () => {
+    await open();
+    const latest = [other, { ...item, memo: '다른 탭의 새 메모' }];
+    store(latest);
+    await remove();
+    expect(persisted()[0].items).toEqual([other]);
+    await undo();
+    expect(persisted()[0].items).toEqual(latest);
+  });
+
+  it('이미 빠진 항목에는 되돌리기를 권하지 않는다', async () => {
+    await open();
+    store([other]);
+    await remove();
+    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull();
+    expect(screen.queryByText(/메모도 함께 지웠어요/)).toBeNull();
+    expect(persisted()[0].items).toEqual([other]);
+  });
+
+  it('다른 탭이 먼저 다시 담은 항목을 덮어쓰지 않는다', async () => {
+    await open();
+    await remove();
+    const readded = [{ ...item, memo: '다시 담으며 쓴 메모' }, other];
+    store(readded);
+    await undo();
+    expect(persisted()[0].items).toEqual(readded);
+  });
+});
