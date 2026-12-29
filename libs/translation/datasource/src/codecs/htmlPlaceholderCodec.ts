@@ -36,7 +36,8 @@ type EditableSpan = Span & { container: number; format?: 'html' | 'markdown'; un
 const markdown = unified().use(remarkParse);
 
 const FIXED_TEXT = /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
-const MONTH = /(?<![\d.,:/%~-])(1[0-2]|0?[1-9])월(?!요일|드|간)/;
+// A range or list can name `월` only once, as in `8~9월`.
+const MONTH = /(?<!\d)(?<!\d[.,:/%~-])((?:(?:1[0-2]|0?[1-9])(?: ?~ ?|[·–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
 const AMOUNT = /[$€£¥₩]?\d+(?:[.,:/%-]\d+)*%?/;
 const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[A-Za-z\d]+)*/;
 // A multi-word name or a number with its unit is one token, so reordering cannot split it.
@@ -71,10 +72,11 @@ const MONTH_NAMES = [
   'Nov(?:ember)?',
   'Dec(?:ember)?',
 ];
-const TRANSLATED_MONTH = new RegExp(
-  `\\b(?:${MONTH_NAMES.map(name => `(${name})`).join('|')})\\b|(?<!\\d)(1[0-2]|0?[1-9])월`,
-  'g'
-);
+const TRANSLATED_MONTH = new RegExp(`\\b(?:${MONTH_NAMES.map(name => `(${name})`).join('|')})\\b|${MONTH.source}`, 'g');
+
+function monthNumbers(text: string): number[] {
+  return Array.from(text.matchAll(/\d+/g), ([digits]) => Number(digits));
+}
 
 function markdownHtmlFragment(source: string, document: MarkdownNode) {
   const fragments: string[] = [];
@@ -294,7 +296,7 @@ function sentenceStops(text: string): Set<number> {
   const stops = new Set<number>();
   for (const { 0: mark, index } of readable.matchAll(new RegExp(SENTENCE_STOP.source, 'g'))) {
     const start = index!;
-    const before = readable.slice(Math.max(0, start - 5), start);
+    const before = readable.slice(Math.max(0, start - 5), start).replace(/\u2060+$/, '');
     let next = start + mark.length;
     let opened = false;
     while (next < text.length && (readable[next] === FILLER || CLOSING_MARK.test(readable[next]!))) {
@@ -309,7 +311,7 @@ function sentenceStops(text: string): Set<number> {
       /\s/.test(following) ||
       OPENING_MARK.test(following) ||
       // Korean predicates end with these syllables, so a missing space still separates two sentences.
-      (attached && /[다요까죠]$/.test(before) && /[가-힣A-Z\d]/.test(following))
+      (attached && /[다요까죠]$/.test(before) && /[가-힣A-Za-z\d]/.test(following))
     )
       stops.add(start);
   }
@@ -353,7 +355,7 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
     return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string, offset = 0) => {
       if (fixed !== undefined) {
         const token = protect(fixed);
-        if (stops.has(offset)) sentence++;
+        if (stops.has(fixed.startsWith('\\') ? offset + 1 : offset)) sentence++;
         region = openRegion(container);
         return token;
       }
@@ -362,7 +364,8 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
         movableTokens.set(token, { container, sentence });
         return token;
       }
-      if (month !== undefined) months.push({ container, sentence, month: Number(month) });
+      if (month !== undefined)
+        months.push(...monthNumbers(month).map(number => ({ container, sentence, month: number })));
       else if (stops.has(offset)) region.lastSentence = ++sentence;
       return part;
     });
@@ -446,12 +449,13 @@ function assertMonths(encodedText: string, { movableTokens, regions, months }: H
     if (!region) continue;
     for (const match of part.matchAll(TRANSLATED_MONTH)) {
       const name = match.slice(1, 1 + MONTH_NAMES.length).findIndex(value => value !== undefined);
-      const mention = {
-        month: name === -1 ? Number(match[1 + MONTH_NAMES.length]) : name + 1,
+      const numbers = name === -1 ? monthNumbers(match[0]) : [name + 1];
+      const added = numbers.map(month => ({
+        month,
         firstSentence: Math.max(region.firstSentence, reached.get(region.container) ?? 0),
         lastSentence: region.lastSentence,
-      };
-      mentions.set(region.container, [...(mentions.get(region.container) ?? []), mention]);
+      }));
+      mentions.set(region.container, [...(mentions.get(region.container) ?? []), ...added]);
     }
   }
 

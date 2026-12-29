@@ -380,6 +380,15 @@ describe('Document placeholder fidelity', () => {
     ['8월 1일부터 8월 5일까지', 'From August {1} to {5}'],
     ['5월과 9월', 'May and Sept.'],
     ['8월 행사', '8월 event'],
+    ['2024년 1월 1일~3월 31일', 'January {1} to March {31}, {2024}'],
+    ['1월~6월', 'January to June'],
+    ['3월-5월', 'March–May'],
+    ['5월/9월', 'May/September'],
+    ['8~9월', 'August–September'],
+    ['8 ~ 9월', 'August to September'],
+    ['8·9월', 'August and September'],
+    ['10-12월에 5명', '{5} people from October to December'],
+    ['7·8·9월', 'July, August, and September'],
   ])('같은 달을 한 번만 쓰거나 약어로 쓴 번역도 받는다: %s', (source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
@@ -425,6 +434,12 @@ describe('Document placeholder fidelity', () => {
       '<p>8월에 출시했습니다.&nbsp;3월에 종료했습니다.</p>',
       '{<p>}Launched in March.{&nbsp;}Discontinued in August.{</p>}',
     ],
+    ['붙여 쓴 기간의 뒤쪽 달을 바꿈', '2024년 1월 1일~3월 31일', 'January {1} to April {31}, {2024}'],
+    ['붙여 쓴 기간의 뒤쪽 달을 뺌', '2024년 1월 1일~3월 31일', 'January {1} to {31}, {2024}'],
+    ['달 기간의 뒤쪽 달을 바꿈', '1월~6월', 'January to July'],
+    ['달 기간의 뒤쪽 달을 뺌', '1월~6월', 'From January'],
+    ['한 번만 월을 쓴 기간의 앞쪽 달을 바꿈', '8~9월', 'July–September'],
+    ['한 번만 월을 쓴 기간의 뒤쪽 달을 뺌', '8·9월', 'August'],
   ])('%s은 거절한다', (_kind, source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
@@ -487,6 +502,9 @@ describe('Document placeholder fidelity', () => {
       '<p>무료는 5명입니다.&quot;유료는 10명&quot;입니다.</p>',
       '무료는 5명입니다.\\(유료는 10명입니다.\\)',
       '무료는 5명입니다.유료는 10명입니다.',
+      '5명입니다.iPhone은 10명입니다.',
+      '무료는 5명입니다\\. 유료는 10명입니다.',
+      '무료는 5명입니다\\.유료는 10명입니다.',
     ])('나뉜 문장 사이에서 숫자를 맞바꾸면 거절한다: %s', source => {
       expect(swapNumbers(source)).toThrow(/order mismatch/);
     });
@@ -502,6 +520,7 @@ describe('Document placeholder fidelity', () => {
       '5명이 Apple Inc. 앱을 10번 씁니다.',
       '5명이 Apple Inc.(미국) 앱을 10번 씁니다.',
       '5명이 No. 1 앱을 10번 씁니다.',
+      '5명이 Apple Inc\\. 앱을 10번 씁니다.',
       '5명이 “편합니다.”라고 10번 말했습니다.',
       '5명이 "편합니다."라고 10번 말했습니다.',
       '<p>5명이 &quot;편합니다.&quot;라고 10번 말했습니다.</p>',
@@ -530,6 +549,9 @@ describe('Document placeholder fidelity', () => {
     "'",
     '⟦',
     '[',
+    '1~',
+    '1·',
+    '8월~',
     '8월. 5 ',
   ])('%j를 반복한 긴 본문도 1초 안에 처리한다', unit => {
     const source = `가${unit.repeat(Math.ceil(1_400 / unit.length))}`;
@@ -540,7 +562,7 @@ describe('Document placeholder fidelity', () => {
   });
 
   it('월요일·월드·기간과 버전 숫자는 날짜로 보지 않고 숫자를 그대로 보호한다', () => {
-    const source = '1월요일 2월드 3월간 v1.8월 8~9월';
+    const source = '1월요일 2월드 3월간 v1.8월 2024.8월 2024-9월 3.7~8월 13~9월 1~2월드';
     const encoded = encodeHtml(source);
     expect(encoded.encodedText).not.toMatch(/\d월/);
     expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
@@ -628,6 +650,17 @@ describe('Document placeholder fidelity', () => {
       );
       expect(translated).toBe(expected);
       expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it('이름과 함께 강조한 이미지의 설명도 번역한다', () => {
+      const source = '<p><code>카카오톡 <img src="/a.png" alt="화면"></code></p>';
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(
+        encoded.encodedText.replace('카카오톡', 'KakaoTalk').replace('화면', 'Screen'),
+        encoded
+      );
+      expect(translated).toBe('<p><code>KakaoTalk <img src="/a.png" alt="Screen"></code></p>');
       expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
     });
 
