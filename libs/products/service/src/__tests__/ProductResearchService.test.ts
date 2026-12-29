@@ -7174,35 +7174,35 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
 
   it.each([
     { excerpt: '웹 Pro 플랜에서 CSV 내보내기 지원', summary: 'CSV 내보내기를 지원합니다', keepsScope: true },
-    { excerpt: 'CSV 내보내기 지원', summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다', rejects: true },
-    { name: '무료 CSV 내보내기', excerpt: 'CSV 내보내기 지원', summary: 'CSV 내보내기 지원', rejects: true },
-    { name: 'Free CSV export', excerpt: 'Export CSV files.', summary: 'Export CSV files.', rejects: true },
+    { excerpt: 'CSV 내보내기 지원', summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다', unconfirmed: true },
+    { name: '무료 CSV 내보내기', excerpt: 'CSV 내보내기 지원', summary: 'CSV 내보내기 지원', unconfirmed: true },
+    { name: 'Free CSV export', excerpt: 'Export CSV files.', summary: 'Export CSV files.', unconfirmed: true },
     { excerpt: 'CSV export requires a Pro subscription.', summary: 'Export CSV files.', keepsScope: true },
     {
       excerpt: 'Export CSV files.',
       summary: 'CSV export is available on all supported platforms.',
       unrelatedQuote: 'SAML SSO is available with the Business plan.',
-      rejects: true,
+      unconfirmed: true,
     },
     {
       excerpt: 'Share files with the team.',
       summary: 'File sharing is available on all supported platforms.',
       unrelatedQuote: 'SAML SSO is available with the Business plan.',
-      rejects: true,
+      unconfirmed: true,
     },
     {
       excerpt: 'CSV 내보내기를 사용할 수 있습니다.',
       summary: '모든 플랫폼에서 CSV 내보내기를 지원합니다.',
       unrelatedQuote: 'SAML SSO는 Business 플랜에서만 사용할 수 있습니다.',
-      rejects: true,
+      unconfirmed: true,
     },
     {
       excerpt: 'CSV 내보내기 지원',
       summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다',
       unrelatedQuote: '무료 데모를 신청하세요.',
-      rejects: true,
+      unconfirmed: true,
     },
-    { excerpt: 'Export CSV files.', summary: 'CSV export is available on all supported platforms.', rejects: true },
+    { excerpt: 'Export CSV files.', summary: 'CSV export is available on all supported platforms.', unconfirmed: true },
     { excerpt: 'Enter any text in the answer box', summary: 'Accepts free-form text' },
     { excerpt: 'View settled invoices', summary: 'View paid invoices' },
     { excerpt: 'Read articles without advertisements.', summary: 'Read ad-free' },
@@ -7210,36 +7210,106 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     { name: 'Hands-free voice controls', excerpt: 'Control the app by voice.', summary: 'Use voice controls' },
   ])(
     'keeps only evidence-backed conditions for "$summary"',
-    ({ name, excerpt, summary, keepsScope, rejects, unrelatedQuote }) => {
+    ({ name, excerpt, summary, keepsScope, unconfirmed, unrelatedQuote }) => {
       const payload = llmPayload();
       const anchor = { sourceId: 's1', excerpt };
-      const build = () =>
-        ProductResearchService.buildDraftValidator({
-          raw: {
-            ...payload,
-            features: [
-              {
-                ...payload.features[0],
-                name: name ?? payload.features[0].name,
-                summary,
-                anchors: [anchor],
-                scopeAnchors: unrelatedQuote ? [{ sourceId: 's1', excerpt: unrelatedQuote }] : [],
-              },
-            ],
-          },
-          originalUrl: 'https://linear.app/',
-          sources: [source({ extraSnippets: unrelatedQuote ? [excerpt, unrelatedQuote] : [excerpt] })],
-          categories: [],
-          model: 'test',
-          promptVersion: 'research-v4',
-        });
-      if (rejects) {
-        expect(build).toThrow('요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.');
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          features: [
+            {
+              ...payload.features[0],
+              name: name ?? payload.features[0].name,
+              summary,
+              anchors: [anchor],
+              scopeAnchors: unrelatedQuote ? [{ sourceId: 's1', excerpt: unrelatedQuote }] : [],
+            },
+            {
+              ...payload.features[0],
+              name: '댓글',
+              summary: '댓글을 남깁니다.',
+              anchors: [{ sourceId: 's1', excerpt: '댓글을 남깁니다' }],
+            },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source({ extraSnippets: [excerpt, unrelatedQuote ?? '', '댓글을 남깁니다'].filter(Boolean) })],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v4',
+      });
+      const names = draft.features.map(feature => feature.name);
+      if (unconfirmed) {
+        expect(names).toEqual(['댓글']);
+        expect(draft.heldFeatures).toMatchObject([
+          { availability: { stage: 'REVIEW_REQUIRED', anchor: { sourceId: 's1', excerpt } } },
+        ]);
+        expect(draft.heldFeatures?.[0]?.summary).not.toBe(summary);
       } else {
-        expect(build().features[0]).toMatchObject({ summary, scopeAnchors: keepsScope ? [anchor] : [] });
+        expect(names).toHaveLength(2);
+        expect(draft.features[0]).toMatchObject({ summary, scopeAnchors: keepsScope ? [anchor] : [] });
       }
     }
   );
+
+  it.each([
+    ['모든 기기에서 할 일을 동기화합니다.', 'In perfect sync across all your devices'],
+    ['모든 기기에서 오프라인으로 파일을 봅니다.', 'Get offline access on all your devices'],
+    ['모든 기기에서 메모를 엽니다.', 'Open notes on every one of your devices.'],
+    ['Sync tasks on all devices.', 'Sync tasks across all of your devices.'],
+    ['모든 기기에서 메모를 엽니다.', 'Open notes on your phone, tablet, and computer.'],
+    ['모든 기기에서 메모를 엽니다.', '스마트폰, 태블릿, 노트북에서 메모를 볼 수 있습니다.'],
+    ['구독자에게 유료 뉴스레터를 판매합니다.', 'Notion lets you offer paid subscriptions to your readers.'],
+    ['유료 구독을 만들어 판매합니다.', 'Create subscriptions your readers pay for.'],
+    ['유료 회원을 한곳에서 관리합니다.', 'Manage members who pay you.'],
+    ['Sell paid plans to your members.', 'Charge your members a monthly price.'],
+    ['저작권 걱정 없는 무료 음악을 제공합니다.', 'Notion includes a royalty-free music library.'],
+  ])('기기 표현과 기능이 다루는 대상의 요금을 근거 없는 조건으로 보지 않는다 (%s)', (summary, excerpt) => {
+    const payload = llmPayload();
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...payload,
+        features: [{ ...payload.features[0], summary, anchors: [{ sourceId: 's1', excerpt }], scopeAnchors: [] }],
+      },
+      originalUrl: 'https://linear.app/',
+      sources: [source({ extraSnippets: [excerpt] })],
+      categories: [],
+      model: 'test',
+      promptVersion: 'test',
+    });
+    expect(draft.features).toMatchObject([{ summary, scopeAnchors: [] }]);
+    expect(draft.heldFeatures ?? []).toEqual([]);
+  });
+
+  it.each([
+    ['모든 기기에서 무료로 동기화합니다.', 'In perfect sync across all your devices'],
+    ['모든 요금제에서 동기화합니다.', 'In perfect sync across all your devices'],
+    ['모든 플랫폼에서 동기화합니다.', 'In perfect sync across all your devices'],
+    ['모든 기기에서 메모를 엽니다.', 'Open notes across all your Apple devices.'],
+    ['모든 기기에서 메모를 엽니다.', 'Open notes on your phone and tablet.'],
+    ['모든 기기에서 메모를 엽니다.', 'Open notes on your computer, but not on your phone or tablet.'],
+    ['유료 구독에서 뉴스레터를 보냅니다.', 'Send newsletters to your readers.'],
+    ['유료 회원에게 뉴스레터 기능을 제공합니다.', 'Send newsletters to your readers.'],
+    ['저작권 걱정 없는 음악을 무료로 제공합니다.', 'Notion includes a royalty-free music library.'],
+    ['무료 음악을 제공합니다.', 'Notion includes a music library.'],
+    ['유료 구독을 판매하는 기능을 무료로 씁니다.', 'Notion lets you offer paid subscriptions to your readers.'],
+  ])('근거 없는 넓은 조건은 확정하지 않고 확인하도록 남긴다 (%s, %s)', (summary, excerpt) => {
+    const payload = llmPayload();
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...payload,
+        features: [{ ...payload.features[0], summary, anchors: [{ sourceId: 's1', excerpt }], scopeAnchors: [] }],
+      },
+      originalUrl: 'https://linear.app/',
+      sources: [source({ extraSnippets: [excerpt] })],
+      categories: [],
+      model: 'test',
+      promptVersion: 'test',
+    });
+    expect(draft.features).toEqual([]);
+    expect(draft.heldFeatures).toHaveLength(1);
+    expect(draft.heldFeatures?.[0]?.summary).not.toContain(summary);
+  });
 
   it('keeps the target feature and discards a condition explicitly attributed to another product', () => {
     const identity = 'Mail handles email.';
