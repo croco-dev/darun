@@ -91,6 +91,13 @@ export default async function FeatureDiscoveryPage({ params, searchParams }: Pro
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <PageHeading size="sm" title={t('title')} />
         <LinkChipGroup label={t('criteria')} items={chips} />
+        {freeExport && criteria === undefined && (
+          <EmptyState
+            tone="error"
+            title={t('criteriaFailed')}
+            action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+          />
+        )}
         {freeExport ? (
           <FreeExportResults t={t} page={freeExportPage} after={freeExportAfter} />
         ) : (

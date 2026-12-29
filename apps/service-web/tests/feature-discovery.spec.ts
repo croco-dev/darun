@@ -201,3 +201,30 @@ test('renders the English criterion and recovers from a query error separately f
     await scenario('count-positive');
   }
 });
+
+test('keeps the free export view while the missing criteria are read again', async ({ page, request }) => {
+  const scenario = async (name: string) => {
+    const response = await request.post(`http://127.0.0.1:16470/home-scenario/${name}`);
+    expect(response.status()).toBe(204);
+  };
+  const path = '/ko/feature-discovery?usage=free-export&after=page-two';
+  try {
+    await scenario('features-unavailable');
+    await page.goto(path);
+    await expect(page.getByText('다른 기능 기준을 불러오지 못했습니다.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '무료 플랜에서 내보내기 가능' })).toBeVisible();
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+    await scenario('count-positive');
+    await page.getByRole('button', { name: '다시 시도' }).press('Enter');
+    const chips = page.getByRole('navigation', { name: '기능 기준' });
+    await expect(chips.getByRole('link', { name: '버전 기록' })).toBeVisible();
+    await expect(chips.getByRole('link', { name: '무료 플랜에서 내보내기 가능' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    await expect(page.getByText('다른 기능 기준을 불러오지 못했습니다.')).toHaveCount(0);
+    await expect(page).toHaveURL(path);
+  } finally {
+    await scenario('count-positive');
+  }
+});

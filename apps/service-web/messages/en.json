@@ -80,7 +80,8 @@
     "loadingMore": "Loading services",
     "browseRanking": "View popular ranking",
     "freeExportFailed": "Couldn’t load the services that support exports.",
-    "criteria": "Feature criteria"
+    "criteria": "Feature criteria",
+    "criteriaFailed": "Could not load the other feature criteria."
   },
   "HomeGoals": {
     "title": "Explore by goal",

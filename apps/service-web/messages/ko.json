@@ -80,7 +80,8 @@
     "loadingMore": "서비스 불러오는 중",
     "browseRanking": "인기 랭킹 보기",
     "freeExportFailed": "내보내기 지원 목록을 불러오지 못했습니다.",
-    "criteria": "기능 기준"
+    "criteria": "기능 기준",
+    "criteriaFailed": "다른 기능 기준을 불러오지 못했습니다."
   },
   "HomeGoals": {
     "title": "목적별로 찾아보기",
