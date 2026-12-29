@@ -121,6 +121,12 @@ test.describe('at 390px', () => {
     await dialog.getByRole('button', { name: '크게 보기 닫기' }).press('Enter');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(open).toBeFocused();
+
+    await open.press('Enter');
+    await dialog.getByRole('button', { name: '더 크게 보기' }).tap();
+    await expect.poll(() => zoomedWidth(page)).toBe(780);
+    await page.touchscreen.tap(195, 780);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('a tall photo closes on the first press as before', async ({ page }) => {

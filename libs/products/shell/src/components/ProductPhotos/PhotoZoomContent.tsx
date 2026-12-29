@@ -14,16 +14,15 @@ import {
 
 const PHONE_MAX_WIDTH = 767;
 
-type PhotoZoomContentProps = {
+type PhotoZoomContentProps = Readonly<{
   img: ReactElement | null;
   buttonUnzoom: ReactElement<HTMLButtonElement>;
   modalState: 'LOADED' | 'LOADING' | 'UNLOADED' | 'UNLOADING';
-  onUnzoom: (event: Event) => void;
-};
+}>;
 
 // Fitting the window makes a wide photo on a phone smaller than it is in the list, so there it can grow to twice the
 // screen width and scroll sideways.
-export function PhotoZoomContent({ img, buttonUnzoom, modalState, onUnzoom }: PhotoZoomContentProps) {
+export function PhotoZoomContent({ img, buttonUnzoom, modalState }: PhotoZoomContentProps) {
   const t = useTranslations('ProductDetail.photo');
   const scrollArea = useRef<HTMLDivElement>(null);
   // The part of the photo to grow around, from its left edge (0) to its right edge (1).
@@ -40,40 +39,41 @@ export function PhotoZoomContent({ img, buttonUnzoom, modalState, onUnzoom }: Ph
   const canMagnify = isWide && modalState === 'LOADED' && window.innerWidth <= PHONE_MAX_WIDTH;
   const isMagnified = canMagnify && magnifiedAt !== null;
 
-  return (
-    <>
-      {!photo || !canMagnify ? (
-        img
-      ) : isMagnified ? (
-        <div
-          ref={scrollArea}
-          className="absolute inset-0 flex overflow-auto overscroll-contain"
-          // The dialog closes on any vertical drag or wheel, which here only moves the photo.
-          onTouchMove={event => event.stopPropagation()}
-          onWheel={event => event.stopPropagation()}
-          onClick={event => {
-            if (event.target === event.currentTarget) onUnzoom(event.nativeEvent);
-          }}
-        >
-          {cloneElement(photo, {
-            className: 'm-auto max-w-none shrink-0',
-            style: { position: 'static', width: '200%', height: 'auto', transition: 'none' },
-            onClick: event => {
-              event.stopPropagation();
-              setMagnifiedAt(null);
-            },
-          })}
-        </div>
-      ) : (
-        cloneElement(photo, {
-          style: { ...photo.props.style, cursor: 'zoom-in' },
+  let content: ReactElement | null = img;
+  if (photo && isMagnified) {
+    content = (
+      <div
+        ref={scrollArea}
+        // Only as tall as the photo, so that a press above or below it reaches the dialog, which closes.
+        className="absolute inset-x-0 top-1/2 max-h-full -translate-y-1/2 overflow-auto overscroll-contain"
+        // The dialog closes on any vertical drag or wheel, which here only moves the photo.
+        onTouchMove={event => event.stopPropagation()}
+        onWheel={event => event.stopPropagation()}
+      >
+        {cloneElement(photo, {
+          className: 'block max-w-none',
+          style: { position: 'static', width: '200%', height: 'auto', transition: 'none' },
           onClick: event => {
             event.stopPropagation();
-            const { left, width } = event.currentTarget.getBoundingClientRect();
-            setMagnifiedAt((event.clientX - left) / width);
+            setMagnifiedAt(null);
           },
-        })
-      )}
+        })}
+      </div>
+    );
+  } else if (photo && canMagnify) {
+    content = cloneElement(photo, {
+      style: { ...photo.props.style, cursor: 'zoom-in' },
+      onClick: event => {
+        event.stopPropagation();
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        setMagnifiedAt((event.clientX - left) / width);
+      },
+    });
+  }
+
+  return (
+    <>
+      {content}
       {canMagnify && (
         <button
           type="button"
