@@ -309,7 +309,7 @@ export default async function ComparePage({ params }: Props) {
                     className="min-w-0 text-left nth-2:border-r nth-2:border-border nth-2:pr-3 last:pl-3 md:nth-2:pr-5 md:last:pl-5"
                   >
                     <Link
-                      href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
+                      href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=compare`}
                       className={`${focusRingClassName} group flex min-h-10 min-w-0 flex-wrap items-center gap-2 rounded-xl sm:gap-3`}
                     >
                       <LogoImage

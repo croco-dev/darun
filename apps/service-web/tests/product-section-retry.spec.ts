@@ -534,13 +534,13 @@ for (const [locale, width, heading, peerName] of [
     const peer = company.getByRole('link', { name: new RegExp(peerName) });
     await expect(company.getByText('Fixture Studio')).toBeVisible();
     await expect(title).toBeVisible();
-    await expect(peer).toHaveAttribute('href', `/${locale}/products/company-peer`);
+    await expect(peer).toHaveAttribute('href', `/${locale}/products/company-peer?from=company`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await peer.focus();
     await expect(peer).toBeFocused();
     await company.screenshot({ path: info.outputPath('company-peer-link.png'), scale: 'css', caret: 'initial' });
     await peer.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/${locale}/products/company-peer$`));
+    await expect(page).toHaveURL(`/${locale}/products/company-peer?from=company`);
     await expect(page.getByRole('heading', { name: 'Company Peer', level: 1 })).toBeVisible();
     await expect(company.getByText('Fixture Studio')).toBeVisible();
     await expect(company.getByRole('status')).toHaveCount(0);
@@ -798,8 +798,8 @@ for (const [locale, width, heading, integration] of [
     const section = page.getByRole('region', { name: heading });
     const first = section.getByRole('link', { name: 'Notes' });
     const second = section.getByRole('link', { name: 'Tasks' });
-    await expect(first).toHaveAttribute('href', `/${locale}/products/notes`);
-    await expect(second).toHaveAttribute('href', `/${locale}/products/tasks`);
+    await expect(first).toHaveAttribute('href', `/${locale}/products/notes?from=companion`);
+    await expect(second).toHaveAttribute('href', `/${locale}/products/tasks?from=companion`);
     await expect(section).toContainText('녹취 후 회의록 정리');
     await expect(section.getByText(integration, { exact: true })).toHaveCount(1);
     await expect(section).toContainText('회의록에서 작업을 보냅니다.');
@@ -807,7 +807,7 @@ for (const [locale, width, heading, integration] of [
     await section.screenshot({ path: info.outputPath('companion-products.png'), scale: 'css', caret: 'initial' });
     await first.focus();
     await first.press('Enter');
-    await expect(page).toHaveURL(`/${locale}/products/notes`);
+    await expect(page).toHaveURL(`/${locale}/products/notes?from=companion`);
     expect(errors).toEqual([]);
   });
 }

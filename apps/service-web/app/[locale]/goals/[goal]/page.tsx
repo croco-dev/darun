@@ -107,7 +107,11 @@ async function GoalResources({ goal, locale }: { goal: HomeDiscoveryGoal; locale
                     </a>
                   ) : (
                     <Link
-                      href={kind === 'SERVICE' ? `/products/${encodeURIComponent(slug)}` : magazineArticlePath(slug)}
+                      href={
+                        kind === 'SERVICE'
+                          ? `/products/${encodeURIComponent(slug)}?from=goal`
+                          : magazineArticlePath(slug)
+                      }
                       prefetch={false}
                       className={detailLinkClass}
                     >

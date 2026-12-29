@@ -56,8 +56,10 @@ it('links to the companion and shows context and confirmed integration only when
       ],
     },
   ]);
-  expect((await screen.findByRole('link', { name: 'Figma' })).getAttribute('href')).toBe('/en/products/figma');
-  expect(screen.getByRole('link', { name: 'Notion' }).getAttribute('href')).toBe('/en/products/notion');
+  expect((await screen.findByRole('link', { name: 'Figma' })).getAttribute('href')).toBe(
+    '/en/products/figma?from=companion'
+  );
+  expect(screen.getByRole('link', { name: 'Notion' }).getAttribute('href')).toBe('/en/products/notion?from=companion');
   expect(screen.getAllByText('화면을 함께 설계합니다')).toHaveLength(2);
   expect(screen.getAllByText('Verified integration')).toHaveLength(1);
   expect(screen.getByText(/Slack 알림을 연결합니다/)).toBeTruthy();
@@ -74,6 +76,8 @@ it('shows an error and retries without affecting surrounding content', async () 
   expect((await screen.findByRole('alert')).textContent).toBe('Could not load tools used together.');
   expect(screen.getByText('Product details')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  expect((await screen.findByRole('link', { name: 'Figma' })).getAttribute('href')).toBe('/en/products/figma');
+  expect((await screen.findByRole('link', { name: 'Figma' })).getAttribute('href')).toBe(
+    '/en/products/figma?from=companion'
+  );
   expect(screen.queryByRole('alert')).toBeNull();
 });

@@ -100,7 +100,7 @@ export function RecentlyVotedProductList() {
               key={product.id}
               product={product}
               rank={index + 1}
-              compareSource="trending"
+              compareSource="ranking"
               href={rankedProductHref(locale, product.slug)}
               onClick={() => trackRankedProductClick(product.slug)}
               trailing={

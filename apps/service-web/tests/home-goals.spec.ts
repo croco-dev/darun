@@ -50,7 +50,7 @@ test('한국어 모바일 홈에서 목적을 고르고 서비스·매거진·Vi
   const services = page.getByRole('region', { name: '서비스', exact: true });
   await expect(services).toContainText('새 팀원을 위한 위키 화면을 함께 설계해 보세요.');
   const service = services.getByRole('link', { name: 'Figma E2E' });
-  await expect(service).toHaveAttribute('href', '/ko/products/figma-e2e');
+  await expect(service).toHaveAttribute('href', '/ko/products/figma-e2e?from=goal');
   const magazine = page.getByRole('region', { name: '매거진' }).getByRole('link', { name: '팀 협업 도구 사용기' });
   await expect(magazine).toHaveAttribute('href', '/ko/magazines/service-magazine-fixture');
   const visual = page.getByRole('region', { name: 'Visual 화면 자료집' });
@@ -60,7 +60,7 @@ test('한국어 모바일 홈에서 목적을 고르고 서비스·매거진·Vi
   await page.screenshot({ path: info.outputPath('home-goals-ko-mobile.png'), fullPage: true, caret: 'initial' });
 
   await service.tap();
-  await expect(page).toHaveURL('/ko/products/figma-e2e');
+  await expect(page).toHaveURL('/ko/products/figma-e2e?from=goal');
   await expect(page.getByRole('heading', { name: 'Figma E2E', level: 1 })).toBeVisible();
   await page.goBack();
   await magazine.tap();
@@ -82,7 +82,10 @@ test.describe('영어 데스크톱', () => {
     await expect(planning).toHaveAttribute('aria-current', 'page');
 
     const services = page.getByRole('region', { name: 'Services' });
-    await expect(services.getByRole('link', { name: 'Trello' })).toHaveAttribute('href', '/en/products/trello');
+    await expect(services.getByRole('link', { name: 'Trello' })).toHaveAttribute(
+      'href',
+      '/en/products/trello?from=goal'
+    );
     await expect(services).toContainText('See the order and progress of project tasks on one board.');
     await expect(page.getByRole('region', { name: 'Magazine' })).toContainText(
       'There are no recommendations of this type right now.'
@@ -93,7 +96,10 @@ test.describe('영어 데스크톱', () => {
     await navigation.getByRole('link', { name: 'Organize customer support' }).press('Enter');
     await expect(page).toHaveURL('/en/goals/customer-support');
     await expect(page.getByRole('heading', { name: 'Organize customer support', level: 1 })).toBeVisible();
-    await expect(services.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', '/en/products/github');
+    await expect(services.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
+      'href',
+      '/en/products/github?from=goal'
+    );
     await expect(services.getByRole('link', { name: 'Trello' })).toHaveCount(0);
     expect(errors).toEqual([]);
   });

@@ -121,13 +121,13 @@ it('draws the last-7-days ranking with the same ranked row as the overall rankin
   act(() =>
     root.render(
       <ol>
-        <ProductRow product={product} rank={1} href="/ko/products/notion?from=trending" />
+        <ProductRow product={product} rank={1} href="/ko/products/notion?from=ranking" />
       </ol>
     )
   );
   const overallCard = container.querySelector('li')!;
   expect(recentCard.className).toBe(overallCard.className);
-  expect(recentCard.querySelector('a')?.getAttribute('href')).toBe('/ko/products/notion?from=trending');
+  expect(recentCard.querySelector('a')?.getAttribute('href')).toBe('/ko/products/notion?from=ranking');
 
   act(() => root.unmount());
   client.stop();

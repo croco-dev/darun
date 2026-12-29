@@ -56,7 +56,7 @@ test('rechecks public history and deletes individual and all records', async ({ 
     'Public 8',
     'Public 9',
   ]);
-  await expect(recent.first()).toHaveAttribute('href', '/ko/products/current-touch-product');
+  await expect(recent.first()).toHaveAttribute('href', '/ko/products/current-touch-product?from=resume');
   await page.getByText('최근 본 서비스', { exact: true }).evaluate(el => el.scrollIntoView({ block: 'start' }));
   await page.screenshot({ path: info.outputPath('history.png'), caret: 'initial' });
   await page.getByRole('button', { name: 'Public other 기록 삭제' }).click();

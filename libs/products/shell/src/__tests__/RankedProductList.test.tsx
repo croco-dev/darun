@@ -137,7 +137,7 @@ describe('RankedProductList', () => {
     expect(container.textContent).not.toContain('100');
   });
 
-  it('각 상품 링크가 /{locale}/products/{slug}?from=trending 경로를 가진다', () => {
+  it('각 상품 링크가 /{locale}/products/{slug}?from=ranking 경로를 가진다', () => {
     act(() => {
       root?.render(
         <ApolloProvider client={new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() })}>
@@ -147,8 +147,8 @@ describe('RankedProductList', () => {
     });
 
     const links = container.querySelectorAll('a');
-    expect(links[0]?.getAttribute('href')).toBe('/ko/products/notion?from=trending');
-    expect(links[1]?.getAttribute('href')).toBe('/ko/products/figma?from=trending');
+    expect(links[0]?.getAttribute('href')).toBe('/ko/products/notion?from=ranking');
+    expect(links[1]?.getAttribute('href')).toBe('/ko/products/figma?from=ranking');
   });
 
   it('빈 목록이면 빈 상태 안내 UI를 렌더링한다', () => {

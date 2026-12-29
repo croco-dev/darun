@@ -37,7 +37,7 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
           key={product.id}
           product={product}
           rank={index + 1}
-          compareSource="trending"
+          compareSource="ranking"
           href={rankedProductHref(locale, product.slug)}
           onClick={() => trackRankedProductClick(product.slug)}
         />
@@ -47,7 +47,7 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
 });
 
 export const rankedProductHref = (locale: string, slug: string) =>
-  `/${locale}/products/${encodeURIComponent(slug)}?from=trending`;
+  `/${locale}/products/${encodeURIComponent(slug)}?from=ranking`;
 
 export const trackRankedProductClick = (productSlug: string) =>
   track(AnalyticsEvents.RANKED_PRODUCT_CLICKED, { productSlug, source: 'ranking' });

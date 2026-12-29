@@ -522,6 +522,13 @@ it('pairs by the registered description when only one service is translated', as
   }
 });
 
+it('records the comparison as the source of a product opened from it', async () => {
+  const markup = await prerenderAll(
+    await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+  );
+  for (const { slug } of [product1, product2]) expect(markup).toContain(`href="/ko/products/${slug}?from=compare"`);
+});
+
 it('starts with who each service suits and marks a side it could not read as unconfirmed', async () => {
   columns[product1.slug] = {
     description:
