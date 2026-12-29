@@ -225,7 +225,7 @@ suite('isolated PostgreSQL recovery tick deadlines', () => {
       expect(mockedMethods(translationQueue).sendJob).toHaveBeenCalledOnce();
       expect(result).toMatchObject({
         queued: 2,
-        queues: { research: { attempted: 0, queued: 0, timedOut: 1 } },
+        queues: { research: { recovered: 0, attempted: 0, queued: 0, timedOut: 1 } },
       });
       expect(research).not.toHaveBeenCalled();
       await expectNoRecoveryConnections();
@@ -279,6 +279,41 @@ suite('isolated PostgreSQL recovery tick deadlines', () => {
     );
     await expectNoRecoveryConnections();
   });
+
+  it('예약한 25건을 보내다 기한이 되면 종류마다 전체 예약 수와 실제 시도 수를 따로 기록한다', async () => {
+    const reservedCount = 25;
+    const sentBeforeDeadline = 5;
+    const ids = Array.from({ length: reservedCount }, (_, index) => `job-${index}`);
+    await Promise.all([
+      db
+        .insert(productResearchJobs)
+        .values(ids.map(id => ({ id, requestKey: id, officialUrl: 'https://example.invalid' }))),
+      db.insert(productDescriptionJobs).values(ids.map(id => ({ id, productId: id }))),
+      db.insert(translationJobs).values(ids.map(id => ({ id, entityType: 'Product', entityId: id }))),
+    ]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const remaining = 5_000;
+    const sends = [researchQueue, descriptionQueue, translationQueue].map(queue => {
+      let calls = 0;
+      return vi.spyOn(queue as { sendJob: () => Promise<boolean> }, 'sendJob').mockImplementation(async () => {
+        if (++calls === sentBeforeDeadline) await new Promise(resolve => setTimeout(resolve, remaining));
+        return true;
+      });
+    });
+
+    const result = await tick({}, { getRemainingTimeInMillis: () => remaining } as never, () => {});
+
+    for (const send of sends) expect(send).toHaveBeenCalledTimes(sentBeforeDeadline);
+    for (const kind of ['research', 'description', 'translation']) {
+      const counts = { recovered: reservedCount, attempted: sentBeforeDeadline, queued: sentBeforeDeadline - 1 };
+      expect(result.queues[kind]).toMatchObject(counts);
+      expect(log).toHaveBeenCalledWith('[JobRecoveryTick]', expect.objectContaining({ kind, ...counts }));
+    }
+    expect(result.recovered).toBe(reservedCount * sends.length);
+    const reserved = await db.select().from(translationJobs);
+    expect(reserved.filter(job => job.nextDispatchAt.getTime() > Date.now())).toHaveLength(reservedCount);
+    await expectNoRecoveryConnections();
+  }, 15_000);
 
   it('TLS로 실행 중인 DB 쿼리와 소켓도 기한에 함께 종료한다', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'darun-recovery-tls-'));

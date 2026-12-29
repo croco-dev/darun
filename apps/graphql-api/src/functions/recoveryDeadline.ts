@@ -18,6 +18,8 @@ export interface RecoveryCounts {
 export interface RecoveryScope {
   db: Drizzle;
   signal: AbortSignal;
+  /** Call as soon as the reservation commits, so a deadline during sending keeps the count. */
+  reserved(count: number): void;
   send(deliver: (signal: AbortSignal) => Promise<boolean>): Promise<boolean>;
 }
 
@@ -89,6 +91,9 @@ export async function runRecoveryLane(
     const result = await run({
       db: drizzle(client),
       signal,
+      reserved(count) {
+        counts.recovered = count;
+      },
       async send(deliver) {
         signal.throwIfAborted();
         counts.attempted++;

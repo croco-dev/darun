@@ -28,6 +28,7 @@ async function resendJobs<T>(
 ) {
   scope.signal.throwIfAborted();
   const jobs = await find();
+  scope.reserved(jobs.length);
   let queued = 0;
   for (const job of jobs) {
     scope.signal.throwIfAborted();
