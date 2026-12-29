@@ -1529,9 +1529,37 @@ describe('admin research workspace flow', () => {
       ];
       const reopened = render(received.workspace);
       await waitFor(async () => expect((await question()).value).toBe(''));
-      await write('접수된 질문');
-      expect((await question()).value).toBe('접수된 질문');
       reopened.unmount();
+    });
+
+    it('이미 조사한 질문을 다시 적었으면 새로 접수되기 전에는 다시 열어도 남긴다', async () => {
+      const answered = { ...failedSupplement, id: 'answered', question: '다시 물을 질문', status: 'completed' };
+      const open = (records: Array<Record<string, unknown>>) => {
+        const job = openJob('job-1');
+        job.scenario.supplementRecords = records;
+        return { ...job, view: render(job.workspace) };
+      };
+      const first = open([answered]);
+      await screen.findByText('다시 물을 질문');
+      await write('다시 물을 질문');
+      first.view.unmount();
+
+      const second = open([answered]);
+      await screen.findByText('다시 물을 질문', { selector: 'summary' });
+      expect((await question()).value).toBe('다시 물을 질문');
+      fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+      await waitFor(() => expect(second.requests).toHaveLength(1));
+      await act(async () => second.requests[0].settle(new Error('연결 실패')));
+      await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+      second.view.unmount();
+
+      const third = open([answered]);
+      await screen.findByText('다시 물을 질문', { selector: 'summary' });
+      expect((await question()).value).toBe('다시 물을 질문');
+      third.view.unmount();
+
+      open([answered, { ...answered, id: 'received' }]);
+      await waitFor(async () => expect((await question()).value).toBe(''));
     });
 
     it('보낸 뒤 다른 조사를 열어도 그 조사의 질문은 두고 보낸 질문만 비운다', async () => {

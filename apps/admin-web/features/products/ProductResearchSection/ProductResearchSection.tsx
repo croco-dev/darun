@@ -367,7 +367,7 @@ export const ProductResearchSection = () => {
   const [isMaterializing, setIsMaterializing] = useState(false);
   const materializePendingRef = useRef(false);
   const [supplementQuestion, setSupplementQuestion] = useState('');
-  const [restoredQuestion, setRestoredQuestion] = useState('');
+  const [supplementSentAfter, setSupplementSentAfter] = useState<string[]>();
   const supplementAcceptanceRef = useRef(new Set<string>());
   const [acceptingSupplementOn, setAcceptingSupplementOn] = useState<ReadonlySet<string>>(() => new Set());
   const onSupplementAcceptance = useCallback((jobId: string, working: boolean) => {
@@ -619,7 +619,7 @@ export const ProductResearchSection = () => {
     setReview(stored?.review ?? createInitialWorkspaceReview());
     setTagsInput(null);
     setSupplementQuestion(stored?.supplementQuestion ?? '');
-    setRestoredQuestion(stored?.supplementQuestion?.trim() ?? '');
+    setSupplementSentAfter(stored?.supplementSentAfter);
     setUploadedLogoUrl(stored?.uploadedLogoUrl ?? null);
     if (stored?.review.logoUrl.trim()) {
       setLogoSelection({ kind: 'url', logoUrl: stored.review.logoUrl });
@@ -689,6 +689,7 @@ export const ProductResearchSection = () => {
           requestId: latestRequestId,
           pendingResearch: pending,
           ...workspaceContent,
+          supplementSentAfter,
           prefilledJobId: prefilledJobRef.current,
           materializedSlug,
         });
@@ -699,7 +700,16 @@ export const ProductResearchSection = () => {
         return false;
       }
     },
-    [hydrated, activeDraft, researchJobIdParam, restoreRequest, requestId, workspaceContent, materializedSlug]
+    [
+      hydrated,
+      activeDraft,
+      researchJobIdParam,
+      restoreRequest,
+      requestId,
+      workspaceContent,
+      supplementSentAfter,
+      materializedSlug,
+    ]
   );
 
   useEffect(() => {
@@ -849,20 +859,21 @@ export const ProductResearchSection = () => {
       }
       if (jobIdRef.current !== parentJobId) return;
       setSupplementQuestion(previous => (previous.trim() === question ? '' : previous));
+      setSupplementSentAfter(undefined);
       refreshDrafts();
     },
     [refreshDrafts]
   );
 
-  // 응답을 받기 전에 떠난 질문은 비우지 못한 채 복원된다. 이미 접수됐으면 다시 보내지 않게 비운다.
-  const restoredQuestionWasSent =
-    restoredQuestion !== '' &&
-    supplements.records.some(record => record.status !== 'failed' && record.question === restoredQuestion);
+  // 응답을 받지 못한 질문은 비워지지 않는다. 보낸 뒤에 생긴 같은 질문의 조사가 있으면 접수된 것이다.
+  const sentQuestion = supplementSentAfter && supplementQuestion.trim();
+  const questionWasReceived = supplements.records.some(
+    record =>
+      record.question === sentQuestion && record.status !== 'failed' && !supplementSentAfter?.includes(record.id)
+  );
   useEffect(() => {
-    if (!jobId || !restoredQuestionWasSent) return;
-    handleSupplementQuestionSent(jobId, restoredQuestion);
-    setRestoredQuestion('');
-  }, [jobId, restoredQuestion, restoredQuestionWasSent, handleSupplementQuestionSent]);
+    if (jobId && sentQuestion && questionWasReceived) handleSupplementQuestionSent(jobId, sentQuestion);
+  }, [jobId, sentQuestion, questionWasReceived, handleSupplementQuestionSent]);
 
   const resetWorkspaceForJob = useCallback(
     (nextJobId: string, requestedUrl: string, nextResearchedUrl: string) => {
@@ -874,6 +885,7 @@ export const ProductResearchSection = () => {
       setReview({ ...createInitialWorkspaceReview(nextResearchedUrl) });
       setTagsInput(null);
       setSupplementQuestion('');
+      setSupplementSentAfter(undefined);
       setLogoSelection(null);
       setUploadedLogoUrl(null);
       setMaterializedSlug(null);
@@ -1421,8 +1433,15 @@ export const ProductResearchSection = () => {
                 question={supplementQuestion}
                 onQuestionChange={question => {
                   setSupplementQuestion(question);
-                  setRestoredQuestion('');
+                  setSupplementSentAfter(undefined);
                 }}
+                onQuestionSending={question =>
+                  setSupplementSentAfter(
+                    supplements.ready
+                      ? supplements.records.filter(record => record.question === question).map(record => record.id)
+                      : undefined
+                  )
+                }
                 onQuestionSent={handleSupplementQuestionSent}
                 disabled={isMaterializing || acceptingSupplementOn.has(job.id)}
                 onAcceptance={onSupplementAcceptance}

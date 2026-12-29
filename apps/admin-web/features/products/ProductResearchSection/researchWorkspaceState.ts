@@ -44,6 +44,8 @@ export type ResearchWorkspacePersistedState = {
   uploadedLogoUrl: string | null;
   materializedSlug: string | null;
   supplementQuestion?: string;
+  /** Same-question supplements that existed when the question was sent. Only a later one proves it was received. */
+  supplementSentAfter?: string[];
 };
 
 export const RESEARCH_WORKSPACE_STORAGE_KEY = 'darun:admin:product-research-workspace:v1';
@@ -231,6 +233,9 @@ export function parseWorkspaceState(raw: string | null): ResearchWorkspacePersis
       materializedSlug: typeof parsed.materializedSlug === 'string' ? parsed.materializedSlug : null,
       ...(typeof parsed.supplementQuestion === 'string' && parsed.supplementQuestion
         ? { supplementQuestion: parsed.supplementQuestion }
+        : {}),
+      ...(Array.isArray(parsed.supplementSentAfter)
+        ? { supplementSentAfter: parsed.supplementSentAfter.filter((id): id is string => typeof id === 'string') }
         : {}),
     };
   } catch {

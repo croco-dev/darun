@@ -105,6 +105,7 @@ export function ProductResearchSupplements({
   supplements,
   question,
   onQuestionChange,
+  onQuestionSending,
   onQuestionSent,
   disabled,
   onAcceptance,
@@ -112,6 +113,7 @@ export function ProductResearchSupplements({
   parentJobId: string;
   question: string;
   onQuestionChange: (question: string) => void;
+  onQuestionSending: (question: string) => void;
   onQuestionSent: (parentJobId: string, question: string) => void;
   supplements: ReturnType<typeof useProductResearchSupplements>;
   disabled: boolean;
@@ -153,6 +155,7 @@ export function ProductResearchSupplements({
       const input =
         previous?.question === trimmedQuestion ? previous : { question: trimmedQuestion, requestId: newRequestId() };
       pendingRequest.current = input;
+      onQuestionSending(trimmedQuestion);
       await request({ variables: { input: { parentJobId, ...input } } });
       pendingRequest.current = null;
       onQuestionSent(parentJobId, trimmedQuestion);

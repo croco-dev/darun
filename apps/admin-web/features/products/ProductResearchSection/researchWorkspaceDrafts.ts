@@ -62,17 +62,16 @@ export type ResearchWorkspaceContent = Pick<
   'jobId' | 'officialUrl' | 'review' | 'logoFileName' | 'uploadedLogoUrl' | 'supplementQuestion'
 >;
 
-// 다시 열면 올린 로고는 파일 이름 대신 URL로, https://를 뺀 주소는 전체 주소로 바뀌므로 그 차이는 편집으로 보지 않는다.
+// 올린 로고는 다시 열면 파일 이름 대신 URL로 복원되므로 그 차이는 편집으로 보지 않는다.
 function contentKey(content: ResearchWorkspaceContent): string {
   const { jobId, officialUrl, review, logoFileName, uploadedLogoUrl, supplementQuestion } = content;
-  return JSON.stringify([
-    jobId,
-    officialUrl,
-    { ...review, officialUrl: withScheme(review.officialUrl) },
-    review.logoUrl.trim() ? null : logoFileName,
-    uploadedLogoUrl,
-    supplementQuestion,
-  ]);
+  const pendingLogo = review.logoUrl.trim() ? null : logoFileName;
+  return JSON.stringify([jobId, officialUrl, review, pendingLogo, uploadedLogoUrl, supplementQuestion]);
+}
+
+function listedContentKey(content: ResearchWorkspaceContent): string {
+  const { review } = content;
+  return contentKey({ ...content, review: { ...review, officialUrl: withScheme(review.officialUrl) } });
 }
 
 function withScheme(url: string): string {
@@ -98,9 +97,9 @@ export function selectOtherDrafts(
   drafts: readonly ResearchWorkspaceDraft[],
   current: ResearchWorkspaceContent
 ): ResearchWorkspaceDraft[] {
-  const shown = new Set([contentKey(current)]);
+  const shown = new Set([listedContentKey(current)]);
   return drafts.filter(({ workspace }) => {
-    const key = contentKey(workspace);
+    const key = listedContentKey(workspace);
     if (shown.has(key) || isAwaitingResult(workspace)) return false;
     shown.add(key);
     return true;
@@ -163,7 +162,10 @@ export function hasUnsavedSharedDraft(storage: Storage, id: string, content: Res
 function findSameDraft(storage: Storage, workspace: ResearchWorkspacePersistedState) {
   const key = contentKey(workspace);
   return listWorkspaceDrafts(storage, workspace.jobId).find(
-    draft => draft.workspace.materializedSlug === workspace.materializedSlug && contentKey(draft.workspace) === key
+    draft =>
+      draft.workspace.materializedSlug === workspace.materializedSlug &&
+      draft.workspace.supplementSentAfter?.join() === workspace.supplementSentAfter?.join() &&
+      contentKey(draft.workspace) === key
   );
 }
 
@@ -180,7 +182,7 @@ export function clearWorkspacePendingResearch(storage: Storage, id: string, jobI
 export function clearSentSupplementQuestion(storage: Storage, jobId: string, question: string) {
   for (const draft of listWorkspaceDrafts(storage, jobId)) {
     if (draft.workspace.supplementQuestion?.trim() !== question) continue;
-    const { supplementQuestion: _sent, ...workspace } = draft.workspace;
+    const { supplementQuestion: _question, supplementSentAfter: _sentAfter, ...workspace } = draft.workspace;
     storage.setItem(draftKey(jobId, draft.id), JSON.stringify({ ...draft, workspace }));
   }
 }

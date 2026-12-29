@@ -143,26 +143,47 @@ describe('research workspace draft persistence', () => {
     expect(readWorkspaceDraft(localStorage, b, 'job-1')?.review.name).toBe('원래 이름');
   });
 
-  it('올린 로고 파일과 https://를 뺀 주소는 다시 열 때 바뀌어도 고친 것으로 보지 않는다', () => {
+  it('올린 로고 파일은 다시 열 때 URL로 바뀌어도 고친 것으로 보지 않는다', () => {
     const saved = workspace('job-1', '조사한 이름');
     const logoUrl = 'https://res.cloudinary.com/demo/image/upload/v1/logo.png';
     const uploaded = {
       ...saved,
-      review: { ...saved.review, logoUrl, officialUrl: 'linear.app' },
+      review: { ...saved.review, logoUrl },
       logoFileName: 'logo.png',
       uploadedLogoUrl: logoUrl,
     };
-    const reopened = {
-      ...uploaded,
-      review: { ...uploaded.review, officialUrl: 'https://linear.app/' },
-      logoFileName: null,
-    };
+    const reopened = { ...uploaded, logoFileName: null };
     saveWorkspaceDraft(localStorage, sessionStore(), 'first', uploaded);
     saveWorkspaceDraft(localStorage, sessionStore(), 'reopened', reopened);
     const drafts = listWorkspaceDrafts(localStorage, 'job-1');
     expect(drafts.map(draft => draft.id)).toEqual(['first']);
     expect(selectOtherDrafts(drafts, reopened)).toEqual([]);
     expect(selectOtherDrafts(drafts, { ...saved, logoFileName: 'logo.png' })).toHaveLength(1);
+  });
+
+  it('보내지 못한 질문이 있는 작업을 다시 열어도 사본을 늘리지 않고 보낸 기록을 남긴다', () => {
+    const session = sessionStore();
+    const typed = { ...workspace('job-1', '조사한 이름'), supplementQuestion: '보낼 질문' };
+    const sent = { ...typed, supplementSentAfter: ['earlier'] };
+    saveWorkspaceDraft(localStorage, session, 'first', typed);
+    saveWorkspaceDraft(localStorage, session, 'sent', sent);
+    saveWorkspaceDraft(localStorage, session, 'reopened', readWorkspaceDraft(localStorage, session, 'job-1')!);
+    expect(listWorkspaceDrafts(localStorage, 'job-1')).toHaveLength(2);
+    expect(readWorkspaceDraft(localStorage, session, 'job-1')?.supplementSentAfter).toEqual(['earlier']);
+  });
+
+  it('https://만 붙인 주소도 저장하고, 그 차이만 있는 편집본은 목록에 보이지 않는다', () => {
+    const session = sessionStore();
+    const saved = workspace('job-1', '조사한 이름');
+    const withUrl = (officialUrl: string) => ({ ...saved, review: { ...saved.review, officialUrl } });
+    saveWorkspaceDraft(localStorage, session, 'first', withUrl('other.com/ko'));
+    saveWorkspaceDraft(localStorage, session, 'reopened', withUrl('other.com/ko'));
+    saveWorkspaceDraft(localStorage, session, 'reopened', withUrl('https://other.com/ko'));
+
+    expect(readWorkspaceDraft(localStorage, session, 'job-1')?.review.officialUrl).toBe('https://other.com/ko');
+    const drafts = listWorkspaceDrafts(localStorage, 'job-1');
+    expect(selectOtherDrafts(drafts, withUrl('https://other.com/ko'))).toEqual([]);
+    expect(selectOtherDrafts(drafts, withUrl('https://other.com/en'))).toHaveLength(1);
   });
 
   it('다른 탭의 편집본을 고치지 않고 연 탭은 그 탭이 나중에 보낸 재조사 키를 이어받지 않는다', () => {
