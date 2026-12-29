@@ -76,3 +76,32 @@ describe('상품 링크 URL 쓰기', () => {
     expect(entity.link).toBe('legacy-link');
   });
 });
+
+describe('상품 링크 길이', () => {
+  const longest = { link: `https://example.com/${'가'.repeat(235)}`, displayLink: '😀'.repeat(100) };
+
+  it.each([
+    ['link', '링크는 255자까지 입력할 수 있습니다. 지금은 256자입니다.'],
+    ['displayLink', '표시 링크는 100자까지 입력할 수 있습니다. 지금은 101자입니다.'],
+  ] as const)('저장 한도를 넘은 %s는 어느 값이 긴지 알리고 저장소 호출 전에 거절한다', async (field, message) => {
+    const repo = repository();
+    const changed = { [field]: `${longest[field]}a` };
+    const rejected = { code: 'product/invalid-args', message };
+    await expect(new AddProductLink(repo).execute({ ...values, ...changed })).rejects.toMatchObject(rejected);
+    await expect(
+      new UpdateProductLink(repo).execute({ linkId: 'link-1', productId: values.productId, ...changed })
+    ).rejects.toMatchObject(rejected);
+    expect(mockedMethods(repo).insert).not.toHaveBeenCalled();
+    expect(mockedMethods(repo).updateById).not.toHaveBeenCalled();
+  });
+
+  it('저장 한도와 같은 길이는 추가하고 수정한다', async () => {
+    const repo = repository();
+    const entity = new ProductLink(values);
+    mockedMethods(repo).updateById.mockImplementation(async (_id, _productId, modifier) => modifier(entity));
+    await new AddProductLink(repo).execute({ ...values, ...longest });
+    await new UpdateProductLink(repo).execute({ linkId: 'link-1', productId: values.productId, ...longest });
+    expect(mockedMethods(repo).insert).toHaveBeenCalledWith(expect.objectContaining(longest));
+    expect(entity).toMatchObject(longest);
+  });
+});

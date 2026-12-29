@@ -1,6 +1,5 @@
-import { productInvalidArgs } from '../errors/productError';
+import { assertProductLinkInput } from '../link/assertProductLinkInput';
 import type { ProductLinkRole } from '../link/ProductLinkRole';
-import { isProductLinkUrl } from '../link/ProductLinkUrl';
 
 export class ProductLink {
   public id: string;
@@ -59,7 +58,7 @@ export class ProductLink {
     role?: ProductLinkRole | null;
     makePrimary?: boolean | null;
   }) {
-    if (link !== undefined && !isProductLinkUrl(link)) throw productInvalidArgs('완전한 HTTP(S) URL을 입력해주세요.');
+    assertProductLinkInput({ link, displayLink });
     if (title !== undefined) {
       this.title = title;
     }

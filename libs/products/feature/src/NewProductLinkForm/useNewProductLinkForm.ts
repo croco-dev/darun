@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { isProductLinkUrl } from '@darun/products-domain/link';
+import { getProductLinkLengthError, isProductLinkUrl } from '@darun/products-domain/link';
 import {
   AddProductLinkOnNewProductLinkFormDocument,
   type ProductLinkRole,
@@ -59,10 +59,12 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
       role: '',
     },
     validate: {
-      displayLink: value => (!value?.trim() ? '표시 링크를 입력해주세요.' : null),
+      displayLink: value =>
+        !value?.trim() ? '표시 링크를 입력해주세요.' : getProductLinkLengthError('displayLink', value.trim()),
       link: value => {
         if (!value?.trim()) return '링크를 입력해주세요.';
-        return isProductLinkUrl(value.trim()) ? null : '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.';
+        if (!isProductLinkUrl(value.trim())) return '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.';
+        return getProductLinkLengthError('link', value.trim());
       },
       title: (value, values) => (!value?.trim() && !values.role ? '이름을 입력하거나 링크 역할을 선택해주세요.' : null),
       iconUrl: value => (!value ? '아이콘을 선택해주세요.' : null),
@@ -91,6 +93,13 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
     if (loading || isSubmittingRef.current || !displayLink || !link || (!title && !values.role) || !iconUrl) return;
     if (!isProductLinkUrl(link)) {
       form.setFieldError('link', '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.');
+      return;
+    }
+    const linkLengthError = getProductLinkLengthError('link', link);
+    const displayLinkLengthError = getProductLinkLengthError('displayLink', displayLink);
+    if (linkLengthError || displayLinkLengthError) {
+      form.setFieldError('link', linkLengthError);
+      form.setFieldError('displayLink', displayLinkLengthError);
       return;
     }
 
