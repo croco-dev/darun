@@ -17,7 +17,7 @@ export class UpdateProductScreenshotInput {
 
   @Field(() => String, {
     nullable: true,
-    description: '캡처 정보를 함께 수정할 때 생략하면 기존 대체 텍스트를 유지한다.',
+    description: '생략하면 저장된 대체 텍스트를 유지한다. null이나 공백으로 비울 수 없다.',
   })
   imageAlt?: string | null;
 

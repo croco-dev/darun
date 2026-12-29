@@ -449,6 +449,19 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     });
   });
 
+  it('바꾸지 않은 대체 텍스트를 함께 보내는 화면에서도 제목과 플랫폼을 저장한다', async () => {
+    const saved = await execute(
+      `mutation ($input: UpdateProductScreenshotInput!) {
+        updateProductScreenshot(input: $input) { screenshot { imageAlt title platform } }
+      }`,
+      { input: { id: 'a', expectedImageUrl: '/a.png', imageAlt: 'a', title: '새 제목', platform: 'WEB' } }
+    );
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'a', title: '새 제목', platform: 'WEB' } },
+    });
+  });
+
   it('reads all capture fields from one snapshot for each public screenshot', async () => {
     await sql`insert into product_screenshots (id, product_id, image_url, image_alt, priority)
       select 'batch-' || i, ${productId}, '/batch-' || i || '.png', 'Batch ' || i, i from generate_series(1, 31) i`;
