@@ -8,6 +8,13 @@ export function isProductLinkUrl(value: string): boolean {
   }
 }
 
+export function isKoreanOnlyLinkUrl(value: string): boolean {
+  return (
+    isProductLinkUrl(value) &&
+    new URL(value).pathname.split('/').some(segment => ['ko', 'ko-kr', 'ko_kr'].includes(segment.toLowerCase()))
+  );
+}
+
 const storedOfficialUrlLimit = 255;
 const maxPercentEncodedCodePointLength = 12;
 const serializedLookupUrlLimit = storedOfficialUrlLimit * maxPercentEncodedCodePointLength;

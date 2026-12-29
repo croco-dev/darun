@@ -1,10 +1,12 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { isKoreanOnlyLinkUrl } from '@darun/products-domain/link';
 import { Button } from '@darun/ui';
 import { AdminField, AdminInput, AdminSelect, AdminActions, AdminModal } from '@darun/ui-admin';
 import { getProductLinkLabel, orderPublicProductLinks, productLinkIconOptions } from '../productLinkPresentation';
 import { ProductLinkRoleField } from '../ProductLinkRoleField';
+import { ProductLinkUrlField } from '../ProductLinkUrlField';
 import { useEditProductLinkItem, type EditProductLinkItemProps } from './useEditProductLinkItem';
 
 gql`
@@ -60,15 +62,12 @@ export function EditProductLinkItem(
               {...form.getInputProps('displayLink')}
             />
           </AdminField>
-          <AdminField label="링크" error={form.errors.link}>
-            <AdminInput
-              type="text"
-              placeholder="예: https://toss.im/"
-              disabled={loading}
-              key={form.key('link')}
-              {...form.getInputProps('link')}
-            />
-          </AdminField>
+          <ProductLinkUrlField
+            koreanOnly={isKoreanOnlyLinkUrl(form.values.link?.trim() ?? '')}
+            disabled={loading}
+            key={form.key('link')}
+            {...form.getInputProps('link')}
+          />
           <AdminField
             label="이름"
             optional

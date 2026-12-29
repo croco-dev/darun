@@ -1,6 +1,11 @@
 'use client';
 
-import { NewProductLinkForm, ProductLinkRoleField, productLinkIconOptions } from '@darun/products-feature';
+import {
+  NewProductLinkForm,
+  ProductLinkRoleField,
+  ProductLinkUrlField,
+  productLinkIconOptions,
+} from '@darun/products-feature';
 import { Button } from '@darun/ui';
 import { AdminField, AdminInput, AdminSelect, AdminActions, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
@@ -11,7 +16,7 @@ type NewProductLinkSectionProps = {
 
 export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProps) => (
   <NewProductLinkForm productSlug={productSlug}>
-    {({ form, loading, submitError }) => (
+    {({ form, koreanOnlyLink, loading, submitError }) => (
       <div className="flex flex-col gap-3">
         <AdminField label="표시 링크" error={form.errors.displayLink}>
           <AdminInput
@@ -22,15 +27,12 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
             {...form.getInputProps('displayLink')}
           />
         </AdminField>
-        <AdminField label="링크" error={form.errors.link}>
-          <AdminInput
-            type="text"
-            placeholder="예: https://toss.im/"
-            disabled={loading}
-            key={form.key('link')}
-            {...form.getInputProps('link')}
-          />
-        </AdminField>
+        <ProductLinkUrlField
+          koreanOnly={koreanOnlyLink}
+          disabled={loading}
+          key={form.key('link')}
+          {...form.getInputProps('link')}
+        />
         <AdminField
           label="이름"
           optional

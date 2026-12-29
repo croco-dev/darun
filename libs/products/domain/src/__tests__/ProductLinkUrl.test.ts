@@ -1,6 +1,7 @@
 import { mockedMethods } from '@darun/utils-vitest-config/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ProductLink } from '../entities/ProductLink';
+import { isKoreanOnlyLinkUrl } from '../link/ProductLinkUrl';
 import type { ProductLinkRepository } from '../repositories/ProductLinkRepository';
 import { AddProductLink } from '../usecases/AddProductLink';
 import { UpdateProductLink } from '../usecases/UpdateProductLink';
@@ -104,4 +105,27 @@ describe('상품 링크 길이', () => {
     expect(mockedMethods(repo).insert).toHaveBeenCalledWith(expect.objectContaining(longest));
     expect(entity).toMatchObject(longest);
   });
+});
+
+describe('한국어로 고정된 주소', () => {
+  it.each([
+    'https://slack.com/intl/ko-kr/',
+    'https://slack.com/intl/ko-kr',
+    'https://www.deepl.com/ko/translator',
+    'https://www.capcut.com/ko-kr/',
+    'https://tinder.com/ko?utm=1#top',
+    'https://example.com/KO_KR/pricing',
+  ])('%s', link => expect(isKoreanOnlyLinkUrl(link)).toBe(true));
+
+  it.each([
+    'https://slack.com/',
+    'https://www.notion.com/product',
+    'https://example.com/korea',
+    'https://example.com/kokoro/ko-op',
+    'https://ko.example.com/',
+    'https://example.com/?lang=ko#/ko',
+    'https://example.com/en/',
+    '/ko',
+    '',
+  ])('고정되지 않은 주소: %s', link => expect(isKoreanOnlyLinkUrl(link)).toBe(false));
 });

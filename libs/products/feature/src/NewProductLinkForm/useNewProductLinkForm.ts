@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { getProductLinkLengthError, isProductLinkUrl } from '@darun/products-domain/link';
+import { getProductLinkLengthError, isKoreanOnlyLinkUrl, isProductLinkUrl } from '@darun/products-domain/link';
 import {
   AddProductLinkOnNewProductLinkFormDocument,
   type ProductLinkRole,
@@ -41,7 +41,12 @@ type FormValues = {
 };
 type NewProductFormProps = {
   productSlug: string;
-  children: (props: { form: UseFormReturnType<FormValues>; loading: boolean; submitError: string | null }) => ReactNode;
+  children: (props: {
+    form: UseFormReturnType<FormValues>;
+    koreanOnlyLink: boolean;
+    loading: boolean;
+    submitError: string | null;
+  }) => ReactNode;
 };
 
 export function useNewProductLinkForm({ productSlug, children }: NewProductFormProps) {
@@ -49,8 +54,10 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
   const client = useApolloClient();
   const isSubmittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [koreanOnlyLink, setKoreanOnlyLink] = useState(false);
   const form = useForm<FormValues>({
     mode: 'uncontrolled',
+    onValuesChange: values => setKoreanOnlyLink(isKoreanOnlyLinkUrl(values.link?.trim() ?? '')),
     initialValues: {
       displayLink: '',
       iconUrl: '',
@@ -123,5 +130,5 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
     }
   };
 
-  return { form, children, submit, loading, submitError };
+  return { form, children, submit, koreanOnlyLink, loading, submitError };
 }
