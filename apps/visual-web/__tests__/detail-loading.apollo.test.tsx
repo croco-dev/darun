@@ -4,7 +4,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { ToastProvider } from '@darun/ui';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAppDetail } from '../features/apps/useAppDetail';
 import { useFlowDetail } from '../features/flows/useFlowDetail';
 import { ScreenshotDetail } from '../features/screenshots/ScreenshotDetail';
@@ -370,10 +370,143 @@ it.each(['old-schema', 'error'] as const)('사례 쿼리 %s 응답이 화면 상
   await act(async () => f.pending[0].succeed());
   expect(screen.getByRole('heading', { name: '검색 화면', level: 1 })).toBeDefined();
   if (state === 'error') {
-    expect((await screen.findByRole('alert')).textContent).toBe('다른 앱 화면을 불러오지 못했어요.');
+    expect((await screen.findByRole('alert')).textContent).toContain('다른 앱 화면을 불러오지 못했어요.');
   } else {
     expect(screen.queryByRole('region', { name: '같은 유형의 다른 앱 화면' })).toBeNull();
   }
+});
+
+describe('화면 상세의 독립 목록 재시도', () => {
+  const comparisonData = {
+    visualScreenshotComparisons: [
+      {
+        id: 'group',
+        title: '검색 전후',
+        purpose: '차이 확인',
+        items: ['a', 'b'].map(id => ({ screenshotId: id, label: id, imageUrl: `/${id}.svg`, imageAlt: id })),
+      },
+    ],
+  };
+  const exampleData = {
+    visualScreenshotPatternExamples: {
+      platform: 'IOS',
+      screenType: 'CHECKOUT',
+      screenshots: [
+        { id: 'example-b', imageUrl: '/b.svg', imageAlt: '결제', title: '결제', product: { name: '상품 B' } },
+      ],
+    },
+  };
+  const lists = {
+    VisualScreenshotComparisons: {
+      region: '관련 화면 비교',
+      message: '관련 화면 비교를 불러오지 못했어요.',
+      retry: '관련 화면 비교 다시 시도',
+      field: 'visualScreenshotComparisons',
+      data: comparisonData as Record<string, unknown>,
+      empty: { visualScreenshotComparisons: [] } as Record<string, unknown>,
+    },
+    VisualScreenshotPatternExamples: {
+      region: '같은 유형의 다른 앱 화면',
+      message: '다른 앱 화면을 불러오지 못했어요.',
+      retry: '다른 앱 화면 다시 시도',
+      field: 'visualScreenshotPatternExamples',
+      data: exampleData as Record<string, unknown>,
+      empty: { visualScreenshotPatternExamples: null } as Record<string, unknown>,
+    },
+  };
+  type ListOperation = keyof typeof lists;
+  const isListOperation = (name: string): name is ListOperation => name in lists;
+
+  async function open(respond: (name: ListOperation, attempt: number) => ApolloLink.Result | Error) {
+    const calls: string[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const name = operation.operationName ?? '';
+            calls.push(name);
+            const result = isListOperation(name)
+              ? respond(name, calls.filter(call => call === name).length)
+              : {
+                  data: {
+                    visualScreenshot: {
+                      id: 'shot',
+                      flows: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } },
+                    },
+                    visualScreenshots: { totalCount: 0, edges: [] },
+                    trackVisualScreenshotView: { tracked: true },
+                  },
+                };
+            if (result instanceof Error) {
+              observer.error(result);
+              return;
+            }
+            observer.next(result);
+            observer.complete();
+          })
+      ),
+    });
+    clients.push(client);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => {
+      render(
+        <ApolloProvider client={client}>
+          <ToastProvider>
+            <ScreenshotDetail id="shot" initialDetail={screenshot} />
+          </ToastProvider>
+        </ApolloProvider>
+      );
+    });
+    return calls;
+  }
+
+  it.each(['VisualScreenshotComparisons', 'VisualScreenshotPatternExamples'] as const)(
+    '%s만 실패하면 그 목록만 다시 요청하고 나머지는 그대로 둔다',
+    async failing => {
+      const calls = await open((name, attempt) =>
+        name === failing && attempt < 3 ? new Error('합성 조회 실패') : { data: lists[name].data }
+      );
+      const other =
+        failing === 'VisualScreenshotComparisons' ? 'VisualScreenshotPatternExamples' : 'VisualScreenshotComparisons';
+      const region = () => within(screen.getByRole('region', { name: lists[failing].region }));
+      expect(region().getByRole('alert').textContent).toContain(lists[failing].message);
+      const before = calls.length;
+
+      const retry = region().getByRole('button', { name: lists[failing].retry });
+      retry.focus();
+      await act(async () => fireEvent.click(retry));
+      expect(document.activeElement).toBe(retry);
+      expect(calls.slice(before)).toEqual([failing]);
+      expect(region().getByRole('alert').textContent).toContain(lists[failing].message);
+
+      await act(async () => fireEvent.click(region().getByRole('button', { name: lists[failing].retry })));
+      expect(calls.slice(before)).toEqual([failing, failing]);
+      expect(region().queryByRole('alert')).toBeNull();
+      expect(region().queryByRole('button', { name: lists[failing].retry })).toBeNull();
+      expect(screen.getByRole('region', { name: lists[other].region })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: '검색 화면', level: 1 })).toBeTruthy();
+    },
+    15_000
+  );
+
+  it.each(['empty', 'old-schema'] as const)('%s 응답에는 다시 시도를 권하지 않는다', async state => {
+    await open(name =>
+      state === 'empty'
+        ? { data: lists[name].empty }
+        : {
+            errors: [
+              {
+                message: `Cannot query field "${lists[name].field}" on type "Query".`,
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          }
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('region', { name: '관련 화면 비교' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '같은 유형의 다른 앱 화면' })).toBeNull();
+  });
 });
 
 it('화면 유형이 없는 상세에서는 다른 앱 사례를 조회하지 않는다', async () => {

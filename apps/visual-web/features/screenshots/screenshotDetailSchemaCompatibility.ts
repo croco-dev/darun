@@ -9,6 +9,12 @@ export function isScreenshotPatternExamplesSchemaMissing(error: unknown): boolea
   return getMissingGraphQLFields(error, 'Query', patternExamplesField) !== null;
 }
 
+const comparisonsField = new Set(['visualScreenshotComparisons']);
+
+export function isScreenshotComparisonsSchemaMissing(error: unknown): boolean {
+  return getMissingGraphQLFields(error, 'Query', comparisonsField) !== null;
+}
+
 const detailFields = new Set(['visibleText', 'capturedOn', 'appVersion', 'screenLocale']);
 
 export const screenshotDetailSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
