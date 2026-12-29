@@ -1309,6 +1309,84 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     }
   );
 
+  it.each(['번역 도중 원문 변경', '새 revision 등록', '기능 보관'] as const)(
+    '일시 오류 뒤 %s으로 폐기한 번역에는 이전 시도의 오류가 남지 않는다',
+    async change => {
+      const { product, feature } = await seedProduct();
+      const publish = (changes: Partial<typeof products.$inferInsert>) =>
+        writerDb.transaction(async tx => {
+          await lockProductSource(tx as never, product.id);
+          const finish = await beginProductContentWrite(tx as never, product.id);
+          await tx.update(products).set(changes).where(eq(products.id, product.id));
+          await finish();
+        });
+      let jobId: string;
+      if (change === '새 revision 등록') {
+        await publish({ publishedAt: new Date() });
+        const [intent] = await db
+          .select()
+          .from(productContentSyncIntents)
+          .where(
+            and(eq(productContentSyncIntents.productId, product.id), eq(productContentSyncIntents.kind, 'translation'))
+          );
+        jobId = intent!.translationJobId!;
+      } else {
+        const job = await jobs.createJob(
+          change === '기능 보관'
+            ? { entityType: 'ProductFeature', entityId: feature.id, fields: ['name', 'summary'] }
+            : { entityType: 'Product', entityId: product.id, fields: ['name', 'summary'] }
+        );
+        jobId = job.id;
+      }
+      const claim = (leaseToken: string) =>
+        jobs.claimJobLease({ jobId, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      const first = await claim('first');
+      await jobs.retryJobLease(jobId, 'first', '일시적인 연결 오류');
+      expect(await jobs.findJobById(jobId)).toMatchObject({ status: 'pending', error: '일시적인 연결 오류' });
+      await db
+        .update(translationJobs)
+        .set({ runNotBefore: new Date(0) })
+        .where(eq(translationJobs.id, jobId));
+      await claim('second');
+      const snapshot = await store.read({
+        entityType: first!.entityType as 'Product' | 'ProductFeature',
+        entityId: first!.entityId,
+        fields: first!.fields!,
+      });
+      if (change === '새 revision 등록') await publish({ summary: '새 요약' });
+      else if (change === '기능 보관')
+        await db.update(productFeatures).set({ archivedAt: new Date() }).where(eq(productFeatures.id, feature.id));
+      else await writerDb.update(products).set({ summary: '새 요약' }).where(eq(products.id, product.id));
+
+      expect(await store.commit({ jobId, leaseToken: 'second', snapshot })).toBe(
+        change === '새 revision 등록' ? 'lease_lost' : 'superseded'
+      );
+      expect(await jobs.findJobById(jobId)).toMatchObject({
+        status: 'superseded',
+        message: '원문이 변경되어 번역 결과를 폐기했습니다.',
+        error: null,
+      });
+      expect(
+        await repository.findByEntity({ entityType: first!.entityType, entityId: first!.entityId, locale: 'en' })
+      ).toEqual([]);
+    }
+  );
+
+  it('재시도를 모두 쓴 번역 작업은 실패 원인을 유지한다', async () => {
+    const { product } = await seedProduct();
+    const job = await jobs.createJob({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+    for (let attemptCount = 1; attemptCount <= JOB_MAX_ATTEMPTS; attemptCount++) {
+      await db
+        .update(translationJobs)
+        .set({ runNotBefore: new Date(0) })
+        .where(eq(translationJobs.id, job.id));
+      const leaseToken = `attempt-${attemptCount}`;
+      await jobs.claimJobLease({ jobId: job.id, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      await jobs.retryJobLease(job.id, leaseToken, '일시적인 연결 오류');
+    }
+    expect(await jobs.findJobById(job.id)).toMatchObject({ status: 'failed', error: '일시적인 연결 오류' });
+  });
+
   it('terminal marker 실패는 이미 삽입한 모든 row를 rollback한다', async () => {
     const { product } = await seedProduct();
     const input = await attempt('Product', product.id, ['name', 'summary']);
