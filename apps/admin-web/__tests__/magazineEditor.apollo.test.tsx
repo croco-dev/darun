@@ -210,6 +210,45 @@ describe('magazine draft editor with real Apollo operations', () => {
     );
   });
 
+  it.each(['본문', '플랜'])('%s을 고치고 저장하지 않으면 검토를 요청하지 않고 먼저 저장하라고 알린다', async label => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: { ...draft, content: original, usageRecord } }));
+    fireEvent.change(screen.getByLabelText('글 제목'), { target: { value: '새 제목' } });
+    const review = () => screen.getByRole<HTMLButtonElement>('button', { name: '저장본 AI 검토' });
+    expect(review().disabled).toBe(false);
+
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: label });
+    const saved = field.value;
+    fireEvent.change(field, { target: { value: '편집자가 바꾼 내용' } });
+    fireEvent.click(review());
+    await flush(() => {});
+    expect(fixture.requests).toEqual([]);
+    expect(screen.getByText(/저장한 뒤 검토를 요청/)).toBeTruthy();
+
+    fireEvent.change(field, { target: { value: saved } });
+    expect(screen.queryByText(/저장한 뒤 검토를 요청/)).toBeNull();
+    expect(review().disabled).toBe(false);
+  });
+
+  it('고친 본문을 저장하면 바로 검토를 요청하고 받은 제안을 반영한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    fireEvent.change(screen.getByRole('textbox', { name: '본문' }), { target: { value: savedContent } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    const save = await fixture.take('EditMagazineOnAdminEditor');
+    await flush(() => save.resolve({ editMagazine: { magazine: { ...draft, revision: 1, content: savedContent } } }));
+    fireEvent.click(screen.getByRole('button', { name: '저장본 AI 검토' }));
+    const request = await fixture.take('ReviewMagazineOnAdminEditor');
+    expect(request.variables).toEqual({ id: draft.id, expectedRevision: 1 });
+    await flush(() => request.resolve({ reviewMagazine: { stale: false, suggestions: [suggestion] } }));
+    fireEvent.click(screen.getByRole('button', { name: '이 문단에 반영' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '본문' }).value).toBe(
+      savedContent.replace(original, proposed)
+    );
+  });
+
   it.each(['본문', '플랜'])('검토 중 %s 변경 뒤 도착한 제안은 적용할 수 없다', async label => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
