@@ -7875,6 +7875,9 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       ['잔디', 'https://www.jandi.com/', '협업툴 잔디(JANDI) - 업무용 메신저', 'https://www.jandi.com/'],
       ['홈택스', 'https://hometax.go.kr/', '국세청 홈택스', 'https://hometax.go.kr/'],
       ['채널톡', 'https://channel.io/ko', '올인원 AI 메신저 채널톡', 'https://channel.io/ko'],
+      ['뱅크샐러드', 'https://banksalad.com/', '가계부, 자산관리, 뱅크샐러드', 'https://banksalad.com/'],
+      ['뱅크샐러드', 'https://banksalad.com/', '가계부, 자산관리 | 뱅크샐러드', 'https://banksalad.com/'],
+      ['스위트', 'https://suite.example/', '업무용 스위트: 메일, 캘린더, 문서', 'https://suite.example/'],
     ])('소개 문구가 앞에 온 홈 제목에서도 %s의 이름을 알아본다 (%s)', (name, originalUrl, title, identityUrl) => {
       const help = new URL('/help/intro', originalUrl).href;
       expect(
@@ -8085,6 +8088,11 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
 
     it.each([
       ['Calendar', 'https://suite.example/', 'Suite: Mail, Calendar and Docs', 'https://suite.example/'],
+      ['캘린더', 'https://suite.example/', '스위트: 메일, 캘린더, 문서', 'https://suite.example/'],
+      ['메일', 'https://suite.example/', '스위트: 메일, 캘린더, 문서', 'https://suite.example/'],
+      ['문서', 'https://suite.example/', '스위트 | 메일·캘린더·문서', 'https://suite.example/'],
+      ['캘린더', 'https://suite.example/', '스위트 - 메일과 캘린더', 'https://suite.example/'],
+      ['캘린더', 'https://suite.example/', '메일, 캘린더, 문서 | 스위트', 'https://suite.example/'],
       ['쏘카', 'https://www.socar.kr/', '차가 필요할 땐, 쏘카', 'https://www.socar.kr/news/launch'],
       ['쏘카', 'https://www.socar.kr/', '카셰어링 안내', 'https://www.socar.kr/'],
       ['쏘카', 'https://www.socar.kr/', '차가 필요할 땐, 쏘카', 'https://blog.example/'],

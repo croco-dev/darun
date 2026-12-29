@@ -177,6 +177,17 @@ function publisherHost(url: URL): string {
   return url.hostname.replace(/^www\./u, '');
 }
 
+// 「스위트: 메일, 캘린더, 문서」의 메일처럼 사이트 이름과 나뉜 자리에 나열된 이름은 사이트의 하위 제품일 수 있다.
+function listsAmongProducts(title: string, name: string): boolean {
+  const sections = title.split(/[:|]|\s[-–—]\s/u).filter(section => productWords(section));
+  if (sections.length < 2) return false;
+  return sections.some((section, index) => {
+    const items = section.split(/[,、·/&+]|(?<=\p{L})[와과]\s|\s(?:및|and)\s/u).map(productWords);
+    // 첫 자리의 「차가 필요할 땐, 쏘카」는 나열이 아니라 소개 문구와 이름이다.
+    return items.length > (index === 0 ? 2 : 1) && items.includes(name);
+  });
+}
+
 function isLocalePath(url: URL): boolean {
   const segments = url.pathname.split('/').filter(Boolean);
   return segments.length === 1 && localePathSegment.test(decodePathSegment(segments[0]!));
@@ -372,7 +383,7 @@ export function createFeatureProductScope(
         return [next && identityContinuation.test(next) ? sentence + ' ' + next : sentence];
       });
     });
-    return { url: new URL(anchor.url), title: productWords(anchor.title), words, context };
+    return { url: new URL(anchor.url), rawTitle: anchor.title, title: productWords(anchor.title), words, context };
   });
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const publisherHostname = publisherHost(inputUrl);
@@ -439,7 +450,8 @@ export function createFeatureProductScope(
         !isGitHub &&
         isHomePath(source.url) &&
         hasProductIdentityExcerpt(source) &&
-        homeTitleNamesTarget(source.title)) ||
+        homeTitleNamesTarget(source.title) &&
+        !listsAmongProducts(source.rawTitle, displayName)) ||
       (identifiesPublisher(source) &&
         (isGitHubRepository
           ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
