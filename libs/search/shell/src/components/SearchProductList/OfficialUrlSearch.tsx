@@ -52,7 +52,13 @@ export function officialUrlFromQuery(query: string) {
   return `https://${trimmed}`;
 }
 
-export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) {
+export function OfficialUrlSearch({
+  initialUrl = '',
+  onSearch,
+}: {
+  initialUrl?: string;
+  onSearch?: (url: string) => void;
+}) {
   const t = useTranslations('Search.official');
   const [input, setInput] = useState(initialUrl);
   const [url, setUrl] = useState(initialUrl);
@@ -68,6 +74,7 @@ export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) 
           const next = officialUrlFromInput(input);
           setInvalid(!next);
           setUrl(next ?? '');
+          if (next) onSearch?.(next);
         }}
       >
         <label className="grid min-w-0 flex-[1_1_14rem] gap-2 text-sm font-semibold">

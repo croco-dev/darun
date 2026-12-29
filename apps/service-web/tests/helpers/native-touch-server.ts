@@ -1009,6 +1009,10 @@ createServer((request, response) => {
                 ? { ...product, ownedCompany: delayedCompany }
                 : product,
           searchProducts: searchResults,
+          productsByOfficialUrl: {
+            matches: [{ slug: 'figma-e2e', name: 'Orbit official', exact: true }],
+            canSuggest: false,
+          },
           searchMagazineTitles: [],
           visualFlows: { edges: [] },
           productSearchResults:

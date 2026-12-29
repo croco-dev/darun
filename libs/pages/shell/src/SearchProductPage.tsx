@@ -9,14 +9,20 @@ import {
   TrendingProductPreview,
 } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton, pageFrameClassName } from '@darun/ui';
-import { Layout, normalizeSearchQuery, SearchForm, useOfficialSearchAddress } from '@darun/ui-layout';
+import {
+  Layout,
+  normalizeSearchQuery,
+  rememberOfficialSearchAddress,
+  SearchForm,
+  useOfficialSearchAddress,
+} from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 
 type Props = { searchParams: { [key: string]: string | string[] | undefined } };
 
 function OfficialSearch({ id }: { id: string }) {
   const address = useOfficialSearchAddress(id);
-  return <OfficialUrlSearch initialUrl={address} />;
+  return <OfficialUrlSearch initialUrl={address} onSearch={url => rememberOfficialSearchAddress(id, url)} />;
 }
 
 export function SearchProductPage({ searchParams }: Props) {
