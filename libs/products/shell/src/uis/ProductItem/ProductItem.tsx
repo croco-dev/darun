@@ -80,7 +80,9 @@ export const ProductItem = ({
           src={logoUrl}
           fallbackSrc="/images/default-product-icon.svg"
           fallbackLabel={name}
-          alt={effectiveT('productItem.logoAlt', { name })}
+          // The name follows as text, so a card or list item would read it twice.
+          alt={isHero ? effectiveT('productItem.logoAlt', { name }) : ''}
+          aria-hidden={isHero ? undefined : true}
           width={logoSizes[effectiveLogoSize].imageSize}
           height={logoSizes[effectiveLogoSize].imageSize}
           className="h-full w-full object-contain"
