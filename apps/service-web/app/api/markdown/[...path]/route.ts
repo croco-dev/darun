@@ -13,6 +13,7 @@ import { getClient } from '../../../../app/getServerClient';
 import { ABOUT_SECTION_IDS } from '../../../../lib/about';
 import { collectPages } from '../../../../lib/collect-pages';
 import { isShowableSlug } from '../../../../lib/compare/isShowableSlug';
+import { readComparisonColumn } from '../../../../lib/compare/readComparisonColumn';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
 import { appendVary } from '../../../../lib/seo/accept';
 import {
@@ -558,11 +559,21 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         );
       }
 
-      const [firstFeatures, secondFeatures] = await readComparisonFeatures(client, slug1, slug2, locale);
+      const [[firstFeatures, secondFeatures], columns, t] = await Promise.all([
+        readComparisonFeatures(client, slug1, slug2, locale),
+        Promise.all([
+          readComparisonColumn(client, prod1.slug, locale),
+          readComparisonColumn(client, prod2.slug, locale),
+        ]),
+        getTranslations({ locale, namespace: 'Compare' }),
+      ]);
       const body = buildCompareMarkdown({
         locale,
         product1: { ...prod1, featureComparison: firstFeatures },
         product2: { ...prod2, featureComparison: secondFeatures },
+        columns,
+        formatLabel: key => t(`table.${key}`),
+        formatShared: name => t('table.sharedFeature', { name }),
       });
       // Strategy A: compare pages have NO_INDEX_ROBOTS
       return createResponse(body, 200, { noindex: true });

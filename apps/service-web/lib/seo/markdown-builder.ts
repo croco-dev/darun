@@ -2,7 +2,13 @@ import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { getLocalizedTag, getProductLinkLabel } from '@darun/products-shell/labels';
 import type { ProductLinkRole } from '@darun/provider-graphql';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
-import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
+import {
+  comparisonFeatureRows,
+  registeredFeatureRows,
+  type ComparisonLabelKey,
+  type FeatureComparison,
+} from '../compare/featureRows';
+import type { ComparisonColumn } from '../compare/readComparisonColumn';
 import type { DiscontinuationNotice } from '../productDiscontinuationNotice';
 import { absolutePublicUrl, magazineArticlePath, magazineCanonicalUrl, PUBLIC_ORIGIN, PublicLocale } from './url';
 
@@ -882,8 +888,11 @@ export function buildCompareMarkdown(params: {
   locale: PublicLocale;
   product1: MarkdownComparisonProduct;
   product2: MarkdownComparisonProduct;
+  columns: readonly [ComparisonColumn | null, ComparisonColumn | null];
+  formatLabel: (key: ComparisonLabelKey) => string;
+  formatShared: (name: string) => string;
 }): string {
-  const { locale, product1, product2 } = params;
+  const { locale, product1, product2, columns, formatLabel, formatShared } = params;
   const canonicalUrl = absolutePublicUrl(locale, `/compare/${product1.slug}/${product2.slug}`);
 
   const lines: string[] = [
@@ -904,32 +913,88 @@ export function buildCompareMarkdown(params: {
     product2.description ? htmlToMarkdown(product2.description, locale) : '',
   ];
 
-  const featureRows = comparisonFeatureRows(product1.featureComparison, product2.featureComparison);
   const isKo = locale === 'ko';
-  if (featureRows === null) {
-    lines.push('', isKo ? '기능 비교를 불러오지 못했습니다.' : 'Feature comparison is unavailable.');
-  } else if (featureRows.length) {
-    const formatFeatures = (features: FeatureComparison['features']) =>
-      features.length
-        ? features
-            .map(({ name, summary }) =>
-              summary ? `**${markdownText(name)}** — ${markdownText(summary)}` : `**${markdownText(name)}**`
-            )
-            .join('<br>')
-        : isKo
-          ? '미확인'
-          : 'Unconfirmed';
+  const names = `${markdownText(product1.name)} | ${markdownText(product2.name)}`;
+  const joinCell = (values: readonly string[], empty: string) => (values.length ? values.join('<br>') : empty);
+  const formatFeature = ({ name, summary }: { name: string; summary?: string | null }) =>
+    summary ? `**${markdownText(name)}** — ${markdownText(summary)}` : `**${markdownText(name)}**`;
+  const [first, second] = columns;
 
+  // With one side unread, an empty cell would read as a service without drawbacks or features.
+  if (first && second) {
+    const unconfirmed = markdownText(formatLabel('unconfirmed'));
+    for (const kind of ['recommend', 'regret'] as const) {
+      if (!first.fit[kind].length && !second.fit[kind].length) continue;
+      const [left, right] = [first, second].map(column =>
+        joinCell(
+          column.fit[kind].map(point => markdownText(point)),
+          unconfirmed
+        )
+      );
+      lines.push(
+        '',
+        `## ${markdownText(formatLabel(kind))}`,
+        '',
+        `| ${names} |`,
+        '| --- | --- |',
+        `| ${left} | ${right} |`
+      );
+    }
+  } else {
     lines.push(
       '',
-      isKo ? '## 기능 비교' : '## Feature comparison',
+      isKo
+        ? '어울리는 경우, 아쉬운 점, 등록된 기능을 불러오지 못했습니다.'
+        : 'Could not load who each service suits, drawbacks, and listed features.'
+    );
+  }
+
+  const criterionRows = comparisonFeatureRows(product1.featureComparison, product2.featureComparison);
+  const registered = first && second && registeredFeatureRows(first.features, second.features, criterionRows);
+  const hasTable = Boolean(registered && (registered.oneSided || registered.different.length));
+
+  if (criterionRows === null) {
+    lines.push('', isKo ? '기능 비교를 불러오지 못했습니다.' : 'Feature comparison is unavailable.');
+  }
+  if (criterionRows?.length || hasTable || registered?.same) {
+    lines.push('', isKo ? '## 기능 비교' : '## Feature comparison');
+  }
+  if (criterionRows?.length) {
+    const unconfirmed = isKo ? '미확인' : 'Unconfirmed';
+    lines.push(
       '',
-      `| ${isKo ? '비교 기준' : 'Criterion'} | ${markdownText(product1.name)} | ${markdownText(product2.name)} |`,
+      `| ${isKo ? '비교 기준' : 'Criterion'} | ${names} |`,
       '| --- | --- | --- |',
-      ...featureRows.map(
+      ...criterionRows.map(
         row =>
-          `| **${markdownText(row.label)}**<br>${markdownText(row.definition)} | ${formatFeatures(row.left)} | ${formatFeatures(row.right)} |`
+          `| **${markdownText(row.label)}**<br>${markdownText(row.definition)} | ${joinCell(row.left.map(formatFeature), unconfirmed)} | ${joinCell(row.right.map(formatFeature), unconfirmed)} |`
       )
+    );
+  }
+  if (registered && hasTable) {
+    const { oneSided, different } = registered;
+    const describe = ({ summary }: { summary?: string | null }) => markdownText(summary || formatLabel('available'));
+    lines.push('', `| ${markdownText(formatLabel('features'))} | ${names} |`, '| --- | --- | --- |');
+    if (oneSided) {
+      const label = `**${markdownText(formatLabel(oneSided.label))}**<br>${markdownText(formatLabel('onlyOneSideNote'))}`;
+      const empty = markdownText(formatLabel(oneSided.emptyLabel));
+      lines.push(
+        `| ${label} | ${joinCell(oneSided.left.map(formatFeature), empty)} | ${joinCell(oneSided.right.map(formatFeature), empty)} |`
+      );
+    }
+    lines.push(
+      ...different.map(
+        pair => `| **${markdownText(formatShared(pair.name))}** | ${describe(pair.left)} | ${describe(pair.right)} |`
+      )
+    );
+  }
+  if (registered?.same) {
+    const { label, features } = registered.same;
+    lines.push(
+      '',
+      `### ${markdownText(formatLabel(label))}`,
+      '',
+      ...features.map(feature => `- ${formatFeature(feature)}`)
     );
   }
 

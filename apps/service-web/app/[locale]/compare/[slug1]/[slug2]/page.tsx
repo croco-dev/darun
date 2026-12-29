@@ -22,7 +22,12 @@ import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense, use } from 'react';
-import { comparisonFeatureRows, pairFeatures, type FeatureComparison } from '../../../../../lib/compare/featureRows';
+import {
+  comparisonFeatureRows,
+  registeredFeatureRows,
+  type ComparisonLabelKey,
+  type FeatureComparison,
+} from '../../../../../lib/compare/featureRows';
 import { isShowableSlug } from '../../../../../lib/compare/isShowableSlug';
 import {
   readComparisonAlternatives,
@@ -194,9 +199,6 @@ export default async function ComparePage({ params }: Props) {
     },
   ] as const;
   const columnIds = [productColumns[0].id, productColumns[1].id] as const;
-  const criterionFeatureIds = new Set(
-    featureRows?.flatMap(row => [...row.left, ...row.right].map(feature => feature.id))
-  );
   const [t, voteCountText] = await Promise.all([
     getTranslations({ locale, namespace: 'Compare' }),
     getTranslations({ locale, namespace: 'ProductDetail.voteCount' }),
@@ -386,19 +388,9 @@ export default async function ComparePage({ params }: Props) {
               <Suspense fallback={null}>
                 <RegisteredFeatureRows
                   pending={bothColumns}
-                  shownFeatureIds={criterionFeatureIds}
-                  labels={{
-                    unpaired: t(featureRows?.length ? 'table.otherFeatures' : 'table.features'),
-                    oneSide: t('table.onlyOneSide'),
-                    oneSideNote: t('table.onlyOneSideNote'),
-                    same: t('table.sameFeatures'),
-                    otherSame: t('table.otherSharedFeatures'),
-                    shared: (name: string) => t('table.sharedFeature', { name }),
-                    available: t('table.available'),
-                    noFeatures: t('table.noFeatures'),
-                    noOwnFeatures: t('table.noOwnFeatures'),
-                    noOtherFeatures: t('table.noOtherFeatures'),
-                  }}
+                  criterionRows={featureRows}
+                  formatLabel={key => t(`table.${key}`)}
+                  formatShared={name => t('table.sharedFeature', { name })}
                   columnIds={columnIds}
                 />
               </Suspense>
@@ -650,80 +642,53 @@ function renderPoints(points: readonly string[]) {
   );
 }
 
-// Registered features that no comparison criterion already shows, so products without criteria still compare.
-// Features with the same name or the same description share a row; the rest are listed under each service in one row.
 function RegisteredFeatureRows({
   pending,
-  shownFeatureIds,
-  labels,
+  criterionRows,
+  formatLabel,
+  formatShared,
   columnIds,
 }: Readonly<{
   pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
-  shownFeatureIds: ReadonlySet<string>;
-  labels: {
-    unpaired: string;
-    oneSide: string;
-    oneSideNote: string;
-    same: string;
-    otherSame: string;
-    available: string;
-    noFeatures: string;
-    noOwnFeatures: string;
-    noOtherFeatures: string;
-    shared: (name: string) => string;
-  };
+  criterionRows: ReturnType<typeof comparisonFeatureRows>;
+  formatLabel: (key: ComparisonLabelKey) => string;
+  formatShared: (name: string) => string;
   columnIds: readonly [string, string];
 }>) {
   const [first, second] = use(pending);
   // With one side unknown, an empty cell would read as a missing feature.
   if (!first || !second) return null;
-  // Pair before leaving out shown features: one side of a pair may already appear under a criterion.
-  const pairs = pairFeatures(first.features, second.features);
-  const isUnshown = (feature: { id: string }) => !shownFeatureIds.has(feature.id);
-  const shared = pairs.shared.filter(pair => isUnshown(pair.left) || isUnshown(pair.right));
-  const leftOnly = pairs.leftOnly.filter(isUnshown);
-  const rightOnly = pairs.rightOnly.filter(isUnshown);
-  // The empty side of the row may still list features above it, under a criterion.
-  const emptySide = leftOnly.length === 0 ? first : second;
-  const emptyLabel = emptySide.features.length > 0 ? labels.noOtherFeatures : labels.noFeatures;
-  const describe = (feature: { summary?: string | null }) => feature.summary || labels.available;
-  // Two copies of the same sentence hold no difference, so those pairs are read once in a row of their own.
-  const same = shared.filter(
-    pair => pair.left.summary?.trim() && pair.left.summary.trim() === pair.right.summary?.trim()
-  );
-  const different = shared.filter(pair => !same.includes(pair));
+  const { oneSided, different, same } = registeredFeatureRows(first.features, second.features, criterionRows);
+  const describe = (feature: { summary?: string | null }) => feature.summary || formatLabel('available');
 
   return (
     <>
-      {(leftOnly.length > 0 || rightOnly.length > 0) && (
+      {oneSided && (
         <CompareRow
           field="registered-features"
-          label={shared.length > 0 ? labels.oneSide : labels.unpaired}
-          description={labels.oneSideNote}
+          label={formatLabel(oneSided.label)}
+          description={formatLabel('onlyOneSideNote')}
           columnIds={columnIds}
-          emptyLabel={shared.length > 0 ? labels.noOwnFeatures : emptyLabel}
-          values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
+          emptyLabel={formatLabel(oneSided.emptyLabel)}
+          values={[renderRegisteredFeatures(oneSided.left), renderRegisteredFeatures(oneSided.right)]}
         />
       )}
       {different.map(pair => (
         <CompareRow
           key={pair.left.id}
           field={`shared-feature-${pair.left.id}`}
-          label={labels.shared(pair.name)}
+          label={formatShared(pair.name)}
           columnIds={columnIds}
           values={[describe(pair.left), describe(pair.right)]}
         />
       ))}
-      {same.length > 0 && (
+      {same && (
         <CompareRow
           field="same-features"
-          label={different.length > 0 ? labels.otherSame : labels.same}
+          label={formatLabel(same.label)}
           columnIds={columnIds}
           values={[null, null]}
-          shared={renderComparedFeatures(
-            same.map(pair => ({ ...pair.left, name: pair.name })),
-            ''
-          )}
+          shared={renderComparedFeatures(same.features, '')}
         />
       )}
     </>

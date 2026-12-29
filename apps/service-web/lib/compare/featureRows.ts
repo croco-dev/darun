@@ -81,3 +81,74 @@ export function pairFeatures(left: readonly PairableFeature[], right: readonly P
     rightOnly: unmatched,
   };
 }
+
+/** Keys under `Compare.table` in the messages. */
+export type ComparisonLabelKey =
+  | 'recommend'
+  | 'regret'
+  | 'unconfirmed'
+  | 'features'
+  | 'otherFeatures'
+  | 'onlyOneSide'
+  | 'onlyOneSideNote'
+  | 'available'
+  | 'noFeatures'
+  | 'noOwnFeatures'
+  | 'noOtherFeatures'
+  | 'sameFeatures'
+  | 'otherSharedFeatures';
+
+export type RegisteredFeatureRows = {
+  oneSided: {
+    label: ComparisonLabelKey;
+    emptyLabel: ComparisonLabelKey;
+    left: readonly ComparedFeature[];
+    right: readonly ComparedFeature[];
+  } | null;
+  different: readonly FeaturePair[];
+  same: { label: ComparisonLabelKey; features: readonly ComparedFeature[] } | null;
+};
+
+// Registered features that no comparison criterion already shows, so products without criteria still compare.
+// Features with the same name or the same description share a row; the rest are listed under each service in one row.
+export function registeredFeatureRows(
+  left: readonly PairableFeature[],
+  right: readonly PairableFeature[],
+  criterionRows: ReturnType<typeof comparisonFeatureRows>
+): RegisteredFeatureRows {
+  const shownIds = new Set(criterionRows?.flatMap(row => [...row.left, ...row.right].map(feature => feature.id)));
+  // Pair before leaving out shown features: one side of a pair may already appear under a criterion.
+  const pairs = pairFeatures(left, right);
+  const isUnshown = (feature: ComparedFeature) => !shownIds.has(feature.id);
+  const shared = pairs.shared.filter(pair => isUnshown(pair.left) || isUnshown(pair.right));
+  const leftOnly = pairs.leftOnly.filter(isUnshown);
+  const rightOnly = pairs.rightOnly.filter(isUnshown);
+  // Two copies of the same sentence hold no difference, so those pairs are read once in a row of their own.
+  const same = shared.filter(
+    pair => pair.left.summary?.trim() && pair.left.summary.trim() === pair.right.summary?.trim()
+  );
+  const different = shared.filter(pair => !same.includes(pair));
+  // The empty side of the row may still list features above it, under a criterion.
+  const emptySide = leftOnly.length === 0 ? left : right;
+  const unpairedLabel = criterionRows?.length ? 'otherFeatures' : 'features';
+
+  return {
+    oneSided:
+      leftOnly.length > 0 || rightOnly.length > 0
+        ? {
+            label: shared.length > 0 ? 'onlyOneSide' : unpairedLabel,
+            emptyLabel: shared.length > 0 ? 'noOwnFeatures' : emptySide.length > 0 ? 'noOtherFeatures' : 'noFeatures',
+            left: leftOnly,
+            right: rightOnly,
+          }
+        : null,
+    different,
+    same:
+      same.length > 0
+        ? {
+            label: different.length > 0 ? 'otherSharedFeatures' : 'sameFeatures',
+            features: same.map(pair => ({ ...pair.left, name: pair.name })),
+          }
+        : null,
+  };
+}

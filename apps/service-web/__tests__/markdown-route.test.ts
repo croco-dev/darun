@@ -96,11 +96,13 @@ const product = (slug: string) => ({
   updatedAt: '2026-10-01T00:00:00.000Z',
   publishedAt: '2026-09-01T00:00:00.000Z',
   tags: () => readField(slug, 'tags', [{ id: 'tag', name: '태그' }]),
-  features: () => readField(slug, 'features', [{ name: '기능', emoji: '📋', summary: '기능 요약' }]),
+  features: () =>
+    readField(slug, 'features', [{ id: `${slug}-feature`, name: '기능', emoji: '📋', summary: '기능 요약' }]),
   ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: companyName } : null),
   links: () =>
     readField(slug, 'links', [
       {
+        id: `${slug}-official`,
         title: '공식 사이트',
         link:
           slug === 'external-links'
@@ -108,7 +110,7 @@ const product = (slug: string) => ({
             : 'https://alpha.example/start',
         role: 'official',
       },
-      { title: '', link: 'https://alpha.example/help', role: 'documentation' },
+      { id: `${slug}-help`, title: '', link: 'https://alpha.example/help', role: 'documentation' },
     ]),
   alternativeDetails: () => {
     fieldReads.push(`${slug}.alternativeDetails`);
@@ -757,7 +759,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       );
     });
 
-    it.each([false, true])('비교는 두 상품 본문을 관계 조회 없이 제공한다 (관계 실패=%s)', async fail => {
+    it.each([false, true])('비교는 두 상품 본문과 등록된 기능을 제공한다 (기능 조회 실패=%s)', async fail => {
       failRelations = fail;
       const response = await GET(...request([locale, 'compare', 'alpha', 'beta']));
       expect(response.status).toBe(200);
@@ -766,7 +768,19 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       expect(body).toContain('beta 공개 요약');
       expect(body).toContain('alpha 공개 본문');
       expect(body).toContain('beta 공개 본문');
-      expect(fieldReads).toEqual([]);
+      const sharedHeading = locale === 'ko' ? '### 둘 다 있는 기능' : '### Features both services have';
+      const notice =
+        locale === 'ko'
+          ? '어울리는 경우, 아쉬운 점, 등록된 기능을 불러오지 못했습니다.'
+          : 'Could not load who each service suits, drawbacks, and listed features.';
+      if (fail) {
+        expect(body).toContain(notice);
+        expect(body).not.toContain(sharedHeading);
+      } else {
+        expect(body).toContain(`${sharedHeading}\n\n- **기능** — 기능 요약`);
+        expect(body).not.toContain(notice);
+      }
+      expect(fieldReads.some(read => read.endsWith('.ownedCompany'))).toBe(false);
       const head = await HEAD(...request([locale, 'compare', 'alpha', 'beta']));
       expect(head.status).toBe(200);
       expect([...head.headers]).toEqual([...response.headers]);
