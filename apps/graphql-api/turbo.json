@@ -5,7 +5,9 @@
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.github/workflows/Deploy.yaml"
+        "$TURBO_ROOT$/.github/workflows/Deploy.yaml",
+        "$TURBO_ROOT$/.github/workflows/PullRequest.yaml",
+        "$TURBO_ROOT$/.github/workflows/TierWeb.yaml"
       ]
     },
     "dev": {
