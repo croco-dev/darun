@@ -175,8 +175,8 @@ describe('published magazine reading', () => {
         .getAllByRole('link')
         .map(link => [link.textContent, link.getAttribute('href'), link.querySelector('img')?.getAttribute('src')])
     ).toEqual([
-      ['Current BetaBeta summary', '/en/products/new%20beta', 'https://logos.example.invalid/beta.svg'],
-      ['Current AlphaAlpha summary', '/en/products/new-alpha', 'https://logos.example.invalid/alpha.svg'],
+      ['Current BetaBeta summary', '/en/products/new%20beta?from=magazine', 'https://logos.example.invalid/beta.svg'],
+      ['Current AlphaAlpha summary', '/en/products/new-alpha?from=magazine', 'https://logos.example.invalid/alpha.svg'],
     ]);
   });
 
@@ -194,7 +194,7 @@ describe('published magazine reading', () => {
       products.pop();
       await view.mount();
       const link = await screen.findByRole('link', { name: /Current Alpha/ });
-      expect(link.getAttribute('href')).toBe('/en/products/current-alpha');
+      expect(link.getAttribute('href')).toBe('/en/products/current-alpha?from=magazine');
       expect(screen.queryByRole('link', { name: /Withdrawn/ })).toBeNull();
     } finally {
       view.client.stop();
@@ -330,7 +330,7 @@ it('resolves identical mentions by ID and leaves withdrawn mentions readable', a
     within(article)
       .getAllByRole('link')
       .map(link => link.getAttribute('href'))
-  ).toEqual(['/ko/products/new%20path', '/ko/products/first']);
+  ).toEqual(['/ko/products/new%20path?from=magazine', '/ko/products/first?from=magazine']);
   expect(article.textContent).toContain('같은 이름과 같은 이름, 이전 서비스');
 });
 
@@ -365,7 +365,7 @@ describe('service mention preview', () => {
     const dialog = screen.getByRole('dialog', { name: '첫 서비스' });
     expect(within(dialog).getByText('첫 요약')).toBeTruthy();
     const details = within(dialog).getByRole('link', { name: '서비스 상세 보기' });
-    expect(details.getAttribute('href')).toBe('/ko/products/first');
+    expect(details.getAttribute('href')).toBe('/ko/products/first?from=magazine');
     expect(details.className).toContain('bg-dark-900');
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '닫기' }));
 

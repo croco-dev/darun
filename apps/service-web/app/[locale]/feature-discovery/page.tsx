@@ -229,7 +229,7 @@ function FreeExportResults({ t, page, after }: { t: Translate; page: FreeExportP
             <li key={product.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
               <Link
                 className={listLinkClassName('font-semibold text-foreground')}
-                href={`/products/${encodeURIComponent(product.slug)}`}
+                href={`/products/${encodeURIComponent(product.slug)}?from=feature-discovery`}
               >
                 {product.name}
               </Link>

@@ -86,7 +86,7 @@ export function FeatureDiscoveryProducts({
           >
             <h3 className="font-bold text-foreground">
               <Link
-                href={`/products/${encodeURIComponent(product.slug)}`}
+                href={`/products/${encodeURIComponent(product.slug)}?from=feature-discovery`}
                 className={`${focusRingClassName} rounded-sm underline underline-offset-4`}
               >
                 {product.name}

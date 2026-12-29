@@ -46,6 +46,15 @@ const englishLinkTitles = new Map([
   ['가격 안내', 'Pricing'],
 ]);
 
+// Registration names the official link "공식 사이트" or "<service> 공식 사이트". The name in front can be the Korean one, so
+// English shows the role instead.
+const registeredOfficialTitle = /^(?:.+ )?공식 사이트$/;
+
+function getEnglishLinkTitle(title: string, role: ProductLinkRole | null | undefined) {
+  if (role === 'official' && registeredOfficialTitle.test(title)) return productLinkRoleLabels.official.en;
+  return englishLinkTitles.get(title) ?? title;
+}
+
 export function getProductLinkLabel(
   link: {
     title: string;
@@ -55,7 +64,7 @@ export function getProductLinkLabel(
   },
   locale = 'ko'
 ) {
-  if (link.title.trim()) return locale === 'en' ? (englishLinkTitles.get(link.title) ?? link.title) : link.title;
+  if (link.title.trim()) return locale === 'en' ? getEnglishLinkTitle(link.title, link.role) : link.title;
   if (link.role) return productLinkRoleLabels[link.role][locale === 'en' ? 'en' : 'ko'];
   return link.displayLink || link.link;
 }

@@ -335,6 +335,25 @@ describe('상품 링크 재편집', () => {
     expect(fixture.writes).toHaveLength(1);
   });
 
+  it.each(['공식 사이트', '토스 공식 사이트'])(
+    '등록할 때 만든 「%s」는 역할이 공식 사이트일 때만 영어 이름으로 미리 보인다',
+    async title => {
+      const fixture = setup({ firstTitle: title });
+      await fixture.resolveRead();
+      edit(title);
+      const modal = within(dialog()!);
+      const label = (language: string) =>
+        within(within(modal.getByRole('region', { name: '공개 링크 미리보기' })).getByRole('list', { name: language }))
+          .getAllByRole('listitem')
+          .map(item => item.firstChild?.textContent);
+      fireEvent.change(modal.getByLabelText('링크 역할'), { target: { value: 'official' } });
+      expect(label('영어')).toContain('Official website');
+      expect(label('한국어')).toContain(title);
+      fireEvent.change(modal.getByLabelText('링크 역할'), { target: { value: '' } });
+      expect(label('영어')).toContain(title);
+    }
+  );
+
   it('한국어와 영어의 공개 문구 및 변경된 대표 순서를 저장 전에 미리 본다', async () => {
     const fixture = setup({ firstTitle: '공식 홈페이지' });
     await fixture.resolveRead();

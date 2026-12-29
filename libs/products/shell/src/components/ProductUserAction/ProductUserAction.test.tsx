@@ -226,6 +226,23 @@ describe('ProductUserAction Toast Integration', () => {
       expect(mockAddToast).toHaveBeenCalledExactlyOnceWith('copySuccess', 'success');
     }
   );
+
+  it('복사한 링크에는 지금 방문의 유입 출처가 남지 않는다', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    window.history.replaceState(null, '', '/ko/products/test-product?from=ranking&view=all#features');
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    act(() => root?.render(<ProductUserAction.ViewComponent {...viewProps} />));
+    const copy = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+      item => item.textContent === 'copyLink'
+    )!;
+
+    await act(async () => copy.click());
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      `${window.location.origin}/ko/products/test-product?view=all#features`
+    );
+    expect(window.location.search).toBe('?from=ranking&view=all');
+  });
 });
 
 describe('product hero actions', () => {

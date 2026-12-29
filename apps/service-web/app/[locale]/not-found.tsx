@@ -9,6 +9,10 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = normalizeLocale(await getLocale());
   return {
     title: locale === 'en' ? 'Page Not Found - Darun' : '페이지를 찾을 수 없습니다 - 다른',
+    // Fields left out would keep the home description and preview from the layout.
+    description: null,
+    openGraph: null,
+    twitter: null,
   };
 }
 

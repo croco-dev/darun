@@ -241,7 +241,7 @@ for (const [suffix, groupName] of [
 
 for (const [locale, width, groupName, official, more, labels] of [
   ['ko', 1280, '서비스 링크', 'Linear 공식 사이트', '더보기', ['링크 복사', '문서', '공식 홈페이지']],
-  ['en', 390, 'Service links', 'Linear 공식 사이트', 'More', ['Copy link', 'Documentation', 'Official Website']],
+  ['en', 390, 'Service links', 'Official website', 'More', ['Copy link', 'Documentation', 'Official Website']],
 ] as const) {
   test(`${locale} product links promote only the official site and fold the rest into the menu`, async ({
     page,
@@ -504,7 +504,7 @@ test('a slow company lookup does not block the product and still supplies the st
   const structuredData = page.locator('#product-structured-data');
   const data = JSON.parse((await structuredData.textContent()) ?? '{}');
   const author = { '@type': 'Organization', name: 'Delayed Company' };
-  expect(data.author).toEqual(author);
+  expect(data).not.toHaveProperty('author');
   expect(data.mainEntity.author).toEqual(author);
 });
 
@@ -534,13 +534,13 @@ for (const [locale, width, heading, peerName] of [
     const peer = company.getByRole('link', { name: new RegExp(peerName) });
     await expect(company.getByText('Fixture Studio')).toBeVisible();
     await expect(title).toBeVisible();
-    await expect(peer).toHaveAttribute('href', `/${locale}/products/company-peer`);
+    await expect(peer).toHaveAttribute('href', `/${locale}/products/company-peer?from=company`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await peer.focus();
     await expect(peer).toBeFocused();
     await company.screenshot({ path: info.outputPath('company-peer-link.png'), scale: 'css', caret: 'initial' });
     await peer.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/${locale}/products/company-peer$`));
+    await expect(page).toHaveURL(`/${locale}/products/company-peer?from=company`);
     await expect(page.getByRole('heading', { name: 'Company Peer', level: 1 })).toBeVisible();
     await expect(company.getByText('Fixture Studio')).toBeVisible();
     await expect(company.getByRole('status')).toHaveCount(0);
@@ -742,12 +742,13 @@ test.describe('published articles on product detail', () => {
       }
       await expect(page).toHaveURL(`/${locale}/magazines/service-magazine-fixture`);
       await expect(page.getByRole('heading', { name: firstArticle.title, level: 1 })).toBeVisible();
+      const servicePath = `${productPath}?from=magazine`;
       const mention = page.getByRole('article').getByRole('link', { name: '협업 도구' });
-      await expect(mention).toHaveAttribute('href', productPath);
+      await expect(mention).toHaveAttribute('href', servicePath);
       await mention.press('Enter');
       const details = page.getByRole('dialog', { name: 'Figma E2E' });
       await expect(details).toContainText('Native touch scrolling fixture');
-      await expect(details.getByRole('link')).toHaveAttribute('href', productPath);
+      await expect(details.getByRole('link')).toHaveAttribute('href', servicePath);
       await page.keyboard.press('Escape');
       await expect(details).toBeHidden();
       await expect(mention).toBeFocused();
@@ -763,7 +764,7 @@ test.describe('published articles on product detail', () => {
       await details.getByRole('button').click();
       await expect(mention).toBeFocused();
       const featuredProduct = page.getByRole('link', { name: /Figma E2E/ });
-      await expect(featuredProduct).toHaveAttribute('href', productPath);
+      await expect(featuredProduct).toHaveAttribute('href', servicePath);
       empty = true;
       const refreshed = page.waitForResponse(response => {
         const request = response.request();
@@ -798,8 +799,8 @@ for (const [locale, width, heading, integration] of [
     const section = page.getByRole('region', { name: heading });
     const first = section.getByRole('link', { name: 'Notes' });
     const second = section.getByRole('link', { name: 'Tasks' });
-    await expect(first).toHaveAttribute('href', `/${locale}/products/notes`);
-    await expect(second).toHaveAttribute('href', `/${locale}/products/tasks`);
+    await expect(first).toHaveAttribute('href', `/${locale}/products/notes?from=companion`);
+    await expect(second).toHaveAttribute('href', `/${locale}/products/tasks?from=companion`);
     await expect(section).toContainText('녹취 후 회의록 정리');
     await expect(section.getByText(integration, { exact: true })).toHaveCount(1);
     await expect(section).toContainText('회의록에서 작업을 보냅니다.');
@@ -807,7 +808,7 @@ for (const [locale, width, heading, integration] of [
     await section.screenshot({ path: info.outputPath('companion-products.png'), scale: 'css', caret: 'initial' });
     await first.focus();
     await first.press('Enter');
-    await expect(page).toHaveURL(`/${locale}/products/notes`);
+    await expect(page).toHaveURL(`/${locale}/products/notes?from=companion`);
     expect(errors).toEqual([]);
   });
 }

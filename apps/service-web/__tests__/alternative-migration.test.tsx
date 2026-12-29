@@ -19,6 +19,7 @@ it('opens migration routes even when automatic recommendations fail', async () =
   const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
   const rootValue = {
     productBySlug: {
+      id: 'docs',
       name: 'Docs',
       summary: 'Notes',
       logoUrl: '',

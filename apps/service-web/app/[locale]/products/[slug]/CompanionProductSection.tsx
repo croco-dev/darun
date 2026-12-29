@@ -42,7 +42,7 @@ export function CompanionProductSection({ slug, locale }: Readonly<{ slug: strin
               className="min-w-0 rounded-card-lg border border-border bg-background p-4 break-words shadow-card"
             >
               <Link
-                href={publicPath(locale, `/products/${encodeURIComponent(item.slug)}`)}
+                href={`${publicPath(locale, `/products/${encodeURIComponent(item.slug)}`)}?from=companion`}
                 prefetch={false}
                 className={cn(focusRingClassName, 'rounded-md font-semibold text-foreground hover:underline')}
               >

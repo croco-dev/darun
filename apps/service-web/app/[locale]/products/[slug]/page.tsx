@@ -1,6 +1,5 @@
 import { gql } from '@apollo/client';
 import { ProductDetailPage } from '@darun/pages-shell';
-import { getLocalizedTag } from '@darun/products-shell';
 import { ProductDiscontinuationNoticeOnDetailDocument } from '@darun/provider-graphql';
 import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
@@ -8,6 +7,7 @@ import { getTranslations } from 'next-intl/server';
 import { cache, Suspense } from 'react';
 import { JsonLd } from '../../../../lib/seo/json-ld';
 import { buildShareMetadata, defaultShareImages, getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
+import { buildProductStructuredData } from '../../../../lib/seo/product-structured-data';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RecordView } from '../../../ResumeDiscovery';
@@ -30,11 +30,18 @@ const productQuery = gql`
   }
 `;
 
-const productAuthorQuery = gql`
-  query ProductAuthorOnProductDetailPage($slug: String!, $locale: String!) {
+const productStructuredDetailsQuery = gql`
+  query ProductStructuredDetailsOnProductDetailPage($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
+      id
       ownedCompany {
+        id
         name
+      }
+      links {
+        id
+        link
+        role
       }
     }
   }
@@ -42,6 +49,13 @@ const productAuthorQuery = gql`
 
 type Props = {
   params: Promise<{ locale: string; slug: string }>;
+};
+
+type ProductStructuredDetailsData = {
+  productBySlug?: {
+    ownedCompany?: { name: string } | null;
+    links?: { link: string; role?: string | null }[];
+  } | null;
 };
 
 type ProductBySlugData = {
@@ -153,39 +167,18 @@ async function ProductStructuredData({
   locale: ReturnType<typeof normalizeLocale>;
   canonicalUrl: string;
 }) {
-  const { data, error } = await getClient().query<{ productBySlug?: { ownedCompany?: { name: string } } }>({
-    query: productAuthorQuery,
+  // With `errorPolicy: 'all'` a failed company or link read leaves the other one in the data.
+  const { data } = await getClient().query<ProductStructuredDetailsData>({
+    query: productStructuredDetailsQuery,
     variables: { slug, locale },
     errorPolicy: 'all',
   });
-  const company = error ? undefined : data?.productBySlug?.ownedCompany;
-  const author = company ? { '@type': 'Organization', name: company.name } : undefined;
-  const titleSuffix = locale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
-  const pageTitle = `${product.name} - ${titleSuffix}`;
-
-  const softwareAppJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: product.name,
-    description: product.summary || product.description || '',
-    url: canonicalUrl,
-    applicationCategory: getLocalizedTag(product.tags?.[0]?.name ?? 'Software', locale),
-    ...(product.logoUrl && { image: product.logoUrl }),
-    ...(author && { author }),
-  };
-
-  const webPageJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'ItemPage',
-    name: pageTitle,
-    description: product.summary || product.description || '',
-    url: canonicalUrl,
-    mainEntity: softwareAppJsonLd,
-    ...(product.logoUrl && { image: product.logoUrl }),
-    ...(author && { author }),
-  };
-
-  return <JsonLd id="product-structured-data" data={webPageJsonLd} />;
+  return (
+    <JsonLd
+      id="product-structured-data"
+      data={buildProductStructuredData({ product, details: data?.productBySlug, locale, canonicalUrl })}
+    />
+  );
 }
 
 async function ProductDetailPageWithJsonLd({ params }: Props) {

@@ -8,6 +8,7 @@ import {
   getSiteName,
   SITE_COPY,
 } from '../lib/seo/metadata';
+import { buildProductStructuredData } from '../lib/seo/product-structured-data';
 import middleware from '../middleware';
 
 describe('SEO Metadata Helpers', () => {
@@ -93,5 +94,51 @@ describe('SEO Metadata Helpers', () => {
     it('defines NO_INDEX_ROBOTS as { index: false, follow: true }', () => {
       expect(NO_INDEX_ROBOTS).toEqual({ index: false, follow: true });
     });
+  });
+});
+
+describe('상품 구조화 데이터', () => {
+  const product = { name: 'Notion', summary: '협업 도구', tags: [{ name: '생산성' }] };
+  const build = (details: Parameters<typeof buildProductStructuredData>[0]['details']) =>
+    buildProductStructuredData({
+      product,
+      details,
+      locale: 'ko',
+      canonicalUrl: 'https://www.darun.io/ko/products/notion',
+    });
+  const company = { name: 'Notion Labs, Inc.' };
+  const officialLink = { link: 'https://www.notion.so/', role: 'official' };
+
+  it('공식으로 지정된 링크를 서비스의 공식 주소로 넣는다', () => {
+    const data = build({
+      ownedCompany: company,
+      links: [{ link: 'https://www.notion.so/help', role: 'documentation' }, officialLink],
+    });
+    expect(data.mainEntity).toMatchObject({
+      url: 'https://www.darun.io/ko/products/notion',
+      sameAs: 'https://www.notion.so/',
+    });
+    expect(data).not.toHaveProperty('sameAs');
+  });
+
+  it('공식으로 지정된 링크가 없으면 공식 주소를 추측하지 않는다', () => {
+    const data = build({ ownedCompany: company, links: [{ link: 'https://www.notion.so/', role: null }] });
+    expect(data.mainEntity).not.toHaveProperty('sameAs');
+  });
+
+  it('운영사를 소개 페이지의 작성자가 아니라 서비스의 작성자로만 넣는다', () => {
+    const data = build({ ownedCompany: company, links: [] });
+    expect(data).not.toHaveProperty('author');
+    expect(data.mainEntity.author).toEqual({ '@type': 'Organization', name: 'Notion Labs, Inc.' });
+  });
+
+  it.each([
+    ['운영사만', { ownedCompany: null, links: [officialLink] }, { sameAs: 'https://www.notion.so/' }],
+    ['링크와 운영사를', null, {}],
+  ])('%s 읽지 못해도 이름과 설명은 남긴다', (_state, details, extra) => {
+    const { mainEntity, ...page } = build(details);
+    expect(page.description).toBe('협업 도구');
+    expect(mainEntity).toMatchObject({ name: 'Notion', description: '협업 도구', ...extra });
+    expect(mainEntity).not.toHaveProperty('author');
   });
 });

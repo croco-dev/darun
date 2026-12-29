@@ -123,7 +123,7 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
                         {t('example')}
                       </a>
                       <Link
-                        href={`/products/${encodeURIComponent(example.productSlug)}`}
+                        href={`/products/${encodeURIComponent(example.productSlug)}?from=work-examples`}
                         prefetch={false}
                         className={textLinkClassName}
                       >

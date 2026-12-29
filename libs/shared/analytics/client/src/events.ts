@@ -37,23 +37,33 @@ export type RankedProductClickedPayload = {
   source: 'ranking' | 'trending' | 'search-empty-trending';
 };
 
-export type ProductDiscoverySource = 'trending' | 'search' | 'related' | 'category' | 'tag' | 'empty-stripe' | 'recent';
+const PRODUCT_DISCOVERY_SOURCES = [
+  'trending',
+  'search',
+  'related',
+  'category',
+  'tag',
+  'empty-stripe',
+  'recent',
+  'ranking',
+  'compare',
+  'feature-discovery',
+  'companion',
+  'company',
+  'magazine',
+  'releases',
+  'work-examples',
+  'goal',
+  'resume',
+  'discontinuation-notice',
+] as const;
+
+export type ProductDiscoverySource = (typeof PRODUCT_DISCOVERY_SOURCES)[number];
 
 export type ProductAttributionSource = ProductDiscoverySource | 'direct';
 
 export function normalizeProductAttributionSource(rawFrom: string | null | undefined): ProductAttributionSource {
-  if (
-    rawFrom === 'trending' ||
-    rawFrom === 'search' ||
-    rawFrom === 'related' ||
-    rawFrom === 'category' ||
-    rawFrom === 'tag' ||
-    rawFrom === 'empty-stripe' ||
-    rawFrom === 'recent'
-  ) {
-    return rawFrom;
-  }
-  return 'direct';
+  return PRODUCT_DISCOVERY_SOURCES.find(source => source === rawFrom) ?? 'direct';
 }
 
 export type CompareCtaClickedPayload = {

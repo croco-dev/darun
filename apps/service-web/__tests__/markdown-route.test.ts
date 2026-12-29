@@ -69,6 +69,8 @@ const magazineSlugs = [
 ] as const;
 
 const llmsText = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
+const unregisteredFreeText = 'Free text';
+const unregisteredLongSlug = 'a'.repeat(65);
 const publicCategories = Array.from({ length: 17 }, (_, index) => ({
   id: `category-${index}`,
   slug: `category-${index}`,
@@ -94,11 +96,13 @@ const product = (slug: string) => ({
   updatedAt: '2026-10-01T00:00:00.000Z',
   publishedAt: '2026-09-01T00:00:00.000Z',
   tags: () => readField(slug, 'tags', [{ id: 'tag', name: '태그' }]),
-  features: () => readField(slug, 'features', [{ name: '기능', emoji: '📋', summary: '기능 요약' }]),
+  features: () =>
+    readField(slug, 'features', [{ id: `${slug}-feature`, name: '기능', emoji: '📋', summary: '기능 요약' }]),
   ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: companyName } : null),
   links: () =>
     readField(slug, 'links', [
       {
+        id: `${slug}-official`,
         title: '공식 사이트',
         link:
           slug === 'external-links'
@@ -106,7 +110,7 @@ const product = (slug: string) => ({
             : 'https://alpha.example/start',
         role: 'official',
       },
-      { title: '', link: 'https://alpha.example/help', role: 'documentation' },
+      { id: `${slug}-help`, title: '', link: 'https://alpha.example/help', role: 'documentation' },
     ]),
   alternativeDetails: () => {
     fieldReads.push(`${slug}.alternativeDetails`);
@@ -230,10 +234,15 @@ describe('상품 문서 미들웨어', () => {
 
 describe('공개 Markdown route의 실행 스키마 계약', () => {
   let magazineListState: 'ready' | 'empty' | 'error' | 'many' | 'middle-error';
+  type CategoryPage = { slugs: string[]; next: string | null };
+  let categoryPages: Record<string, CategoryPage>;
+  let categoryReads: string[];
   let rankingState: 'ready' | 'empty' | 'error';
   beforeEach(() => {
     magazineListState = 'ready';
     rankingState = 'ready';
+    categoryPages = { first: { slugs: ['alpha'], next: null } };
+    categoryReads = [];
     failRelations = false;
     companyName = 'Alpha Labs';
     fieldReads.length = 0;
@@ -250,9 +259,14 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
             categories: ({ first }: { first: number }) =>
               [{ ...publicCategories[0], id: 'unused', slug: 'unused' }, ...publicCategories].slice(0, first),
             categoryBySlug: ({ slug }: { slug: string }) => publicCategories.find(category => category.slug === slug),
-            productsByCategory: {
-              edges: [{ node: product('alpha') }],
-              pageInfo: { hasNextPage: false, endCursor: null },
+            productsByCategory: ({ after }: { after?: string }) => {
+              const cursor = after ?? 'first';
+              categoryReads.push(cursor);
+              const { slugs, next } = categoryPages[cursor];
+              return {
+                edges: slugs.map(slug => ({ node: product(slug) })),
+                pageInfo: { hasNextPage: next !== null, endCursor: next },
+              };
             },
             rankedProducts: () => [{ ...product('alpha'), voteCount: 3 }],
             recentlyVotedProducts: () => {
@@ -266,7 +280,9 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
             },
             productBySlug: ({ slug }: { slug: string }) => {
               if (slug === 'outage') throw new Error('fixture query failure');
-              return ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
+              return slug === unregisteredFreeText ||
+                slug === unregisteredLongSlug ||
+                ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
                 ? null
                 : product(slug === 'former-alpha' ? 'alpha' : slug);
             },
@@ -694,7 +710,8 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(body).toContain('태그');
     expect(body).toContain('기능 요약');
     expect(body).toContain('alpha 공개 본문');
-    expect(body).toContain('[공식 사이트](https://alpha.example/start)');
+    const officialLabel = locale === 'en' ? 'Official website' : '공식 사이트';
+    expect(body).toContain(`[${officialLabel}](https://alpha.example/start)`);
     expect(body).not.toContain('Website:');
     expect(response.headers.get('Link')).toBe(`<https://www.darun.io/${locale}/products/alpha>; rel="canonical"`);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex, follow');
@@ -742,7 +759,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       );
     });
 
-    it.each([false, true])('비교는 두 상품 본문을 관계 조회 없이 제공한다 (관계 실패=%s)', async fail => {
+    it.each([false, true])('비교는 두 상품 본문과 등록된 기능을 제공한다 (기능 조회 실패=%s)', async fail => {
       failRelations = fail;
       const response = await GET(...request([locale, 'compare', 'alpha', 'beta']));
       expect(response.status).toBe(200);
@@ -751,7 +768,19 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       expect(body).toContain('beta 공개 요약');
       expect(body).toContain('alpha 공개 본문');
       expect(body).toContain('beta 공개 본문');
-      expect(fieldReads).toEqual([]);
+      const sharedHeading = locale === 'ko' ? '### 둘 다 있는 기능' : '### Features both services have';
+      const notice =
+        locale === 'ko'
+          ? '어울리는 경우, 아쉬운 점, 등록된 기능을 불러오지 못했습니다.'
+          : 'Could not load who each service suits, drawbacks, and listed features.';
+      if (fail) {
+        expect(body).toContain(notice);
+        expect(body).not.toContain(sharedHeading);
+      } else {
+        expect(body).toContain(`${sharedHeading}\n\n- **기능** — 기능 요약`);
+        expect(body).not.toContain(notice);
+      }
+      expect(fieldReads.some(read => read.endsWith('.ownedCompany'))).toBe(false);
       const head = await HEAD(...request([locale, 'compare', 'alpha', 'beta']));
       expect(head.status).toBe(200);
       expect([...head.headers]).toEqual([...response.headers]);
@@ -812,6 +841,64 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(rendered).toContain(`<a href="${SUBMIT_FORM_URL}">${escapeHtml(About.contact.link)}</a>`);
     expect(rendered).not.toMatch(/[{}]|&lt;/);
   });
+
+  it('카테고리 문서는 여러 페이지의 상품을 마지막까지 싣는다', async () => {
+    categoryPages = {
+      first: { slugs: ['one'], next: 'A' },
+      A: { slugs: ['two'], next: 'B' },
+      B: { slugs: ['three'], next: null },
+    };
+    const response = await GET(...request(['ko', 'categories', 'category-1']));
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    for (const slug of ['one', 'two', 'three']) expect(body).toContain(`/ko/products/${slug})`);
+    expect(categoryReads).toEqual(['first', 'A', 'B']);
+  });
+
+  it('카테고리의 마지막 페이지가 비어 있어도 앞에서 읽은 상품을 싣는다', async () => {
+    categoryPages = { first: { slugs: ['one'], next: 'A' }, A: { slugs: [], next: null } };
+    const response = await GET(...request(['ko', 'categories', 'category-1']));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('/ko/products/one)');
+  });
+
+  it.each([
+    [
+      '커서가 A→B→A로 되돌아오면',
+      {
+        first: { slugs: ['one'], next: 'A' },
+        A: { slugs: ['two'], next: 'B' },
+        B: { slugs: ['three'], next: 'A' },
+      },
+      ['first', 'A', 'B'],
+    ],
+    [
+      '빈 페이지 뒤에 다음 페이지가 있다고 하면',
+      {
+        first: { slugs: ['one'], next: 'A' },
+        A: { slugs: [], next: 'B' },
+        B: { slugs: ['three'], next: null },
+      },
+      ['first', 'A'],
+    ],
+  ] satisfies [string, Record<string, CategoryPage>, string[]][])(
+    '카테고리 상품의 %s 더 조회하지 않고 오류를 알린다',
+    async (_state, pages, reads) => {
+      categoryPages = pages;
+      const client = getClient();
+      const readQuery = client.query.bind(client);
+      const cursors: unknown[] = [];
+      // A repeated page can come from the client cache, so an endless read never reaches the resolver.
+      vi.spyOn(client, 'query').mockImplementation(options => {
+        if (options.variables && 'after' in options.variables) cursors.push(options.variables.after ?? 'first');
+        return cursors.length > 10 ? Promise.reject(new Error('too many category pages')) : readQuery(options);
+      });
+      const response = await GET(...request(['ko', 'categories', 'category-1']));
+      expect(response.status).toBe(500);
+      expect(await response.text()).not.toContain('/ko/products/one)');
+      expect(cursors).toEqual(reads);
+    }
+  );
 
   it.each(['ko', 'en'])('%s 홈 문서는 카테고리 화면에 나오는 카테고리를 모두 싣는다', async locale => {
     const response = await GET(...request([locale], true));
@@ -897,6 +984,57 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       );
     }
   );
+
+  it.each([
+    {
+      path: ['ko', 'compare', 'alpha', 'missing'],
+      title: '비교할 서비스를 찾지 못했습니다',
+      description: '‘missing’ 서비스는 아직 등록되지 않았습니다. 등록된 대안 중에서 비교할 서비스를 골라 보세요.',
+      alternatives: 'Alpha 도구 대안 보기',
+    },
+    {
+      path: ['ko', 'compare', 'missing', 'alpha'],
+      title: '비교할 서비스를 찾지 못했습니다',
+      description: '‘missing’ 서비스는 아직 등록되지 않았습니다. 등록된 대안 중에서 비교할 서비스를 골라 보세요.',
+      alternatives: 'Alpha 도구 대안 보기',
+    },
+    {
+      path: ['en', 'compare', 'missing', 'alpha'],
+      title: 'We couldn’t find a service to compare',
+      description: '‘missing’ isn’t listed yet. Pick a listed alternative to compare instead.',
+      alternatives: 'See Alpha 도구 alternatives',
+    },
+  ])(
+    '$path에서 한쪽만 없으면 404로 답하며 등록된 서비스의 상세와 대안을 안내한다',
+    async ({ path, title, description, alternatives }) => {
+      const productUrl = `https://www.darun.io/${path[0]}/products/alpha`;
+      const get = await GET(...request(path));
+      expect(get.status).toBe(404);
+      expect(get.headers.get('X-Robots-Tag')).toBe('noindex, follow');
+      expect(await get.text()).toBe(
+        [
+          `# ${title}`,
+          '',
+          description,
+          '',
+          `- [Alpha 도구](${productUrl})`,
+          `- [${alternatives}](${productUrl}/alternatives)`,
+        ].join('\n')
+      );
+    }
+  );
+
+  it.each([
+    ['둘 다 없으면', ['ko', 'compare', 'missing', 'missing']],
+    ['없는 쪽이 서비스 주소 모양이 아니면', ['ko', 'compare', 'alpha', unregisteredFreeText]],
+    ['없는 쪽 주소가 너무 길면', ['ko', 'compare', unregisteredLongSlug, 'alpha']],
+  ])('비교 주소에서 %s 일반 404 문서로 답한다', async (_state, path) => {
+    const get = await GET(...request(path));
+    expect(get.status).toBe(404);
+    const body = await get.text();
+    expect(body).toContain('# 페이지를 찾을 수 없습니다');
+    expect(body).not.toContain('Alpha 도구');
+  });
 
   it.each([
     { path: ['ko', 'products', 'alpha'], status: 200 },

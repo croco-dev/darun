@@ -42,7 +42,7 @@ export function OtherCompanyProducts({ slug, companyId }: { slug: string; compan
               <li key={product.id} className="min-w-0">
                 <ProductCard
                   product={product}
-                  href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
+                  href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=company`}
                   source="company"
                 />
               </li>
