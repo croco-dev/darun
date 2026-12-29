@@ -602,7 +602,7 @@ export function LlmJobListSection() {
       ) : (
         <AdminPanel className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse table-fixed">
+            <table className="w-full min-w-[1240px] border-collapse table-fixed">
               <thead>
                 <tr className="border-b border-border">
                   <th
