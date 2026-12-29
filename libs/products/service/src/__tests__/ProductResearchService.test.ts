@@ -5096,6 +5096,90 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       expect(draft([{ original: beta }, { original: release, external: true }]).features).toEqual([]);
     });
 
+    it.each([
+      ['안 읽은 메시지 모아 보기', 'Linear에서 아직 읽지 않은 메시지만 모아 볼 수 있습니다.'],
+      ['미완료 작업 보기', 'Linear는 아직 끝내지 않은 작업을 한곳에 보여 줍니다.'],
+      ['담당자 추천', 'Linear는 아직 담당자가 없는 이슈에 담당자를 추천합니다.'],
+      ['카드값 예측', 'Linear는 다음 달 카드값을 미리 계산해 제공합니다.'],
+      ['일정 공유', 'Linear는 다음 주 일정을 정리해 팀에 공개합니다.'],
+      ['송금 확인증', 'Linear는 송금하면 곧바로 확인증을 제공합니다.'],
+      ['세금 신고', 'Linear는 5월 31일까지 종합소득세 신고를 지원합니다.'],
+      ['거래 내역', 'Linear는 1월 1일부터 3월 31일까지의 거래 내역을 제공합니다.'],
+      ['모의고사', 'Linear는 시험을 준비 중인 학생에게 모의고사를 제공합니다.'],
+      ['예약 발송', 'Linear messages can be set to send at a specific time.'],
+      ['예약 게시물', 'Linear shows posts scheduled for the week on one calendar.'],
+      ['미처리 이슈', 'Linear lists issues that are not yet assigned to a teammate.'],
+      ['자동 페이지 추가', 'When a task is done, Linear will add a new page to your database.'],
+      ['자동 알림', 'If someone mentions you, Linear will automatically open the thread.'],
+      ['파일 동기화', 'The latest version of all your files and folders will be available across every device.'],
+      ['비공개 보드', 'Linear는 초대받은 사람만 볼 수 있는 비공개 보드를 제공합니다.'],
+      ['페이지 공유', '초대받은 사용자만 페이지에 액세스할 수 있습니다.'],
+      ['문서 공유', 'Linear에서는 선택된 사용자에게만 문서를 공개할 수 있습니다.'],
+    ])('제공 중인 기능의 설명을 출시 예고나 제한 제공으로 읽지 않는다 (%s)', (featureName, original) => {
+      for (const summary of ['기능을 설명합니다.', original]) {
+        const result = draft([{ original, summary }], false, featureName);
+        expect(result.heldFeatures ?? []).toEqual([]);
+        expect(result.features).toHaveLength(1);
+      }
+    });
+
+    it.each([
+      ['PLANNED', 'Linear의 CSV export는 곧 출시됩니다.'],
+      ['PLANNED', 'Linear의 CSV export는 2026년 3월 1일에 출시됩니다.'],
+      ['PLANNED', 'Linear의 CSV export는 곧바로 쓸 수 있도록 다음 달 출시됩니다.'],
+      ['PLANNED', 'Linear의 CSV export는 아직 출시되지 않은 기능입니다.'],
+      ['PLANNED', 'Linear는 아직 CSV export를 지원하지 않습니다.'],
+      ['PLANNED', 'Linear에서는 아직 CSV export를 쓸 수 없습니다.'],
+      ['PLANNED', 'Linear에서 아직 읽지 않은 메시지를 내려받는 CSV export는 다음 달 출시됩니다.'],
+      ['PLANNED', 'Linear에서 준비 중인 기능은 CSV export입니다.'],
+      ['PLANNED', 'Linear는 학생을 위한 CSV export를 준비 중입니다.'],
+      ['PLANNED', 'Linear는 다음 달 CSV export를 제공합니다.'],
+      ['PLANNED', 'Linear는 다음 달 카드값을 보여 주는 CSV export를 출시합니다.'],
+      ['PLANNED', 'Linear는 5월 31일부터 CSV export를 지원합니다.'],
+      ['PLANNED', 'Linear는 5월 31일까지 CSV export를 출시합니다.'],
+      ['PLANNED', 'Linear CSV export is not yet available.'],
+      ['PLANNED', 'Linear CSV export is set to launch in March.'],
+      ['PLANNED', 'When the beta ends, Linear will add CSV export for your team.'],
+      ['PLANNED', 'When you upgrade, Linear will add CSV export to your workspace.'],
+      ['PLANNED', 'If enough people ask, Linear will add CSV export.'],
+      ['PLANNED', 'Linear CSV export will be available across every device.'],
+      ['REVIEW_REQUIRED', 'Linear의 CSV export는 초대받은 관리자만 이 기능을 사용할 수 있습니다.'],
+      ['REVIEW_REQUIRED', 'Linear는 초대받은 고객에게만 CSV export를 제공합니다.'],
+      ['REVIEW_REQUIRED', 'Linear는 초대받은 사람만 CSV export를 이용할 수 있습니다.'],
+      ['REVIEW_REQUIRED', 'Linear는 선택된 사용자에게만 CSV export를 공개합니다.'],
+    ] as const)('출시 예고와 제한 제공은 계속 보류한다 (%s: %s)', (stage, original) => {
+      const result = draft([{ original }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage, anchor: { excerpt: original } });
+    });
+
+    it.each([
+      'Linear will add AI summaries when you update the app.',
+      'When you upgrade, Linear will add CSV export to your workspace.',
+      'When you upgrade, Linear will add a calendar view to your workspace.',
+      'When you update, Linear will add a page builder for your team.',
+      'Whenever you update, Linear will introduce the new summary feature for you.',
+      'Your files will be available in AI summaries.',
+      'Linear는 다음 달부터 AI summaries를 지원합니다.',
+      'Linear는 아직 AI summaries를 지원하지 않습니다.',
+    ])('기능 이름을 번역해 원문의 이름과 달라도 출시 예고를 보류한다 (%s)', original => {
+      for (const featureName of ['AI 요약', 'CSV 내보내기']) {
+        const result = draft([{ original }], false, featureName);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures).toHaveLength(1);
+      }
+    });
+
+    it.each(['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const)(
+      '모델이 %s로 표시한 발췌는 기능을 설명한 문장이어도 보류한다',
+      availabilityHold => {
+        const original = 'Linear에서 아직 읽지 않은 메시지만 모아 볼 수 있습니다.';
+        const result = draft([{ original, availabilityHold }], false, '안 읽은 메시지 모아 보기');
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures).toHaveLength(1);
+      }
+    );
+
     it('separates ordinary capabilities from rollout restrictions', () => {
       const calendarFeature = 'Linear shows upcoming releases on a calendar.';
       const filterFeature = 'Linear lets workspace admins filter beta versions in search.';

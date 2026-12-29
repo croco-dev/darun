@@ -17,6 +17,7 @@ import {
   researchApplicationPlatforms,
   researchFileFormats,
 } from './productResearchQuotedConditions';
+import { withoutContentSharing, withoutHandledItemTiming } from './researchCapabilityWording';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
 export type ResearchAvailabilityAnchor = ResearchAnchor & {
@@ -84,7 +85,7 @@ const participationPlan = new RegExp(
   'giu'
 );
 const planned =
-  /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
+  /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧(?!\p{L}))[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const completedRollout = /completed (?:the |its )?rollout of/u;
 const completedGoLive = /(?:went live|(?:has|have) gone live)\b/iu;
 const currentGoLive = /(?:is|are) now live\b(?! (?:streaming|broadcasting)\b)/iu;
@@ -131,7 +132,7 @@ const projectedEvent =
 const unavailableYet = /\bnot (?:available|accessible|released|launched) yet\b/iu;
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
 const announcedUpcomingLaunch =
-  /\b(?:will|would) arrive\b|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:선보입니다|도입(?:합니다|됩니다))/iu;
+  /\b(?:will|would) arrive\b|(?:다음\s*(?:달|주|분기)|내년|곧(?!\p{L}))[^.!?]{0,60}(?:선보입니다|도입(?:합니다|됩니다))/iu;
 const futureTiming =
   /\b(?:soon|tomorrow|next (?:week|month|quarter|year)|later this (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter)|(?:early|mid|late) 20\d{2})\b/iu;
 const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help|be (?:enabled|activated|turned on))\b/iu;
@@ -512,6 +513,7 @@ function classifyAvailability(
   if (released.test(text) || availableToEveryone.test(text)) {
     text = text.replace(historicalBeta, '').replace(followsEarlierStage, '');
   }
+  text = withoutHandledItemTiming(text, featureName);
   const capability = /\b(?:lets|allows|enables|helps) \b/iu.exec(text);
   const phaseText = capability ? text.slice(0, capability.index) : text;
   const capabilityText = capability ? text.slice(capability.index) : '';
@@ -627,7 +629,7 @@ function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
     requiresInvitation.test(excerpt) ||
     hasUnresolvedRoleRequirement(excerpt) ||
     (!!matchAudienceDenial(excerpt) && (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
-    restrictedAvailability.test(rolloutConditions)
+    restrictedAvailability.test(withoutContentSharing(rolloutConditions))
   );
 }
 
