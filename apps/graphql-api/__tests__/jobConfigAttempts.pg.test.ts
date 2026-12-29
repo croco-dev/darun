@@ -1169,6 +1169,53 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     );
   });
 
+  it.each(['research', 'supplement', 'translation'] as const)(
+    '%s 실패 처리가 행 잠금을 기다리다 만료되면 새 소유자만 실패를 기록한다',
+    async kind => {
+      const { id } =
+        kind === 'supplement'
+          ? await requestSupplement((await insertSupplementParent()).id, '공식 이용 조건을 알려 주세요')
+          : await create(kind);
+      const table = connection(kind === 'translation' ? 'translation_jobs' : 'product_research_jobs');
+      const claim = async (leaseToken: string, leaseUntil: Date) => {
+        const lease = { jobId: id, leaseToken, leaseUntil };
+        if (kind === 'translation') expect(await translation.claimJobLease(lease)).not.toBeNull();
+        else expect((await research.claimJob(lease)).claimed).toBe(true);
+      };
+      const fail = (leaseToken: string, reason: string) =>
+        kind === 'translation'
+          ? translation.completeJobLease(id, leaseToken, 'failed', { error: reason })
+          : research.failJob({ jobId: id, leaseToken, errorCode: 'INVALID_GENERATION', errorMessage: reason });
+      const previous = randomUUID();
+      const expiry = new Date(Date.now() + 1000);
+      await claim(previous, expiry);
+      const before = await connection`select * from ${table} where id = ${id}`;
+      const { pending } = await connection.begin(async tx => {
+        await tx`select id from ${table} where id = ${id} for update`;
+        const pending = fail(previous, '이전 실패');
+        await vi.waitFor(async () => {
+          await tx`select pg_stat_clear_snapshot()`;
+          const [row] =
+            await tx`select clock_timestamp() < ${expiry.toISOString()}::timestamptz as valid from pg_stat_activity
+            where pg_backend_pid() = any(pg_blocking_pids(pid))`;
+          expect(row?.['valid']).toBe(true);
+        });
+        await tx`select pg_sleep_until(${expiry.toISOString()}::timestamptz)`;
+        return { pending };
+      });
+      expect(await pending).toBeNull();
+      expect(await connection`select * from ${table} where id = ${id}`).toEqual(before);
+      const owner = randomUUID();
+      await claim(owner, new Date(Date.now() + 60_000));
+      expect(await fail(previous, '늦은 실패')).toBeNull();
+      expect(await fail(owner, '현재 실패')).not.toBeNull();
+      expect(await fail(owner, '중복 실패')).toBeNull();
+      const [stored] = await connection`select * from ${table} where id = ${id}`;
+      expect(stored?.['status']).toBe(kind === 'supplement' ? 'supplement_failed' : 'failed');
+      expect(stored?.[kind === 'translation' ? 'error' : 'error_message']).toBe('현재 실패');
+    }
+  );
+
   it.each(['description', 'translation', 'research'] as const)(
     '%s active lease duplicate never starts configuration or provider work',
     async kind => {

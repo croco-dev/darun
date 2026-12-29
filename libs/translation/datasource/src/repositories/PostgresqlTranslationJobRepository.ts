@@ -257,41 +257,26 @@ export class PostgresqlTranslationJobRepository implements TranslationJobReposit
     options?: TranslationJobStatusOptions
   ): Promise<TranslationJobEntity | null> {
     if (nextStatus !== 'failed') throw new Error('Translation completion requires the atomic source store');
-    const updateValues: Record<string, unknown> = {
-      status: nextStatus,
-      updatedAt: new Date(),
-    };
-    if (options?.message !== undefined) {
-      updateValues.message = options.message;
-    }
-    if (options?.error !== undefined) {
-      updateValues.error = options.error;
-    }
-    if (options?.sourceHash !== undefined) {
-      updateValues.sourceHash = options.sourceHash;
-    }
-    if (options?.model !== undefined) {
-      updateValues.model = options.model;
-    }
-    if (options?.promptVersion !== undefined) {
-      updateValues.promptVersion = options.promptVersion;
-    }
-    // 상태 가드 완성: lease 소유권과 함께 in_progress에서만 확정한다.
-    // 이미 superseded/completed/failed로 끝난 행은 늦은 completed로 덮어쓰지 않는다.
-    const rows = await this.db
-      .update(translationJobs)
-      .set(updateValues)
-      .where(
-        and(
-          eq(translationJobs.id, jobId),
-          eq(translationJobs.leaseToken, leaseToken),
-          eq(translationJobs.status, 'in_progress'),
-          gt(translationJobs.leaseUntil, new Date())
+    return this.db.transaction(async tx => {
+      const row = await this.lockRunningJob(tx, jobId, leaseToken);
+      if (!row) return null;
+      const [updated] = await tx
+        .update(translationJobs)
+        .set({
+          status: nextStatus,
+          message: options?.message,
+          error: options?.error,
+          sourceHash: options?.sourceHash,
+          model: options?.model,
+          promptVersion: options?.promptVersion,
+          updatedAt: sql`clock_timestamp() at time zone 'UTC'`,
+        })
+        .where(
+          and(eq(translationJobs.id, row.id), gt(translationJobs.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`))
         )
-      )
-      .returning();
-    const row = rows[0];
-    return row ? this.toEntity(row) : null;
+        .returning();
+      return updated ? this.toEntity(updated) : null;
+    });
   }
 
   async findOrCreateActiveJob(input: {
@@ -346,19 +331,28 @@ export class PostgresqlTranslationJobRepository implements TranslationJobReposit
     });
   }
 
+  private async lockRunningJob(tx: JobDbTx, jobId: string, leaseToken: string) {
+    const [row] = await tx
+      .select({
+        id: translationJobs.id,
+        attemptCount: translationJobs.attemptCount,
+        leaseUntil: translationJobs.leaseUntil,
+      })
+      .from(translationJobs)
+      .where(
+        and(
+          eq(translationJobs.id, jobId),
+          eq(translationJobs.leaseToken, leaseToken),
+          eq(translationJobs.status, 'in_progress')
+        )
+      )
+      .for('update');
+    return row;
+  }
+
   async retryJobLease(jobId: string, leaseToken: string, error: string): Promise<TranslationJobEntity | null> {
     return this.db.transaction(async tx => {
-      const [row] = await tx
-        .select()
-        .from(translationJobs)
-        .where(
-          and(
-            eq(translationJobs.id, jobId),
-            eq(translationJobs.leaseToken, leaseToken),
-            eq(translationJobs.status, 'in_progress')
-          )
-        )
-        .for('update');
+      const row = await this.lockRunningJob(tx, jobId, leaseToken);
       const now = await this.dbNow(tx);
       if (!row || !row.leaseUntil || row.leaseUntil <= now) return null;
       const exhausted = row.attemptCount >= JOB_MAX_ATTEMPTS;

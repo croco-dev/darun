@@ -446,26 +446,47 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
     errorCode: ProductResearchFailureCode;
     errorMessage: string;
   }): Promise<ProductResearchJobEntity | null> {
-    const rows = await this.db
-      .update(productResearchJobs)
-      .set({
-        status: sql`case when ${productResearchJobs.parentJobId} is null then 'failed' else 'supplement_failed' end`,
-        stage: null,
-        errorCode: input.errorCode,
-        errorMessage: input.errorMessage,
-        updatedAt: new Date(),
+    return this.db.transaction(async tx => {
+      const row = await this.lockRunningJob(tx, input.jobId, input.leaseToken);
+      if (!row) return null;
+      const [updated] = await tx
+        .update(productResearchJobs)
+        .set({
+          status: storedStatus('failed', row.parentJobId),
+          stage: null,
+          errorCode: input.errorCode,
+          errorMessage: input.errorMessage,
+          updatedAt: sql`clock_timestamp() at time zone 'UTC'`,
+        })
+        .where(
+          and(
+            eq(productResearchJobs.id, row.id),
+            gt(productResearchJobs.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`)
+          )
+        )
+        .returning();
+      return updated ? toProductResearchJobEntity(updated) : null;
+    });
+  }
+
+  private async lockRunningJob(tx: JobDbTx, jobId: string, leaseToken: string) {
+    const [row] = await tx
+      .select({
+        id: productResearchJobs.id,
+        parentJobId: productResearchJobs.parentJobId,
+        attemptCount: productResearchJobs.attemptCount,
+        leaseUntil: productResearchJobs.leaseUntil,
       })
+      .from(productResearchJobs)
       .where(
         and(
-          eq(productResearchJobs.id, input.jobId),
-          eq(productResearchJobs.leaseToken, input.leaseToken),
-          inArray(productResearchJobs.status, ['in_progress', 'supplement_in_progress']),
-          gt(productResearchJobs.leaseUntil, new Date())
+          eq(productResearchJobs.id, jobId),
+          eq(productResearchJobs.leaseToken, leaseToken),
+          inArray(productResearchJobs.status, ['in_progress', 'supplement_in_progress'])
         )
       )
-      .returning();
-    const row = rows[0];
-    return row ? toProductResearchJobEntity(row) : null;
+      .for('update');
+    return row;
   }
 
   async retryJobLease(input: {
@@ -475,17 +496,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
     errorMessage: string;
   }): Promise<ProductResearchJobEntity | null> {
     return this.db.transaction(async tx => {
-      const [row] = await tx
-        .select()
-        .from(productResearchJobs)
-        .where(
-          and(
-            eq(productResearchJobs.id, input.jobId),
-            eq(productResearchJobs.leaseToken, input.leaseToken),
-            inArray(productResearchJobs.status, ['in_progress', 'supplement_in_progress'])
-          )
-        )
-        .for('update');
+      const row = await this.lockRunningJob(tx, input.jobId, input.leaseToken);
       const now = await this.dbNow(tx);
       if (!row || !row.leaseUntil || row.leaseUntil <= now) return null;
       const retryAt = new Date(now.getTime() + jobRetryDelay(row.attemptCount));
