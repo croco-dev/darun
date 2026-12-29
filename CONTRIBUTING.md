@@ -326,7 +326,8 @@ Mongo는 단일 직접 연결과 Compose의 `admin` 인증 DB를 사용합니다
 접속 문자열과 자격 증명은 출력하지 않습니다.
 
 출력 JSON의 `processed`와 각 intent의 ID·revision·status·시도 횟수로 결과를 확인합니다.
-한 번 실행에서 처리한 intent가 `failed`이면 종료 코드는 1입니다. 실패는 기존 retry budget과 60초 대기 뒤
+`exhausted`는 마지막 시도가 중단된 채 만료돼 이번 확인에서 실패로 확정한 작업 수입니다.
+한 번 실행에서 처리한 intent가 `failed`이거나 `exhausted`가 1 이상이면 종료 코드는 1입니다. 실패는 기존 retry budget과 60초 대기 뒤
 다음 실행에서 재시도하며, 예산이 소진된 작업은 관리자에서 원인을 확인한 뒤 명시적으로 재시도합니다.
 `processed: 0`은 현재 처리할 due intent가 없다는 뜻이며 전체 동기화 완료를 뜻하지 않습니다.
 로컬 PostgreSQL에서 다음 읽기 전용 조회로 대기·실패·lease 상태를 확인할 수 있습니다.

@@ -348,7 +348,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
   async dispatchSearch(
     limit = 50,
     send = (intentId: string) => this.queue.sendIntent(intentId)
-  ): Promise<{ recovered: number; queued: number }> {
+  ): Promise<{ recovered: number; queued: number; exhausted: number }> {
     const now = new Date();
     const exhausted = await this.db
       .update(productContentSyncIntents)
@@ -417,7 +417,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           );
       }
     }
-    return { recovered: candidates.length + exhausted.length, queued };
+    return { recovered: candidates.length + exhausted.length, queued, exhausted: exhausted.length };
   }
 
   async executeSearch(intentId: string): Promise<void> {
