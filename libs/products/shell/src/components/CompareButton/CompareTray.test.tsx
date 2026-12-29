@@ -10,12 +10,13 @@ import { CompareTray } from './CompareTray';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const state = vi.hoisted(() => ({ list: ['figma'] }));
+const translate = vi.hoisted(() => vi.fn((key: string, _values?: Record<string, string>) => key));
 vi.mock('@darun/analytics-client', () => ({ track: vi.fn(), AnalyticsEvents: {} }));
 vi.mock('@darun/utils-router', () => ({
   Link: (props: React.ComponentProps<'a'>) => <a {...props} />,
   usePathname: () => '/ko',
 }));
-vi.mock('next-intl', () => ({ useLocale: () => 'ko', useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', () => ({ useLocale: () => 'ko', useTranslations: () => translate }));
 vi.mock('./compareList', () => ({
   MAX_COMPARE_ITEMS: 2,
   useCompareList: () => state.list,
@@ -56,6 +57,53 @@ it('keeps the service name while the next pages read it again', async () => {
     container.remove();
     answered.stop();
     waiting.forEach(client => client.stop());
+  }
+});
+
+it('drops the earlier name and logo once the service is no longer public', async () => {
+  state.list = ['figma'];
+  const clientWith = (product: object | null | undefined) =>
+    new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        () =>
+          new Observable(observer => {
+            if (product === undefined) return;
+            observer.next({ data: { productBySlug: product } });
+            observer.complete();
+          })
+      ),
+    });
+  const figma = { __typename: 'Product', id: 'a', name: 'Figma', logoUrl: 'https://example.com/figma.png' };
+  const pages = [figma, undefined, null, undefined].map(clientWith);
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const shown: { name: string | null | undefined; logo: string | null | undefined }[] = [];
+  try {
+    for (const client of pages) {
+      await act(async () =>
+        root.render(
+          <ApolloProvider client={client}>
+            <CompareTray />
+          </ApolloProvider>
+        )
+      );
+      shown.push({
+        name: container.querySelector('li span')?.textContent,
+        logo: container.querySelector('img')?.getAttribute('src'),
+      });
+    }
+    expect(shown).toEqual([
+      { name: 'Figma', logo: 'https://example.com/figma.png' },
+      { name: 'Figma', logo: 'https://example.com/figma.png' },
+      { name: 'figma', logo: '/images/default-product-icon.svg' },
+      { name: 'figma', logo: '/images/default-product-icon.svg' },
+    ]);
+    expect(translate).toHaveBeenLastCalledWith('remove', { name: 'figma' });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    pages.forEach(client => client.stop());
   }
 });
 

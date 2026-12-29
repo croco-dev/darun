@@ -137,10 +137,10 @@ function CompareTraySlot({ slug, onRemove }: { slug: string; onRemove: () => voi
     variables: { slug, locale },
     fetchPolicy: 'cache-first',
   });
-  // A service that is no longer public still shows its address name so it can be removed.
-  const product = data?.productBySlug ?? lastProduct;
-  if (product && (product.name !== lastProduct?.name || product.logoUrl !== lastProduct.logoUrl)) {
-    setLastProduct({ name: product.name, logoUrl: product.logoUrl });
+  // A service that is no longer public answers null and shows only its address name, so it can still be removed.
+  const product = data ? data.productBySlug : lastProduct;
+  if (product?.name !== lastProduct?.name || product?.logoUrl !== lastProduct?.logoUrl) {
+    setLastProduct(product ? { name: product.name, logoUrl: product.logoUrl } : null);
   }
   const name = product?.name ?? slug;
 
