@@ -275,6 +275,29 @@ describe('ModelSelectModal', () => {
     expect((fetchMock.mock.calls[0] as unknown[])[0]).toBe('/api/llm/models');
   });
 
+  it.each([
+    ['모델 공급자가 API 키를 요구합니다. API 키를 입력해 주세요.', 502],
+    ['모델 목록 조회가 시간 초과되었습니다.', 504],
+  ])('등록된 키를 쓰지 않은 조회가 실패하면 원인(%s)과 키를 다시 입력하는 방법을 알린다', async (error, status) => {
+    global.fetch = vi.fn(async () => Response.json({ error }, { status }));
+    const { rerender } = render(modal({ registeredKeyUnused: true }));
+    await act(() => vi.runOnlyPendingTimersAsync());
+    expect(screen.getByText(error)).toBeDefined();
+    expect(screen.getByText(/등록된 API 키는 이 목록을 조회할 때 쓰지 않습니다/)).toBeDefined();
+
+    rerender(modal({ registeredKeyUnused: false }));
+    expect(screen.getByText(error)).toBeDefined();
+    expect(screen.queryByText(/등록된 API 키는 이 목록을 조회할 때 쓰지 않습니다/)).toBeNull();
+  });
+
+  it('등록된 키 없이도 목록이 나오면 키 안내를 보이지 않는다', async () => {
+    global.fetch = vi.fn(async () => modelResponse('public/model'));
+    render(modal({ registeredKeyUnused: true }));
+    await act(() => vi.runOnlyPendingTimersAsync());
+    expect(screen.getByRole('button', { name: /public\/model/ })).toBeDefined();
+    expect(screen.queryByText(/등록된 API 키는/)).toBeNull();
+  });
+
   it('shows capability status and filters only models supporting both required parameters', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,

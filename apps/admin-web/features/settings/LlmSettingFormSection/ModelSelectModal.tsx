@@ -31,6 +31,8 @@ export type ModelSelectModalProps = {
   onClose: () => void;
   endpoint: string;
   apiKey?: string;
+  /** The saved provider key is masked here, so a lookup without a typed key goes out without it. */
+  registeredKeyUnused?: boolean;
   selectedModel: string;
   onSelectModel: (modelId: string) => void;
 };
@@ -62,6 +64,7 @@ export function ModelSelectModal({
   onClose,
   endpoint,
   apiKey,
+  registeredKeyUnused = false,
   selectedModel,
   onSelectModel,
 }: ModelSelectModalProps) {
@@ -339,6 +342,12 @@ export function ModelSelectModal({
             <div className="flex-1">
               <div className="text-sm font-semibold">모델 목록 조회 실패</div>
               <div className="mt-0.5 text-xs text-destructive">{error}</div>
+              {registeredKeyUnused && (
+                <div className="mt-0.5 text-xs text-destructive">
+                  등록된 API 키는 이 목록을 조회할 때 쓰지 않습니다. 공급자가 키를 요구하면 이 창을 닫고 API 키 칸에
+                  키를 다시 입력한 뒤 열어 주세요.
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => void fetchModels()}

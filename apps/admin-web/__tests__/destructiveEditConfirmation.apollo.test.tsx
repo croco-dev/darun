@@ -456,6 +456,47 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       client.stop();
     });
 
+    it('등록된 키가 있는 주소에서 키 칸을 비운 채 모델 목록 조회가 실패할 때만 키를 다시 입력하라고 안내한다', async () => {
+      const lookups: unknown[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, options: RequestInit) => {
+          lookups.push(JSON.parse(options.body as string));
+          return Response.json({ error: '모델 공급자가 API 키를 요구합니다.' }, { status: 502 });
+        })
+      );
+      try {
+        const { client } = renderLlmSetting();
+        const endpoint = await screen.findByLabelText('API 엔드포인트 URL');
+        const lookUp = async () => {
+          fireEvent.click(screen.getByRole('button', { name: '모델 목록' }));
+          await screen.findByText('모델 공급자가 API 키를 요구합니다.');
+          const guided = screen.queryByText(/등록된 API 키는 이 목록을 조회할 때 쓰지 않습니다/) !== null;
+          fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+          return guided;
+        };
+
+        expect(await lookUp()).toBe(true);
+        fireEvent.change(endpoint, { target: { value: 'https://openrouter.ai/api/v1/models' } });
+        expect(await lookUp()).toBe(true);
+        fireEvent.change(endpoint, { target: { value: 'https://api.openai.com/v1' } });
+        expect(await lookUp()).toBe(false);
+        fireEvent.change(endpoint, { target: { value: llmSetting.endpoint } });
+        fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'fixture-new-key' } });
+        expect(await lookUp()).toBe(false);
+
+        expect(lookups).toEqual([
+          { endpoint: 'https://openrouter.ai/api/v1' },
+          { endpoint: 'https://openrouter.ai/api/v1/models' },
+          { endpoint: 'https://api.openai.com/v1' },
+          { endpoint: 'https://openrouter.ai/api/v1', apiKey: 'fixture-new-key' },
+        ]);
+        client.stop();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('엔드포인트를 바꿔도 새 API 키를 입력하면 확인 없이 교체한다', async () => {
       const { client, saved } = renderLlmSetting();
       fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), {

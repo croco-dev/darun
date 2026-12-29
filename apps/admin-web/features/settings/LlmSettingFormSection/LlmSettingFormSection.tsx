@@ -545,6 +545,12 @@ function LlmSettingForm({
         onClose={closeModelModal}
         endpoint={endpoint}
         apiKey={apiKey}
+        registeredKeyUnused={
+          Boolean(currentSetting?.apiKeyMasked) &&
+          !clearApiKey &&
+          !apiKey.trim() &&
+          normalizeLlmEndpointBase(endpoint) === normalizeLlmEndpointBase(defaults.endpoint)
+        }
         selectedModel={model}
         onSelectModel={setModel}
       />
