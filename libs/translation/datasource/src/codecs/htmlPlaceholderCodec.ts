@@ -18,7 +18,7 @@ export interface HtmlCodecResult {
   movableTokens: Map<string, { container: number; sentence: number }>;
   /** Indexed by the number of fixed tokens that precede the region. */
   regions: TextRegion[];
-  months: Array<{ container: number; month: number }>;
+  months: Array<{ container: number; sentence: number; month: number }>;
   altSlots: Array<{ start: string; end: string; format: 'html' | 'markdown' }>;
 }
 interface DocumentOptions {
@@ -43,13 +43,21 @@ const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[
 const MOVABLE_TEXT = new RegExp(
   `(?:${AMOUNT.source})?${LATIN_WORD.source}(?: (?!https?://)${LATIN_WORD.source})*|${AMOUNT.source}`
 );
-const SENTENCE_END = /[.!?。…]+["'”’)\]]*(?=\s|$)/;
+const SENTENCE_STOP = /[.!?。…]+/;
 const TEXT_PARTS = new RegExp(
-  `(${FIXED_TEXT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_END.source}`,
+  `(${FIXED_TEXT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_STOP.source}`,
   'g'
 );
+const ENTITY = /&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);/g;
+// Straight quotes open and close alike; an apostrophe between letters is neither.
+const STRAIGHT_QUOTE = /"|(?<![A-Za-z])'|'(?![A-Za-z])/g;
+const CLOSING_MARK = /["'”’)\]」』》〉】]/;
+const OPENING_MARK = /[“‘([「『《〈【]/;
+const ABBREVIATION = /\b(?:Inc|Co|Corp|Ltd|vs|No)$/;
+// Zero-width, so an entity or escape can be replaced without moving any offset.
+const FILLER = '\u2060';
 const LINE_BREAK = /[\r\n]|<br/i;
-const ENGLISH_MONTHS = [
+const MONTH_NAMES = [
   'Jan(?:uary)?',
   'Feb(?:ruary)?',
   'Mar(?:ch)?',
@@ -62,7 +70,11 @@ const ENGLISH_MONTHS = [
   'Oct(?:ober)?',
   'Nov(?:ember)?',
   'Dec(?:ember)?',
-].map((name, index) => new RegExp(`\\b${name}\\b|(?<!\\d)0?${index + 1}월`));
+];
+const TRANSLATED_MONTH = new RegExp(
+  `\\b(?:${MONTH_NAMES.map(name => `(${name})`).join('|')})\\b|(?<!\\d)(1[0-2]|0?[1-9])월`,
+  'g'
+);
 
 function markdownHtmlFragment(source: string, document: MarkdownNode) {
   const fragments: string[] = [];
@@ -246,6 +258,48 @@ function editableSpans(source: string): EditableSpan[] {
   return spans.sort((a, b) => a.start - b.start);
 }
 
+/** Offsets of the punctuation that ends a sentence, including punctuation followed by an encoded space or quote. */
+function sentenceStops(text: string): Set<number> {
+  const readable = text
+    .replace(ENTITY, entity => {
+      const node = parseFragment(entity).childNodes[0];
+      const character = node && 'value' in node ? node.value.charAt(0) : '&';
+      return character.padEnd(entity.length, FILLER);
+    })
+    .replace(/\\(?=[!-/:-@[-`{-~])/g, FILLER);
+  const openingQuotes = new Set<number>();
+  const quoteCounts = new Map<string, number>();
+  for (const { 0: quote, index } of readable.matchAll(STRAIGHT_QUOTE)) {
+    const count = quoteCounts.get(quote) ?? 0;
+    if (count % 2 === 0) openingQuotes.add(index!);
+    quoteCounts.set(quote, count + 1);
+  }
+
+  const stops = new Set<number>();
+  for (const { 0: mark, index } of readable.matchAll(new RegExp(SENTENCE_STOP.source, 'g'))) {
+    const start = index!;
+    const before = readable.slice(Math.max(0, start - 5), start);
+    let next = start + mark.length;
+    let opened = false;
+    while (next < text.length && (readable[next] === FILLER || CLOSING_MARK.test(readable[next]!))) {
+      opened ||= openingQuotes.has(next);
+      next++;
+    }
+    const attached = next === start + mark.length;
+    const following = readable[next] ?? ' ';
+    if (mark === '.' && ABBREVIATION.test(before)) continue;
+    if (
+      opened ||
+      /\s/.test(following) ||
+      OPENING_MARK.test(following) ||
+      // Korean predicates end with these syllables, so a missing space still separates two sentences.
+      (attached && /[다요까죠]$/.test(before) && /[가-힣A-Z\d]/.test(following))
+    )
+      stops.add(start);
+  }
+  return stops;
+}
+
 export function encodeHtml(source: string, { koreanCode = false }: DocumentOptions = {}): HtmlCodecResult {
   source = explicitLinkReferences(source);
   const syntax = koreanCode ? exposeKoreanCode(source) : source;
@@ -278,10 +332,12 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   // Syntax comes from parser offsets, not a tag regex (which fails on quoted '>').
   // Entities, literal token-shaped text, URLs, existing Latin names/codes and numbers are immutable.
   const protectText = (text: string, container: number) => {
+    const stops = sentenceStops(text);
     let region = openRegion(container);
-    return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string) => {
+    return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string, offset = 0) => {
       if (fixed !== undefined) {
         const token = protect(fixed);
+        if (stops.has(offset)) sentence++;
         region = openRegion(container);
         return token;
       }
@@ -290,8 +346,8 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
         movableTokens.set(token, { container, sentence });
         return token;
       }
-      if (month !== undefined) months.push({ container, month: Number(month) });
-      else region.lastSentence = ++sentence;
+      if (month !== undefined) months.push({ container, sentence, month: Number(month) });
+      else if (stops.has(offset)) region.lastSentence = ++sentence;
       return part;
     });
   };
@@ -326,9 +382,10 @@ function escapeAlternativeText(text: string, format: 'html' | 'markdown'): strin
 }
 
 function assertTokenPlacement(encodedText: string, encoded: HtmlCodecResult): void {
-  const { tokenOrder, movableTokens, regions, months } = encoded;
+  const { tokenOrder, movableTokens, regions } = encoded;
   const tokens: string[] = encodedText.match(/⟦HTML_[^⟧]*⟧/g) ?? [];
-  if (tokens.length !== tokenOrder.length || tokenOrder.some(token => !tokens.includes(token)))
+  const received = new Set(tokens);
+  if (tokens.length !== tokenOrder.length || tokenOrder.some(token => !received.has(token)))
     throw new Error('HTML placeholder count mismatch');
   const fixedOrder = tokenOrder.filter(token => !movableTokens.has(token));
   const lastSentences = new Map<number, number>();
@@ -348,21 +405,58 @@ function assertTokenPlacement(encodedText: string, encoded: HtmlCodecResult): vo
       throw new Error('HTML placeholder order mismatch');
     lastSentences.set(origin.container, origin.sentence);
   }
+}
 
+/** Each source sentence needs its own months, in sentence order and where that sentence can be. */
+function assertMonths(encodedText: string, { movableTokens, regions, months }: HtmlCodecResult): void {
   if (!months.length) return;
-  const texts = new Map<number, string>();
-  fixedCount = 0;
+  type Mention = { month: number; firstSentence: number; lastSentence: number };
+  const mentions = new Map<number, Mention[]>();
+  const reached = new Map<number, number>();
+  let fixedCount = 0;
   for (const part of encodedText.split(/(⟦HTML_[^⟧]*⟧)/)) {
-    if (movableTokens.has(part)) continue;
+    const moved = movableTokens.get(part);
+    if (moved) {
+      reached.set(moved.container, moved.sentence);
+      for (const mention of mentions.get(moved.container) ?? [])
+        mention.lastSentence = Math.min(mention.lastSentence, moved.sentence);
+      continue;
+    }
     if (part.startsWith('⟦HTML_')) {
       fixedCount++;
       continue;
     }
-    const container = regions[fixedCount]?.container;
-    if (container !== undefined) texts.set(container, `${texts.get(container) ?? ''} ${part}`);
+    const region = regions[fixedCount];
+    if (!region) continue;
+    for (const match of part.matchAll(TRANSLATED_MONTH)) {
+      const name = match.slice(1, 1 + MONTH_NAMES.length).findIndex(value => value !== undefined);
+      const mention = {
+        month: name === -1 ? Number(match[1 + MONTH_NAMES.length]) : name + 1,
+        firstSentence: Math.max(region.firstSentence, reached.get(region.container) ?? 0),
+        lastSentence: region.lastSentence,
+      };
+      mentions.set(region.container, [...(mentions.get(region.container) ?? []), mention]);
+    }
   }
-  if (months.some(({ container, month }) => !ENGLISH_MONTHS[month - 1]!.test(texts.get(container) ?? '')))
-    throw new Error('Translation changed or omitted a month');
+
+  const progress = new Map<number, { sentence: number; from: number; used: number }>();
+  const checked = new Set<string>();
+  for (const { container, sentence, month } of months) {
+    const key = `${container}:${sentence}:${month}`;
+    if (checked.has(key)) continue;
+    checked.add(key);
+    const last = progress.get(container) ?? { sentence, from: 0, used: 0 };
+    const from = last.sentence === sentence ? last.from : last.used;
+    const found = (mentions.get(container) ?? []).findIndex(
+      (mention, index) =>
+        index >= from &&
+        mention.month === month &&
+        mention.firstSentence <= sentence &&
+        sentence <= mention.lastSentence
+    );
+    if (found === -1) throw new Error('Translation changed or omitted a month');
+    progress.set(container, { sentence, from, used: Math.max(last.used, found + 1) });
+  }
 }
 
 export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): string {
@@ -374,11 +468,13 @@ export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): strin
     rejectHtml(encodedText);
     if (/⟦HTML_[^⟧]*⟧/.test(encodedText)) throw new Error('Translation introduced document placeholder');
     assertTokenPlacement(encodedText, encoded);
+    assertMonths(encodedText, encoded);
     return encodedText;
   }
   const nonce = [...placeholders.keys()][0]!.match(/^⟦HTML_([a-f\d]+)_/)?.[1];
   if (!nonce) throw new Error('Invalid document placeholder namespace');
   assertTokenPlacement(encodedText, encoded);
+  assertMonths(encodedText, encoded);
   const boundaries = new Map<string, 'html' | 'markdown' | null>();
   for (const slot of altSlots) {
     boundaries.set(slot.start, slot.format);

@@ -394,6 +394,151 @@ describe('Document placeholder fidelity', () => {
     );
   });
 
+  it.each([
+    [
+      '두 문장의 달을 맞바꿈',
+      '<p>2024년 8월에 출시했습니다. 2025년 3월에 종료했습니다.</p>',
+      '{<p>}Launched in March {2024}. Discontinued in August {2025}.{</p>}',
+    ],
+    [
+      '숫자 뒤에 쓴 달을 맞바꿈',
+      '2024년 8월에 출시했습니다. 2025년 3월에 종료했습니다.',
+      'Launched in {2024} March. Discontinued in {2025} August.',
+    ],
+    [
+      '두 문장에 반복된 달 하나를 뺌',
+      '2024년 8월에 출시했습니다. 2025년 8월에 종료했습니다.',
+      'Launched in August {2024}. Discontinued in {2025}.',
+    ],
+    [
+      '숫자 없는 문장끼리 달을 맞바꿈',
+      '8월에 출시했습니다. 3월에 종료했습니다.',
+      'Launched in March. Discontinued in August.',
+    ],
+    [
+      '숫자 없는 문장에 반복된 달 하나를 뺌',
+      '8월에 출시했습니다. 8월에 종료했습니다.',
+      'Launched in August. Discontinued later.',
+    ],
+    [
+      '공백 entity로 나뉜 문장의 달을 맞바꿈',
+      '<p>8월에 출시했습니다.&nbsp;3월에 종료했습니다.</p>',
+      '{<p>}Launched in March.{&nbsp;}Discontinued in August.{</p>}',
+    ],
+  ])('%s은 거절한다', (_kind, source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).toThrow(/month/);
+  });
+
+  it.each([
+    [
+      '2024년 8월에 출시했습니다. 2025년 3월에 종료했습니다.',
+      'It launched in August {2024}. In March {2025}, it was discontinued.',
+    ],
+    ['8월에 출시했습니다. 3월에 종료했습니다.', 'It launched in August and was discontinued in March.'],
+    ['8월과 9월에 5명이 씁니다. 9월에 끝납니다.', '{5} people use it in September and August. It ends in September.'],
+    ['8월 1일부터 8월 5일까지입니다. 9월에 다시 엽니다.', 'From August {1} to {5}. It reopens in September.'],
+    [
+      '<p>팀은 <b>8월에</b> Slack 파일 10개를 옮겼습니다. 3월에 끝냅니다.</p>',
+      '{<p>}The team moved {10} {Slack} files {<b>}in August{</b>}. It ends in March.{</p>}',
+    ],
+  ])('문장마다 제 달이 있으면 한 문장 안의 어순은 자유롭다: %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  describe('문장 경계', () => {
+    function swapNumbers(source: string) {
+      const encoded = encodeHtml(source);
+      expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+      const [first, second] = ['5', '10'].map(
+        value => [...encoded.placeholders].find(([, original]) => original === value)![0]
+      );
+      const swapped = encoded.encodedText.replace(/⟦HTML_[^⟧]*⟧/g, token =>
+        token === first ? second! : token === second ? first! : token
+      );
+      return () => decodeHtml(swapped, encoded);
+    }
+
+    it.each([
+      '무료는 5명입니다. 유료는 10명입니다.',
+      '무료는 5명입니다.\u00a0유료는 10명입니다.',
+      '<p>무료는 5명입니다.&nbsp;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&#160;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&#xa0;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&#x00A0;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&ensp;유료는 10명입니다.</p>',
+      '<p>무료는 5명일까요?&nbsp;유료는 10명입니다.</p>',
+      '<p>&quot;무료는 5명입니다.&quot; 유료는 10명입니다.</p>',
+      '<p>&ldquo;무료는 5명입니다.&rdquo;&nbsp;유료는 10명입니다.</p>',
+      '<p>&#8216;무료는 5명입니다.&#8217; 유료는 10명입니다.</p>',
+      '“무료는 5명입니다.” 유료는 10명입니다.',
+      '「무료는 5명입니다.」 유료는 10명입니다.',
+      '(무료는 5명입니다.) 유료는 10명입니다.',
+      '무료는 5명입니다.(유료는 10명입니다.)',
+      '무료는 5명입니다.[유료는 10명입니다.]',
+      '무료는 5명입니다.“유료는 10명입니다.”',
+      '무료는 5명입니다.‘유료는 10명입니다.’',
+      '무료는 5명입니다.「유료는 10명입니다.」',
+      '무료는 5명입니다."유료는 10명"입니다.',
+      '"무료는 5명입니다.""유료는 10명입니다."',
+      '<p>무료는 5명입니다.&ldquo;유료는 10명입니다.&rdquo;</p>',
+      '<p>무료는 5명입니다.&quot;유료는 10명&quot;입니다.</p>',
+      '무료는 5명입니다.\\(유료는 10명입니다.\\)',
+      '무료는 5명입니다.유료는 10명입니다.',
+    ])('나뉜 문장 사이에서 숫자를 맞바꾸면 거절한다: %s', source => {
+      expect(swapNumbers(source)).toThrow(/order mismatch/);
+    });
+
+    it.each([
+      '5명이 v1.2 앱을 10번 씁니다.',
+      '5명이 Node.js 앱을 10번 씁니다.',
+      '5명이 3.5점을 10번 줬습니다.',
+      '5명이 example.com에 10번 갔습니다.',
+      '5명이 1.234.567원을 10번 냈습니다.',
+      '<p>5명이 v1.2&nbsp;앱을 10번 씁니다.</p>',
+      '<p>5명이&nbsp;앱을 &ldquo;10번&rdquo; 씁니다.</p>',
+      '5명이 Apple Inc. 앱을 10번 씁니다.',
+      '5명이 Apple Inc.(미국) 앱을 10번 씁니다.',
+      '5명이 No. 1 앱을 10번 씁니다.',
+      '5명이 “편합니다.”라고 10번 말했습니다.',
+      '5명이 "편합니다."라고 10번 말했습니다.',
+      '<p>5명이 &quot;편합니다.&quot;라고 10번 말했습니다.</p>',
+      "5명이 '편합니다.'라고 10번 말했습니다.",
+      '5명이 (무료입니다.)를 10번 봤습니다.',
+      '5명이 가.나.다 순서로 10번 씁니다.',
+      '5명이 메모(문서)를 10번 씁니다.',
+    ])('한 문장 안에서는 숫자의 자리를 바꾼 어순을 받는다: %s', source => {
+      expect(swapNumbers(source)).not.toThrow();
+    });
+  });
+
+  it.each([
+    '가. ',
+    '8월 ',
+    '5.',
+    '.',
+    '("',
+    '.)',
+    '&nbsp;',
+    '.&quot;',
+    'a.',
+    'a&',
+    '$1,',
+    '"',
+    "'",
+    '⟦',
+    '[',
+    '8월. 5 ',
+  ])('%j를 반복한 긴 본문도 1초 안에 처리한다', unit => {
+    const source = `가${unit.repeat(Math.ceil(1_400 / unit.length))}`;
+    const startedAt = performance.now();
+    const encoded = encodeHtml(source);
+    expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
+
   it('월요일·월드·기간과 버전 숫자는 날짜로 보지 않고 숫자를 그대로 보호한다', () => {
     const source = '1월요일 2월드 3월간 v1.8월 8~9월';
     const encoded = encodeHtml(source);
