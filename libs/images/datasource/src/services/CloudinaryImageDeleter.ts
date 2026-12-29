@@ -13,7 +13,7 @@ export class CloudinaryImageDeleter implements ImageDeleter {
     }
     if (!asset.direct || asset.cloud !== cloudinary.v2.config().cloud_name) return;
 
-    const result = await cloudinary.v2.uploader.destroy(asset.publicId);
+    const result = await cloudinary.v2.uploader.destroy(asset.publicId, { invalidate: true });
 
     if (result.result !== 'ok' && result.result !== 'not found') {
       throw new Error('ImageDeleteError');
