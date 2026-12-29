@@ -164,6 +164,8 @@ for (const width of [390, 1280]) {
       caret: 'initial',
     });
 
+    // Without a signed-in Firebase user the page clears the session cookies, and the admin sends nothing without a session.
+    await setAdminSession(context);
     await page.route('http://127.0.0.1:16480/graphql', route =>
       route.continue({
         url: 'http://127.0.0.1:16480/graphql?refreshed-logos=1',
