@@ -1,6 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   MagazineQuestionInboxDocument,
@@ -43,19 +44,26 @@ const toDraft = ({ publicQuestion, answerSlug }: Item): Draft => ({
   answerSlug: answerSlug ?? '',
 });
 
+// The server also answers this code when the answer is the magazine that got the question.
+const isRevisionConflict = (error: unknown) =>
+  CombinedGraphQLErrors.is(error) &&
+  error.errors.some(({ extensions }) => extensions?.code === 'magazine/revision-conflict');
+
 function ReviewForm({
   item,
   unsavedItems,
   onSaved,
+  onOutdated,
 }: {
   item: Item;
   unsavedItems: Set<string>;
   onSaved: (item: Item) => void;
+  onOutdated: () => Promise<void>;
 }) {
   const [base, setBase] = useState(item);
   const [draft, setDraft] = useState(() => toDraft(item));
   const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
-  const [notice, setNotice] = useState<'saved' | 'rebased' | 'failed'>();
+  const [notice, setNotice] = useState<'saved' | 'rebased' | 'outdated' | 'rejected' | 'failed'>();
   const [saving, setSaving] = useState(false);
   const [save] = useMutation(ReviewReaderQuestionDocument);
   const opened = toDraft(base);
@@ -71,7 +79,10 @@ function ReviewForm({
     setConflicts([
       ...new Set([...conflicts.filter(field => rebased.draft[field] !== latest[field]), ...rebased.conflicts]),
     ]);
-    if (item.revision > base.revision) setNotice(edited ? 'rebased' : undefined);
+    if (item.revision > base.revision) {
+      if (notice === 'outdated') setNotice('rejected');
+      else setNotice(fieldLabels.some(([field]) => draft[field] !== latest[field]) && edited ? 'rebased' : undefined);
+    }
   }
 
   useEffect(() => {
@@ -106,8 +117,13 @@ function ReviewForm({
       setDraft(toDraft(saved));
       setNotice('saved');
       onSaved(saved);
-    } catch {
-      setNotice('failed');
+    } catch (error) {
+      if (!isRevisionConflict(error)) {
+        setNotice('failed');
+        return;
+      }
+      await onOutdated();
+      setNotice('outdated');
     } finally {
       setSaving(false);
     }
@@ -166,7 +182,12 @@ function ReviewForm({
       {notice === 'rebased' && (
         <p role="status">다른 관리자가 이 질문을 먼저 바꿨습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.</p>
       )}
-      {notice === 'failed' && (
+      {notice === 'rejected' && (
+        <p role="status">
+          이 질문이 먼저 바뀌어 이번 변경은 저장하지 않았습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.
+        </p>
+      )}
+      {(notice === 'failed' || notice === 'outdated') && (
         <p role="alert">연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.</p>
       )}
       <div className="flex flex-wrap gap-2">
@@ -209,31 +230,28 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
     notifyOnNetworkStatusChange: false,
   });
   const page = data?.adminMagazineQuestions;
-  const cursor = pages.at(-1);
   // A failed refresh returns no data, so the inbox keeps the page that the open forms were built from.
-  const [inbox, setInbox] = useState<{ page: Page; cursor?: string; items: Item[] }>();
-  const [formGeneration, setFormGeneration] = useState(0);
-  const current = inbox?.cursor === cursor ? inbox : undefined;
+  const [inbox, setInbox] = useState<{ page: Page; items: Item[] }>();
   if (page && inbox?.page !== page) {
     const listed = new Set(page.items.map(({ id }) => id));
-    const unlisted = current?.items.filter(({ id }) => unsavedItems.has(id) && !listed.has(id)) ?? [];
-    setInbox({ page, cursor, items: [...page.items, ...unlisted] });
+    const unlisted = inbox?.items.filter(({ id }) => unsavedItems.has(id) && !listed.has(id)) ?? [];
+    setInbox({ page, items: [...page.items, ...unlisted] });
   }
 
-  function discardDrafts() {
-    setFormGeneration(formGeneration + 1);
-    setInbox(
-      latest =>
-        latest && {
-          ...latest,
-          items: latest.items.filter(item => latest.page.items.some(({ id }) => id === item.id)),
-        }
-    );
+  async function reload() {
+    await refetch().catch(() => {});
+  }
+
+  function moveTo(nextPages: string[]) {
+    confirmDiscard(() => {
+      setPages(nextPages);
+      setInbox(undefined);
+    });
   }
 
   function keepSaved(saved: Item) {
     setInbox(latest => latest && { ...latest, items: latest.items.map(item => (item.id === saved.id ? saved : item)) });
-    void refetch().catch(() => {});
+    void reload();
   }
 
   return (
@@ -260,32 +278,27 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
             type="button"
             className="justify-self-start text-sm underline"
             disabled={loading}
-            onClick={() =>
-              confirmDiscard(() => {
-                discardDrafts();
-                if (pages.length) setPages([]);
-                else void refetch().catch(() => {});
-              })
-            }
+            onClick={() => (pages.length ? moveTo([]) : void reload())}
           >
             최신 목록 불러오기
           </button>
           {error && (
             <p role="alert">
-              {current
+              {inbox
                 ? '최신 목록을 불러오지 못했습니다. 저장한 내용과 작성하던 내용은 남아 있습니다.'
                 : '질문을 불러오지 못했습니다.'}
             </p>
           )}
-          {!current ? (
+          {!inbox ? (
             loading && <p role="status">불러오는 중…</p>
-          ) : current.items.length ? (
-            current.items.map(item => (
+          ) : inbox.items.length ? (
+            inbox.items.map(item => (
               <ReviewForm
-                key={`${formGeneration}-${item.id}`}
+                key={item.id}
                 item={item}
                 unsavedItems={unsavedItems}
                 onSaved={keepSaved}
+                onOutdated={reload}
               />
             ))
           ) : (
@@ -293,21 +306,15 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
           )}
           <div className="flex gap-4">
             {pages.length > 0 && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => confirmDiscard(() => setPages(pages.slice(0, -1)))}
-              >
+              <button type="button" disabled={loading} onClick={() => moveTo(pages.slice(0, -1))}>
                 이전 질문
               </button>
             )}
-            {current?.page.hasMore && (
+            {inbox?.page.hasMore && (
               <button
                 type="button"
                 disabled={loading}
-                onClick={() =>
-                  confirmDiscard(() => setPages([...pages, current.page.items[current.page.items.length - 1].id]))
-                }
+                onClick={() => moveTo([...pages, inbox.page.items[inbox.page.items.length - 1].id])}
               >
                 다음 질문
               </button>
