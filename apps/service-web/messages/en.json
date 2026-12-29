@@ -186,7 +186,7 @@
         "title": "‘{name}’ category",
         "viewAll": "{count, plural, one {View the # service} other {View all # services}}"
       },
-      "resultCount": "{count, plural, one {# service found} other {# services found}}",
+      "resultCount": "{count, plural, one {Showing # service} other {Showing # services}}",
       "discontinuationNotices": "Discontinuation notices",
       "discontinuationError": "Could not load discontinuation notices.",
       "screenView": "Show screenshots",

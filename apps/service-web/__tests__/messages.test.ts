@@ -83,6 +83,15 @@ describe('messages i18n formatting', () => {
     expect(label).not.toContain('{name}');
   });
 
+  it.each([
+    ['ko', koMessages, '서비스 1개를 표시합니다', '서비스 20개를 표시합니다'],
+    ['en', enMessages, 'Showing 1 service', 'Showing 20 services'],
+  ] as const)('%s search count speaks of the services on screen, not of every match', (locale, messages, one, many) => {
+    const t = createTranslator({ locale, messages });
+    expect(t('Search.list.resultCount', { count: 1 })).toBe(one);
+    expect(t('Search.list.resultCount', { count: 20 })).toBe(many);
+  });
+
   it('ko and en define the same message keys', () => {
     const keys = (value: unknown, prefix = ''): string[] =>
       typeof value === 'object' && value !== null && !Array.isArray(value)
