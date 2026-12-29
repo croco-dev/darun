@@ -130,7 +130,7 @@ describe('Actual LlmTranslationProvider', () => {
     });
     expect(result.features).toMatchObject([{ id: 'feature-1', name: 'Feature', summary: 'Summary' }]);
     expect(result.model).toBe('test-model');
-    expect(result.promptVersion).toBe('v2.0.0');
+    expect(result.promptVersion).toBe('v2.1.0');
     expect(result.product.descriptionSourceHash).toMatch(/^document:v1:[a-f0-9]{64}$/);
   });
 
@@ -162,6 +162,73 @@ describe('Actual LlmTranslationProvider', () => {
       })
     ).rejects.toThrow(/placeholder|structure/);
     expect(llm.completion).toHaveBeenCalledTimes(stage === 'writer' ? 1 : 2);
+  });
+
+  describe.each(['single', 'bundle'] as const)('%s 번역의 영어 어순', path => {
+    const source = '<p>2024년 8월에 Google Drive에 Slack 파일 10개를 저장합니다.</p>';
+    async function translate(rewrite: (year: string, drive: string, slack: string, count: string) => string) {
+      const answer = (prompt: string) => {
+        const encoded = prompt.match(
+          /(⟦HTML_[^⟧]*⟧)(⟦HTML_[^⟧]*⟧)년 8월에 (\S+)에 (\S+) 파일 (\S+)개를 저장합니다\.(⟦HTML_[^⟧]*⟧)/
+        );
+        const [, open, year, drive, slack, count, close] = encoded as unknown as string[];
+        return open + rewrite(year!, drive!, slack!, count!) + close;
+      };
+      const provider = new LlmTranslationProvider({
+        getConfig: vi.fn().mockResolvedValue({ model: 'test-model' }),
+        completion: vi.fn().mockImplementation(async (_model, messages) => {
+          const description = answer(messages[1].content as string);
+          return {
+            content:
+              path === 'single'
+                ? description
+                : JSON.stringify({
+                    name: 'Name Darun',
+                    summary: 'Summary 42',
+                    description,
+                    features: [{ id: 'feature-1', name: 'Feature', summary: 'Summary' }],
+                  }),
+          };
+        }),
+      } as unknown as LlmClient);
+      if (path === 'bundle')
+        return (await provider.translateProductBundle({ ...request, description: source })).product.description;
+      return (
+        await provider.translateSingle({
+          entityType: 'Product',
+          entityId: 'p1',
+          field: 'description',
+          koreanText: source,
+          mode: 'product_copy',
+        })
+      ).translatedText;
+    }
+
+    it('날짜와 영문 이름의 자리를 바꾼 답을 원문 값 그대로 받는다', async () => {
+      expect(
+        await translate(
+          (year, drive, slack, count) => `In August ${year}, it saves ${count} ${slack} files to ${drive}.`
+        )
+      ).toBe('<p>In August 2024, it saves 10 Slack files to Google Drive.</p>');
+    });
+
+    it.each([
+      [
+        '숫자를 바꾼',
+        (year: string, drive: string, slack: string) => `In August ${year}, it saves 12 ${slack} files to ${drive}.`,
+      ],
+      [
+        '숫자를 뺀',
+        (year: string, drive: string, slack: string) => `In August ${year}, it saves ${slack} files to ${drive}.`,
+      ],
+      [
+        '달을 바꾼',
+        (year: string, drive: string, slack: string, count: string) =>
+          `In July ${year}, it saves ${count} ${slack} files to ${drive}.`,
+      ],
+    ])('%s 답은 거절한다', async (_kind, rewrite) => {
+      await expect(translate(rewrite)).rejects.toThrow(/mismatch|month/);
+    });
   });
 
   const referenceSource = '[안내][] [안내] [본문][안내]\n\n[안내]: <https://example.com/guide?x=1&amp;y=2>';
@@ -213,7 +280,7 @@ describe('Actual LlmTranslationProvider', () => {
       translatedText: referenceEnglish,
       sourceHash: `document:v1:${createHash('sha256').update(referenceSource).digest('hex')}`,
       model: 'reference-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(llm.completion.mock.calls[0]![1][1].content).toContain('안내');
     expect(llm.completion.mock.calls[1]![1][1].content).toContain('Writer guide');

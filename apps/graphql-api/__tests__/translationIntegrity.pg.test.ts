@@ -1682,7 +1682,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       value: 'Indented product name',
       sourceHash: computeSourceHash('    들여쓰기 제품명'),
       model: 'bundle-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(rows.find(row => row.field === 'summary')).toMatchObject({
       value: '`Backtick summary` normal sentence',
@@ -1702,7 +1702,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       sourceHash: computeSourceHash('    들여쓰기 기능 요약'),
     });
     for (const row of [...rows, ...featureRows])
-      expect(row).toMatchObject({ model: 'bundle-model', promptVersion: 'v2.0.0' });
+      expect(row).toMatchObject({ model: 'bundle-model', promptVersion: 'v2.1.0' });
   });
 
   it.each([
@@ -1748,7 +1748,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         value: expected,
         sourceHash: `document:v1:${createHash('sha256').update(description).digest('hex')}`,
         model: 'whitespace-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       const english = await new TranslationService(repository).getTranslation({
         entityType: 'Product',
@@ -1813,7 +1813,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         value: expected,
         sourceHash: computeSourceHash(description, 'description'),
         model: 'image-alt-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       const english = await new TranslationService(repository).getTranslation({
         entityType: 'Product',
@@ -1899,37 +1899,37 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       value: 'Indented product name',
       sourceHash: computeSourceHash('    들여쓰기 제품명'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(productRows['summary']).toMatchObject({
       value: '`Backtick summary` normal sentence',
       sourceHash: computeSourceHash('`백틱 요약` 정상 문장'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(featureRows['name']).toMatchObject({
       value: '```Fenced feature name```',
       sourceHash: computeSourceHash('```펜스 기능명```'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(featureRows['summary']).toMatchObject({
       value: 'Indented feature summary',
       sourceHash: computeSourceHash('    들여쓰기 기능 요약'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(magazineRows['title']).toMatchObject({
       value: 'Indented magazine title',
       sourceHash: computeSourceHash('    들여쓰기 잡지 제목'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(magazineRows['summary']).toMatchObject({
       value: '`Backtick magazine summary`',
       sourceHash: computeSourceHash('`백틱 잡지 요약`'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
   });
 
@@ -2020,7 +2020,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         attemptCount: 1,
         sourceHash: snapshot.sourceHash,
         model: 'reference-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       const rows = await repository.findByEntity({ ...fixture, locale: 'en' });
       expect(rows).toHaveLength(kind === 'bundle' ? 3 : 1);
@@ -2028,7 +2028,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         value: referenceEnglish,
         sourceHash: `document:v1:${createHash('sha256').update(referenceSource).digest('hex')}`,
         model: 'reference-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       if (kind === 'bundle') {
         expect(rows.find(row => row.field === 'name')).toMatchObject({
@@ -2054,7 +2054,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
           sourceHash: computeSourceHash('조건'),
         });
         for (const row of [...rows, ...featureRows])
-          expect(row).toMatchObject({ model: 'reference-model', promptVersion: 'v2.0.0' });
+          expect(row).toMatchObject({ model: 'reference-model', promptVersion: 'v2.1.0' });
       }
     }
   );

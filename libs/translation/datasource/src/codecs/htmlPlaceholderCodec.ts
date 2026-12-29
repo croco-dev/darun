@@ -3,10 +3,22 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { randomBytes } from 'node:crypto';
 
+/** Text between two fixed tokens. Words may cross fixed tokens only inside the same element and sentence. */
+interface TextRegion {
+  container: number;
+  firstSentence: number;
+  lastSentence: number;
+}
+
 export interface HtmlCodecResult {
   encodedText: string;
   placeholders: Map<string, string>;
   tokenOrder: string[];
+  /** Names and numbers that may follow English word order, with the place they came from. */
+  movableTokens: Map<string, { container: number; sentence: number }>;
+  /** Indexed by the number of fixed tokens that precede the region. */
+  regions: TextRegion[];
+  months: Array<{ container: number; month: number }>;
   altSlots: Array<{ start: string; end: string; format: 'html' | 'markdown' }>;
 }
 interface MarkdownNode {
@@ -16,8 +28,37 @@ interface MarkdownNode {
   [key: string]: unknown;
 }
 type Span = { start: number; end: number };
-type EditableSpan = Span & { format?: 'html' | 'markdown'; unquoted?: boolean; text?: string };
+type EditableSpan = Span & { container: number; format?: 'html' | 'markdown'; unquoted?: boolean; text?: string };
 const markdown = unified().use(remarkParse);
+
+const FIXED_TEXT = /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
+const MONTH = /(?<![\d.,:/%~-])(1[0-2]|0?[1-9])월(?!요일|드|간)/;
+const AMOUNT = /[$€£¥₩]?\d+(?:[.,:/%-]\d+)*%?/;
+const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[A-Za-z\d]+)*/;
+// A multi-word name or a number with its unit is one token, so reordering cannot split it.
+const MOVABLE_TEXT = new RegExp(
+  `(?:${AMOUNT.source})?${LATIN_WORD.source}(?: (?!https?://)${LATIN_WORD.source})*|${AMOUNT.source}`
+);
+const SENTENCE_END = /[.!?。…]+["'”’)\]]*(?=\s|$)/;
+const TEXT_PARTS = new RegExp(
+  `(${FIXED_TEXT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_END.source}`,
+  'g'
+);
+const LINE_BREAK = /[\r\n]|<br/i;
+const ENGLISH_MONTHS = [
+  'Jan(?:uary)?',
+  'Feb(?:ruary)?',
+  'Mar(?:ch)?',
+  'Apr(?:il)?',
+  'May',
+  'June?',
+  'July?',
+  'Aug(?:ust)?',
+  'Sept?(?:ember)?',
+  'Oct(?:ober)?',
+  'Nov(?:ember)?',
+  'Dec(?:ember)?',
+].map((name, index) => new RegExp(`\\b${name}\\b|(?<!\\d)0?${index + 1}월`));
 
 function protectedHtmlRanges(source: string, document: MarkdownNode): Span[] {
   const fragments: string[] = [];
@@ -78,10 +119,11 @@ function explicitLinkReferences(source: string): string {
 
 function editableSpans(source: string): EditableSpan[] {
   const spans: EditableSpan[] = [];
+  let containers = 0;
   const document = markdown.parse(source) as MarkdownNode;
   const protectedRanges = protectedHtmlRanges(source, document);
   const htmlText = (fragment: string, offset: number) => {
-    const walk = (node: DefaultTreeAdapterMap['node'], protectedParent = false) => {
+    const walk = (node: DefaultTreeAdapterMap['node'], container: number, protectedParent = false) => {
       const location = node.sourceCodeLocation;
       const tag = 'tagName' in node ? node.tagName : '';
       const protectedNode = protectedParent || ['script', 'style', 'pre', 'code'].includes(tag);
@@ -89,6 +131,7 @@ function editableSpans(source: string): EditableSpan[] {
         spans.push({
           start: offset + location.startOffset,
           end: offset + location.endOffset,
+          container,
         });
       }
       const attribute =
@@ -102,14 +145,18 @@ function editableSpans(source: string): EditableSpan[] {
           const start = offset + attribute.startOffset + valueStart + (quoted ? 1 : 0);
           const end = offset + attribute.endOffset - (quoted ? 1 : 0);
           const text = 'attrs' in node ? node.attrs.find(attr => attr.name === 'alt')?.value : undefined;
-          if (text?.trim()) spans.push({ start, end, format: 'html', unquoted: !quoted, text });
+          if (text?.trim())
+            spans.push({ start, end, container: ++containers, format: 'html', unquoted: !quoted, text });
         }
       }
-      if ('childNodes' in node) for (const child of node.childNodes) walk(child, protectedNode);
+      if ('childNodes' in node) {
+        const children = ++containers;
+        for (const child of node.childNodes) walk(child, children, protectedNode);
+      }
     };
-    walk(parseFragment(fragment, { sourceCodeLocationInfo: true }));
+    walk(parseFragment(fragment, { sourceCodeLocationInfo: true }), containers);
   };
-  const walk = (node: MarkdownNode) => {
+  const walk = (node: MarkdownNode, container: number) => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     // Inline HTML tags and their text are separate Markdown nodes; the whole HTML range owns both.
@@ -119,7 +166,7 @@ function editableSpans(source: string): EditableSpan[] {
       protectedRanges.some(range => start >= range.start && end <= range.end)
     )
       return;
-    if (node.type === 'text' && start !== undefined && end !== undefined) spans.push({ start, end });
+    if (node.type === 'text' && start !== undefined && end !== undefined) spans.push({ start, end, container });
     else if ((node.type === 'image' || node.type === 'imageReference') && start !== undefined && end !== undefined) {
       // Parser-selected image nodes own the label; escaped/nested brackets stay inside that label.
       let depth = 1;
@@ -128,15 +175,28 @@ function editableSpans(source: string): EditableSpan[] {
         else if (source[index] === '[') depth++;
         else if (source[index] === ']' && --depth === 0) {
           if (typeof node['alt'] === 'string' && node['alt'].trim())
-            spans.push({ start: start + 2, end: index, format: 'markdown', text: node['alt'] });
+            spans.push({
+              start: start + 2,
+              end: index,
+              container: ++containers,
+              format: 'markdown',
+              text: node['alt'],
+            });
           break;
         }
       }
     } else if (node.type === 'html' && start !== undefined && end !== undefined)
       htmlText(source.slice(start, end), start);
-    else if (node.children) for (const child of node.children) walk(child);
+    else if (node.children) {
+      let children = ++containers;
+      for (const child of node.children) {
+        // Markdown keeps `<b>`, its text and `</b>` as siblings, so each tag starts another container.
+        if (child.type === 'html') children = ++containers;
+        walk(child, children);
+      }
+    }
   };
-  walk(document);
+  walk(document, containers);
   return spans.sort((a, b) => a.start - b.start);
 }
 
@@ -149,17 +209,45 @@ export function encodeHtml(source: string): HtmlCodecResult {
   const placeholders = new Map<string, string>();
   const tokenOrder: string[] = [];
   const altSlots: HtmlCodecResult['altSlots'] = [];
-  const protect = (value: string, boundary = false) => {
-    if (!value && !boundary) return '';
-    const token = `⟦HTML_${nonce}_${tokenOrder.length}⟧`;
+  const movableTokens: HtmlCodecResult['movableTokens'] = new Map();
+  const regions: TextRegion[] = [];
+  const months: HtmlCodecResult['months'] = [];
+  let sentence = 0;
+  const addToken = (value: string, suffix = '') => {
+    const token = `⟦HTML_${nonce}_${tokenOrder.length}${suffix}⟧`;
     placeholders.set(token, value);
     tokenOrder.push(token);
     return token;
   };
+  const protect = (value: string, boundary = false) => {
+    if (LINE_BREAK.test(value)) sentence++;
+    return value || boundary ? addToken(value) : '';
+  };
+  const openRegion = (container: number) => {
+    const region = { container, firstSentence: sentence, lastSentence: sentence };
+    regions[tokenOrder.length - movableTokens.size] = region;
+    return region;
+  };
   // Syntax comes from parser offsets, not a tag regex (which fails on quoted '>').
   // Entities, literal token-shaped text, URLs, existing Latin names/codes and numbers are immutable.
-  const immutable =
-    /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|[A-Za-z][A-Za-z\d]*(?:[._/+:-][A-Za-z\d]+)*|\d+(?:[.,:/%-]\d+)*%?|\r?\n[ \t]*|\\[\s\S]/g;
+  const protectText = (text: string, container: number) => {
+    let region = openRegion(container);
+    return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string) => {
+      if (fixed !== undefined) {
+        const token = protect(fixed);
+        region = openRegion(container);
+        return token;
+      }
+      if (movable !== undefined) {
+        const token = addToken(movable, '_TEXT');
+        movableTokens.set(token, { container, sentence });
+        return token;
+      }
+      if (month !== undefined) months.push({ container, month: Number(month) });
+      else region.lastSentence = ++sentence;
+      return part;
+    });
+  };
   let cursor = 0;
   let encodedText = '';
   for (const span of editableSpans(source)) {
@@ -167,7 +255,7 @@ export function encodeHtml(source: string): HtmlCodecResult {
     encodedText += protect(source.slice(cursor, span.start));
     const start = span.format ? protect(span.unquoted ? '"' : '', true) : '';
     encodedText += start;
-    encodedText += (span.text ?? source.slice(span.start, span.end)).replace(immutable, value => protect(value));
+    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span.container);
     if (span.format) {
       const end = protect(span.unquoted ? '"' : '', true);
       encodedText += end;
@@ -176,7 +264,7 @@ export function encodeHtml(source: string): HtmlCodecResult {
     cursor = span.end;
   }
   encodedText += protect(source.slice(cursor));
-  return { encodedText, placeholders, tokenOrder, altSlots };
+  return { encodedText, placeholders, tokenOrder, movableTokens, regions, months, altSlots };
 }
 
 function escapeAlternativeText(text: string, format: 'html' | 'markdown'): string {
@@ -190,22 +278,60 @@ function escapeAlternativeText(text: string, format: 'html' | 'markdown'): strin
     .replace(/\n/g, '&#10;');
 }
 
+function assertTokenPlacement(encodedText: string, encoded: HtmlCodecResult): void {
+  const { tokenOrder, movableTokens, regions, months } = encoded;
+  const tokens: string[] = encodedText.match(/⟦HTML_[^⟧]*⟧/g) ?? [];
+  if (tokens.length !== tokenOrder.length || tokenOrder.some(token => !tokens.includes(token)))
+    throw new Error('HTML placeholder count mismatch');
+  const fixedOrder = tokenOrder.filter(token => !movableTokens.has(token));
+  const lastSentences = new Map<number, number>();
+  let fixedCount = 0;
+  for (const token of tokens) {
+    const origin = movableTokens.get(token);
+    if (!origin) {
+      if (token !== fixedOrder[fixedCount++]) throw new Error('HTML placeholder order mismatch');
+      continue;
+    }
+    const region = regions[fixedCount];
+    if (
+      region?.container !== origin.container ||
+      origin.sentence < Math.max(region.firstSentence, lastSentences.get(origin.container) ?? 0) ||
+      origin.sentence > region.lastSentence
+    )
+      throw new Error('HTML placeholder order mismatch');
+    lastSentences.set(origin.container, origin.sentence);
+  }
+
+  if (!months.length) return;
+  const texts = new Map<number, string>();
+  fixedCount = 0;
+  for (const part of encodedText.split(/(⟦HTML_[^⟧]*⟧)/)) {
+    if (movableTokens.has(part)) continue;
+    if (part.startsWith('⟦HTML_')) {
+      fixedCount++;
+      continue;
+    }
+    const container = regions[fixedCount]?.container;
+    if (container !== undefined) texts.set(container, `${texts.get(container) ?? ''} ${part}`);
+  }
+  if (months.some(({ container, month }) => !ENGLISH_MONTHS[month - 1]!.test(texts.get(container) ?? '')))
+    throw new Error('Translation changed or omitted a month');
+}
+
 export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): string {
-  const { placeholders, tokenOrder, altSlots } = encoded;
+  const { placeholders, altSlots } = encoded;
   const rejectHtml = (text: string) => {
     if (/<\/?[A-Za-z!][^>]*>/.test(text)) throw new Error('Translation introduced HTML structure');
   };
   if (!placeholders.size) {
     rejectHtml(encodedText);
     if (/⟦HTML_[^⟧]*⟧/.test(encodedText)) throw new Error('Translation introduced document placeholder');
+    assertTokenPlacement(encodedText, encoded);
     return encodedText;
   }
   const nonce = [...placeholders.keys()][0]!.match(/^⟦HTML_([a-f\d]+)_/)?.[1];
   if (!nonce) throw new Error('Invalid document placeholder namespace');
-  const tokens = encodedText.match(/⟦HTML_[^⟧]*⟧/g) ?? [];
-  const expected = tokenOrder;
-  if (tokens.length !== expected.length) throw new Error('HTML placeholder count mismatch');
-  if (tokens.some((token, index) => token !== expected[index])) throw new Error('HTML placeholder order mismatch');
+  assertTokenPlacement(encodedText, encoded);
   const boundaries = new Map<string, 'html' | 'markdown' | null>();
   for (const slot of altSlots) {
     boundaries.set(slot.start, slot.format);

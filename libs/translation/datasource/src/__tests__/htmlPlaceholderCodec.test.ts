@@ -6,7 +6,18 @@ import {
   assertProductTranslationDocument,
   decodeHtml,
   encodeHtml,
+  type HtmlCodecResult,
 } from '../codecs/htmlPlaceholderCodec';
+
+/** 번역문의 `{이름}`·`{숫자}`를 원문에서 그 값을 가린 자리표시로 바꾼다. 같은 값은 나온 순서대로 쓴다. */
+function withTokens(encoded: HtmlCodecResult, translated: string): string {
+  const remaining = [...encoded.placeholders];
+  return translated.replace(/\{([^}]*)\}/g, (_match, value: string) => {
+    const index = remaining.findIndex(([, original]) => original === value);
+    if (index === -1) throw new Error(`원문에 ${value} 자리표시가 없습니다.`);
+    return remaining.splice(index, 1)[0]![0];
+  });
+}
 
 describe('Document placeholder fidelity', () => {
   it('translates section text while preserving the explicit kind and nested lists', () => {
@@ -302,6 +313,91 @@ describe('Document placeholder fidelity', () => {
     expect(encoded.encodedText).toContain('한국어');
     expect(encoded.encodedText).not.toContain('들여쓰기 코드 블록');
     expect(encoded.encodedText).not.toContain('펜스 코드');
+    expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+  });
+
+  it.each([
+    ['2024년 8월 - Editor. 해람', '{August} {2024} - {Editor}. Haeram', 'August 2024 - Editor. Haeram'],
+    [
+      '2013년에 출시한 Notion은 문서를 만듭니다.',
+      '{Notion}, launched in {2013}, creates documents.',
+      'Notion, launched in 2013, creates documents.',
+    ],
+    [
+      '<p>Google Drive에 Slack 파일을 저장합니다.</p>',
+      '{<p>}Save {Slack} files to {Google Drive}.{</p>}',
+      '<p>Save Slack files to Google Drive.</p>',
+    ],
+    [
+      '<p>2024년 12월 5일에 <strong>3D</strong> 도면을 R&amp;D 팀 10명에게 공개했습니다.</p>',
+      '{<p>}On December {5}, {2024}, {10} {R&amp;D} members got {<strong>}{3D}{</strong>} drawings.{</p>}',
+      '<p>On December 5, 2024, 10 R&amp;D members got <strong>3D</strong> drawings.</p>',
+    ],
+    ['월 $10에 5GB를 씁니다.', 'Use {5GB} for {$10} a month.', 'Use 5GB for $10 a month.'],
+  ])(
+    '같은 문장 안에서 영문 이름·숫자의 자리와 날짜 표기를 영어 어순으로 바꾼다: %s',
+    (source, translated, expected) => {
+      const encoded = encodeHtml(source);
+      const english = decodeHtml(withTokens(encoded, translated.replace('{August}', 'August')), encoded);
+      expect(english).toBe(expected);
+      expect(() => assertDocumentStructure(source, english)).not.toThrow();
+    }
+  );
+
+  it.each([
+    ['이름이 빠진 번역', '5명이 Slack을 씁니다.', '{5} people use it.'],
+    ['숫자가 빠진 번역', '5명이 Slack을 씁니다.', 'People use {Slack}.'],
+    ['숫자를 바꾼 번역', '5명이 Slack을 씁니다.', '10 people use {Slack}.'],
+    ['달을 바꾼 번역', '2024년 8월에 출시했습니다.', 'Launched in July {2024}.'],
+    ['달을 뺀 번역', '2024년 8월에 출시했습니다.', 'Launched in {2024}.'],
+    ['다른 문장으로 옮긴 숫자', '무료는 5명입니다. 유료는 10명입니다.', 'Free is for {10}. Paid is for {5}.'],
+    [
+      '링크 뒤의 다른 문장으로 옮긴 숫자',
+      '<p>5명입니다. <a href="/plan">요금</a>을 봅니다.</p>',
+      '{<p>}People. {<a href="/plan">}Plan{</a>} {5}.{</p>}',
+    ],
+    ['다른 문단으로 옮긴 숫자', '<p>무료 5명</p><p>유료 10명</p>', '{<p>}Free {10}{</p><p>}Paid {5}{</p>}'],
+    ['강조 밖으로 옮긴 이름', '<p><b>Slack</b> 파일</p>', '{<p><b>}Chat{</b>} {Slack} files{</p>}'],
+    ['줄을 넘겨 옮긴 숫자', '무료 5명\n유료 10명', 'Free {10}{\n}Paid {5}'],
+    [
+      '링크 순서를 바꾼 번역',
+      '<p><a href="/a">가</a> <a href="/b">나</a></p>',
+      '{<p><a href="/a">}B{<a href="/b">}A{</a>} {</a></p>}',
+    ],
+    ['코드 순서를 바꾼 번역', '`첫째` 다음 `둘째`', '{`둘째`} after {`첫째`}'],
+    [
+      'URL 순서를 바꾼 번역',
+      'https://a.example 다음 https://b.example',
+      '{https://b.example} after {https://a.example}',
+    ],
+  ])('%s은 거절한다', (_kind, source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).toThrow(/mismatch|omitted a month/);
+  });
+
+  it.each([
+    ['8월 1일부터 8월 5일까지', 'From August {1} to {5}'],
+    ['5월과 9월', 'May and Sept.'],
+    ['8월 행사', '8월 event'],
+  ])('같은 달을 한 번만 쓰거나 약어로 쓴 번역도 받는다: %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  it('통화 기호와 단위가 붙은 금액은 한 덩어리로 옮겨 단위를 맞바꿀 수 없다', () => {
+    const source = '매출은 $5M이고 가치는 $1.2B입니다.';
+    const encoded = encodeHtml(source);
+    expect([...encoded.placeholders.values()]).toEqual(['$5M', '$1.2B']);
+    expect(decodeHtml(withTokens(encoded, 'Worth {$1.2B} with {$5M} in sales.'), encoded)).toBe(
+      'Worth $1.2B with $5M in sales.'
+    );
+  });
+
+  it('월요일·월드·기간과 버전 숫자는 날짜로 보지 않고 숫자를 그대로 보호한다', () => {
+    const source = '1월요일 2월드 3월간 v1.8월 8~9월';
+    const encoded = encodeHtml(source);
+    expect(encoded.encodedText).not.toMatch(/\d월/);
     expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
   });
 });
