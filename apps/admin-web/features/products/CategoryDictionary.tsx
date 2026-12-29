@@ -24,6 +24,7 @@ import {
   useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { FieldConflictChoice, rebaseFields } from '../../lib/fieldConflicts';
 
 gql`
   query AdminCategoryDictionaryOnCategoryDictionary {
@@ -51,7 +52,15 @@ gql`
 `;
 
 type Entry = AdminCategoryDictionaryOnCategoryDictionaryQuery['adminCategoryDictionary'][number];
-type Draft = { entry?: Entry; slug: string; labelKo: string; labelEn: string };
+type Labels = Pick<Entry, 'labelKo' | 'labelEn'>;
+type Draft = Labels & { entry?: Entry; slug: string };
+
+const labelFields = [
+  ['labelKo', '한국어 이름'],
+  ['labelEn', '영어 이름'],
+] as const;
+
+const pickLabels = ({ labelKo, labelEn }: Labels): Labels => ({ labelKo, labelEn });
 
 function beginDraft(entry?: Entry): Draft {
   return { entry, slug: entry?.slug ?? '', labelKo: entry?.labelKo ?? '', labelEn: entry?.labelEn ?? '' };
@@ -80,6 +89,7 @@ export function CategoryDictionary() {
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
+  const [conflicts, setConflicts] = useState<(keyof Labels)[]>([]);
   const [saveError, setSaveError] = useState('');
   const [notice, setNotice] = useState('');
   const firstInput = useRef<HTMLInputElement>(null);
@@ -107,6 +117,7 @@ export function CategoryDictionary() {
     previousAction.current = button;
     setDraft(beginDraft(entry));
     setStale(false);
+    setConflicts([]);
     setSaveError('');
     setNotice('');
   }
@@ -127,7 +138,13 @@ export function CategoryDictionary() {
         return;
       }
       focusRefreshedDraft.current = true;
-      setDraft({ ...draft, entry });
+      const rebased = rebaseFields({
+        opened: pickLabels(draft.entry),
+        draft: pickLabels(draft),
+        latest: pickLabels(entry),
+      });
+      setDraft({ ...draft, ...rebased.draft, entry });
+      setConflicts(rebased.conflicts);
       setStale(false);
       setSaveError('');
       setNotice('현재 공개 이름을 갱신했습니다. 입력한 이름을 확인한 뒤 저장해 주세요.');
@@ -140,7 +157,7 @@ export function CategoryDictionary() {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || busy || stale) return;
+    if (!draft || busy || stale || conflicts.length > 0) return;
     setBusy(true);
     setSaveError('');
     setNotice('');
@@ -306,6 +323,25 @@ export function CategoryDictionary() {
                 />
               </AdminField>
             </fieldset>
+            {labelFields.map(([field, label]) => {
+              const { entry } = draft;
+              if (!entry || !conflicts.includes(field)) return null;
+              const resolve = () => setConflicts(current => current.filter(item => item !== field));
+              return (
+                <FieldConflictChoice
+                  key={field}
+                  label={label}
+                  latest={entry[field]}
+                  mine={draft[field]}
+                  disabled={busy}
+                  onKeepMine={resolve}
+                  onUseLatest={() => {
+                    setDraft({ ...draft, [field]: entry[field] });
+                    resolve();
+                  }}
+                />
+              );
+            })}
             {saveError && (
               <p role="alert" className="text-sm text-destructive">
                 {saveError}
@@ -320,7 +356,12 @@ export function CategoryDictionary() {
                   최신 이름 확인
                 </Button>
               )}
-              <Button type="submit" variant="contained" color="primary" disabled={busy || stale}>
+              <Button
+                type="submit"
+                variant="contained"
+                color="primary"
+                disabled={busy || stale || conflicts.length > 0}
+              >
                 {busy ? '처리 중…' : draft.entry ? '저장' : '추가'}
               </Button>
             </AdminActions>
