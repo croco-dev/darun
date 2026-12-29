@@ -269,6 +269,9 @@ export function ModelSelectModal({
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') event.preventDefault();
+            }}
             placeholder="모델명 또는 모델 ID 검색 (예: gemini, claude, gpt, grok)..."
             aria-label="모델 검색"
             className="w-full rounded-lg border border-border-strong bg-background py-2 pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"

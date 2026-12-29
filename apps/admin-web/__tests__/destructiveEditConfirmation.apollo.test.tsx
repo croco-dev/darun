@@ -4,6 +4,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pressEnter } from '../../../libs/products/feature/src/__tests__/fixtures/pressEnter';
 import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslationReview';
 import { ScreenshotVisibleTextEditor } from '../features/products/ProductDetailScreenshotSection/ScreenshotVisibleTextEditor';
 import { LlmSettingFormSection } from '../features/settings/LlmSettingFormSection';
@@ -363,6 +364,44 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('설정 저장 거부'));
       expect(endpoint.getAttribute('aria-invalid')).not.toBe('true');
       failing.stop();
+    });
+
+    it.each([
+      ['Enter', { keyCode: 13 }],
+      ['한글을 조합하는 중의 Enter', { isComposing: true, keyCode: 229 }],
+      ['조합을 확정하는 Enter', { isComposing: false, keyCode: 229 }],
+    ])('모델 검색칸에서 %s를 눌러도 저장하지 않고 창과 고치던 설정을 남긴다', async (_, key) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ data: [{ id: 'vendor/search-target' }, { id: 'vendor/other' }] }))
+      );
+      try {
+        const { client, saved } = renderLlmSetting();
+        const endpoint = await screen.findByLabelText<HTMLInputElement>('API 엔드포인트 URL');
+        fireEvent.change(endpoint, { target: { value: 'https://openrouter.ai/api/v1/' } });
+        fireEvent.change(screen.getByLabelText('추론 강도'), { target: { value: 'high' } });
+        fireEvent.click(screen.getByRole('button', { name: '모델 목록' }));
+        const search = await screen.findByRole('textbox', { name: '모델 검색' });
+        await screen.findByRole('button', { name: /vendor\/other/ });
+        fireEvent.change(search, { target: { value: 'search-target' } });
+
+        await act(async () => pressEnter(search, key));
+        expect(saved).toHaveLength(0);
+        expect(screen.getByRole('dialog', { name: 'LLM 모델 선택' })).toBeDefined();
+        expect(screen.getByRole('button', { name: /vendor\/search-target/ })).toBeDefined();
+        expect(screen.queryByRole('button', { name: /vendor\/other/ })).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+        expect(endpoint.value).toBe('https://openrouter.ai/api/v1/');
+        expect(screen.getByLabelText<HTMLInputElement>('추론 강도').value).toBe('high');
+        fireEvent.click(screen.getByRole('button', { name: '저장' }));
+        await waitFor(() =>
+          expect(saved).toEqual([{ endpoint: 'https://openrouter.ai/api/v1/', thinkingLevel: 'high' }])
+        );
+        client.stop();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it('엔드포인트를 바꿔도 새 API 키를 입력하면 확인 없이 교체한다', async () => {
