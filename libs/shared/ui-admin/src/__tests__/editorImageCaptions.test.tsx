@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Editor } from '@tiptap/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminModal } from '../AdminModal';
 import { createAdminEditorExtensions } from '../Editor/extensions';
 import { MenuBar } from '../Editor/MenuBar';
@@ -121,6 +121,96 @@ it('캡션을 적용하고 이어 써도 이미지가 남고 글은 이미지 �
     view.unmount();
     editor.destroy();
   }
+});
+
+describe('이미지 설명을 쓰다가 본문을 고친 경우', () => {
+  const article = '<img src="/first.png"><p>사이 문장</p><img src="/second.png"><p>끝 문장</p>';
+  const captionFields = { 캡션: '첫 화면', '출처 이름': '도움말', '출처 주소': 'https://example.com/help' };
+  const altFields = { '대체 텍스트': '첫 화면' };
+
+  function openFields(kind: 'caption' | 'alt', content = article) {
+    const editor = new Editor({ extensions: createAdminEditorExtensions(), content });
+    const view = render(<MenuBar editor={editor} />);
+    const fields = Object.entries(kind === 'caption' ? captionFields : altFields);
+    act(() => void editor.commands.setNodeSelection(0));
+    fireEvent.click(
+      screen.getByText(kind === 'caption' ? '이미지 캡션·출처 편집' : '이미지 대체 텍스트 수정', { selector: 'button' })
+    );
+    for (const [label, value] of fields) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    return {
+      editor,
+      apply: () =>
+        fireEvent.click(
+          screen.getByText(kind === 'caption' ? '캡션·출처 적용' : '대체 텍스트 적용', { selector: 'button' })
+        ),
+      cancel: () => fireEvent.click(screen.getByText(/편집 취소$/, { selector: 'button' })),
+      expectFieldsKept: () => {
+        for (const [label, value] of fields) expect(screen.getByLabelText(label)).toHaveProperty('value', value);
+      },
+      close: () => {
+        view.unmount();
+        editor.destroy();
+      },
+    };
+  }
+
+  it.each(['caption', 'alt'] as const)('입력한 %s 내용을 남기고 다시 고른 이미지에 적용한다', kind => {
+    const { editor, apply, expectFieldsKept, close } = openFields(kind);
+    try {
+      act(() => void editor.commands.insertContentAt(2, '고친 '));
+      const edited = editor.getHTML();
+      apply();
+      expect(editor.getHTML()).toBe(edited);
+      expectFieldsKept();
+
+      act(() => void editor.commands.setNodeSelection(0));
+      apply();
+      const doc = new DOMParser().parseFromString(editor.getHTML(), 'text/html');
+      const [first, second] = doc.querySelectorAll('img');
+      if (kind === 'alt') expect(first.getAttribute('alt')).toBe('첫 화면');
+      else {
+        expect(first.nextElementSibling?.textContent).toBe('첫 화면 도움말');
+        expect(first.nextElementSibling?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/help');
+      }
+      expect(second.outerHTML).toBe('<img src="/second.png">');
+      expect(second.closest('figure')).toBeNull();
+      expect(doc.body.textContent).toContain('고친 사이 문장');
+      expect(screen.queryByText(/편집 취소$/, { selector: 'button' })).toBeNull();
+    } finally {
+      close();
+    }
+  });
+
+  it.each(['caption', 'alt'] as const)('이미지가 지워지면 %s 내용을 옆 이미지에 적용하지 않는다', kind => {
+    const { editor, apply, expectFieldsKept, close } = openFields(
+      kind,
+      '<img src="/first.png"><img src="/second.png">'
+    );
+    try {
+      act(() => void editor.commands.deleteSelection());
+      const remaining = '<img src="/second.png">';
+      expect(editor.getHTML()).toBe(remaining);
+      apply();
+      apply();
+      expect(editor.getHTML()).toBe(remaining);
+      expectFieldsKept();
+    } finally {
+      close();
+    }
+  });
+
+  it('취소하면 본문을 바꾸지 않는다', () => {
+    const { editor, cancel, close } = openFields('caption');
+    try {
+      act(() => void editor.commands.insertContentAt(2, '고친 '));
+      const edited = editor.getHTML();
+      cancel();
+      expect(editor.getHTML()).toBe(edited);
+      expect(screen.queryByLabelText('캡션')).toBeNull();
+    } finally {
+      close();
+    }
+  });
 });
 
 it.each([

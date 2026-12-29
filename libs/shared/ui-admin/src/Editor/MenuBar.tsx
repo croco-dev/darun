@@ -2,7 +2,7 @@
 
 import { useImageUpload } from '@darun/utils-image-upload';
 import { notifications } from '@mantine/notifications';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AdminModalOpenContext } from '../AdminModal';
@@ -117,6 +117,18 @@ export function MenuBar({
     };
   }, [editor]);
 
+  const retargetImageDraft = useEffectEvent(({ transaction }: { transaction: Transaction }) => {
+    if (!imageDraft || imageDraft.kind === 'upload' || imageDraft.selection.$from.doc === editor.state.doc) return;
+    // Deleting an image can move the selection to its neighbor, so only accept a selection made without an edit.
+    const selection = transaction.selectionSet && !transaction.docChanged ? getSelectedImage(editor) : null;
+    if (selection) setImageDraft({ ...imageDraft, selection });
+  });
+
+  useEffect(() => {
+    editor.on('transaction', retargetImageDraft);
+    return () => void editor.off('transaction', retargetImageDraft);
+  }, [editor]);
+
   const handleSelectImage = () => {
     if (disabled || imageDraft || linkDraft || activeUpload.current) {
       return;
@@ -171,21 +183,29 @@ export function MenuBar({
   function updateImage(selection: NodeSelection, attributes: { alt: string } | ImageCaption) {
     if (disabled || !editor.isEditable || activeUpload.current) return;
     if (editor.state.doc !== selection.$from.doc) {
+      // Selecting an already selected image sends no transaction, so clear a selection the author did not make.
+      const selected = getSelectedImage(editor);
+      if (selected) {
+        const { tr } = editor.state;
+        moveCaretAfterImage(tr, selected.from);
+        editor.view.dispatch(tr);
+      }
       notifications.show({
-        message: '본문에서 이미지를 다시 선택해 주세요.',
+        message:
+          '본문이 바뀌어 적용하지 않았습니다. 입력한 내용은 남아 있으니 본문에서 이미지를 다시 선택한 뒤 적용해 주세요.',
         color: 'red',
       });
-    } else {
-      editor
-        .chain()
-        .setNodeSelection(selection.from)
-        .updateAttributes('image', attributes)
-        .command(({ tr }) => {
-          moveCaretAfterImage(tr, selection.from);
-          return true;
-        })
-        .run();
+      return;
     }
+    editor
+      .chain()
+      .setNodeSelection(selection.from)
+      .updateAttributes('image', attributes)
+      .command(({ tr }) => {
+        moveCaretAfterImage(tr, selection.from);
+        return true;
+      })
+      .run();
     closeImageFields();
   }
 
