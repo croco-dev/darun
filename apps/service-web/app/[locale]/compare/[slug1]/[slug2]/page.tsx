@@ -23,6 +23,7 @@ import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense, use } from 'react';
 import { comparisonFeatureRows, pairFeatures, type FeatureComparison } from '../../../../../lib/compare/featureRows';
+import { isShowableSlug } from '../../../../../lib/compare/isShowableSlug';
 import {
   readComparisonAlternatives,
   withFeaturesToCompare,
@@ -149,8 +150,7 @@ export default async function ComparePage({ params }: Props) {
   if (!data.product1 || !data.product2) {
     const known = (data.product1 ?? data.product2)!;
     const missingSlug = data.product1 ? resolvedParams.slug2 : resolvedParams.slug1;
-    // The page repeats the missing slug, so only a slug-shaped value is shown; free text in the address stays a 404.
-    if (missingSlug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(missingSlug)) return notFound();
+    if (!isShowableSlug(missingSlug)) return notFound();
     return <PartnerlessComparison locale={locale} known={known} missingSlug={missingSlug} />;
   }
   if (isSameProduct(data.product1, data.product2))

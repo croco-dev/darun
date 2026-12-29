@@ -12,6 +12,7 @@ import { sortCategories } from '../../../../app/[locale]/categories/sortCategori
 import { getClient } from '../../../../app/getServerClient';
 import { ABOUT_SECTION_IDS } from '../../../../lib/about';
 import { collectPages } from '../../../../lib/collect-pages';
+import { isShowableSlug } from '../../../../lib/compare/isShowableSlug';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
 import { appendVary } from '../../../../lib/seo/accept';
 import {
@@ -27,6 +28,7 @@ import {
   buildProductMarkdown,
   buildRankingMarkdown,
   buildRecentRankingMarkdown,
+  buildMissingPartnerCompareMarkdown,
   buildSameServiceCompareMarkdown,
 } from '../../../../lib/seo/markdown-builder';
 import {
@@ -523,7 +525,20 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const [prod1, prod2] = await Promise.all([readProduct(slug1), readProduct(slug2)]);
 
       if (!prod1 || !prod2) {
-        return createResponse(buildNotFoundMarkdown({ locale }), 404);
+        const known = prod1 ?? prod2;
+        const missingSlug = prod1 ? slug2 : slug1;
+        if (!known || !isShowableSlug(missingSlug)) return createResponse(buildNotFoundMarkdown({ locale }), 404);
+        const t = await getTranslations({ locale, namespace: 'Compare' });
+        return createResponse(
+          buildMissingPartnerCompareMarkdown({
+            locale,
+            product: known,
+            title: t('missing.title'),
+            description: t('missing.description', { slug: missingSlug }),
+            alternatives: t('missing.alternatives', { name: known.name }),
+          }),
+          404
+        );
       }
 
       // A previous address leads to the same service, so the services are told apart by id rather than by slug.

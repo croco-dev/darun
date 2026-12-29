@@ -69,6 +69,8 @@ const magazineSlugs = [
 ] as const;
 
 const llmsText = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8');
+const unregisteredFreeText = 'Free text';
+const unregisteredLongSlug = 'a'.repeat(65);
 const publicCategories = Array.from({ length: 17 }, (_, index) => ({
   id: `category-${index}`,
   slug: `category-${index}`,
@@ -276,7 +278,9 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
             },
             productBySlug: ({ slug }: { slug: string }) => {
               if (slug === 'outage') throw new Error('fixture query failure');
-              return ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
+              return slug === unregisteredFreeText ||
+                slug === unregisteredLongSlug ||
+                ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
                 ? null
                 : product(slug === 'former-alpha' ? 'alpha' : slug);
             },
@@ -966,6 +970,57 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       );
     }
   );
+
+  it.each([
+    {
+      path: ['ko', 'compare', 'alpha', 'missing'],
+      title: '비교할 서비스를 찾지 못했습니다',
+      description: '‘missing’ 서비스는 아직 등록되지 않았습니다. 등록된 대안 중에서 비교할 서비스를 골라 보세요.',
+      alternatives: 'Alpha 도구 대안 보기',
+    },
+    {
+      path: ['ko', 'compare', 'missing', 'alpha'],
+      title: '비교할 서비스를 찾지 못했습니다',
+      description: '‘missing’ 서비스는 아직 등록되지 않았습니다. 등록된 대안 중에서 비교할 서비스를 골라 보세요.',
+      alternatives: 'Alpha 도구 대안 보기',
+    },
+    {
+      path: ['en', 'compare', 'missing', 'alpha'],
+      title: 'We couldn’t find a service to compare',
+      description: '‘missing’ isn’t listed yet. Pick a listed alternative to compare instead.',
+      alternatives: 'See Alpha 도구 alternatives',
+    },
+  ])(
+    '$path에서 한쪽만 없으면 404로 답하며 등록된 서비스의 상세와 대안을 안내한다',
+    async ({ path, title, description, alternatives }) => {
+      const productUrl = `https://www.darun.io/${path[0]}/products/alpha`;
+      const get = await GET(...request(path));
+      expect(get.status).toBe(404);
+      expect(get.headers.get('X-Robots-Tag')).toBe('noindex, follow');
+      expect(await get.text()).toBe(
+        [
+          `# ${title}`,
+          '',
+          description,
+          '',
+          `- [Alpha 도구](${productUrl})`,
+          `- [${alternatives}](${productUrl}/alternatives)`,
+        ].join('\n')
+      );
+    }
+  );
+
+  it.each([
+    ['둘 다 없으면', ['ko', 'compare', 'missing', 'missing']],
+    ['없는 쪽이 서비스 주소 모양이 아니면', ['ko', 'compare', 'alpha', unregisteredFreeText]],
+    ['없는 쪽 주소가 너무 길면', ['ko', 'compare', unregisteredLongSlug, 'alpha']],
+  ])('비교 주소에서 %s 일반 404 문서로 답한다', async (_state, path) => {
+    const get = await GET(...request(path));
+    expect(get.status).toBe(404);
+    const body = await get.text();
+    expect(body).toContain('# 페이지를 찾을 수 없습니다');
+    expect(body).not.toContain('Alpha 도구');
+  });
 
   it.each([
     { path: ['ko', 'products', 'alpha'], status: 200 },

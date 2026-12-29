@@ -963,6 +963,30 @@ export function buildSameServiceCompareMarkdown({
   ].join('\n');
 }
 
+export function buildMissingPartnerCompareMarkdown({
+  locale,
+  product,
+  title,
+  description,
+  alternatives,
+}: {
+  locale: PublicLocale;
+  product: { name: string; slug: string };
+  title: string;
+  description: string;
+  alternatives: string;
+}): string {
+  const productUrl = absolutePublicUrl(locale, `/products/${encodeURIComponent(product.slug)}`);
+  return [
+    `# ${markdownText(title)}`,
+    '',
+    markdownText(description),
+    '',
+    `- [${markdownText(product.name)}](${productUrl})`,
+    `- [${markdownText(alternatives)}](${productUrl}/alternatives)`,
+  ].join('\n');
+}
+
 export function buildMagazineIndexMarkdown({
   locale,
   title,
