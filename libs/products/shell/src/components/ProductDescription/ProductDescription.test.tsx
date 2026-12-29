@@ -152,6 +152,47 @@ describe('ProductDescription', () => {
     expect(container.querySelector('[data-highlight="recommend"]')).toBeNull();
   });
 
+  const plainDescription =
+    '토스는 금융 앱입니다.\r\n\r\n[자산]\n+ 계좌를 모아 보는 분\n- 현금만 쓰는 분\n \n마지막 문단';
+  const plainParagraphs = [
+    '<p>토스는 금융 앱입니다.</p>',
+    '<p>[자산]<br>+ 계좌를 모아 보는 분<br>- 현금만 쓰는 분</p>',
+    '<p>마지막 문단</p>',
+  ].join('');
+
+  it('shows paragraphs and list lines of a description written only with line breaks', () => {
+    act(() => root?.render(<ProductDescription.ViewComponent description={plainDescription} />));
+    expect(container.innerHTML).toContain(plainParagraphs);
+  });
+
+  it('shows line breaks of plain text that is followed by usage conditions', () => {
+    const conditions =
+      '\n<!--darun:product-usage-conditions:v1-->\n<h2>사용 조건</h2><p>국내 전용</p>\n<!--/darun:product-usage-conditions:v1-->';
+    act(() => root?.render(<ProductDescription.ViewComponent description={plainDescription + conditions} />));
+    expect(container.innerHTML).toContain(plainParagraphs);
+    expect(container.querySelector('h2')?.textContent).toBe('사용 조건');
+  });
+
+  it('sanitizes plain text after splitting it into paragraphs', () => {
+    act(() =>
+      root?.render(
+        <ProductDescription.ViewComponent
+          description={'첫 줄 &amp; <b\nonclick="alert(1)">강조</b>\n<a href="javascript:alert(1)">안내</a>'}
+        />
+      )
+    );
+    expect(container.innerHTML).toContain('<p>첫 줄 &amp; <b>강조</b><br><a>안내</a></p>');
+  });
+
+  it.each(['<h2>주요 기능</h2>\n<p>첫 줄\n둘째 줄</p>\n\n<ul><li>항목</li></ul>', '첫 줄<br>\n둘째 줄', '한 줄 소개'])(
+    'keeps the markup of a description that is not divided by line breaks alone (%s)',
+    description => {
+      act(() => root?.render(<ProductDescription.ViewComponent description={description} />));
+      const sections = container.querySelector('.max-w-3xl')!.firstElementChild!.children;
+      expect([...sections].map(section => section.innerHTML).join('')).toBe(description);
+    }
+  );
+
   it('renders an editor-authored link in a section with its label and full destination', () => {
     act(() => {
       root?.render(

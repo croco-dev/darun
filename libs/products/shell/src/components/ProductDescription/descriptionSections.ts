@@ -1,3 +1,4 @@
+import { markUpPlainProductDescription } from '@darun/products-feature/description-text';
 import DOMPurify from 'isomorphic-dompurify';
 
 export type DescriptionSection = {
@@ -108,7 +109,7 @@ function readSections(description: string, classify: ClassifyTitle): Description
 }
 
 export function readDescriptionSections(description: string): DescriptionSection[] {
-  return readSections(description, classifyByOpening);
+  return readSections(markUpPlainProductDescription(description), classifyByOpening);
 }
 
 export type DescriptionFit = { recommend: string[]; regret: string[] };
