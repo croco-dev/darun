@@ -10,6 +10,7 @@ import {
 import { Button } from '@darun/ui';
 import { AdminSectionBody, useDiscardConfirmation } from '@darun/ui-admin';
 import { useEffect, useState } from 'react';
+import { FieldConflictChoice, rebaseFields } from '../../../lib/fieldConflicts';
 
 gql`
   query MagazineQuestionInbox($magazineId: ID!, $before: ID) {
@@ -29,21 +30,51 @@ gql`
   }
 `;
 
-type Item = MagazineQuestionInboxQuery['adminMagazineQuestions']['items'][number];
+type Page = MagazineQuestionInboxQuery['adminMagazineQuestions'];
+type Item = Page['items'][number];
+type Draft = { publicQuestion: string; answerSlug: string };
+
+const fieldLabels = [
+  ['publicQuestion', '공개할 질문'],
+  ['answerSlug', '발행한 답변 글의 주소'],
+] as const;
+
+const toDraft = ({ publicQuestion, answerSlug }: Item): Draft => ({
+  publicQuestion: publicQuestion ?? '',
+  answerSlug: answerSlug ?? '',
+});
+
 function ReviewForm({
   item,
   unsavedItems,
-  reload,
+  onSaved,
 }: {
   item: Item;
   unsavedItems: Set<string>;
-  reload: () => Promise<unknown>;
+  onSaved: (item: Item) => void;
 }) {
-  const [question, setQuestion] = useState(item.publicQuestion ?? '');
-  const [slug, setSlug] = useState(item.answerSlug ?? '');
-  const [save, { loading }] = useMutation(ReviewReaderQuestionDocument);
-  const [failed, setFailed] = useState(false);
-  const edited = question !== (item.publicQuestion ?? '') || slug !== (item.answerSlug ?? '');
+  const [base, setBase] = useState(item);
+  const [draft, setDraft] = useState(() => toDraft(item));
+  const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
+  const [notice, setNotice] = useState<'saved' | 'rebased' | 'failed'>();
+  const [saving, setSaving] = useState(false);
+  const [save] = useMutation(ReviewReaderQuestionDocument);
+  const opened = toDraft(base);
+  const edited = draft.publicQuestion !== opened.publicQuestion || draft.answerSlug !== opened.answerSlug;
+  const undecided = conflicts.length > 0;
+
+  // Renaming the answer article changes its slug without a new question revision.
+  if (!saving && item !== base && item.revision >= base.revision) {
+    const latest = toDraft(item);
+    const rebased = rebaseFields({ opened, draft, latest });
+    setBase(item);
+    setDraft(rebased.draft);
+    setConflicts([
+      ...new Set([...conflicts.filter(field => rebased.draft[field] !== latest[field]), ...rebased.conflicts]),
+    ]);
+    if (item.revision > base.revision) setNotice(edited ? 'rebased' : undefined);
+  }
+
   useEffect(() => {
     if (!edited) return;
     unsavedItems.add(item.id);
@@ -51,28 +82,38 @@ function ReviewForm({
       unsavedItems.delete(item.id);
     };
   }, [edited, item.id, unsavedItems]);
+
+  function edit(change: Partial<Draft>) {
+    setDraft({ ...draft, ...change });
+    setNotice(undefined);
+  }
+
   async function update(unlink: boolean) {
-    setFailed(false);
+    if (saving || undecided) return;
+    setNotice(undefined);
+    setSaving(true);
+    const publicQuestion = draft.publicQuestion.trim() || null;
+    const answerSlug = unlink ? null : draft.answerSlug.trim();
     try {
       const result = await save({
-        variables: {
-          input: {
-            id: item.id,
-            expectedRevision: item.revision,
-            publicQuestion: question.trim() || null,
-            answerSlug: unlink ? null : slug.trim(),
-          },
-        },
+        variables: { input: { id: base.id, expectedRevision: base.revision, publicQuestion, answerSlug } },
       });
       if (!result.data?.reviewMagazineQuestion) {
-        setFailed(true);
+        setNotice('failed');
         return;
       }
-      await reload();
+      const saved = { ...base, publicQuestion, answerSlug, revision: base.revision + 1 };
+      setBase(saved);
+      setDraft(toDraft(saved));
+      setNotice('saved');
+      onSaved(saved);
     } catch {
-      setFailed(true);
+      setNotice('failed');
+    } finally {
+      setSaving(false);
     }
   }
+
   return (
     <form
       className="grid gap-3 border-t border-border py-4 text-sm"
@@ -81,32 +122,52 @@ function ReviewForm({
         void update(false);
       }}
     >
-      <p className="font-semibold">{item.answerSlug ? `연결됨 · ${item.answerSlug}` : '검토 대기'}</p>
+      <p className="font-semibold">{base.answerSlug ? `연결됨 · ${base.answerSlug}` : '검토 대기'}</p>
       <blockquote className="whitespace-pre-wrap wrap-anywhere rounded-lg bg-muted p-3">{item.question}</blockquote>
       <label className="grid gap-1">
         공개할 질문
         <textarea
           required
           rows={2}
-          disabled={loading}
+          disabled={saving}
           maxLength={300}
           className="w-full rounded-md border border-border p-2"
-          value={question}
-          onChange={e => setQuestion(e.target.value)}
+          value={draft.publicQuestion}
+          onChange={e => edit({ publicQuestion: e.target.value })}
         />
       </label>
       <label className="grid gap-1">
         발행한 답변 글의 주소
         <input
           required
-          disabled={loading}
+          disabled={saving}
           maxLength={150}
           className="w-full rounded-md border border-border p-2"
-          value={slug}
-          onChange={e => setSlug(e.target.value)}
+          value={draft.answerSlug}
+          onChange={e => edit({ answerSlug: e.target.value })}
         />
       </label>
-      {failed && (
+      {fieldLabels.map(
+        ([field, label]) =>
+          conflicts.includes(field) && (
+            <FieldConflictChoice
+              key={field}
+              label={label}
+              latest={opened[field]}
+              mine={draft[field]}
+              onKeepMine={() => setConflicts(conflicts.filter(item => item !== field))}
+              onUseLatest={() => {
+                setDraft({ ...draft, [field]: opened[field] });
+                setConflicts(conflicts.filter(item => item !== field));
+              }}
+            />
+          )
+      )}
+      {notice === 'saved' && <p role="status">저장했습니다.</p>}
+      {notice === 'rebased' && (
+        <p role="status">다른 관리자가 이 질문을 먼저 바꿨습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.</p>
+      )}
+      {notice === 'failed' && (
         <p role="alert">연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.</p>
       )}
       <div className="flex flex-wrap gap-2">
@@ -114,16 +175,16 @@ function ReviewForm({
           type="submit"
           variant="contained"
           color="primary"
-          disabled={loading || !question.trim() || !slug.trim()}
+          disabled={saving || undecided || !draft.publicQuestion.trim() || !draft.answerSlug.trim()}
         >
-          {item.answerSlug ? '연결 수정' : '답변 글 연결'}
+          {base.answerSlug ? '연결 수정' : '답변 글 연결'}
         </Button>
-        {item.answerSlug && (
+        {base.answerSlug && (
           <Button
             type="button"
             variant="contained"
             color="secondary"
-            disabled={loading}
+            disabled={saving || undecided}
             onClick={() => void update(true)}
           >
             연결 해제
@@ -149,13 +210,45 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
     notifyOnNetworkStatusChange: false,
   });
   const page = data?.adminMagazineQuestions;
+  const cursor = pages.at(-1);
+  // A failed refresh returns no data, so the inbox keeps the page that the open forms were built from.
+  const [inbox, setInbox] = useState<{ page: Page; cursor?: string; items: Item[] }>();
+  const [formGeneration, setFormGeneration] = useState(0);
+  const current = inbox?.cursor === cursor ? inbox : undefined;
+  if (page && inbox?.page !== page) {
+    const listed = new Set(page.items.map(({ id }) => id));
+    const unlisted = current?.items.filter(({ id }) => unsavedItems.has(id) && !listed.has(id)) ?? [];
+    setInbox({ page, cursor, items: [...page.items, ...unlisted] });
+  }
+
+  function discardDrafts() {
+    setFormGeneration(formGeneration + 1);
+    setInbox(
+      latest =>
+        latest && {
+          ...latest,
+          items: latest.items.filter(item => latest.page.items.some(({ id }) => id === item.id)),
+        }
+    );
+  }
+
+  function keepSaved(saved: Item) {
+    setInbox(latest => latest && { ...latest, items: latest.items.map(item => (item.id === saved.id ? saved : item)) });
+    void refetch().catch(() => {});
+  }
+
   return (
     <AdminSectionBody>
       <button
         type="button"
         aria-expanded={open}
         className="py-3 text-lg font-semibold"
-        onClick={() => confirmDiscard(() => setOpen(!open))}
+        onClick={() =>
+          confirmDiscard(() => {
+            setOpen(!open);
+            setInbox(undefined);
+          })
+        }
       >
         독자 질문 {open ? '닫기' : '검토하기'}
       </button>
@@ -170,6 +263,7 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
             disabled={loading}
             onClick={() =>
               confirmDiscard(() => {
+                discardDrafts();
                 if (pages.length) setPages([]);
                 else void refetch().catch(() => {});
               })
@@ -177,17 +271,22 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
           >
             최신 목록 불러오기
           </button>
-          {loading && !page ? (
-            <p role="status">불러오는 중…</p>
-          ) : error ? (
-            <p role="alert">질문을 불러오지 못했습니다.</p>
-          ) : page?.items.length ? (
-            page.items.map(item => (
+          {error && (
+            <p role="alert">
+              {current
+                ? '최신 목록을 불러오지 못했습니다. 저장한 내용과 작성하던 내용은 남아 있습니다.'
+                : '질문을 불러오지 못했습니다.'}
+            </p>
+          )}
+          {!current ? (
+            loading && <p role="status">불러오는 중…</p>
+          ) : current.items.length ? (
+            current.items.map(item => (
               <ReviewForm
-                key={`${item.id}-${item.revision}`}
+                key={`${formGeneration}-${item.id}`}
                 item={item}
                 unsavedItems={unsavedItems}
-                reload={() => refetch()}
+                onSaved={keepSaved}
               />
             ))
           ) : (
@@ -203,11 +302,13 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
                 이전 질문
               </button>
             )}
-            {page?.hasMore && (
+            {current?.page.hasMore && (
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => confirmDiscard(() => setPages([...pages, page.items[page.items.length - 1].id]))}
+                onClick={() =>
+                  confirmDiscard(() => setPages([...pages, current.page.items[current.page.items.length - 1].id]))
+                }
               >
                 다음 질문
               </button>
