@@ -448,6 +448,8 @@ describe('Document placeholder fidelity', () => {
     ['8월 15&nbsp;~&nbsp;20일', 'August {15}{&nbsp;}to{&nbsp;}{20}'],
     ['<p><b>8월 15</b>일</p>', '{<p><b>}August {15}{</b>}{</p>}'],
     ['**8월 15**일', '{**}August {15}{**}'],
+    ['<p><b>8월, 24</b>년</p>', '{<p><b>}August {24}{</b>}{</p>}'],
+    ['<p>8월 15 ~ <b>20</b>일</p>', '{<p>}August {15} to {<b>}{20}{</b>}{</p>}'],
     ['8월에 5명이 씁니다', 'In August, {5} people use it'],
     ['8월에 출시했습니다. 5명이 씁니다.', 'Launched in August. {5} people use it.'],
     ['8월 3주차', 'week {3} of August'],

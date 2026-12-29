@@ -83,18 +83,18 @@ const MONTH_NAME = `\\b(?:(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\.|(
 const MONTH_BEFORE = new RegExp(`${MONTH_NAME}\\s*$`);
 const MONTH_AFTER = new RegExp(`^(st|nd|rd|th)?\\s*(of\\s+)?${MONTH_NAME}(\\s+[A-Za-z])?`);
 const DAY_SIZED = /^\d{1,2}(?:[.,/-]\d{1,2})*$/;
-const INLINE_TAG = /<\/?(?:a|b|code|em|i|mark|span|strong|u)\b[^>]*>/;
-const LISTED_NUMBERS = new RegExp(
-  `(?:(?:${INLINE_TAG.source}|[^\\dA-Za-z가-힣\\n]|부터|에서|과|와|및){1,8}\\d{1,2}){0,12}(?:${INLINE_TAG.source}|[\\s*_~])*`
-);
-const DAY = new RegExp(`^${LISTED_NUMBERS.source}일`, 'i');
-const SHORT_YEAR = /^\d{2}\s*년/;
-const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}월`, 'i');
+// An inline mark becomes one FILLER (U+2060), which can stand between any two characters here.
+const INLINE_MARK = /<\/?(?:a|b|code|em|i|mark|span|strong|u)\b[^>]*>|\*+|__|~~/gi;
+const LISTED_NUMBERS =
+  /(?:(?:\u2060*(?:[^\dA-Za-z가-힣\n\u2060]|부터|에서|과|와|및)){1,5}\u2060*\d(?:\u2060*\d)?){0,12}[\s\u2060]*/;
+const DAY = new RegExp(`^${LISTED_NUMBERS.source}일`);
+const SHORT_YEAR = /^\d\u2060*\d[\s\u2060]*년/;
+const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}월`);
 const LOOKAHEAD = 120;
 
 function countKind(number: string, following: string): Count | undefined {
   if (!DAY_SIZED.test(number)) return undefined;
-  const readable = following.replace(ENTITY, ' ');
+  const readable = following.replace(ENTITY, ' ').replace(INLINE_MARK, FILLER);
   if (DAY.test(readable) || SHORT_YEAR.test(number + readable)) return undefined;
   return LISTED_MONTH.test(readable) ? 'listed' : 'separate';
 }
