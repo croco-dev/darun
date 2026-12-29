@@ -1,7 +1,7 @@
 // 기능이 다루는 대상을 꾸미는 말이 출시 예고나 이용 제한의 표현과 겹치는 경우를 읽는다.
 // 여기서 알아보지 못한 문장은 등록 전에 확인하도록 보류된 채로 둔다.
 
-const koreanContent = String.raw`(?:페이지|보드|문서|파일|폴더|채널|프로젝트|공간|스페이스|링크|회의|회의실|방|대화방|대화|메시지|게시물|게시글|글|캘린더|일정|앨범|사진|노트|메모|영상|동영상|콘텐츠|자료|데이터|정보|목록|스토리|방송|댓글|워크스페이스|팀스페이스|그룹|대시보드|화이트보드)`;
+const koreanContent = String.raw`(?:페이지|보드|문서|파일|폴더|채널|프로젝트|공간|스페이스|링크|회의|회의실|방|대화방|채팅방|대화|메시지|게시물|게시글|글|캘린더|일정|앨범|사진|노트|메모|영상|동영상|콘텐츠|자료|데이터|정보|목록|스토리|방송|댓글|워크스페이스|팀스페이스|그룹|대시보드|화이트보드)`;
 const koreanObject = String.raw`${koreanContent}(?:을|를|이|가|은|는|에|에서|로|으로|와|과|도)(?!\p{L})`;
 const offering = '기능|서비스|제품|버전|옵션|요금제|플랜|앱|단계|상태';
 const copula = '(?:입니다|이에요|예요|이며|이고|이다|이라|인데)';
@@ -121,14 +121,18 @@ const offersOtherFeature = String.raw`[^.!?]*(?<!${koreanContent}|${sharingFeatu
 const releaseStage = '(?:AI|알파|베타|프리뷰|미리보기|테스트|시험|시범|실험|얼리)';
 const unconfirmedModifier = `(?:${releaseStage}|신규|새|새로운)`;
 // 「사전 공개합니다」처럼 사이에 낀 말이 단계적 공개를 뜻할 수 있어, 뜻을 아는 말만 건너뛰고 나머지는 보류한다.
-const manner = String.raw`(?:기본적으로|실시간으로|온라인으로|안전하게|자유롭게|간편하게|손쉽게|쉽게|빠르게|편하게|간단히|자세히|함께|같이|동시에|직접|바로|지금|언제든지?|언제나|어디서든|어디서나|한곳에서|한눈에|로그인\s*(?:해|해서|후|하면)|(?:(?:모바일|웹|데스크톱|데스크탑)\s+)?(?:브라우저|앱|웹|모바일|휴대폰|스마트폰)에서)`;
-const between = String.raw`(?:(?:${manner}|(?:해당\s+|초대\s+)?${koreanContent}(?:에서|으로|로))\s+){0,2}`;
-const beforeAudience = String.raw`(?:(?:${manner}|(?:해당\s+)?${koreanContent}에|(?:초대\s+)?링크로|이메일로|메일로|별도로|설정에\s+따라|(?:관리자|소유자|작성자)에게)\s+){0,2}`;
-const contentModifier = String.raw`(?:(?:${koreanContent}|이|그|해당|특정|모든|각|공유|비공개|비밀|개인|팀|회사|가족|고객|업무|내|내부|외부|화상|중요한|잠긴|숨긴|보관된|전용|유료)\s+)?`;
-const audienceName = String.raw`(?:(?:${koreanContent}|팀|조직|회사|가족|외부|내부|다른|해당|특정)\s+)?(?!\p{L}*테스터)\p{L}+`;
+const manner = String.raw`(?:다시|기본적으로|실시간으로|온라인으로|안전하게|자유롭게|간편하게|손쉽게|쉽게|빠르게|편하게|간단히|자세히|함께|같이|동시에|직접|바로|지금|언제든지?|언제나|어디서든|어디서나|한곳에서|한눈에|로그인\s*(?:해|해서|후|하면)|(?:(?:모바일|웹|데스크톱|데스크탑)\s+)?(?:브라우저|앱|웹|모바일|휴대폰|스마트폰)에서)`;
+const person =
+  '(?:본인|나|자신|소유자|관리자|작성자|편집자|주최자|호스트|멤버|팀원|구성원|회원|직원|동료|친구|가족|게스트|손님|고객|외부인|협업자|협력자|사용자|참여자|참석자|참가자|방장|그룹장|팀장|개설자|운영자|담당자|사람)(?:들)?(?:\\s+본인)?';
+const personGroup = String.raw`(?:(?:${koreanContent}|팀|조직|회사|가족|외부|내부|다른|해당|특정)\s+)?`;
 const contentAccess =
-  '(?:볼|보|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|편집|수정|작성|달|남길|공유|공개)';
-const canDo = String.raw`\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만)`;
+  '(?:볼|보|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|대화|시청|들을|듣|감상|검색|찾|다운로드|내려받|업로드|올리|올릴|추가|삭제|복사|복제|이동|인쇄|응답|편집|수정|작성|달|남길|남기|공유|공개)';
+const alsoAccess = String.raw`(?:${contentAccess}\p{L}*(?:고|거나)|접속해|들어와|참여해|열어|(?:${koreanContent}|답글|의견|카드)(?:을|를))`;
+const between = String.raw`(?:(?:${manner}|${alsoAccess}|${personGroup}${person}에게|(?:해당\s+|초대\s+)?${koreanContent}(?:에서|으로|로))\s+){0,3}`;
+const beforeAudience = String.raw`(?:(?:${manner}|(?:해당\s+)?${koreanContent}에|(?:초대\s+)?링크로|이메일로|메일로|별도로|설정에\s+따라|(?:관리자|소유자|작성자)에게|오직|오로지|${personGroup}${person}(?:와|과|이나|나|,|\s+(?:및|또는|혹은)))\s+){0,3}`;
+const contentModifier = String.raw`(?:(?:${koreanContent}의?|이|그|해당|하위|특정|모든|각|공유|비공개|비밀|개인|팀|회사|가족|고객|업무|내|내부|외부|화상|중요한|잠긴|숨긴|보관된|전용|유료)\s+)?`;
+const audienceName = String.raw`(?:${personGroup}${person}(?:와|과|이나|나|\s+(?:및|또는|혹은))\s+)?${personGroup}(?!\p{L}*테스터)\p{L}+`;
+const canDo = String.raw`\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만|으므로|으니|기)`;
 // states는 권한을 말하고 끝나거나 다음 절로 이어지는 서술이고, modifies는 뒤의 명사를 꾸미는 서술이다.
 const permissions = [
   {
@@ -138,24 +142,31 @@ const permissions = [
   },
   {
     audience: String.raw`초대받은\s+${audienceName}에게만`,
-    states: String.raw`(?:(?:표시|노출|공개|공유)(?:됩니다|돼|되(?:어|며|고|게|도록))|보(?:입니다|여|이(?:며|고|게|도록))|(?:공개|공유)(?:합니다|해요|하(?:거나|도록)|할${canDo}))`,
+    states: String.raw`(?:(?:표시|노출|공개|공유)(?:됩니다|돼|되(?:어|며|고|게|도록|므로))|보(?:입니다|여|이(?:며|고|게|도록|므로))|(?:공개|공유)(?:합니다|해요|하(?:거나|도록)|할${canDo}))`,
     // 「고객에게만 공개되는 보드를 제공합니다」의 「에게만」은 제공 대상을 말할 수도 있다.
     modifies: String.raw`(?:(?:표시|노출)되는|보이는|(?:공개|공유)(?:되는|하는|할\s*수\s*있는)(?![^.!?]*(?:을|를)\s+(?:\p{L}+\s+)?${offer}))`,
   },
 ];
 // 「AI 요약은 초대받은 고객만 페이지에서 볼 수 있습니다」의 페이지는 권한을 준 콘텐츠가 아니라 기능을 쓰는 곳이다.
-const contentObject = String.raw`${between}${contentModifier}${koreanContent}(?:을|를|이|가|은|는|에|와|과|도)(?!\p{L})`;
+const contentObject = String.raw`${between}(?:${contentModifier}${koreanContent}(?:와|과|이나|나|\s+(?:및|또는))\s+)?${contentModifier}${koreanContent}(?:을|를|이|가|은|는|에|와|과|도)(?!\p{L})`;
 const contentTopic = String.raw`(?<=(?<!\p{L}|${unconfirmedModifier}\s+(?:\p{L}+\s+){0,2})${koreanContent}(?:은|는|이|가|을|를|도|에는)\s+${beforeAudience})`;
+// 사용자가 콘텐츠를 다루는 동사는 가릴 수 없이 많아, 「할 수 있습니다」와 권유에서는 제품이 콘텐츠를 내놓거나 써 보라는 말만 막는다.
+const releasing = String.raw`(?:${releaseStage}|제공|지원|공개(?!로\s+(?:전환|변경|바꾸|바꿀)|\s+${koreanContent}로)|출시|재출시|재공개|선보|오픈|도입|런칭|론칭|배포|개방|개시|내놓|발표|소개|시연|활성|켜|켤|받|사전|순차|한정|한시|단독|단계|임시|특별|정식|파일럿|무상|선(?!택|물|정)|차례|점차|점진|조기|부분|제한적|곧|조만간|드디어|이제|가장|누구보다|올해|내년|상반기|하반기|연내|다음|이번|\d+(?:월|분기)|대기자|롤아웃|체험|경험|맛보|맛볼|만나|만날|둘러|살펴|누리|누릴|신청|요청|적용|확대|준비|미리\s+(?:보|볼|확인|써))`;
+const freeAdverb = String.raw`(?!${releasing}|${use}|수\s|\p{L}*부터\s)(?:같이|많이|명이|원하는|\p{L}*없이|(?!\p{L}+(?:을|를|은|는|이|가)\s)[\p{L}\p{N}]+)\s+`;
+// 「대시보드를 개시합니다」처럼 평서형은 제품이 주어일 수 있어 사용자가 하는 일로만 읽는다.
+const userTask =
+  '(?:만듭|만들|생성|개설|작성|업로드|올립|예약|등록|복사|복제|검색|찾|삭제|지웁|내보|내려받|다운로드|녹화|저장|보관|정리|편집|수정|게시|보냅|공유|관리|구독|고정)';
+const userAction = String.raw`(?:${freeAdverb}){0,4}?(?:(?!${releasing}|${use}|있|없|볼|보실|보세요|확인|열람|조회)\p{L}+(?:${canDo}|세요|\s+보세요)|${userTask}\p{L}*(?:니다|해요)(?<!(?:았|었|였|했|됐)습니다))(?!${usesFeature}|${offersFeature})`;
 // 「새로 만들 수 있습니다」는 사용자가 콘텐츠를 만드는 일이지만 「새로 공개합니다」는 출시일 수 있다.
-const contentHandling = String.raw`(?:${contentMaking}|설정|선택|(?:새로|따로|여러\s*개|\p{L}+별로)\s+(?:만들|만드|생성|개설|작성))`;
+const contentHandling = String.raw`(?:${contentMaking}(?!로\s|\p{L}*(?:었|했)습니다)|설정|선택|(?:새로|따로|여러\s*개|\p{L}+별로)\s+(?:만들|만드|생성|개설|작성)(?!\p{L}*(?:었|했)습니다))`;
 const invitedAccess = permissions.flatMap(({ audience, states, modifies }) => {
   const isFeature = String.raw`${modifies}\s+${sharingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원))`;
-  const sharedContent = String.raw`(?:(?!${releaseStage}\s)\p{L}+\s+){0,2}?${koreanContent}(?:${copula}|\s+${sharingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원))|(?:을|를)\s+${between}(?:${contentHandling}|(?:제공|지원|통해|활용|${use})(?!${usesFeature}|${offersFeature}))|(?:이|가|은|는|에|에서|로|으로|와|과|도)(?!\p{L})(?!${usesFeature}|${offersFeature}))`;
+  const sharedContent = String.raw`(?:(?!${releaseStage}\s)\p{L}+\s+){0,2}?${koreanContent}(?:${copula}|\s+${sharingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원))|(?:을|를)\s+(?:${userAction}|${between}(?:${contentHandling}|(?:제공|지원|통해|활용|${use})(?!${usesFeature}|${offersFeature})))|(?:이|가|은|는|에|에서|로|으로|와|과|도)(?!\p{L})(?!${usesFeature}|${offersFeature}))`;
   return [
     // 콘텐츠가 주제어면 「화이트보드는 고객만 접근할 수 있는 기능입니다」처럼 기능을 소개하는 말일 수 있어 서술만 읽는다.
     String.raw`${contentTopic}${audience}\s+${between}${states}(?!${usesFeature}|${offersOtherFeature})`,
     String.raw`${audience}\s+${contentObject}\s+${between}(?:${states}|${isFeature})(?!${usesFeature}|${offersOtherFeature})`,
-    String.raw`${audience}\s+${modifies}\s+${sharedContent}`,
+    String.raw`${audience}\s+(?:${alsoAccess}\s+){0,2}${modifies}\s+${sharedContent}`,
   ];
 });
 const selectedAudience = String.raw`(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)(?:들)?(?:에게|에)만`;
@@ -167,7 +178,15 @@ const contentSharing = new RegExp(String.raw`(?<!\p{L})(?:${[...invitedAccess, g
 // 「현재 초대받은 고객에게만 공개됩니다」처럼 시점을 한정하면 아직 일부에게만 제공하는 기능일 수 있다.
 // 「지금 …페이지를 만들어 보세요」의 「지금」은 권유일 뿐이다.
 const provisionalTiming = new RegExp(
-  String.raw`(?<!\p{L})(?:현재|지금(?!\s[^.!?]*${contentMaking}\p{L}*\s*보세요)|우선(?!순위)|먼저|당분간|한동안|일단|아직|시범적으로|(?:출시|공개|오픈)\s*(?:초기|전))`,
+  String.raw`(?<!\p{L})(?:${[
+    String.raw`현재|지금(?!\s[^.!?]*${contentMaking}\p{L}*\s*보세요)|우선(?!순위)|먼저|당분간|한동안|일단|아직|곧(?!\p{L})|조만간|한시적|앞서`,
+    String.raw`점차|순차적|단계적|순서대로|시범|처음에는|초기에는|첫\s*(?:\d|단계|달)|\d+차로`,
+    String.raw`알파(?!벳)|베타|프리뷰|파일럿|얼리\s*액세스|(?:테스트|시험)(?:에서는|\s*(?:기간|단계|운영))`,
+    String.raw`대기자|웨이트리스트|신청(?:자|\s*후|하면|하신)|예정(?!된)|때까지`,
+    String.raw`(?:오늘|이번\s*(?:주|달|분기)|올해|내년|연|[상하]반기|\d+월(?:\s*\d+일)?)\s*(?:말\s*)?(?:부터|까지|에는|에만)`,
+    String.raw`다음\s*(?:달|주|분기)(?!\s*${contentModifier}${koreanContent})`,
+    String.raw`정식\s*(?:출시|버전|서비스|오픈|공개)|출시(?:는|일)|(?:출시|공개|오픈)\s*(?:초기|전|첫|기념|직후|이후|후)`,
+  ].join('|')})`,
   'u'
 );
 
