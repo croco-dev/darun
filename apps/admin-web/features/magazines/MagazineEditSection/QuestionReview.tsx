@@ -87,10 +87,14 @@ function useMembership(ids: Set<string>, id: string, active: boolean) {
   }, [active, id, ids]);
 }
 
-// The server also answers this code when the answer is the magazine that got the question.
 const isRevisionConflict = (error: unknown) =>
   CombinedGraphQLErrors.is(error) &&
   error.errors.some(({ extensions }) => extensions?.code === 'magazine/revision-conflict');
+
+const findRefusal = (error: unknown) =>
+  CombinedGraphQLErrors.is(error)
+    ? error.errors.find(({ extensions }) => extensions?.code === 'magazine/invalid-args')?.message
+    : undefined;
 
 function ReviewForm({
   item,
@@ -109,6 +113,7 @@ function ReviewForm({
   const [draft, setDraft] = useState(() => toDraft(item));
   const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
   const [notice, setNotice] = useState<Notice>();
+  const [refusal, setRefusal] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [save] = useMutation(ReviewReaderQuestionDocument);
   const opened = toDraft(base);
@@ -152,6 +157,7 @@ function ReviewForm({
   async function update(unlink: boolean) {
     if (saving || undecided) return;
     setNotice(undefined);
+    setRefusal(undefined);
     setSaving(true);
     const publicQuestion = trimmed.publicQuestion || null;
     const answerSlug = unlink ? null : trimmed.answerSlug;
@@ -168,6 +174,7 @@ function ReviewForm({
       onSaved(saved);
     } catch (error) {
       if (!isRevisionConflict(error)) {
+        setRefusal(findRefusal(error));
         setNotice('failed');
         return;
       }
@@ -229,7 +236,7 @@ function ReviewForm({
             />
           )
       )}
-      {notice && <p role={notices[notice].role}>{notices[notice].text}</p>}
+      {notice && <p role={notices[notice].role}>{(notice === 'failed' && refusal) || notices[notice].text}</p>}
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"

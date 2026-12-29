@@ -90,8 +90,16 @@ export class PostgresqlMagazineQuestions {
           )
         )
         .returning({ id: questions.id });
-      if (!updated) throw magazineRevisionConflict();
-      return true;
+      if (updated) return true;
+      const [current] = target
+        ? await tx
+            .select({ id: questions.id })
+            .from(questions)
+            .where(and(eq(questions.id, id), eq(questions.revision, revision), eq(questions.magazineId, target.id)))
+        : [];
+      if (current)
+        throw magazineInvalidArgs('질문을 받은 글은 답변으로 연결할 수 없습니다. 다른 발행 글의 주소를 입력해 주세요.');
+      throw magazineRevisionConflict();
     });
   }
 
