@@ -1,4 +1,3 @@
-import Link from '@tiptap/extension-link';
 import Table from '@tiptap/extension-table';
 import TableCell from '@tiptap/extension-table-cell';
 import TableHeader from '@tiptap/extension-table-header';
@@ -9,6 +8,7 @@ import { Extension } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CaptionedImage } from './CaptionedImage';
 import { DescriptionDocument, DescriptionSection } from './descriptionSections';
+import { EditorLink } from './EditorLink';
 import { HeadingAnchors } from './headingAnchors';
 import { ImageInsertionTracking } from './imageInsertion';
 import { getEditorDocumentTableError, readTableRowSpan } from './tableLimits';
@@ -69,11 +69,6 @@ export function createAdminEditorExtensions(
         return { ...this.parent?.(), ...tableSpanAttributes };
       },
     }),
-    Link.configure({
-      openOnClick: false,
-      autolink: true,
-      linkOnPaste: true,
-      HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' },
-    }),
+    EditorLink,
   ];
 }
