@@ -952,7 +952,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     });
     expect(
       (await executeListOperation(query, { author: 'reading-other', after }, [])).errors?.[0].extensions?.code
-    ).toBe('magazine/invalid-args');
+    ).toBe('pagination/invalid-cursor');
 
     await client`update magazines set published_at = null where id = 'reading-first'`;
     expect((await read('reading-middle')).data?.magazineReading).toMatchObject({
@@ -1134,16 +1134,16 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     expect(both.map(result => result.errors)).toEqual([undefined, undefined]);
     expect(both[1].data).toEqual({ editMagazine: { magazine: { prerequisites: [{ articleId: 'source' }] } } });
   });
-  it.each([{ first: 101 }, { after: 'untrusted' }])(
-    '운영 Apollo 오류 포맷에서도 잘못된 페이지 입력 %j를 공개 오류 코드로 거절한다',
-    async variables => {
-      queries = [];
-      const response = await server.executeOperation({ query: pageQuery, variables }, { contextValue: {} });
-      if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
-      expect(response.body.singleResult.errors?.[0].extensions?.code).toBe('magazine/invalid-args');
-      expect(queries).toHaveLength(0);
-    }
-  );
+  it.each([
+    [{ first: 101 }, 'magazine/invalid-args'],
+    [{ after: 'untrusted' }, 'pagination/invalid-cursor'],
+  ])('운영 Apollo 오류 포맷에서도 잘못된 페이지 입력 %j를 공개 오류 코드 %s로 거절한다', async (variables, code) => {
+    queries = [];
+    const response = await server.executeOperation({ query: pageQuery, variables }, { contextValue: {} });
+    if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+    expect(response.body.singleResult.errors?.[0].extensions?.code).toBe(code);
+    expect(queries).toHaveLength(0);
+  });
   it('발행 후 명시한 변경만 최신 한 건으로 노출하고 충돌과 일반 수정은 변경일을 보존한다', async ({
     onTestFinished,
   }) => {
@@ -1275,7 +1275,7 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
       pageInfo: { hasNextPage: false },
     });
     expect((await page(false, filtered.pageInfo.endCursor)).errors?.[0]?.extensions?.code).toBe(
-      'magazine/invalid-args'
+      'pagination/invalid-cursor'
     );
     const read = () =>
       executeListOperation(
@@ -1519,6 +1519,6 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     expect(first.edges).toEqual([{ node: { slug: 'new-b' } }]);
     const cursor = first.pageInfo.endCursor;
     expect((await page(cursor)).data?.publishedMagazines).toMatchObject({ edges: [{ node: { slug: 'new-a' } }] });
-    expect((await page(cursor, false)).errors?.[0]?.extensions?.code).toBe('magazine/invalid-args');
+    expect((await page(cursor, false)).errors?.[0]?.extensions?.code).toBe('pagination/invalid-cursor');
   });
 });

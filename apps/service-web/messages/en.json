@@ -476,6 +476,7 @@
       "subscribeRss": "Subscribe via RSS",
       "empty": "No articles have been published yet.",
       "emptyPage": "There are no articles on this page.",
+      "expiredPage": "This page link no longer works.",
       "pagination": "Magazine pages",
       "latest": "Back to latest articles",
       "next": "Older articles",

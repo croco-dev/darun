@@ -17,6 +17,7 @@ export {
   MagazineError,
   magazineCreateFailed,
   magazineInvalidArgs,
+  magazineInvalidCursor,
   magazineProductReferenceUnavailable,
   magazineRevisionConflict,
   magazineNotFound,

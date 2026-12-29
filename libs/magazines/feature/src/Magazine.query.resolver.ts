@@ -5,7 +5,7 @@ import {
   GetMagazineList,
   GetPublishedMagazine,
   GetPublishedMagazineList,
-  magazineInvalidArgs,
+  magazineInvalidCursor,
   type PublishedMagazineCursor,
 } from '@darun/magazines-domain';
 import {
@@ -35,6 +35,17 @@ import {
   MagazineSeriesSettings,
 } from './graphs/MagazineReading';
 import { PublishedMagazineConnection } from './graphs/PublishedMagazineConnection';
+
+function decodePublishedCursor(cursor: string, expectedKind: string): PublishedMagazineCursor {
+  try {
+    const { kind, publishedAt, id } = Cursor.decode(cursor, ['kind', 'publishedAt', 'id'] as const);
+    if (kind !== expectedKind) throw magazineInvalidCursor();
+    return { publishedAt, id };
+  } catch (error) {
+    if (error instanceof Error && error.message === 'pagination/invalid-cursor') throw magazineInvalidCursor();
+    throw error;
+  }
+}
 
 @Resolver(() => Magazine)
 @Service()
@@ -109,16 +120,7 @@ export class MagazineQueryResolver {
           : featuredProductId == null
             ? 'published-magazines'
             : `published-magazines:${featuredProductId}`;
-    let position: PublishedMagazineCursor | undefined;
-    if (after != null) {
-      try {
-        const decoded = Cursor.decode(after, ['kind', 'publishedAt', 'id'] as const);
-        if (decoded.kind !== kind) throw magazineInvalidArgs();
-        position = { publishedAt: decoded.publishedAt, id: decoded.id };
-      } catch {
-        throw magazineInvalidArgs('Invalid magazine cursor');
-      }
-    }
+    const position = after == null ? undefined : decodePublishedCursor(after, kind);
     const page = await this.getPublishedMagazineListUseCase.execute({
       first: first ?? 24,
       after: position,

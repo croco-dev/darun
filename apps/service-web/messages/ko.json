@@ -476,6 +476,7 @@
       "subscribeRss": "RSS 구독",
       "empty": "아직 공개된 글이 없습니다.",
       "emptyPage": "이 페이지에 표시할 글이 없습니다.",
+      "expiredPage": "이 페이지 주소는 더 이상 쓸 수 없습니다.",
       "pagination": "매거진 목록 페이지",
       "latest": "최신 글로 돌아가기",
       "next": "이전 글 보기",

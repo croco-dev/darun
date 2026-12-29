@@ -6,9 +6,10 @@ vi.mock('typedi', () => ({
   Token: class Token {},
 }));
 
+const { decodeCursor } = vi.hoisted(() => ({ decodeCursor: vi.fn() }));
 vi.mock('@darun/utils-apollo-server', () => ({
   PageInfo: class PageInfo {},
-  Cursor: { encode: () => 'signed-cursor' },
+  Cursor: { encode: () => 'signed-cursor', decode: decodeCursor },
   AuthRole: { Admin: 'Admin' },
 }));
 
@@ -98,6 +99,36 @@ describe('MagazineQueryResolver', () => {
       expect(getPublishedMagazineList.execute).toHaveBeenCalled();
       expect(result.edges.map(edge => edge.node)).toEqual(magazines);
       expect(result.pageInfo.hasNextPage).toBe(false);
+    });
+  });
+
+  describe('publishedMagazines cursor', () => {
+    const position = { publishedAt: '2026-01-01T00:00:00.000000', id: 'mag-1' };
+
+    it.each([
+      ['다른 목록에서 받은', () => ({ kind: 'published-magazines-by-author:other', ...position })],
+      [
+        '위조된',
+        () => {
+          throw new Error('pagination/invalid-cursor');
+        },
+      ],
+    ])('%s 커서는 커서 오류로 거절한다', async (_name, decode) => {
+      const { resolver, getPublishedMagazineList } = createResolver();
+      decodeCursor.mockImplementation(decode);
+      await expect(resolver.publishedMagazines(24, 'cursor')).rejects.toMatchObject({
+        code: 'pagination/invalid-cursor',
+      });
+      expect(getPublishedMagazineList.execute).not.toHaveBeenCalled();
+    });
+
+    it('커서를 확인하지 못한 서버 오류는 커서 거절로 바꾸지 않는다', async () => {
+      const { resolver } = createResolver();
+      const failure = new Error('missing signing key');
+      decodeCursor.mockImplementation(() => {
+        throw failure;
+      });
+      await expect(resolver.publishedMagazines(24, 'cursor')).rejects.toBe(failure);
     });
   });
 

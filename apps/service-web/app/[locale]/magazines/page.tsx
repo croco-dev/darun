@@ -84,6 +84,19 @@ function isMissingFilter(error: unknown, changed = false): boolean {
   );
 }
 
+function isRejectedCursor(error: unknown) {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(({ extensions }) => extensions?.code === 'pagination/invalid-cursor')
+  );
+}
+
+function readListFailure(error: unknown, changed = false): 'expired' | 'unavailable' {
+  if (isRejectedCursor(error)) return 'expired';
+  if (isMissingFilter(error, changed)) return 'unavailable';
+  throw error;
+}
+
 function magazinesHref(query: Record<string, string | null | undefined>) {
   const search = new URLSearchParams(
     Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
@@ -148,17 +161,14 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   const showChanges = !author && changed === '1';
   const usageOnly = !author && !showChanges && usage === '1';
   const filterQuery = author ? { author } : showChanges ? { changed: '1' } : usageOnly ? { usage: '1' } : {};
-  const changes = showChanges
+  const changesResult = showChanges
     ? await client
         .query({ query: changedMagazinesQuery, variables: { first: 24, after }, fetchPolicy: 'no-cache' })
-        .catch(error => {
-          if (isMissingFilter(error, true)) return null;
-          throw error;
-        })
+        .catch(error => readListFailure(error, true))
     : undefined;
-  const result =
-    changes !== undefined
-      ? changes
+  const listResult =
+    changesResult !== undefined
+      ? changesResult
       : author
         ? await client
             .query({
@@ -166,14 +176,15 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
               variables: { author, first: 24, after },
               fetchPolicy: 'no-cache',
             })
-            .catch(error => {
-              if (isMissingFilter(error)) return null;
-              throw error;
+            .catch(error => readListFailure(error))
+        : await client
+            .query({
+              query: publishedMagazinesQuery,
+              variables: { first: 24, after, ...(usageOnly && { usageOnly }) },
             })
-        : await client.query({
-            query: publishedMagazinesQuery,
-            variables: { first: 24, after, ...(usageOnly && { usageOnly }) },
-          });
+            .catch(error => readListFailure(error));
+  const changes = typeof changesResult === 'string' ? null : changesResult;
+  const result = typeof listResult === 'string' ? null : listResult;
   if (result && !result.data) throw new Error('Missing published magazine list');
 
   const edges = result?.data?.publishedMagazines.edges ?? [];
@@ -215,7 +226,17 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
           ]}
         />
         <PageHeading size="sm" title={heading} moreLink={headingAction} />
-        {result === null ? (
+        {listResult === 'expired' ? (
+          <EmptyState
+            titleAs="p"
+            title={t('expiredPage')}
+            action={
+              <Button as={Link} href={magazinesHref(filterQuery)} variant="shadow" color="secondary">
+                {t('latest')}
+              </Button>
+            }
+          />
+        ) : result === null ? (
           <EmptyState size="inline" title={t(showChanges ? 'changesUnavailable' : 'authorUnavailable')} />
         ) : changes?.data?.publishedMagazines.edges.length ? (
           <ul className="divide-y divide-border">
