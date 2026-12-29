@@ -177,6 +177,76 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(section.querySelector('a')?.getAttribute('href')).toBe('/ko/products/orbit?from=search');
     expect(section.textContent).not.toContain('sent');
   });
+
+  describe('공식 주소 제보가 끝나기 전에 다른 주소를 입력했을 때', () => {
+    const first = 'https://first.example';
+    const second = 'https://second.example';
+    const suggestions = () => requests.filter(request => request.name === 'SuggestOfficialUrl');
+    const section = () => container.querySelector('input[inputmode=url]')!.closest('section')!;
+    const button = (label: string) =>
+      Array.from(section().querySelectorAll('button')).find(candidate => candidate.textContent === label);
+
+    async function type(url: string) {
+      const input = section().querySelector<HTMLInputElement>('input[inputmode=url]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, url);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+
+    async function lookUp(url: string) {
+      await type(url);
+      await act(async () => section().querySelector('form')!.requestSubmit());
+      await act(async () =>
+        requests[requests.length - 1]!.resolve({ productsByOfficialUrl: { matches: [], canSuggest: true } })
+      );
+    }
+
+    beforeEach(async () => {
+      await render();
+      await lookUp(first);
+      await act(async () => button('send')!.click());
+      await type(second);
+    });
+
+    it('보낸 주소와 함께 접수 결과를 알리고 새 주소에는 붙이지 않는다', async () => {
+      expect(section().textContent).toContain(first);
+      expect(section().textContent).toContain('sending');
+      await lookUp(second);
+      expect(button('send')?.disabled).toBe(true);
+
+      await act(async () => suggestions()[0].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      const outcome = section().querySelector(`[data-suggested-url="${first}"]`);
+      expect(outcome?.textContent).toContain(first);
+      expect(outcome?.textContent).toContain('sent');
+      expect(section().textContent).toContain('missing');
+      expect(button('send')?.disabled).toBe(false);
+      expect(suggestions().map(request => request.query)).toEqual([first]);
+    });
+
+    it('실패를 보낸 주소와 함께 알리고 그 주소로만 다시 보낸다', async () => {
+      await lookUp(second);
+      await act(async () => suggestions()[0].reject(true));
+      const outcome = () => section().querySelector(`[data-suggested-url="${first}"]`);
+      expect(outcome()?.textContent).toContain('failed');
+      expect(suggestions()).toHaveLength(1);
+
+      await act(async () => outcome()!.querySelector('button')!.click());
+      expect(suggestions().map(request => request.query)).toEqual([first, first]);
+      await act(async () => suggestions()[1].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      expect(outcome()?.textContent).toContain('sent');
+      expect(button('send')?.disabled).toBe(false);
+    });
+
+    it('보낸 주소로 돌아오면 이미 접수했다고 알린다', async () => {
+      await act(async () => suggestions()[0].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      await lookUp(first);
+      expect(section().querySelector('[data-suggested-url]')).toBeNull();
+      expect(section().textContent).toContain('sent');
+      expect(button('send')).toBeUndefined();
+    });
+  });
+
   it('주소 모양의 검색어는 다시 입력하지 않아도 https 주소로 공식 주소를 조회한다', async () => {
     await render(0, 'notion.so');
     const lookup = requests.find(request => request.name === 'LookupOfficialUrl');

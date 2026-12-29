@@ -2,7 +2,11 @@
 
 import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { LookupOfficialUrlDocument, SuggestOfficialUrlDocument } from '@darun/provider-graphql';
+import {
+  LookupOfficialUrlDocument,
+  SuggestOfficialUrlDocument,
+  type SuggestOfficialUrlMutation,
+} from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
@@ -63,6 +67,7 @@ export function OfficialUrlSearch({
   const [input, setInput] = useState(initialUrl);
   const [url, setUrl] = useState(initialUrl);
   const [invalid, setInvalid] = useState(false);
+  const suggestion = useUrlSuggestion();
   const errorId = useId();
   return (
     <section className="grid min-w-0 gap-3 rounded-2xl border border-border bg-background p-4">
@@ -105,16 +110,74 @@ export function OfficialUrlSearch({
           </p>
         )}
       </form>
-      {url && <OfficialUrlResults key={url} url={url} />}
+      {suggestion.sentUrl && suggestion.sentUrl !== url && <SentUrlOutcome suggestion={suggestion} />}
+      {url && <OfficialUrlResults key={url} url={url} suggestion={suggestion} />}
     </section>
   );
 }
 
-function OfficialUrlResults({ url }: { url: string }) {
+type UrlSuggestion = ReturnType<typeof useUrlSuggestion>;
+type UrlMatch = SuggestOfficialUrlMutation['suggestOfficialUrl']['matches'][number];
+
+/** One report runs at a time, so its outcome always belongs to the address it was sent for. */
+function useUrlSuggestion() {
+  const [sentUrl, setSentUrl] = useState('');
+  const [submit, { data, error, loading }] = useMutation(SuggestOfficialUrlDocument, { fetchPolicy: 'no-cache' });
+  const send = (url: string) => {
+    setSentUrl(url);
+    void submit({ variables: { url } }).catch(() => {});
+  };
+  return { sentUrl, result: data?.suggestOfficialUrl, error, loading, send };
+}
+
+function OfficialUrlMatches({ matches }: { matches: readonly UrlMatch[] }) {
   const t = useTranslations('Search.official');
   const locale = useLocale();
+  return matches.map(match => (
+    <Link
+      key={match.slug}
+      href={`/${locale}/products/${encodeURIComponent(match.slug)}?from=search`}
+      className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border py-2"
+    >
+      <span className="font-semibold wrap-anywhere">{match.name}</span>
+      <span className="text-muted-foreground">{t(match.exact ? 'exact' : 'domain')}</span>
+    </Link>
+  ));
+}
+
+const hasExactMatch = (matches: readonly UrlMatch[]) => matches.some(match => match.exact);
+
+/** Keeps the outcome of a report readable after the visitor moved on to another address. */
+function SentUrlOutcome({ suggestion }: { suggestion: UrlSuggestion }) {
+  const t = useTranslations('Search.official');
+  const { sentUrl, result, error, loading, send } = suggestion;
+  return (
+    <div data-suggested-url={sentUrl} className="grid gap-2 text-sm break-keep" aria-live="polite">
+      <p className="font-semibold wrap-anywhere">{sentUrl}</p>
+      {loading && <p>{t('sending')}</p>}
+      {error && (
+        <>
+          <p role="alert">{t('failed')}</p>
+          <Button
+            type="button"
+            color="secondary"
+            variant="shadow"
+            className="justify-self-start"
+            onClick={() => send(sentUrl)}
+          >
+            {t('retry')}
+          </Button>
+        </>
+      )}
+      {result && <OfficialUrlMatches matches={result.matches} />}
+      {result && !hasExactMatch(result.matches) && <p role="status">{t('sent')}</p>}
+    </div>
+  );
+}
+
+function OfficialUrlResults({ url, suggestion }: { url: string; suggestion: UrlSuggestion }) {
+  const t = useTranslations('Search.official');
   const query = useQuery(LookupOfficialUrlDocument, { variables: { url }, fetchPolicy: 'no-cache', ssr: false });
-  const [submit, request] = useMutation(SuggestOfficialUrlDocument, { fetchPolicy: 'no-cache' });
   if (query.loading) return <output>{t('loading')}</output>;
   if (query.error || !query.data)
     return (
@@ -125,36 +188,28 @@ function OfficialUrlResults({ url }: { url: string }) {
         </Button>
       </div>
     );
-  const result = request.data?.suggestOfficialUrl ?? query.data.productsByOfficialUrl;
+  const sent = suggestion.sentUrl === url ? suggestion : undefined;
+  const result = sent?.result ?? query.data.productsByOfficialUrl;
   return (
     <div className="grid gap-3 text-sm break-keep" aria-live="polite">
-      {result.matches.map(match => (
-        <Link
-          key={match.slug}
-          href={`/${locale}/products/${encodeURIComponent(match.slug)}?from=search`}
-          className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border py-2"
-        >
-          <span className="font-semibold wrap-anywhere">{match.name}</span>
-          <span className="text-muted-foreground">{t(match.exact ? 'exact' : 'domain')}</span>
-        </Link>
-      ))}
-      {!result.matches.some(match => match.exact) &&
-        (request.data ? (
+      <OfficialUrlMatches matches={result.matches} />
+      {!hasExactMatch(result.matches) &&
+        (sent?.result ? (
           <p role="status">{t('sent')}</p>
         ) : (
           <>
             <p>{t(result.canSuggest ? 'missing' : 'home')}</p>
-            {request.error && <p role="alert">{t('failed')}</p>}
+            {sent?.error && <p role="alert">{t('failed')}</p>}
             {result.canSuggest && (
               <Button
                 type="button"
                 color="secondary"
                 variant="shadow"
                 className="justify-self-start"
-                disabled={request.loading}
-                onClick={() => void submit({ variables: { url } }).catch(() => {})}
+                disabled={suggestion.loading}
+                onClick={() => suggestion.send(url)}
               >
-                {t(request.loading ? 'sending' : 'send')}
+                {t(sent?.loading ? 'sending' : 'send')}
               </Button>
             )}
           </>
