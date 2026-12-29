@@ -45,6 +45,7 @@ type Alternatives = {
   }[];
 };
 const featureComparison: { current: unknown } = { current: [] };
+const secondFeatureComparison: { current: unknown } = { current: [] };
 const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column | Error> = {};
 const originals: Record<string, Column['features'] | Error> = {};
@@ -77,7 +78,10 @@ vi.mock('../app/getServerClient', () => ({
       if (name === 'ProductFeaturesForComparison') {
         if (featureComparison.current instanceof Error) throw featureComparison.current;
         return {
-          data: { first: { featureComparison: featureComparison.current }, second: { featureComparison: [] } },
+          data: {
+            first: { featureComparison: featureComparison.current },
+            second: { featureComparison: secondFeatureComparison.current },
+          },
         };
       }
       if (sameProduct.current) return { data: { product1, product2: { ...product1 } } };
@@ -325,6 +329,46 @@ it('does not call a feature one-sided when a criterion row already shows it for 
     delete columns[product2.slug];
   }
 });
+
+it.each([
+  ['ko', 'first', 1, '그 밖에 등록된 기능 없음', '등록된 기능 없음'],
+  ['ko', 'second', 2, '그 밖에 등록된 기능 없음', '등록된 기능 없음'],
+  ['en', 'first', 1, 'No other features listed', 'No features listed'],
+  ['en', 'second', 2, 'No other features listed', 'No features listed'],
+] as const)(
+  'tells the %s reader whether the %s service lists nothing more or nothing at all',
+  async (locale, _side, column, nothingMore, nothingAtAll) => {
+    const [listed, other] = column === 1 ? [product1, product2] : [product2, product1];
+    const comparison = column === 1 ? featureComparison : secondFeatureComparison;
+    const history = { id: 'f1', name: 'Release calendar', summary: null };
+    const criterion = { criterionId: 'history', label: 'History', definition: 'Earlier versions' };
+    const readEmptyCell = async () => {
+      const markup = await prerenderAll(
+        await ComparePage({ params: Promise.resolve({ locale, slug1: product1.slug, slug2: product2.slug }) })
+      );
+      return {
+        text: new RegExp(`data-testid="compare-row-registered-features-${column}"[^>]*><span[^>]*>([^<]+)`).exec(
+          markup
+        )?.[1],
+        calendarCount: markup.match(/Release calendar/g)?.length ?? 0,
+      };
+    };
+    columns[other.slug] = { links: [], features: [{ id: 'f3', name: 'Board', summary: null }] };
+    try {
+      columns[listed.slug] = { links: [], features: [history] };
+      comparison.current = [{ ...criterion, features: [history] }];
+      expect(await readEmptyCell()).toEqual({ text: nothingMore, calendarCount: 1 });
+
+      columns[listed.slug] = { links: [], features: [] };
+      comparison.current = [];
+      expect(await readEmptyCell()).toEqual({ text: nothingAtAll, calendarCount: 0 });
+    } finally {
+      comparison.current = [];
+      delete columns[product1.slug];
+      delete columns[product2.slug];
+    }
+  }
+);
 
 it('reads a feature both services describe in the same words once instead of twice', async () => {
   columns[product1.slug] = {

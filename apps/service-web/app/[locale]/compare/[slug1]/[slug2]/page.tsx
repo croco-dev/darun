@@ -397,6 +397,7 @@ export default async function ComparePage({ params }: Props) {
                     available: t('table.available'),
                     noFeatures: t('table.noFeatures'),
                     noOwnFeatures: t('table.noOwnFeatures'),
+                    noOtherFeatures: t('table.noOtherFeatures'),
                   }}
                   columnIds={columnIds}
                 />
@@ -668,6 +669,7 @@ function RegisteredFeatureRows({
     available: string;
     noFeatures: string;
     noOwnFeatures: string;
+    noOtherFeatures: string;
     shared: (name: string) => string;
   };
   columnIds: readonly [string, string];
@@ -681,6 +683,9 @@ function RegisteredFeatureRows({
   const shared = pairs.shared.filter(pair => isUnshown(pair.left) || isUnshown(pair.right));
   const leftOnly = pairs.leftOnly.filter(isUnshown);
   const rightOnly = pairs.rightOnly.filter(isUnshown);
+  // The empty side of the row may still list features above it, under a criterion.
+  const emptySide = leftOnly.length === 0 ? first : second;
+  const emptyLabel = emptySide.features.length > 0 ? labels.noOtherFeatures : labels.noFeatures;
   const describe = (feature: { summary?: string | null }) => feature.summary || labels.available;
   // Two copies of the same sentence hold no difference, so those pairs are read once in a row of their own.
   const same = shared.filter(
@@ -696,7 +701,7 @@ function RegisteredFeatureRows({
           label={shared.length > 0 ? labels.oneSide : labels.unpaired}
           description={labels.oneSideNote}
           columnIds={columnIds}
-          emptyLabel={shared.length > 0 ? labels.noOwnFeatures : labels.noFeatures}
+          emptyLabel={shared.length > 0 ? labels.noOwnFeatures : emptyLabel}
           values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
         />
       )}

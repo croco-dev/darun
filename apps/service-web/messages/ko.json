@@ -576,6 +576,7 @@
       "empty": "등록된 정보 없음",
       "noFeatures": "등록된 기능 없음",
       "noOwnFeatures": "이쪽에만 등록된 기능 없음",
+      "noOtherFeatures": "그 밖에 등록된 기능 없음",
       "available": "있음",
       "unconfirmed": "미확인",
       "expand": "펼치기",

@@ -576,6 +576,7 @@
       "empty": "Nothing listed",
       "noFeatures": "No features listed",
       "noOwnFeatures": "No unique features listed",
+      "noOtherFeatures": "No other features listed",
       "available": "Available",
       "unconfirmed": "Unconfirmed",
       "expand": "Show more",
