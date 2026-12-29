@@ -173,7 +173,7 @@ export function SavesExplorer() {
             title="로그인하면 저장한 화면을 어느 기기에서든 볼 수 있어요."
             titleAs="p"
             className="rounded-2xl bg-muted"
-            action={<VisualLoginButton redirectTo="/saves" />}
+            action={<VisualLoginButton redirectTo={accountId ? null : '/saves'} />}
           />
         </div>
       </div>

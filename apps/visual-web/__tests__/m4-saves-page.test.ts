@@ -37,6 +37,7 @@ const client = { query: mocks.query, mutate: mocks.mutate };
 let activeClient: ApolloClient | typeof client = client;
 const authService = {
   signOut: vi.fn<() => Promise<void>>(),
+  signInWithGoogle: vi.fn<() => Promise<string>>(),
   onIdTokenChanged: (callback: (user: { id: string } | null) => void, onError?: () => void) => {
     mocks.observers.add(callback);
     if (onError) mocks.authErrors.add(onError);
@@ -432,7 +433,7 @@ describe('saved account state', () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it('reads the refused lists again when the same account signs in again', async () => {
+  it('reads the refused lists again when the same account signs in again, and stays on the page it had open', async () => {
     let expired = true;
     const requested: { operation: string | undefined; after: unknown }[] = [];
     activeClient = new ApolloClient({
@@ -451,7 +452,7 @@ describe('saved account state', () => {
           })
       ),
     });
-    mocks.params = new URLSearchParams({ after: 'boundary', trail: '' });
+    mocks.params = new URLSearchParams({ tab: 'flows', after: 'boundary', trail: '' });
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -461,13 +462,16 @@ describe('saved account state', () => {
 
     expired = false;
     requested.length = 0;
+    authService.signInWithGoogle.mockResolvedValue('A');
+    await act(async () => host.querySelector('button')!.click());
     await signIn('A');
     await vi.waitFor(() => expect(host.querySelector('[role="tab"]')?.textContent).toContain('(3)'));
     expect(host.textContent).not.toContain('Google로 로그인');
     expect(requested).toEqual([
-      { operation: 'MyVisualSavedScreenshots', after: 'boundary' },
-      { operation: 'MyVisualSavedFlows', after: undefined },
+      { operation: 'MyVisualSavedScreenshots', after: undefined },
+      { operation: 'MyVisualSavedFlows', after: 'boundary' },
     ]);
+    expect(mocks.params.toString()).toBe('tab=flows&after=boundary&trail=');
 
     requested.length = 0;
     await signIn('A');

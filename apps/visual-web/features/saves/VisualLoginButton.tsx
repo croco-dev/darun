@@ -41,7 +41,8 @@ function waitForSignedInUser(authService: AuthService, userId: string) {
   }).finally(() => unsubscribe?.());
 }
 
-export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: string }) {
+/** `redirectTo` is where the login leads; null stays on the page, which then reads its own data again. */
+export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: string | null }) {
   const authService = useAuthService();
   const navigate = useNavigate();
   const { isError, isLoading, retry } = useAuthState();
@@ -72,7 +73,7 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
     let result: LoginState = 'idle';
     try {
       const userId = await authService.signInWithGoogle({ selectAccount: true });
-      if (await waitForSignedInUser(authService, userId)) {
+      if ((await waitForSignedInUser(authService, userId)) && redirectTo !== null) {
         navigate(redirectTo);
       }
     } catch (error: unknown) {
