@@ -13,12 +13,14 @@ import {
   HeldResearchFeatures,
   type HeldResearchFeature,
   ResearchFeatureAvailability,
+  ResearchFeatureConditions,
   ResearchFieldEvidence,
   type ResearchFeatureAvailabilityEvidence,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSource,
 } from '../ProductResearchSection/ResearchFieldEvidence';
+import { expectsFeatureConditions } from '../ProductResearchSection/researchWorkspaceState';
 import { AdoptedFeatureEvidenceComparison } from './AdoptedFeatureEvidenceComparison';
 import { suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
 
@@ -55,6 +57,11 @@ const WORKSPACE = gql`
             }
             evidenceType
             anchors {
+              sourceId
+              excerpt
+              productScope
+            }
+            scopeAnchors {
               sourceId
               excerpt
               productScope
@@ -158,7 +165,12 @@ type Workspace = {
     status: string;
     officialUrl: string;
     result: {
-      features: (FeatureText & ResearchEvidence & { availability?: ResearchFeatureAvailabilityEvidence | null })[];
+      promptVersion?: string;
+      features: (FeatureText &
+        ResearchEvidence & {
+          availability?: ResearchFeatureAvailabilityEvidence | null;
+          scopeAnchors?: ResearchEvidence['anchors'] | null;
+        })[];
       heldFeatures?: HeldResearchFeature[] | null;
       sources: ResearchSource[];
     } | null;
@@ -173,6 +185,8 @@ type ApplyVariables = {
     selections: { proposal: number; featureId: string | null }[];
   };
 };
+
+type ProposalChoice = { target: string; conditionsReviewed?: boolean };
 
 function buildSources(sources: ResearchSource[], prefix: string) {
   return new Map(sources.map((source, index) => [source.id, { ...source, targetId: `${prefix}-${index}` }]));
@@ -238,7 +252,7 @@ function FeatureComparison({
   onApply: (selections: ApplyVariables['input']['selections']) => void;
 }) {
   const baseId = useId();
-  const [choices, setChoices] = useState<Record<number, string>>({});
+  const [choices, setChoices] = useState<Record<number, ProposalChoice>>({});
   const suggestions = job.result?.features ?? [];
   const fields = suggestions.map((feature, index) => ({
     label: feature.name,
@@ -247,11 +261,18 @@ function FeatureComparison({
   }));
   const sources = buildSources(job.result?.sources ?? [], `${baseId}-source`);
   const selections = suggestions.flatMap((_, proposal) => {
-    const choice = choices[proposal];
-    return choice ? [{ proposal, featureId: choice === 'add' ? null : choice }] : [];
+    const target = choices[proposal]?.target;
+    return target ? [{ proposal, featureId: target === 'add' ? null : target }] : [];
   });
   const changedIds = selections.flatMap(({ featureId }) => (featureId ? [featureId] : []));
   const duplicate = new Set(changedIds).size !== changedIds.length;
+  const conditionsUnavailable =
+    expectsFeatureConditions(job.result?.promptVersion) &&
+    selections.some(({ proposal }) => suggestions[proposal]?.scopeAnchors == null);
+  const hasUnreviewedConditions = selections.some(
+    ({ proposal }) => suggestions[proposal]?.scopeAnchors?.length && !choices[proposal]?.conditionsReviewed
+  );
+  const ready = selections.length > 0 && !duplicate && !conditionsUnavailable && !hasUnreviewedConditions;
   if (!suggestions.length) return <p>비교할 기능 제안이 없습니다.</p>;
 
   return (
@@ -260,14 +281,17 @@ function FeatureComparison({
       className="grid gap-4"
       onSubmit={event => {
         event.preventDefault();
-        if (canApply && !busy && selections.length && !duplicate) onApply(selections);
+        if (canApply && !busy && ready) onApply(selections);
       }}
     >
       {suggestions.map((feature, index) => {
-        const current = features.find(item => item.id === choices[index]);
+        const choice = choices[index];
+        const current = features.find(item => item.id === choice?.target);
         const candidates = suggestFeatureMatches(feature, features);
         const candidateHeadingId = `${baseId}-candidates-${index}`;
-        const choose = (choice: string) => setChoices(previous => ({ ...previous, [index]: choice }));
+        const conditionsId = `${baseId}-conditions-${index}`;
+        const choose = (target: string) =>
+          setChoices(previous => ({ ...previous, [index]: { ...previous[index], target } }));
         return (
           <fieldset key={index} className="min-w-0 space-y-3 rounded-lg border border-dark-200 px-3 pb-3">
             <legend className="max-w-full break-words px-1 font-semibold">{feature.name}</legend>
@@ -284,6 +308,24 @@ function FeatureComparison({
               </div>
             </div>
             <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
+            <ResearchFeatureConditions id={conditionsId} anchors={feature.scopeAnchors ?? []} sources={sources}>
+              {canApply && choice?.target && (
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    checked={choice.conditionsReviewed === true}
+                    disabled={busy}
+                    onChange={event => {
+                      const conditionsReviewed = event.currentTarget.checked;
+                      setChoices(previous => ({ ...previous, [index]: { ...choice, conditionsReviewed } }));
+                    }}
+                    aria-describedby={conditionsId}
+                  />
+                  <span>{`${feature.name}의 요금제·플랫폼 조건을 확인했습니다`}</span>
+                </label>
+              )}
+            </ResearchFeatureConditions>
             <ResearchFieldEvidence field={fields[index]!} sources={sources}>
               {null}
             </ResearchFieldEvidence>
@@ -342,7 +384,7 @@ function FeatureComparison({
             <AdminField label="반영 방법">
               <AdminSelect
                 aria-label={`${feature.name} 반영 방법`}
-                value={choices[index] ?? ''}
+                value={choice?.target ?? ''}
                 disabled={!canApply || busy}
                 onChange={event => choose(event.target.value)}
               >
@@ -374,15 +416,19 @@ function FeatureComparison({
           기존 기능 하나에는 제안 하나만 반영할 수 있습니다.
         </p>
       )}
+      {conditionsUnavailable && (
+        <p role="alert" className="text-sm text-warning">
+          기능 조건을 아직 불러올 수 없습니다. 페이지를 새로고침해 주세요.
+        </p>
+      )}
+      {hasUnreviewedConditions && (
+        <p role="status" className="text-sm text-dark-700">
+          반영할 기능의 요금제·플랫폼 조건을 확인해 주세요.
+        </p>
+      )}
       {canApply && (
         <div>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            size="sm"
-            disabled={busy || duplicate || !selections.length}
-          >
+          <Button type="submit" variant="contained" color="primary" size="sm" disabled={busy || !ready}>
             {busy ? '반영 중' : `선택한 기능 ${selections.length}개 반영`}
           </Button>
         </div>

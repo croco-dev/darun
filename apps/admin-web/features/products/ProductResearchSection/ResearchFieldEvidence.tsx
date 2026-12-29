@@ -123,6 +123,45 @@ export function ResearchFeatureSourceComparisons({
   );
 }
 
+export function ResearchFeatureConditions({
+  id,
+  anchors,
+  sources,
+  children,
+}: {
+  readonly id: string;
+  readonly anchors: NonNullable<ResearchEvidence['anchors']>;
+  readonly sources: ReadonlyMap<string, ResearchSource>;
+  readonly children: ReactNode;
+}) {
+  if (!anchors.length) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
+      <p id={id} className="font-medium">
+        원문에 나온 요금제·플랫폼 조건
+      </p>
+      <ul aria-labelledby={id} className="grid gap-2">
+        {anchors.map(anchor => {
+          const source = sources.get(anchor.sourceId);
+          return (
+            <li key={`${anchor.sourceId}-${anchor.excerpt}`}>
+              <ResearchAnchorProductScope productScope={anchor.productScope} />
+              <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
+              {source && (
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <ResearchSourceLink source={source} />
+                  <span className="text-xs text-dark-600">{source.hostname}</span>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {children}
+    </div>
+  );
+}
+
 const availabilityLabels: Record<string, string> = {
   PLANNED: '출시 예정 · 출시 확인 필요',
   LIMITED_BETA: '제한 베타 · 정식 출시 확인 필요',

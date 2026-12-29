@@ -1,4 +1,9 @@
-import { normalizeReviewedResearchUrl } from '@darun/products-domain/research';
+import {
+  PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
+  PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
+  PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION,
+  normalizeReviewedResearchUrl,
+} from '@darun/products-domain/research';
 
 export type ResearchWorkspaceFeatureDraft = {
   name: string;
@@ -70,6 +75,20 @@ export function needsFeatureProductReview(anchors: ReadonlyArray<{ productScope?
   return (
     anchors.some(anchor => anchor.productScope === 'UNCONFIRMED') &&
     !anchors.some(anchor => anchor.productScope === 'TARGET')
+  );
+}
+
+export function expectsFeatureSourceComparisons(promptVersion: string | undefined): boolean {
+  return (
+    promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION ||
+    promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION
+  );
+}
+
+export function expectsFeatureConditions(promptVersion: string | undefined): boolean {
+  return (
+    expectsFeatureSourceComparisons(promptVersion) ||
+    promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION
   );
 }
 

@@ -7,9 +7,6 @@ import {
   PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH,
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
-  PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
-  PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION,
-  PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   inspectReviewedResearchFeature,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
@@ -38,13 +35,12 @@ import { ProductResearchSupplements, useProductResearchSupplements } from './Pro
 import {
   HeldResearchFeatures,
   type HeldResearchFeature,
-  ResearchAnchorProductScope,
+  ResearchFeatureConditions,
   ResearchFeatureSourceComparisons,
   ResearchFeatureAvailability,
   type ResearchFeatureAvailabilityEvidence,
   ResearchFieldEvidence,
   ResearchProposalValues,
-  ResearchSourceLink,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSourceComparison,
@@ -59,6 +55,8 @@ import {
 } from './researchWorkspaceDrafts';
 import {
   createInitialWorkspaceReview,
+  expectsFeatureConditions,
+  expectsFeatureSourceComparisons,
   newRequestId,
   parseTagsInput,
   prefillReviewFromResult,
@@ -448,12 +446,10 @@ export const ProductResearchSection = () => {
   const needsFeatureReview = !job?.materializedProductId;
   const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
   const hasSourceComparisons = result?.features?.some(feature => feature.sourceComparisons?.length);
-  const expectsSourceComparisons =
-    result?.promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION ||
-    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION;
+  const expectsSourceComparisons = expectsFeatureSourceComparisons(result?.promptVersion);
   const scopeEvidenceUnavailable =
     needsFeatureReview &&
-    (expectsSourceComparisons || result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION) &&
+    expectsFeatureConditions(result?.promptVersion) &&
     result?.features?.some(feature => feature.scopeAnchors == null);
   const sourceComparisonsUnavailable =
     needsFeatureReview &&
@@ -1580,42 +1576,24 @@ export const ProductResearchSection = () => {
                         )}
                       </ResearchFeatureSourceComparisons>
                     )}
-                    {scopeAnchors.length > 0 && (
-                      <div className="flex min-w-0 flex-col gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
-                        <p id={`${citation.targetId}-scope`} className="font-medium">
-                          원문에 나온 요금제·플랫폼 조건
-                        </p>
-                        <ul aria-labelledby={`${citation.targetId}-scope`} className="grid gap-2">
-                          {scopeAnchors.map(anchor => {
-                            const source = sources.get(anchor.sourceId);
-                            return (
-                              <li key={`${anchor.sourceId}-${anchor.excerpt}`}>
-                                <ResearchAnchorProductScope productScope={anchor.productScope} />
-                                <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
-                                {source && (
-                                  <div className="flex flex-wrap items-baseline gap-x-2">
-                                    <ResearchSourceLink source={source} />
-                                    <span className="text-xs text-dark-600">{source.hostname}</span>
-                                  </div>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                        {needsFeatureReview && feature.excluded !== true && (
-                          <label className="flex items-start gap-2">
-                            <input
-                              type="checkbox"
-                              className="mt-0.5 h-4 w-4 shrink-0"
-                              checked={feature.scopeReviewed === true}
-                              onChange={event => updateFeature(index, { scopeReviewed: event.currentTarget.checked })}
-                              aria-describedby={`${citation.targetId}-scope`}
-                            />
-                            <span>{`기능 ${index + 1} 이름과 설명에 원문 조건을 반영했습니다`}</span>
-                          </label>
-                        )}
-                      </div>
-                    )}
+                    <ResearchFeatureConditions
+                      id={`${citation.targetId}-scope`}
+                      anchors={scopeAnchors}
+                      sources={sources}
+                    >
+                      {needsFeatureReview && feature.excluded !== true && (
+                        <label className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            checked={feature.scopeReviewed === true}
+                            onChange={event => updateFeature(index, { scopeReviewed: event.currentTarget.checked })}
+                            aria-describedby={`${citation.targetId}-scope`}
+                          />
+                          <span>{`기능 ${index + 1} 이름과 설명에 원문 조건을 반영했습니다`}</span>
+                        </label>
+                      )}
+                    </ResearchFeatureConditions>
                     <ResearchFieldEvidence field={citation} sources={sources}>
                       <ResearchProposalValues
                         values={[

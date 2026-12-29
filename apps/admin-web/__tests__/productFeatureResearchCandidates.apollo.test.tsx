@@ -35,11 +35,15 @@ afterEach(() => {
 });
 
 type AnchorFixture = { sourceId: string; excerpt: string; productScope?: string };
+type SuggestionFixture = (typeof proposals)[number] & {
+  anchors?: AnchorFixture[];
+  scopeAnchors?: AnchorFixture[] | null;
+};
 type EvidenceFixture = { anchors: AnchorFixture[]; sources: ReturnType<typeof source>[] };
 
 async function mount(
   existing = features,
-  suggestions: ((typeof proposals)[number] & { anchors?: AnchorFixture[] })[] = proposals,
+  suggestions: SuggestionFixture[] = proposals,
   research: {
     sources: ReturnType<typeof source>[];
     adopted: (featureId: string) => EvidenceFixture | null;
@@ -70,6 +74,7 @@ async function mount(
                         ...proposal,
                         evidenceType: null,
                         anchors: proposal.anchors ?? [],
+                        scopeAnchors: proposal.scopeAnchors === undefined ? [] : proposal.scopeAnchors,
                         availability: null,
                       })),
                       heldFeatures: [],
@@ -615,4 +620,55 @@ it('compares excerpts by source URL after an explicit choice, and still offers a
       selections: [{ proposal: 0, featureId: 'backup' }],
     },
   });
+});
+
+const paidPlan = { sourceId: 's1', excerpt: '사용량 내보내기는 Business 요금제에서만 제공합니다.' };
+
+it('조건이 인용된 제안은 원문을 바로 보여 주고 확인한 뒤에만 반영한다', async () => {
+  const { form, proposal, apply } = await mount(
+    features,
+    [
+      { ...proposals[0]!, scopeAnchors: [{ sourceId: 's1', excerpt: '공동 편집은 웹에서만 됩니다.' }] },
+      proposals[1]!,
+      { ...proposals[2]!, scopeAnchors: [paidPlan] },
+    ],
+    { sources: [source('s1', 'pricing', '요금 안내')], adopted: () => null }
+  );
+  const paid = within(proposal(2));
+  const conditions = within(paid.getByRole('list', { name: '원문에 나온 요금제·플랫폼 조건' }));
+  expect(conditions.getByText(paidPlan.excerpt).closest('details')).toBeNull();
+  expect(conditions.getByRole('link', { name: '요금 안내' }).getAttribute('href')).toBe('https://example.com/pricing');
+  expect(within(proposal(1)).queryByText('원문에 나온 요금제·플랫폼 조건')).toBeNull();
+  expect(within(form).queryByRole('checkbox')).toBeNull();
+
+  const submit = () => within(form).getByRole<HTMLButtonElement>('button', { name: /^선택한 기능 \d개 반영$/ });
+  fireEvent.change(within(proposal(1)).getByRole('combobox'), { target: { value: 'sync' } });
+  expect(submit().disabled).toBe(false);
+
+  fireEvent.change(paid.getByRole('combobox'), { target: { value: 'add' } });
+  expect(submit().disabled).toBe(true);
+  fireEvent.submit(form);
+  expect(apply).not.toHaveBeenCalled();
+
+  fireEvent.click(paid.getByRole('checkbox', { name: '사용량 내보내기의 요금제·플랫폼 조건을 확인했습니다' }));
+  expect(submit().disabled).toBe(false);
+  fireEvent.click(submit());
+  await screen.findByText('선택한 기능과 근거를 반영했습니다.');
+  expect(apply.mock.calls[0]![0].input.selections).toEqual([
+    { proposal: 1, featureId: 'sync' },
+    { proposal: 2, featureId: null },
+  ]);
+});
+
+it('조건을 불러오지 못한 제안은 고르면 이유를 알리고 반영하지 않는다', async () => {
+  const { form, proposal } = await mount(features, [proposals[0]!, { ...proposals[2]!, scopeAnchors: null }]);
+  const submit = () => within(form).getByRole<HTMLButtonElement>('button', { name: '선택한 기능 1개 반영' });
+
+  fireEvent.change(within(proposal(1)).getByRole('combobox'), { target: { value: 'add' } });
+  expect(submit().disabled).toBe(true);
+  expect(within(form).getByText(/기능 조건을 아직 불러올 수 없습니다/)).toBeTruthy();
+
+  fireEvent.change(within(proposal(1)).getByRole('combobox'), { target: { value: '' } });
+  fireEvent.change(within(proposal(0)).getByRole('combobox'), { target: { value: 'collaboration' } });
+  expect(submit().disabled).toBe(false);
 });
