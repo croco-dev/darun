@@ -221,6 +221,21 @@ describe('bounded and sanitized failures', () => {
       expect(destroy).toHaveBeenCalled();
     }
   );
+  it.each([401, 403])(
+    'tells a key rejected with HTTP %s apart from a missing key and other failures',
+    async rejected => {
+      status = rejected;
+      const withKey = await POST(request());
+      const withoutKey = await POST(request({ endpoint }));
+      status = 500;
+      const unavailable = await POST(request());
+
+      expect([withKey.status, withoutKey.status, unavailable.status]).toEqual([502, 502, 502]);
+      expect((await withKey.json()).error).toBe('모델 공급자가 API 키를 거절했습니다. API 키를 확인해 주세요.');
+      expect((await withoutKey.json()).error).toBe('모델 공급자가 API 키를 요구합니다. API 키를 입력해 주세요.');
+      expect((await unavailable.json()).error).toBe('모델 공급자의 목록을 조회하지 못했습니다.');
+    }
+  );
   it('rejects unexpected compression and closes the response', async () => {
     encoding = 'gzip';
     expect((await POST(request())).status).toBe(502);

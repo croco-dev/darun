@@ -221,7 +221,7 @@ function setup(translation = false) {
               : []),
         });
       });
-      await waitFor(() => expect(screen.getByRole('link', { name: 'failed-A 소개 후보 열기' })).toBeTruthy());
+      await waitFor(() => expect(descriptionRow('failed-A')).toBeTruthy());
     },
   };
 }
@@ -237,9 +237,14 @@ async function navigate(path: string) {
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
 }
+function descriptionRow(id: string) {
+  return screen
+    .queryAllByTitle(id)
+    .map(cell => cell.closest('tr')!)
+    .find(row => within(row).queryByText('상품 AI 소개 생성'));
+}
 function retryButton(id = 'failed-A') {
-  const row = screen.getByRole('link', { name: `${id} 소개 후보 열기` }).closest('tr')!;
-  return within(row).getByRole<HTMLButtonElement>('button', { name: '재시도' });
+  return within(descriptionRow(id)!).getByRole<HTMLButtonElement>('button', { name: '재시도' });
 }
 
 beforeEach(() => {
@@ -321,7 +326,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       translationJobs: [translationRow(99), translationRow(100)],
     });
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     expect((await next).variables).toEqual({
       first: 100,
@@ -336,7 +343,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       within(document.querySelector<HTMLElement>('div[title="Product: entity-0"]')!).getByText('entity-0')
     ).toBeTruthy();
     expect(screen.getByText('현재 101건 표시 중', { selector: 'span.tabular-nums' })).toBeTruthy();
-    expect(screen.queryByText('더 보기 (+100건)')).toBeNull();
+    expect(screen.queryByText(/^더 보기/)).toBeNull();
     expect(screen.getByText('마지막 작업입니다.')).toBeTruthy();
     expect(fixture.log.filter(r => r.name === 'GetTranslationJobsOnAdmin').every(r => r.variables.first === 100)).toBe(
       true
@@ -357,14 +364,14 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       translations.resolve({ translationJobs: [] });
     });
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const failed = await fixture.take('GetProductDescriptionJobsOnAdmin');
     expect(failed.variables).toEqual({ first: 100, after: 'cursor:job-99' });
     await flush(() => failed.network());
     expect(document.querySelectorAll('tbody tr')).toHaveLength(100);
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const old = await fixture.take('GetProductDescriptionJobsOnAdmin');
     expect(old.variables).toEqual(failed.variables);
@@ -381,8 +388,8 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     });
     await flush(() => old.resolve({ productDescriptionJobs: [description('stale')] }));
     expect(document.querySelectorAll('tbody tr')).toHaveLength(1);
-    expect(document.querySelector('a[aria-label="stale 소개 후보 열기"]')).toBeNull();
-    expect(document.querySelector('a[aria-label="filtered 소개 후보 열기"]')).toBeTruthy();
+    expect(descriptionRow('stale')).toBeUndefined();
+    expect(descriptionRow('filtered')).toBeTruthy();
   });
 
   it('자동 갱신은 소개의 과거 페이지와 선택한 오류 작업을 유지한다', async () => {
@@ -403,7 +410,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       productDescriptionJobs: rows.slice(100),
     });
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     expect((await next).variables).toEqual({
       first: 100,
@@ -443,7 +450,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(document.querySelectorAll('tbody tr')).toHaveLength(102);
     expect(document.querySelector('a[aria-label="newer-job 소개 후보 열기"]')).toBeTruthy();
     expect(within(document.querySelector<HTMLElement>('[role="dialog"]')!).getByText('job-100')).toBeTruthy();
-    expect(document.querySelector('a[aria-label="job-100 소개 후보 열기"]')).toBeTruthy();
+    expect(descriptionRow('job-100')).toBeTruthy();
     vi.useRealTimers();
   });
 
@@ -476,7 +483,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     await waitFor(() => expect(screen.getByTitle('Product: entity-1')).toBeTruthy());
 
     await flush(() => fireEvent.click(screen.getByRole('button', { name: '영문 번역' })));
-    expect(screen.queryByRole('link', { name: 'failed-A 소개 후보 열기' })).toBeNull();
+    expect(descriptionRow('failed-A')).toBeUndefined();
     expect(screen.getByTitle('Product: entity-1')).toBeTruthy();
   });
 
@@ -484,7 +491,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const fixture = await firstTranslationPage();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const next = await fixture.take('GetTranslationJobsOnAdmin');
     await flush(() => next.resolve({ translationJobs: [translationRow(100)] }));
@@ -512,6 +519,42 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(screen.queryByText('일부 작업 목록을 조회하지 못했습니다.')).toBeNull();
   });
 
+  it('실패 이력을 더 읽는 동안에는 새로고침을 누를 수 없고, 끝난 뒤 누르면 새 실패와 펼친 이력을 함께 보여 준다', async () => {
+    const fixture = await firstTranslationPage();
+    await flush(() => fireEvent.click(screen.getByText('실패', { selector: 'button' })));
+    const rows = Array.from({ length: 101 }, (_, i) => translationRow(i, 'failed'));
+    const first = await fixture.take('GetTranslationJobsOnAdmin');
+    await flush(() => first.resolve({ translationJobs: rows.slice(0, 100) }));
+    const refreshButton = screen.getByText('새로고침').closest('button')!;
+    await waitFor(() => expect(refreshButton.disabled).toBe(false));
+
+    await flush(() => fireEvent.click(screen.getByText('더 보기 (최대 100건)').closest('button')!));
+    const next = await fixture.take('GetTranslationJobsOnAdmin');
+    expect(refreshButton.disabled).toBe(true);
+    await flush(() => next.resolve({ translationJobs: rows.slice(100) }));
+    await waitFor(() => expect(refreshButton.disabled).toBe(false));
+    const requestCount = fixture.log.length;
+
+    const updated = [translationRow(200, 'failed'), ...rows];
+    await flush(() => {
+      fireEvent.click(refreshButton);
+      fireEvent.click(refreshButton);
+      fireEvent.click(refreshButton);
+    });
+    const freshFirst = await fixture.take('GetTranslationJobsOnAdmin');
+    expect(freshFirst.variables).toEqual({ status: 'failed', first: 100 });
+    expect(refreshButton.disabled).toBe(true);
+    await flush(() => freshFirst.resolve({ translationJobs: updated.slice(0, 100) }));
+    const freshNext = await fixture.take('GetTranslationJobsOnAdmin');
+    await flush(() => freshNext.resolve({ translationJobs: updated.slice(100) }));
+
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(102));
+    const shown = [...document.querySelectorAll('tbody tr')];
+    expect(within(shown[0] as HTMLElement).getByTitle('translation-200')).toBeTruthy();
+    expect(within(shown.at(-1) as HTMLElement).getByTitle('translation-100')).toBeTruthy();
+    expect(fixture.log).toHaveLength(requestCount + 2);
+  });
+
   it('refreshes the pages opened while a translation retry was pending', async () => {
     const fixture = setup();
     const first = await fixture.take('GetTranslationJobsOnAdmin');
@@ -527,7 +570,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     const retry = await fixture.take('RetryTranslationJobOnAdmin');
 
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const next = await fixture.take('GetTranslationJobsOnAdmin');
     await flush(() => next.resolve({ translationJobs: [translationRow(100)] }));
@@ -547,7 +590,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
   it('keeps the loaded rows after a failed next page and retries the same cursor', async () => {
     const fixture = await firstTranslationPage();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     const failed = await fixture.take('GetTranslationJobsOnAdmin');
     expect(failed.variables).toEqual({
@@ -560,7 +605,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     );
     expect(within(screen.getByTitle('Product: entity-1')).getByText('entity-1')).toBeTruthy();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     const retry = await fixture.take('GetTranslationJobsOnAdmin');
     expect(retry.variables).toEqual({
@@ -576,7 +623,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
   it('ignores the old next page after the status filter changes', async () => {
     const fixture = await firstTranslationPage();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     const old = await fixture.take('GetTranslationJobsOnAdmin');
     await flush(() =>
@@ -600,9 +649,6 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     async ending => {
       const fixture = setup();
       await fixture.lists();
-      expect(screen.getByRole('link', { name: 'failed-A 소개 후보 열기' }).getAttribute('href')).toBe(
-        '/products/current-address?descriptionJobId=failed-A'
-      );
       await flush(() => fireEvent.click(retryButton()));
       const old = await fixture.take('RetryProductDescriptionJobOnAdmin');
       expect(old.variables).toEqual({
@@ -657,12 +703,211 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(fixture.log).toHaveLength(before);
   });
 
+  describe('소개 두 건을 연달아 재시도하면', () => {
+    const savedRequestId = (id: string) => sessionStorage.getItem(`darun:description-request:v1:retry:${id}`);
+    const messages = () => vi.mocked(notifications.show).mock.calls.map(([notice]) => JSON.stringify(notice.message));
+    async function retryBoth() {
+      const fixture = setup();
+      await fixture.lists();
+      await flush(() => fireEvent.click(retryButton('failed-A')));
+      const a = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      await flush(() => fireEvent.click(retryButton('failed-B')));
+      const b = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      expect([a.variables.id, b.variables.id]).toEqual(['failed-A', 'failed-B']);
+      return { fixture, a, b };
+    }
+
+    it.each(['먼저 누른', '나중에 누른'])('%s 작업부터 모두 실패해도 각각 어느 작업인지 알린다', async first => {
+      const { a, b } = await retryBoth();
+      for (const request of first === '먼저 누른' ? [a, b] : [b, a]) await flush(() => request.network());
+
+      await waitFor(() => expect(messages()).toHaveLength(2));
+      expect(messages().filter(message => message.includes('failed-A'))).toHaveLength(1);
+      expect(messages().filter(message => message.includes('failed-B'))).toHaveLength(1);
+      expect(retryButton('failed-A').disabled).toBe(false);
+      expect(retryButton('failed-B').disabled).toBe(false);
+      expect(savedRequestId('failed-A')).toBe(a.variables.requestId);
+      expect(savedRequestId('failed-B')).toBe(b.variables.requestId);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('먼저 누른 작업이 먼저 성공하면 성공을 알리고 요청을 확인 처리하되, 나중에 누른 작업의 상세로만 이동한다', async () => {
+      const { a, b } = await retryBoth();
+      await flush(() => a.resolve(retryResult('next-A', 'service-a')));
+      await waitFor(() => expect(messages()).toHaveLength(1));
+      expect(savedRequestId('failed-A')).toBeNull();
+      expect(savedRequestId('failed-B')).toBe(b.variables.requestId);
+      expect(push).not.toHaveBeenCalled();
+
+      await flush(() => b.resolve(retryResult('next-B', 'service-b')));
+      await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith('/products/service-b?descriptionJobId=next-B'));
+      expect(savedRequestId('failed-B')).toBeNull();
+    });
+
+    it('나중에 누른 작업의 상세로 이동한 뒤에 온 먼저 누른 작업의 성공은 확인 처리만 한다', async () => {
+      const { a, b } = await retryBoth();
+      await flush(() => b.resolve(retryResult('next-B', 'service-b')));
+      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      const count = messages().length;
+
+      await flush(() => a.resolve(retryResult('next-A', 'service-a')));
+      expect(savedRequestId('failed-A')).toBeNull();
+      expect(messages()).toHaveLength(count);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(window.location.search).toBe('?descriptionJobId=next-B');
+    });
+  });
+
+  it.each([
+    ['pending', '재시도 요청 성공', '소개 작업 (next-job) · 대기 중', true],
+    ['in_progress', '소개 작업 상태', '소개 작업 (next-job) · 진행 중', true],
+    ['completed', '소개 작업 상태', '소개 작업 (next-job) · 완료', true],
+    ['failed', '후속 소개 작업 실패', '소개 작업 (next-job)이 실패했습니다. 목록에서 후속 작업을 재시도하세요.', false],
+    ['superseded', '소개 작업 상태', '소개 작업 (next-job) · 폐기', false],
+  ])(
+    '응답을 놓친 소개 재시도를 다시 보내 받은 후속 작업이 %s이면 그 상태와 번호를 알린다',
+    async (status, title, message, opensDetail) => {
+      const fixture = setup();
+      await fixture.lists();
+      await flush(() => fireEvent.click(retryButton()));
+      const lost = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      await flush(() => lost.network());
+      await waitFor(() => expect(retryButton().disabled).toBe(false));
+      vi.mocked(notifications.show).mockClear();
+
+      await flush(() => fireEvent.click(retryButton()));
+      const replay = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      expect(replay.variables).toEqual(lost.variables);
+      await flush(() =>
+        replay.resolve({ retryProductDescriptionJob: { ...description('next-job', 'next-address'), status } })
+      );
+
+      await waitFor(() =>
+        expect(notifications.show).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title, message }))
+      );
+      if (opensDetail) {
+        expect(push).toHaveBeenCalledExactlyOnceWith('/products/next-address?descriptionJobId=next-job');
+      } else {
+        expect(push).not.toHaveBeenCalled();
+        await fixture.lists();
+        await flush(() => fireEvent.click(retryButton()));
+        const renewed = await fixture.take('RetryProductDescriptionJobOnAdmin');
+        expect(renewed.variables.requestId).not.toBe(lost.variables.requestId);
+      }
+    }
+  );
+
+  describe('전체 작업을 요청 시각순으로 이어 보여 준다', () => {
+    type Entry = { type: 'translation' | 'description'; id: string; createdAt: string };
+    const minute = (offset: number) => new Date(Date.UTC(2026, 9, 17, 0, offset)).toISOString();
+    const newestFirst = (a: Entry, b: Entry) =>
+      b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id) || b.type.localeCompare(a.type);
+    const entries = (type: Entry['type'], count: number, createdAt: (index: number) => string) =>
+      Array.from({ length: count }, (_, i) => ({
+        type,
+        id: `job-${String(i).padStart(3, '0')}-${type}`,
+        createdAt: createdAt(i),
+      }));
+    const shownIds = () =>
+      [...document.querySelectorAll('tbody tr')].map(row => row.querySelector('[title]')!.getAttribute('title'));
+    const moreButton = () => screen.queryByRole<HTMLButtonElement>('button', { name: /^더 보기/ });
+
+    function renderHistory(history: Entry[]) {
+      const sorted = [...history].sort(newestFirst);
+      const cursors: string[] = [];
+      const client = new ApolloClient({
+        cache: new InMemoryCache(),
+        devtools: { enabled: false },
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              const isTranslation = operation.operationName === 'GetTranslationJobsOnAdmin';
+              const after: unknown = operation.variables.after;
+              const rows = sorted.filter(entry => entry.type === (isTranslation ? 'translation' : 'description'));
+              const start = after === undefined ? 0 : rows.findIndex(entry => entry.id === after) + 1;
+              const page = rows.slice(start, start + 100);
+              if (typeof after === 'string') cursors.push(after);
+              observer.next({
+                data: {
+                  [isTranslation ? 'translationJobPage' : 'productDescriptionJobPage']: {
+                    jobs: page.map(({ id, createdAt }) => ({
+                      ...(isTranslation ? translationRow(0) : description()),
+                      id,
+                      createdAt,
+                      status: 'completed',
+                      error: null,
+                    })),
+                    nextCursor: start + 100 < rows.length ? page.at(-1)!.id : null,
+                  },
+                },
+              });
+              observer.complete();
+            })
+        ),
+      });
+      clients.push(client);
+      render(
+        <ApolloProvider client={client}>
+          <LlmJobListSection />
+        </ApolloProvider>
+      );
+      return { expected: sorted.map(entry => entry.id), cursors };
+    }
+
+    it.each([
+      [
+        '번역 101건이 소개 1건보다 모두 최신이어도',
+        [...entries('translation', 101, i => minute(1000 + i)), ...entries('description', 1, () => minute(0))],
+      ],
+      [
+        '소개 101건이 번역 1건보다 모두 최신이어도',
+        [...entries('description', 101, i => minute(1000 + i)), ...entries('translation', 1, () => minute(0))],
+      ],
+      [
+        '두 종류가 201건씩 같은 시각에 요청돼도',
+        [...entries('translation', 201, i => minute(i)), ...entries('description', 201, i => minute(i))],
+      ],
+      [
+        '모든 작업의 요청 시각이 같아도',
+        [...entries('translation', 150, () => minute(0)), ...entries('description', 30, () => minute(0))],
+      ],
+    ])(
+      '%s 더 보기는 앞서 본 행을 그대로 두고 뒤에만 안내한 만큼 붙인다',
+      async (_case, history) => {
+        const { expected, cursors } = renderHistory(history);
+        await waitFor(() => expect(shownIds()).toEqual(expected.slice(0, 100)));
+
+        for (let shown = 100; shown < expected.length; shown = shownIds().length) {
+          const button = moreButton()!;
+          const label = button.textContent;
+          await act(async () => {
+            fireEvent.click(button);
+          });
+          await waitFor(() => expect(shownIds()).toHaveLength(Math.min(shown + 100, expected.length)));
+          await waitFor(() => expect(moreButton()?.disabled ?? false).toBe(false));
+          expect(shownIds()).toEqual(expected.slice(0, shown + 100));
+          const added = shownIds().length - shown;
+          expect(['더 보기 (최대 100건)', `더 보기 (+${added}건)`]).toContain(label);
+        }
+        expect(moreButton()).toBeNull();
+        expect(screen.getByText('마지막 작업입니다.')).toBeTruthy();
+        expect(new Set(cursors).size).toBe(cursors.length);
+
+        await flush(() => fireEvent.click(screen.getByRole('button', { name: '영문 번역' })));
+        const jobTypes = within(screen.getByRole('group', { name: '작업 유형 필터' }));
+        await flush(() => fireEvent.click(jobTypes.getAllByRole('button')[0]!));
+        await waitFor(() => expect(shownIds()).toEqual(expected.slice(0, 100)));
+      },
+      60_000
+    );
+  });
+
   it('목록과 오류 모달의 같은 작업 재시도를 중복 전송하지 않는다', async () => {
     const fixture = setup();
     await fixture.lists();
     await flush(() => fireEvent.click(retryButton()));
     const request = await fixture.take('RetryProductDescriptionJobOnAdmin');
-    const row = screen.getByRole('link', { name: 'failed-A 소개 후보 열기' }).closest('tr')!;
+    const row = descriptionRow('failed-A')!;
     await flush(() => fireEvent.click(within(row).getByRole('button', { name: '에러 상세 보기' })));
     const modalRetry = screen.getByRole<HTMLButtonElement>('button', {
       name: '지금 재시도',

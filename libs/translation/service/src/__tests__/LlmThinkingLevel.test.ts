@@ -1,5 +1,6 @@
 import type { LlmSetting, LlmSettingRepository } from '@darun/translation-domain';
 import { LlmClient, type LlmConfig } from '@darun/utils-llm';
+import { LLM_THINKING_LEVELS } from '@darun/utils-llm/model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LlmSettingService } from '../LlmSettingService';
 
@@ -86,7 +87,33 @@ describe('저장한 추론 강도와 실제 completion 요청', () => {
     }
   }
 
-  it.each(['', null])('모델 기본값 저장은 환경 high를 되살리지 않는다: %s', async thinkingLevel => {
+  it.each(['High', 'turbo', 'high low'])(
+    '지원하지 않는 강도는 저장하지 않고 쓸 수 있는 값을 알린다: %s',
+    async level => {
+      const { service } = setup('low');
+
+      await expect(service.updateSetting({ model: 'other-model', thinkingLevel: level })).rejects.toMatchObject({
+        code: 'LLM_THINKING_LEVEL_NOT_SUPPORTED',
+        message: expect.stringContaining(LLM_THINKING_LEVELS.join(', ')),
+      });
+
+      expect(await service.getSetting()).toMatchObject({ model: 'synthetic-model', thinkingLevel: 'low' });
+    }
+  );
+
+  it('지원하지 않는 강도가 이미 저장돼 있어도 다른 설정은 저장한다', async () => {
+    const { service } = setup('High');
+
+    await service.updateSetting({ model: 'other-model' });
+
+    expect(await service.getSetting()).toMatchObject({ model: 'other-model', thinkingLevel: 'High' });
+  });
+
+  it('화면과 저장이 쓰는 허용 값은 LLM 호출이 받는 값과 같다', () => {
+    expect(LLM_THINKING_LEVELS).toEqual(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+  });
+
+  it.each(['', '   ', null])('모델 기본값 저장은 환경 high를 되살리지 않는다: %s', async thinkingLevel => {
     const { service, client } = setup();
 
     expect((await service.updateSetting({ thinkingLevel })).thinkingLevel).toBeNull();

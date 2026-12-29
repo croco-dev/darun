@@ -32,6 +32,10 @@ describe('production GraphQL error responses', () => {
   });
   it.each([
     [createDomainError('voting/duplicate-vote', 'Already voted'), 'voting/duplicate-vote'],
+    [
+      Object.assign(new Error('지원하지 않는 추론 강도입니다.'), { code: 'LLM_THINKING_LEVEL_NOT_SUPPORTED' }),
+      'LLM_THINKING_LEVEL_NOT_SUPPORTED',
+    ],
     [new AuthenticationError(), 'UNAUTHENTICATED'],
     [new AuthorizationError(), 'UNAUTHORIZED'],
   ])('preserves safe domain and authorization errors', (error, code) => {

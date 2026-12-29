@@ -54,11 +54,17 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   return withAuthCookies(response, cookies);
 }
 
-function upstreamError(failure: UpstreamFetchFailure): NextResponse {
+function upstreamError(failure: UpstreamFetchFailure, sentKey: boolean): NextResponse {
   if (failure.kind === 'timeout')
     return NextResponse.json({ error: '모델 목록 조회가 시간 초과되었습니다.' }, { status: 504 });
   if (failure.kind === 'dns-not-public')
     return NextResponse.json({ error: '내부 주소로 해석되는 엔드포인트는 사용할 수 없습니다.' }, { status: 400 });
+  if (failure.kind === 'status' && (failure.status === 401 || failure.status === 403)) {
+    const error = sentKey
+      ? '모델 공급자가 API 키를 거절했습니다. API 키를 확인해 주세요.'
+      : '모델 공급자가 API 키를 요구합니다. API 키를 입력해 주세요.';
+    return NextResponse.json({ error }, { status: 502 });
+  }
   return NextResponse.json({ error: '모델 공급자의 목록을 조회하지 못했습니다.' }, { status: 502 });
 }
 
@@ -134,7 +140,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   try {
     const result = await fetchModelsFromPinnedEndpoint(parsed.modelsUrl, key.apiKey);
-    if (!result.ok) return withAuthCookies(upstreamError(result.failure), cookies);
+    if (!result.ok) return withAuthCookies(upstreamError(result.failure, key.apiKey !== null), cookies);
     const data: unknown = JSON.parse(result.body);
     if (!Array.isArray(data) && (!data || typeof data !== 'object' || !('data' in data) || !Array.isArray(data.data))) {
       return withAuthCookies(

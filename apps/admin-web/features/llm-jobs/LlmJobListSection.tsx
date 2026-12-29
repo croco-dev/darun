@@ -27,7 +27,7 @@ import { notifications } from '@mantine/notifications';
 import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { formatAsKst, parseAsUtc } from '../../lib/datetime';
-import { useLlmJobPages } from './useLlmJobPages';
+import { PAGE_SIZE, useLlmJobPages } from './useLlmJobPages';
 
 gql`
   fragment TranslationJobRowOnAdmin on TranslationJob {
@@ -175,6 +175,65 @@ const STATUS_BADGES: Record<string, { label: string; color: ChipColor }> = {
   superseded: { label: '폐기', color: 'outlineGray' },
 };
 
+/** The service page opens a finished candidate and waits for a running one; it has nothing to show for the rest. */
+const DESCRIPTION_LINK_LABELS: Record<string, string | undefined> = {
+  pending: '진행 확인',
+  in_progress: '진행 확인',
+  completed: '후보 열기',
+};
+
+/** A retry can return a follow-up job that an earlier, unanswered request already started or finished. */
+function notifyFollowUpJob(kind: '번역' | '소개', followUp: { id: string; status: string }) {
+  if (followUp.status === 'failed') {
+    notifications.show({
+      title: `후속 ${kind} 작업 실패`,
+      message: `${kind} 작업 (${followUp.id})이 실패했습니다. 목록에서 후속 작업을 재시도하세요.`,
+      color: 'red',
+    });
+    return;
+  }
+  const isPending = followUp.status === 'pending';
+  notifications.show({
+    title: isPending ? '재시도 요청 성공' : `${kind} 작업 상태`,
+    message: `${kind} 작업 (${followUp.id}) · ${STATUS_BADGES[followUp.status]?.label ?? followUp.status}`,
+    color: isPending ? 'teal' : 'gray',
+  });
+}
+
+type JobHistory = { jobs: UnifiedLlmJob[]; hasMore: boolean };
+
+function compareNewestFirst(a: UnifiedLlmJob, b: UnifiedLlmJob) {
+  return (
+    (dayjs(b.createdAt).valueOf() || 0) - (dayjs(a.createdAt).valueOf() || 0) ||
+    b.id.localeCompare(a.id) ||
+    b.jobType.localeCompare(a.jobType)
+  );
+}
+
+/**
+ * Merges two lists that are already newest first. It stops where a list runs out while the server still has more of it,
+ * because the next row of that list could belong before anything left in the other one.
+ */
+function mergeNewestFirst(a: JobHistory, b: JobHistory): UnifiedLlmJob[] {
+  const merged: UnifiedLlmJob[] = [];
+  let aIndex = 0;
+  let bIndex = 0;
+  while (true) {
+    const nextA = a.jobs[aIndex];
+    const nextB = b.jobs[bIndex];
+    if ((!nextA && a.hasMore) || (!nextB && b.hasMore)) return merged;
+    if (nextA && (!nextB || compareNewestFirst(nextA, nextB) < 0)) {
+      merged.push(nextA);
+      aIndex += 1;
+    } else if (nextB) {
+      merged.push(nextB);
+      bIndex += 1;
+    } else {
+      return merged;
+    }
+  }
+}
+
 function StatusBadge({ status }: { status: string }) {
   const badge = STATUS_BADGES[status];
   return (
@@ -188,7 +247,7 @@ export function LlmJobListSection() {
   const router = useRouter();
   const pathname = usePathname();
   const retryRequestRef = useRef(0);
-  const descriptionRetryRequestRef = useRef(0);
+  const latestDescriptionRetryRef = useRef(0);
   const activeRetries = useRef(new Set<string>());
   // Kept in the URL so returning from a job's product page or sharing the link shows the same failures.
   const jobTypeParams = useAdminListParams({ filters: JOB_TYPES, filterParam: 'type' });
@@ -207,6 +266,8 @@ export function LlmJobListSection() {
     };
   }, [pathname]);
   const paginationScope = `${pathname}:${jobTypeFilter}:${statusFilter}`;
+  const [mergedWindow, setMergedWindow] = useState({ scope: paginationScope, size: PAGE_SIZE });
+  if (mergedWindow.scope !== paginationScope) setMergedWindow({ scope: paginationScope, size: PAGE_SIZE });
   const translation = useLlmJobPages(GetTranslationJobsOnAdminDocument, 'translationJobPage', {
     scope: paginationScope,
     status: statusFilter === 'all' ? undefined : statusFilter,
@@ -219,6 +280,7 @@ export function LlmJobListSection() {
   });
   const translationLoading = translation.loading;
   const descriptionLoading = description.loading;
+  const isReading = translationLoading || descriptionLoading;
 
   const [retryTranslation] = useMutation(RetryTranslationJobOnAdminDocument);
   const [retryDescription] = useMutation(RetryProductDescriptionJobOnAdminDocument);
@@ -260,28 +322,39 @@ export function LlmJobListSection() {
     updatedAt: j.updatedAt,
   }));
 
-  let jobs: UnifiedLlmJob[] = [];
+  let orderedJobs: UnifiedLlmJob[] = [];
   if (jobTypeFilter === 'translation') {
-    jobs = translationJobs;
+    orderedJobs = translationJobs;
   } else if (jobTypeFilter === 'description') {
-    jobs = descriptionJobs;
+    orderedJobs = descriptionJobs;
   } else {
-    jobs = [...translationJobs, ...descriptionJobs].sort(
-      (a, b) =>
-        (dayjs(b.createdAt).valueOf() || 0) - (dayjs(a.createdAt).valueOf() || 0) ||
-        b.id.localeCompare(a.id) ||
-        b.jobType.localeCompare(a.jobType)
+    orderedJobs = mergeNewestFirst(
+      { jobs: translationJobs, hasMore: translation.hasMore },
+      { jobs: descriptionJobs, hasMore: description.hasMore }
     );
   }
+  const jobs = jobTypeFilter === 'all' ? orderedJobs.slice(0, mergedWindow.size) : orderedJobs;
 
   const isLoading =
     (translationLoading && translationJobs.length === 0) || (descriptionLoading && descriptionJobs.length === 0);
   const queryError = translation.error || description.error;
-  const hasMore = translation.hasMore || description.hasMore;
+  const hasUnreadPages = translation.hasMore || description.hasMore;
+  const readyCount = orderedJobs.length - jobs.length;
+  const hasMore = hasUnreadPages || readyCount > 0;
+  const nextCountLabel =
+    hasUnreadPages && readyCount < PAGE_SIZE ? `최대 ${PAGE_SIZE}건` : `+${Math.min(readyCount, PAGE_SIZE)}건`;
 
   const loadMore = async () => {
+    setMergedWindow({ scope: paginationScope, size: jobs.length + PAGE_SIZE });
+    const shownTranslations = jobs.filter(job => job.jobType === 'translation').length;
+    const lists = [
+      { loadMore: translation.loadMore, readyCount: translationJobs.length - shownTranslations },
+      { loadMore: description.loadMore, readyCount: descriptionJobs.length - (jobs.length - shownTranslations) },
+    ];
     await Promise.all(
-      [translation, description].map(async list => {
+      lists.map(async list => {
+        // The next page of the merged list takes at most this many rows from either type.
+        if (list.readyCount >= PAGE_SIZE) return;
         try {
           await list.loadMore();
         } catch {
@@ -326,10 +399,7 @@ export function LlmJobListSection() {
     const key = `${job.jobType}:${job.id}`;
     if (activeRetries.current.has(key)) return;
     const request = retryRequestRef.current;
-    const descriptionRequest = job.jobType === 'description' ? ++descriptionRetryRequestRef.current : undefined;
-    const isCurrent = () =>
-      retryRequestRef.current === request &&
-      (descriptionRequest === undefined || descriptionRetryRequestRef.current === descriptionRequest);
+    const isCurrent = () => retryRequestRef.current === request;
     activeRetries.current.add(key);
     setRetryingKeys(new Set(activeRetries.current));
     try {
@@ -340,22 +410,9 @@ export function LlmJobListSection() {
         if (!isCurrent()) return;
         const retry = response.data?.retryTranslationJob;
         if (!retry) throw new Error('번역 작업을 확인하지 못했습니다.');
-        if (retry.status === 'failed') {
-          notifications.show({
-            title: '후속 번역 작업 실패',
-            message: `번역 작업 (${retry.id})이 실패했습니다. 목록에서 후속 작업을 재시도하세요.`,
-            color: 'red',
-          });
-        } else {
-          const status = STATUS_FILTERS.find(filter => filter.value === retry.status)?.label ?? retry.status;
-          const isPending = retry.status === 'pending';
-          notifications.show({
-            title: isPending ? '재시도 요청 성공' : '번역 작업 상태',
-            message: `번역 작업 (${retry.id}) · ${status}`,
-            color: isPending ? 'teal' : 'gray',
-          });
-        }
+        notifyFollowUpJob('번역', retry);
       } else {
+        const navigation = ++latestDescriptionRetryRef.current;
         const requestId = getProductDescriptionRequestId({
           retryJobId: job.id,
         });
@@ -363,17 +420,15 @@ export function LlmJobListSection() {
           variables: { id: job.id, requestId },
         });
         const retry = response.data?.retryProductDescriptionJob;
-        if (!isCurrent()) return;
         if (retry?.id) acknowledgeProductDescriptionRequest({ retryJobId: job.id }, requestId);
+        if (!isCurrent()) return;
         if (!retry) throw new Error('새 소개 작업을 확인하지 못했습니다.');
-        router.push(
-          `/products/${encodeURIComponent(retry.productSlug)}?descriptionJobId=${encodeURIComponent(retry.id)}`
-        );
-        notifications.show({
-          title: '재시도 요청 성공',
-          message: `${job.jobTypeLabel} (${job.id}) 작업이 대기열에 다시 등록되었습니다.`,
-          color: 'teal',
-        });
+        if (latestDescriptionRetryRef.current === navigation && DESCRIPTION_LINK_LABELS[retry.status]) {
+          router.push(
+            `/products/${encodeURIComponent(retry.productSlug)}?descriptionJobId=${encodeURIComponent(retry.id)}`
+          );
+        }
+        notifyFollowUpJob('소개', retry);
       }
       await refreshAfterRetry.current();
       if (!isCurrent()) return;
@@ -507,11 +562,12 @@ export function LlmJobListSection() {
             color="secondary"
             size="sm"
             onClick={() => void refetchAll()}
+            disabled={isReading}
             className="inline-flex items-center gap-1.5 motion-reduce:transform-none"
           >
             <RefreshCw
               size={13}
-              className={`shrink-0 ${translationLoading || descriptionLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+              className={`shrink-0 ${isReading ? 'animate-spin motion-reduce:animate-none' : ''}`}
               aria-hidden="true"
             />
             <span className="whitespace-nowrap">새로고침</span>
@@ -525,7 +581,14 @@ export function LlmJobListSection() {
             title="일부 작업 목록을 조회하지 못했습니다."
             error={queryError}
             action={
-              <Button type="button" onClick={() => void refetchAll()} variant="contained" color="secondary" size="sm">
+              <Button
+                type="button"
+                onClick={() => void refetchAll()}
+                disabled={isReading}
+                variant="contained"
+                color="secondary"
+                size="sm"
+              >
                 <span className="whitespace-nowrap">다시 시도</span>
               </Button>
             }
@@ -539,7 +602,7 @@ export function LlmJobListSection() {
       ) : (
         <AdminPanel className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse table-fixed">
+            <table className="w-full min-w-[1240px] border-collapse table-fixed">
               <thead>
                 <tr className="border-b border-border">
                   <th
@@ -601,6 +664,8 @@ export function LlmJobListSection() {
               <tbody>
                 {jobs.map(job => {
                   const isRetrying = retryingKeys.has(`${job.jobType}:${job.id}`);
+                  const descriptionLinkLabel =
+                    job.jobType === 'description' && job.productSlug ? DESCRIPTION_LINK_LABELS[job.status] : undefined;
                   const hasError = job.status !== 'completed' && Boolean(job.error);
 
                   return (
@@ -703,13 +768,13 @@ export function LlmJobListSection() {
                       {/* Actions */}
                       <td className="px-4 py-2.5 text-right text-xs">
                         <div className="flex flex-col items-end gap-1">
-                          {job.jobType === 'description' && job.productSlug && (
+                          {job.productSlug && descriptionLinkLabel && (
                             <Link
                               href={`/products/${encodeURIComponent(job.productSlug)}?descriptionJobId=${encodeURIComponent(job.id)}`}
                               className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                              aria-label={`${job.id} 소개 후보 열기`}
+                              aria-label={`${job.id} 소개 ${descriptionLinkLabel}`}
                             >
-                              후보 열기
+                              {descriptionLinkLabel}
                             </Link>
                           )}
                           {job.status === 'failed' ? (
@@ -731,7 +796,7 @@ export function LlmJobListSection() {
                             </Button>
                           ) : job.status === 'pending' || job.status === 'in_progress' ? (
                             <span className="whitespace-nowrap text-xs font-medium text-warning">처리 중</span>
-                          ) : !job.productSlug ? (
+                          ) : !descriptionLinkLabel ? (
                             <span className="text-xs text-muted-foreground/60">—</span>
                           ) : null}
                         </div>
@@ -758,9 +823,9 @@ export function LlmJobListSection() {
               color="secondary"
               size="sm"
               onClick={() => void loadMore()}
-              disabled={translationLoading || descriptionLoading}
+              disabled={isReading}
             >
-              <span className="whitespace-nowrap">더 보기 (+100건)</span>
+              <span className="whitespace-nowrap">더 보기 ({nextCountLabel})</span>
             </Button>
           ) : (
             <span className="text-xs text-muted-foreground" role="status">

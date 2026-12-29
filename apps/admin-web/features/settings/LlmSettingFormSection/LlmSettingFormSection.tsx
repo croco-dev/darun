@@ -19,7 +19,14 @@ import {
   AdminSectionHeader,
   useUnsavedChangesGuard,
 } from '@darun/ui-admin';
-import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL, normalizeLlmEndpointBase } from '@darun/utils-llm/model';
+import {
+  DEFAULT_LLM_ENDPOINT,
+  DEFAULT_LLM_MODEL,
+  LLM_THINKING_LEVELS,
+  LLM_THINKING_LEVEL_REJECTION_MESSAGE,
+  isLlmThinkingLevel,
+  normalizeLlmEndpointBase,
+} from '@darun/utils-llm/model';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -128,6 +135,19 @@ function formatUpdatedAt(dateStr?: string | null): string | null {
   return formatAsKst(dateStr, 'YYYY-MM-DD HH:mm:ss');
 }
 
+function findEndpointError(endpoint: string): string | null {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return 'API 엔드포인트를 입력해 주세요.';
+  try {
+    const { protocol } = new URL(trimmed);
+    return protocol === 'http:' || protocol === 'https:'
+      ? null
+      : 'API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.';
+  } catch {
+    return '올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.';
+  }
+}
+
 type KeyRemoval = { label: string; masked: string; reason: string };
 
 function findKeyRemovals({
@@ -146,12 +166,11 @@ function findKeyRemovals({
   const removals: KeyRemoval[] = [];
   const apiKeyMasked = currentSetting?.apiKeyMasked;
   if (apiKeyMasked) {
-    const nextEndpoint = endpoint.trim() || currentSetting.endpoint;
     if (clearApiKey) {
       removals.push({ label: 'API 키', masked: apiKeyMasked, reason: '‘등록된 키 삭제’를 선택했습니다.' });
     } else if (
       !apiKey.trim() &&
-      normalizeLlmEndpointBase(nextEndpoint) !== normalizeLlmEndpointBase(currentSetting.endpoint)
+      normalizeLlmEndpointBase(endpoint) !== normalizeLlmEndpointBase(currentSetting.endpoint)
     ) {
       removals.push({
         label: 'API 키',
@@ -192,6 +211,8 @@ function LlmSettingForm({
   const [isModelModalOpened, { open: openModelModal, close: closeModelModal }] = useDisclosure(false);
   const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
   const [endpointError, setEndpointError] = useState<string | null>(null);
+  const [modelError, setModelError] = useState<string | null>(null);
+  const [thinkingLevelError, setThinkingLevelError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const leaveGuard = useUnsavedChangesGuard(
     endpoint !== defaults.endpoint ||
@@ -209,20 +230,15 @@ function LlmSettingForm({
       return;
     }
 
-    setEndpointError(null);
     setSubmitError(null);
-    if (endpoint.trim()) {
-      try {
-        const url = new URL(endpoint.trim());
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          setEndpointError('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
-          return;
-        }
-      } catch {
-        setEndpointError('올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.');
-        return;
-      }
-    }
+    const nextEndpointError = findEndpointError(endpoint);
+    const nextModelError = model.trim() ? null : '기본 모델을 입력해 주세요.';
+    const nextThinkingLevelError =
+      !thinkingLevel.trim() || isLlmThinkingLevel(thinkingLevel.trim()) ? null : LLM_THINKING_LEVEL_REJECTION_MESSAGE;
+    setEndpointError(nextEndpointError);
+    setModelError(nextModelError);
+    setThinkingLevelError(nextThinkingLevelError);
+    if (nextEndpointError || nextModelError || nextThinkingLevelError) return;
 
     // A save that would drop a stored key waits until the admin has seen which key goes and why.
     const removals = findKeyRemovals({
@@ -249,9 +265,9 @@ function LlmSettingForm({
       const nextThinkingLevel = thinkingLevel.trim();
       await updateLlmSetting({
         variables: {
-          ...(nextEndpoint && (nextEndpoint !== defaults.endpoint || resolvedApiKey) && { endpoint: nextEndpoint }),
+          ...((nextEndpoint !== defaults.endpoint || resolvedApiKey) && { endpoint: nextEndpoint }),
           ...(resolvedApiKey !== undefined && { apiKey: resolvedApiKey }),
-          ...(nextModel && nextModel !== defaults.model && { model: nextModel }),
+          ...(nextModel !== defaults.model && { model: nextModel }),
           ...(nextThinkingLevel !== defaults.thinkingLevel && { thinkingLevel: nextThinkingLevel }),
           ...(resolvedBraveApiKey !== undefined && { braveApiKey: resolvedBraveApiKey }),
         },
@@ -401,10 +417,7 @@ function LlmSettingForm({
         </p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="model" className="text-sm font-medium text-foreground">
-          기본 모델
-        </label>
+      <AdminField label="기본 모델" htmlFor="model" error={modelError}>
         <div className="flex gap-2">
           <AdminInput
             id="model"
@@ -453,12 +466,14 @@ function LlmSettingForm({
             );
           })}
         </div>
-      </div>
+      </AdminField>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="thinkingLevel" className="text-sm font-medium text-foreground">
-          추론 강도
-        </label>
+      <AdminField
+        label="추론 강도"
+        htmlFor="thinkingLevel"
+        help="추론 지원 모델(Gemini, OpenAI o-series, Claude 등)에 전달하는 reasoning effort 값입니다."
+        error={thinkingLevelError}
+      >
         <AdminInput
           id="thinkingLevel"
           type="text"
@@ -466,37 +481,27 @@ function LlmSettingForm({
           disabled={isUpdating}
           onChange={e => setThinkingLevel(e.target.value)}
           placeholder="비워두면 모델 기본값"
-          aria-describedby="thinkingLevel-help"
         />
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {[
-            { label: '기본값', value: '' },
-            { label: 'none', value: 'none' },
-            { label: 'minimal', value: 'minimal' },
-            { label: 'low', value: 'low' },
-            { label: 'medium', value: 'medium' },
-            { label: 'high', value: 'high' },
-            { label: 'max', value: 'max' },
-          ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              disabled={isUpdating}
-              onClick={() => setThinkingLevel(opt.value)}
-              className={`rounded-md border px-2.5 py-1 text-xs font-mono transition disabled:opacity-50 select-none motion-reduce:transition-none ${
-                thinkingLevel === opt.value
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-muted/60 text-foreground hover:border-border-strong hover:bg-muted'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {[{ label: '기본값', value: '' }, ...LLM_THINKING_LEVELS.map(level => ({ label: level, value: level }))].map(
+            opt => (
+              <button
+                key={opt.label}
+                type="button"
+                disabled={isUpdating}
+                onClick={() => setThinkingLevel(opt.value)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-mono transition disabled:opacity-50 select-none motion-reduce:transition-none ${
+                  thinkingLevel === opt.value
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-muted/60 text-foreground hover:border-border-strong hover:bg-muted'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          )}
         </div>
-        <p id="thinkingLevel-help" className="text-xs text-muted-foreground">
-          추론 지원 모델(Gemini, OpenAI o-series, Claude 등)에 전달하는 reasoning effort 값입니다.
-        </p>
-      </div>
+      </AdminField>
 
       <AdminActions
         sticky
@@ -540,6 +545,12 @@ function LlmSettingForm({
         onClose={closeModelModal}
         endpoint={endpoint}
         apiKey={apiKey}
+        registeredKeyUnused={
+          Boolean(currentSetting?.apiKeyMasked) &&
+          !clearApiKey &&
+          !apiKey.trim() &&
+          normalizeLlmEndpointBase(endpoint) === normalizeLlmEndpointBase(defaults.endpoint)
+        }
         selectedModel={model}
         onSelectModel={setModel}
       />

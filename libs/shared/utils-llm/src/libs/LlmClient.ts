@@ -9,7 +9,13 @@ import {
   normalizeLlmEndpointBase,
   resolveLlmEndpointKey,
 } from './LlmEndpointKeyPolicy';
-import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL, type LlmModel } from './LlmModel';
+import {
+  DEFAULT_LLM_ENDPOINT,
+  DEFAULT_LLM_MODEL,
+  LLM_THINKING_LEVEL_REJECTION_MESSAGE,
+  isLlmThinkingLevel,
+  type LlmModel,
+} from './LlmModel';
 
 export type LlmChatMessage = {
   role: 'system' | 'user' | 'assistant';
@@ -140,11 +146,7 @@ export class LlmClient {
 
     if (thinkingLevel && thinkingLevel.trim() !== '') {
       const level = thinkingLevel.trim();
-      if (!['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level)) {
-        throw new Error(
-          '지원하지 않는 추론 강도입니다. none, minimal, low, medium, high, xhigh, max 중에서 선택해 주세요.'
-        );
-      }
+      if (!isLlmThinkingLevel(level)) throw new Error(LLM_THINKING_LEVEL_REJECTION_MESSAGE);
       if (isOpenRouter) {
         if (level === 'low' || level === 'medium' || level === 'high') {
           requestBody.reasoning_effort = level;

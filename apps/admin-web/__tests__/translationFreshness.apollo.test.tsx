@@ -4,7 +4,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { EditProductInfo } from '@darun/products-feature';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { TranslationRecovery } from '../features/llm-jobs/TranslationRecovery';
 import { ProductDetailDescriptionSection } from '../features/products/ProductDetailDescriptionSection/ProductDetailDescriptionSection';
@@ -471,4 +471,144 @@ it('ignores a freshness response started before the source save', async () => {
   await waitFor(() => expect(productStatuses().textContent).toContain('이름 이전 원문'));
   await act(async () => fixture.pendingReads[0](true));
   expect(productStatuses().textContent).toContain('이름 이전 원문');
+});
+
+describe('요청한 번역 작업의 조회 결과', () => {
+  type JobRead = { found: (status: string) => void; absent: () => void; fail: () => void };
+
+  function mountRecovery(jobIds: string[] = ['translation-a']) {
+    const jobReads: { id: string }[] = [];
+    const waiting: JobRead[] = [];
+    const mutations: string[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const response = (data: Record<string, unknown>) => {
+              observer.next({ data });
+              observer.complete();
+            };
+            const { operationName, variables } = operation;
+            if (operationName === 'TranslationFreshnessOnAdminRecovery') {
+              response({ translationFreshness: [] });
+            } else if (operationName === 'TranslationJobOnAdminRecovery') {
+              const id = String(variables.id);
+              jobReads.push({ id });
+              waiting.push({
+                found: status =>
+                  response({ translationJob: { __typename: 'TranslationJob', id, status, error: null } }),
+                absent: () => response({ translationJob: null }),
+                fail: () => observer.error(new Error('조회 연결 실패')),
+              });
+            } else {
+              mutations.push(operationName ?? '');
+              response({
+                requestTranslation: { __typename: 'TranslationJob', id: jobIds.shift(), status: 'pending' },
+              });
+            }
+          })
+      ),
+    });
+    clients.push(client);
+    render(
+      <ApolloProvider client={client}>
+        <TranslationRecovery entityType="Magazine" entityId="magazine-a" fields={['title']} />
+      </ApolloProvider>
+    );
+    const answer = (reply: (read: JobRead) => void) => act(async () => reply(waiting.shift()!));
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    return { jobReads, mutations, answer, wait };
+  }
+  const requestButton = () => screen.getByRole<HTMLButtonElement>('button', { name: /^영어 번역 (요청|진행 중)/ });
+  const recheckButton = () => screen.queryByRole<HTMLButtonElement>('button', { name: '작업 다시 확인' });
+  const absentMessage = () => screen.queryByText(/요청한 영어 번역 작업을 찾을 수 없습니다/);
+  const click = (button: HTMLElement) =>
+    act(async () => {
+      fireEvent.click(button);
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    return () => vi.useRealTimers();
+  });
+
+  it('첫 응답 전에는 진행 중으로 두고, 작업이 없다는 응답이 오면 반복 조회를 멈추고 알린다', async () => {
+    const { jobReads, mutations, answer, wait } = mountRecovery();
+    await click(requestButton());
+    expect(jobReads).toHaveLength(1);
+    expect(requestButton().textContent).toBe('영어 번역 진행 중...');
+    expect(absentMessage()).toBeNull();
+
+    await answer(read => read.absent());
+    expect(absentMessage()).toBeTruthy();
+    expect(requestButton().textContent).toBe('영어 번역 요청');
+    expect(requestButton().disabled).toBe(false);
+    await wait(20_000);
+    expect(jobReads).toHaveLength(1);
+    expect(mutations).toHaveLength(1);
+  });
+
+  it('조회 오류는 부재로 보지 않고 계속 확인한다', async () => {
+    const { jobReads, mutations, answer, wait } = mountRecovery();
+    await click(requestButton());
+    await answer(read => read.fail());
+    expect(screen.getByRole('alert').textContent).toContain('조회 연결 실패');
+    expect(absentMessage()).toBeNull();
+    expect(recheckButton()).toBeNull();
+    expect(requestButton().disabled).toBe(true);
+
+    await wait(2_000);
+    expect(jobReads).toHaveLength(2);
+    await answer(read => read.found('completed'));
+    expect(screen.getByText(/영어 번역 작업 완료/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mutations).toHaveLength(1);
+  });
+
+  it('찾지 못한 작업을 다시 확인하면 번역을 새로 요청하지 않고 찾은 작업을 끝까지 기다린다', async () => {
+    const { jobReads, mutations, answer, wait } = mountRecovery();
+    await click(requestButton());
+    await answer(read => read.absent());
+
+    await click(recheckButton()!);
+    expect(jobReads).toHaveLength(2);
+    expect(requestButton().disabled).toBe(true);
+    await answer(read => read.absent());
+    expect(absentMessage()).toBeTruthy();
+    await wait(20_000);
+    expect(jobReads).toHaveLength(2);
+
+    await click(recheckButton()!);
+    await answer(read => read.fail());
+    expect(screen.getByRole('alert').textContent).toContain('조회 연결 실패');
+    await wait(2_000);
+    expect(jobReads).toHaveLength(4);
+    await answer(read => read.found('in_progress'));
+    expect(absentMessage()).toBeNull();
+    expect(requestButton().textContent).toBe('영어 번역 진행 중...');
+    await wait(2_000);
+    await answer(read => read.found('completed'));
+    expect(screen.getByText(/영어 번역 작업 완료/)).toBeTruthy();
+    await wait(20_000);
+
+    expect(jobReads.map(read => read.id)).toEqual(Array.from({ length: 5 }, () => 'translation-a'));
+    expect(mutations).toEqual(['RequestTranslationOnAdminRecovery']);
+  });
+
+  it.each([
+    ['다른 번호', 'translation-b'],
+    ['같은 번호', 'translation-a'],
+  ])('찾지 못한 뒤 새로 요청해 %s를 받아도 그 작업을 확인하고, 없으면 다시 멈춘다', async (_case, nextId) => {
+    const { jobReads, mutations, answer, wait } = mountRecovery(['translation-a', nextId]);
+    await click(requestButton());
+    await answer(read => read.absent());
+    await click(requestButton());
+    expect(jobReads.map(read => read.id)).toEqual(['translation-a', nextId]);
+    await answer(read => read.absent());
+    expect(absentMessage()).toBeTruthy();
+    await wait(20_000);
+    expect(jobReads).toHaveLength(2);
+    expect(mutations).toHaveLength(2);
+  });
 });

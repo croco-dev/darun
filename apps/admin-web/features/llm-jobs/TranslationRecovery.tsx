@@ -85,6 +85,8 @@ const jobStatusLabels: Record<string, string> = {
   superseded: '폐기',
 };
 
+const isRunning = (status: string) => ['pending', 'in_progress'].includes(status);
+
 type FreshnessRow = NonNullable<Freshness['rows']>[number];
 
 /** A product's own fields read one by one; its features are summarized so they are not mistaken for the product's name or summary. */
@@ -181,6 +183,7 @@ function TranslationRecoveryControls({
   const client = useApolloClient();
   const [request, setRequest] = useState<{ entityId: string; id: string }>();
   const [failure, setFailure] = useState<string>();
+  const [rechecking, setRechecking] = useState(false);
   const [requestTranslation, { loading: requesting }] = useMutation(RequestTranslationOnAdminRecoveryDocument);
   const [requestProduct, { loading: requestingProduct }] = useMutation(
     RequestProductTranslationOnAdminRecoveryDocument
@@ -190,8 +193,10 @@ function TranslationRecoveryControls({
   const {
     data: jobData,
     error: jobError,
+    loading: readingJob,
     startPolling,
     stopPolling,
+    refetch,
   } = useQuery(TranslationJobOnAdminRecoveryDocument, {
     variables: { id: id ?? '' },
     skip: !id,
@@ -200,15 +205,32 @@ function TranslationRecoveryControls({
   });
   const fetchedJob = jobData?.translationJob;
   const currentJob = fetchedJob?.id === id ? fetchedJob : undefined;
-  const active = Boolean(id && (!currentJob || ['pending', 'in_progress'].includes(currentJob.status)));
+  // While a poll is in flight the cache can replay an earlier empty answer, so only a settled read counts.
+  const absent = Boolean(id) && !jobError && fetchedJob === null && (!readingJob || rechecking);
+  const active = Boolean(id && !absent && (!currentJob || isRunning(currentJob.status)));
   useEffect(() => {
-    if (!currentJob || ['pending', 'in_progress'].includes(currentJob.status)) return;
+    if (absent) stopPolling();
+  }, [absent, stopPolling]);
+  useEffect(() => {
+    if (!currentJob || isRunning(currentJob.status)) return;
     stopPolling();
     if (currentJob.status === 'completed') {
       void refresh();
       if (entityType === 'Product') refreshProductTranslationReview(client, entityId);
     }
   }, [client, currentJob, entityId, entityType, stopPolling, refresh]);
+  const recheck = async () => {
+    setRechecking(true);
+    try {
+      const { data } = await refetch();
+      if (data?.translationJob && isRunning(data.translationJob.status)) startPolling(2000);
+    } catch {
+      // The query exposes the error in this card; polling keeps checking as it does for any failed read.
+      startPolling(2000);
+    } finally {
+      setRechecking(false);
+    }
+  };
   const submit = async () => {
     setFailure(undefined);
     try {
@@ -219,6 +241,10 @@ function TranslationRecoveryControls({
             ? (await requestProduct({ variables: { productId: entityId } })).data?.requestProductTranslation
             : (await requestTranslation({ variables: { entityType, entityId, fields } })).data?.requestTranslation;
       if (!result) throw new Error('등록된 번역 작업을 확인하지 못했습니다.');
+      if (absent && result.id === id) {
+        await recheck();
+        return;
+      }
       setRequest({ entityId, id: result.id });
       startPolling(2000);
     } catch (error) {
@@ -266,16 +292,38 @@ function TranslationRecoveryControls({
           size="sm"
           variant="contained"
           color="secondary"
-          disabled={requesting || requestingProduct || retrying || active}
+          disabled={requesting || requestingProduct || retrying || rechecking || active}
           onClick={() => void submit()}
           aria-busy={active}
         >
           {active ? '영어 번역 진행 중...' : currentJob?.status === 'failed' ? '영어 번역 재시도' : '영어 번역 요청'}
         </Button>
       </div>
-      {id && (
+      {absent && (
+        <div className="flex flex-wrap items-center gap-1">
+          <p role="status" className="text-xs text-muted-foreground">
+            요청한 영어 번역 작업을 찾을 수 없습니다.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="text"
+            color="secondary"
+            disabled={requesting || requestingProduct || rechecking}
+            onClick={() => void recheck()}
+          >
+            작업 다시 확인
+          </Button>
+        </div>
+      )}
+      {id && !absent && (
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          영어 번역 작업 {currentJob ? (jobStatusLabels[currentJob.status] ?? currentJob.status) : '확인 중'}
+          영어 번역 작업{' '}
+          {currentJob
+            ? (jobStatusLabels[currentJob.status] ?? currentJob.status)
+            : jobError
+              ? '조회 실패, 다시 확인하는 중'
+              : '확인 중'}
           {currentJob?.status !== 'completed' && ' · 작업이 등록돼도 번역이 끝난 것은 아닙니다.'}
         </p>
       )}
