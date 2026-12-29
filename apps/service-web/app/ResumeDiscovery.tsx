@@ -226,7 +226,7 @@ function RecentlyViewed({
           }
         />
       ) : products.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('notPublic')}</p>
+        <EmptyState size="inline" title={t('notPublic')} />
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {products.map(product => (
