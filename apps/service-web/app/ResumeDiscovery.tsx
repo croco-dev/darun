@@ -22,12 +22,22 @@ const historyLimit = 10;
 type Category = { slug: string; labelKo: string; labelEn: string; checked: number };
 type RecentProduct = { id: string; slug: string; name: string };
 
+// History is collected on its own, so an unreadable value counts as none and the next service replaces it.
 function readIds() {
-  const value: unknown = JSON.parse(localStorage.getItem(historyKey) ?? '[]');
-  if (!Array.isArray(value)) throw new Error('Invalid history');
+  const value = parseHistory(localStorage.getItem(historyKey));
+  if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((id): id is string => typeof id === 'string' && !!id))].slice(0, historyLimit);
 }
 
+function parseHistory(stored: string | null): unknown {
+  try {
+    return JSON.parse(stored ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
+// The visitor chose these, so an unreadable value is never replaced: reading it fails and so does any change.
 function readCategories() {
   const value: unknown = JSON.parse(localStorage.getItem(categoryKey) ?? '[]');
   if (!Array.isArray(value)) throw new Error('Invalid categories');
@@ -250,7 +260,8 @@ function useDeviceList<T>(key: string, read: () => T[]) {
         setItems(read());
         setFailed(false);
       } catch {
-        setFailed(true);
+        // Nothing the visitor asked for has failed yet; a change that fails reports it.
+        return;
       }
     }
     refresh();
