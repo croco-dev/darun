@@ -27,7 +27,7 @@ import { notifications } from '@mantine/notifications';
 import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { formatAsKst, parseAsUtc } from '../../lib/datetime';
-import { useLlmJobPages } from './useLlmJobPages';
+import { PAGE_SIZE, useLlmJobPages } from './useLlmJobPages';
 
 gql`
   fragment TranslationJobRowOnAdmin on TranslationJob {
@@ -200,6 +200,40 @@ function notifyFollowUpJob(kind: '번역' | '소개', followUp: { id: string; st
   });
 }
 
+type JobHistory = { jobs: UnifiedLlmJob[]; hasMore: boolean };
+
+function compareNewestFirst(a: UnifiedLlmJob, b: UnifiedLlmJob) {
+  return (
+    (dayjs(b.createdAt).valueOf() || 0) - (dayjs(a.createdAt).valueOf() || 0) ||
+    b.id.localeCompare(a.id) ||
+    b.jobType.localeCompare(a.jobType)
+  );
+}
+
+/**
+ * Merges two lists that are already newest first. It stops where a list runs out while the server still has more of it,
+ * because the next row of that list could belong before anything left in the other one.
+ */
+function mergeNewestFirst(a: JobHistory, b: JobHistory): UnifiedLlmJob[] {
+  const merged: UnifiedLlmJob[] = [];
+  let aIndex = 0;
+  let bIndex = 0;
+  while (true) {
+    const nextA = a.jobs[aIndex];
+    const nextB = b.jobs[bIndex];
+    if ((!nextA && a.hasMore) || (!nextB && b.hasMore)) return merged;
+    if (nextA && (!nextB || compareNewestFirst(nextA, nextB) < 0)) {
+      merged.push(nextA);
+      aIndex += 1;
+    } else if (nextB) {
+      merged.push(nextB);
+      bIndex += 1;
+    } else {
+      return merged;
+    }
+  }
+}
+
 function StatusBadge({ status }: { status: string }) {
   const badge = STATUS_BADGES[status];
   return (
@@ -232,6 +266,8 @@ export function LlmJobListSection() {
     };
   }, [pathname]);
   const paginationScope = `${pathname}:${jobTypeFilter}:${statusFilter}`;
+  const [mergedWindow, setMergedWindow] = useState({ scope: paginationScope, size: PAGE_SIZE });
+  if (mergedWindow.scope !== paginationScope) setMergedWindow({ scope: paginationScope, size: PAGE_SIZE });
   const translation = useLlmJobPages(GetTranslationJobsOnAdminDocument, 'translationJobPage', {
     scope: paginationScope,
     status: statusFilter === 'all' ? undefined : statusFilter,
@@ -285,28 +321,39 @@ export function LlmJobListSection() {
     updatedAt: j.updatedAt,
   }));
 
-  let jobs: UnifiedLlmJob[] = [];
+  let orderedJobs: UnifiedLlmJob[] = [];
   if (jobTypeFilter === 'translation') {
-    jobs = translationJobs;
+    orderedJobs = translationJobs;
   } else if (jobTypeFilter === 'description') {
-    jobs = descriptionJobs;
+    orderedJobs = descriptionJobs;
   } else {
-    jobs = [...translationJobs, ...descriptionJobs].sort(
-      (a, b) =>
-        (dayjs(b.createdAt).valueOf() || 0) - (dayjs(a.createdAt).valueOf() || 0) ||
-        b.id.localeCompare(a.id) ||
-        b.jobType.localeCompare(a.jobType)
+    orderedJobs = mergeNewestFirst(
+      { jobs: translationJobs, hasMore: translation.hasMore },
+      { jobs: descriptionJobs, hasMore: description.hasMore }
     );
   }
+  const jobs = jobTypeFilter === 'all' ? orderedJobs.slice(0, mergedWindow.size) : orderedJobs;
 
   const isLoading =
     (translationLoading && translationJobs.length === 0) || (descriptionLoading && descriptionJobs.length === 0);
   const queryError = translation.error || description.error;
-  const hasMore = translation.hasMore || description.hasMore;
+  const hasUnreadPages = translation.hasMore || description.hasMore;
+  const readyCount = orderedJobs.length - jobs.length;
+  const hasMore = hasUnreadPages || readyCount > 0;
+  const nextCountLabel =
+    hasUnreadPages && readyCount < PAGE_SIZE ? `최대 ${PAGE_SIZE}건` : `+${Math.min(readyCount, PAGE_SIZE)}건`;
 
   const loadMore = async () => {
+    setMergedWindow({ scope: paginationScope, size: jobs.length + PAGE_SIZE });
+    const shownTranslations = jobs.filter(job => job.jobType === 'translation').length;
+    const lists = [
+      { loadMore: translation.loadMore, readyCount: translationJobs.length - shownTranslations },
+      { loadMore: description.loadMore, readyCount: descriptionJobs.length - (jobs.length - shownTranslations) },
+    ];
     await Promise.all(
-      [translation, description].map(async list => {
+      lists.map(async list => {
+        // The next page of the merged list takes at most this many rows from either type.
+        if (list.readyCount >= PAGE_SIZE) return;
         try {
           await list.loadMore();
         } catch {
@@ -769,7 +816,7 @@ export function LlmJobListSection() {
               onClick={() => void loadMore()}
               disabled={translationLoading || descriptionLoading}
             >
-              <span className="whitespace-nowrap">더 보기 (+100건)</span>
+              <span className="whitespace-nowrap">더 보기 ({nextCountLabel})</span>
             </Button>
           ) : (
             <span className="text-xs text-muted-foreground" role="status">

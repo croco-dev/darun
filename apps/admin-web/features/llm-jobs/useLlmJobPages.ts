@@ -2,7 +2,7 @@ import type { TypedDocumentNode } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const PAGE_SIZE = 100;
+export const PAGE_SIZE = 100;
 type PageVariables = {
   status?: string | null;
   first?: number | null;

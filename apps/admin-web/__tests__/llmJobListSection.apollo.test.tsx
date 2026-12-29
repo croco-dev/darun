@@ -326,7 +326,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       translationJobs: [translationRow(99), translationRow(100)],
     });
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     expect((await next).variables).toEqual({
       first: 100,
@@ -341,7 +343,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       within(document.querySelector<HTMLElement>('div[title="Product: entity-0"]')!).getByText('entity-0')
     ).toBeTruthy();
     expect(screen.getByText('현재 101건 표시 중', { selector: 'span.tabular-nums' })).toBeTruthy();
-    expect(screen.queryByText('더 보기 (+100건)')).toBeNull();
+    expect(screen.queryByText(/^더 보기/)).toBeNull();
     expect(screen.getByText('마지막 작업입니다.')).toBeTruthy();
     expect(fixture.log.filter(r => r.name === 'GetTranslationJobsOnAdmin').every(r => r.variables.first === 100)).toBe(
       true
@@ -362,14 +364,14 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       translations.resolve({ translationJobs: [] });
     });
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const failed = await fixture.take('GetProductDescriptionJobsOnAdmin');
     expect(failed.variables).toEqual({ first: 100, after: 'cursor:job-99' });
     await flush(() => failed.network());
     expect(document.querySelectorAll('tbody tr')).toHaveLength(100);
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const old = await fixture.take('GetProductDescriptionJobsOnAdmin');
     expect(old.variables).toEqual(failed.variables);
@@ -408,7 +410,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       productDescriptionJobs: rows.slice(100),
     });
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     expect((await next).variables).toEqual({
       first: 100,
@@ -489,7 +491,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const fixture = await firstTranslationPage();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const next = await fixture.take('GetTranslationJobsOnAdmin');
     await flush(() => next.resolve({ translationJobs: [translationRow(100)] }));
@@ -532,7 +534,7 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     const retry = await fixture.take('RetryTranslationJobOnAdmin');
 
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button > span' }).closest('button')!)
+      fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
     );
     const next = await fixture.take('GetTranslationJobsOnAdmin');
     await flush(() => next.resolve({ translationJobs: [translationRow(100)] }));
@@ -552,7 +554,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
   it('keeps the loaded rows after a failed next page and retries the same cursor', async () => {
     const fixture = await firstTranslationPage();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     const failed = await fixture.take('GetTranslationJobsOnAdmin');
     expect(failed.variables).toEqual({
@@ -565,7 +569,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     );
     expect(within(screen.getByTitle('Product: entity-1')).getByText('entity-1')).toBeTruthy();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     const retry = await fixture.take('GetTranslationJobsOnAdmin');
     expect(retry.variables).toEqual({
@@ -581,7 +587,9 @@ describe('list retry authority through real Apollo hooks and default cache', () 
   it('ignores the old next page after the status filter changes', async () => {
     const fixture = await firstTranslationPage();
     await flush(() =>
-      fireEvent.click(screen.getByText('더 보기 (+100건)', { selector: 'button, button > span' }).closest('button')!)
+      fireEvent.click(
+        screen.getByText('더 보기 (최대 100건)', { selector: 'button, button > span' }).closest('button')!
+      )
     );
     const old = await fixture.take('GetTranslationJobsOnAdmin');
     await flush(() =>
@@ -752,6 +760,111 @@ describe('list retry authority through real Apollo hooks and default cache', () 
       }
     }
   );
+
+  describe('전체 작업을 요청 시각순으로 이어 보여 준다', () => {
+    type Entry = { type: 'translation' | 'description'; id: string; createdAt: string };
+    const minute = (offset: number) => new Date(Date.UTC(2026, 9, 17, 0, offset)).toISOString();
+    const newestFirst = (a: Entry, b: Entry) =>
+      b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id) || b.type.localeCompare(a.type);
+    const entries = (type: Entry['type'], count: number, createdAt: (index: number) => string) =>
+      Array.from({ length: count }, (_, i) => ({
+        type,
+        id: `job-${String(i).padStart(3, '0')}-${type}`,
+        createdAt: createdAt(i),
+      }));
+    const shownIds = () =>
+      [...document.querySelectorAll('tbody tr')].map(row => row.querySelector('[title]')!.getAttribute('title'));
+    const moreButton = () => screen.queryByRole<HTMLButtonElement>('button', { name: /^더 보기/ });
+
+    function renderHistory(history: Entry[]) {
+      const sorted = [...history].sort(newestFirst);
+      const cursors: string[] = [];
+      const client = new ApolloClient({
+        cache: new InMemoryCache(),
+        devtools: { enabled: false },
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              const isTranslation = operation.operationName === 'GetTranslationJobsOnAdmin';
+              const after: unknown = operation.variables.after;
+              const rows = sorted.filter(entry => entry.type === (isTranslation ? 'translation' : 'description'));
+              const start = after === undefined ? 0 : rows.findIndex(entry => entry.id === after) + 1;
+              const page = rows.slice(start, start + 100);
+              if (typeof after === 'string') cursors.push(after);
+              observer.next({
+                data: {
+                  [isTranslation ? 'translationJobPage' : 'productDescriptionJobPage']: {
+                    jobs: page.map(({ id, createdAt }) => ({
+                      ...(isTranslation ? translationRow(0) : description()),
+                      id,
+                      createdAt,
+                      status: 'completed',
+                      error: null,
+                    })),
+                    nextCursor: start + 100 < rows.length ? page.at(-1)!.id : null,
+                  },
+                },
+              });
+              observer.complete();
+            })
+        ),
+      });
+      clients.push(client);
+      render(
+        <ApolloProvider client={client}>
+          <LlmJobListSection />
+        </ApolloProvider>
+      );
+      return { expected: sorted.map(entry => entry.id), cursors };
+    }
+
+    it.each([
+      [
+        '번역 101건이 소개 1건보다 모두 최신이어도',
+        [...entries('translation', 101, i => minute(1000 + i)), ...entries('description', 1, () => minute(0))],
+      ],
+      [
+        '소개 101건이 번역 1건보다 모두 최신이어도',
+        [...entries('description', 101, i => minute(1000 + i)), ...entries('translation', 1, () => minute(0))],
+      ],
+      [
+        '두 종류가 201건씩 같은 시각에 요청돼도',
+        [...entries('translation', 201, i => minute(i)), ...entries('description', 201, i => minute(i))],
+      ],
+      [
+        '모든 작업의 요청 시각이 같아도',
+        [...entries('translation', 150, () => minute(0)), ...entries('description', 30, () => minute(0))],
+      ],
+    ])(
+      '%s 더 보기는 앞서 본 행을 그대로 두고 뒤에만 안내한 만큼 붙인다',
+      async (_case, history) => {
+        const { expected, cursors } = renderHistory(history);
+        await waitFor(() => expect(shownIds()).toEqual(expected.slice(0, 100)));
+
+        for (let shown = 100; shown < expected.length; shown = shownIds().length) {
+          const button = moreButton()!;
+          const label = button.textContent;
+          await act(async () => {
+            fireEvent.click(button);
+          });
+          await waitFor(() => expect(shownIds()).toHaveLength(Math.min(shown + 100, expected.length)));
+          await waitFor(() => expect(moreButton()?.disabled ?? false).toBe(false));
+          expect(shownIds()).toEqual(expected.slice(0, shown + 100));
+          const added = shownIds().length - shown;
+          expect(['더 보기 (최대 100건)', `더 보기 (+${added}건)`]).toContain(label);
+        }
+        expect(moreButton()).toBeNull();
+        expect(screen.getByText('마지막 작업입니다.')).toBeTruthy();
+        expect(new Set(cursors).size).toBe(cursors.length);
+
+        await flush(() => fireEvent.click(screen.getByRole('button', { name: '영문 번역' })));
+        const jobTypes = within(screen.getByRole('group', { name: '작업 유형 필터' }));
+        await flush(() => fireEvent.click(jobTypes.getAllByRole('button')[0]!));
+        await waitFor(() => expect(shownIds()).toEqual(expected.slice(0, 100)));
+      },
+      60_000
+    );
+  });
 
   it('목록과 오류 모달의 같은 작업 재시도를 중복 전송하지 않는다', async () => {
     const fixture = setup();
