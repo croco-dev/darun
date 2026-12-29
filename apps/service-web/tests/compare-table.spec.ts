@@ -375,3 +375,24 @@ test('the compare tray keeps both services for a new tab and starts empty after 
   await expect(page.getByTestId('compare-column')).toHaveCount(2);
   expect(await readSelection(page)).toEqual([]);
 });
+
+for (const [added, remaining] of [
+  ['manual-alternative-fixture', []],
+  ['linked-editor', ['linked-editor']],
+] as const) {
+  test(`comparing an alternative leaves ${remaining.length} of the added services when ${added} is in the tray`, async ({
+    page,
+  }) => {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+    });
+    await page.goto('/ko/products/manual-alternative-fixture/alternatives');
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+    await fillSelection(page, [added]);
+    await page.getByTestId('compare-with-link').first().click();
+    await page.waitForURL('**/ko/compare/manual-alternative-fixture/*');
+    await expect(page.getByTestId('compare-column')).toHaveCount(2);
+    expect(await readSelection(page)).toEqual(remaining);
+  });
+}

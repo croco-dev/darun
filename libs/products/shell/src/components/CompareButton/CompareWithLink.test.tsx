@@ -3,7 +3,9 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { getCompareListSnapshot, writeCompareList } from './compareList';
 import { CompareWithLink } from './CompareWithLink';
+import { ComparisonOpened } from './ComparisonOpened';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -17,14 +19,25 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'ko',
 }));
 vi.mock('@darun/utils-router', () => ({
-  Link: ({ children, href, ...props }: { children: React.ReactNode; href?: string; [key: string]: unknown }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
+  // Like the router's link, only a plain click navigates this tab.
+  Link: ({ onClick, onNavigate, ...props }: React.ComponentProps<'a'> & { onNavigate?: () => void }) => (
+    <a
+      {...props}
+      onClick={event => {
+        onClick?.(event);
+        if (!event.metaKey) onNavigate?.();
+        event.preventDefault();
+      }}
+    />
   ),
+  usePathname: () => '/ko/compare/craft/notion',
 }));
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  localStorage.clear();
+  sessionStorage.clear();
+});
 
 it('대안 카드에서 비교를 열면 누른 대안을 productSlug로, 보던 상품을 targetSlug로 기록한다', () => {
   const container = document.body.appendChild(document.createElement('div'));
@@ -42,4 +55,35 @@ it('대안 카드에서 비교를 열면 누른 대안을 productSlug로, 보던
     targetSlug: 'base-slug',
   });
   act(() => root.unmount());
+});
+
+function openFromAlternatives(currentSlug: string, click: MouseEventInit = {}) {
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  act(() => root.render(<CompareWithLink currentSlug={currentSlug} target={{ slug: 'notion', name: 'Notion' }} />));
+  act(() => {
+    container.querySelector('a')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...click }));
+  });
+  const selectionBeforeOpening = getCompareListSnapshot();
+  act(() => root.render(<ComparisonOpened />));
+  act(() => root.unmount());
+  return selectionBeforeOpening;
+}
+
+it('uses up the added service once its own alternative is compared with it', () => {
+  writeCompareList(['craft']);
+
+  expect(openFromAlternatives('craft')).toEqual(['craft']);
+  expect(getCompareListSnapshot()).toEqual([]);
+});
+
+it.each([
+  ['the comparison starts from another service', ['craft'], 'slack', {}],
+  ['the comparison opens in a new tab', ['craft'], 'craft', { metaKey: true }],
+  ['two services wait for their own comparison', ['craft', 'slack'], 'craft', {}],
+])('keeps the selection when %s', (_when, selection, currentSlug, click) => {
+  writeCompareList(selection);
+  openFromAlternatives(currentSlug, click);
+
+  expect(getCompareListSnapshot()).toEqual(selection);
 });
