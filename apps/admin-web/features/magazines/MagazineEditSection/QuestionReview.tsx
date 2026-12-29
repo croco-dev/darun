@@ -33,6 +33,32 @@ gql`
 type Page = MagazineQuestionInboxQuery['adminMagazineQuestions'];
 type Item = Page['items'][number];
 type Draft = { publicQuestion: string; answerSlug: string };
+type Notice = 'saved' | 'rebased' | 'rejected' | 'outdated' | 'missing' | 'unread' | 'failed';
+
+const MAX_OLDER_PAGE_READS = 5;
+
+const checkAnswer = '연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.';
+const notices: Record<Notice, { role: 'status' | 'alert'; text: string }> = {
+  saved: { role: 'status', text: '저장했습니다.' },
+  rebased: {
+    role: 'status',
+    text: '다른 관리자가 이 질문을 먼저 바꿨습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.',
+  },
+  rejected: {
+    role: 'status',
+    text: '이 질문이 먼저 바뀌어 이번 변경은 저장하지 않았습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.',
+  },
+  outdated: { role: 'alert', text: checkAnswer },
+  missing: {
+    role: 'alert',
+    text: '저장하지 않았습니다. 최신 목록에서 이 질문을 찾지 못했습니다. 입력한 내용을 복사해 두고 ‘다음 질문’에서 찾아 주세요.',
+  },
+  unread: {
+    role: 'alert',
+    text: '저장하지 않았습니다. 이 질문의 최신 내용을 불러오지 못했습니다. 같은 버튼을 다시 누르면 최신 내용을 다시 확인합니다.',
+  },
+  failed: { role: 'alert', text: checkAnswer },
+};
 
 const fieldLabels = [
   ['publicQuestion', '공개할 질문'],
@@ -44,6 +70,23 @@ const toDraft = ({ publicQuestion, answerSlug }: Item): Draft => ({
   answerSlug: answerSlug ?? '',
 });
 
+const trimDraft = ({ publicQuestion, answerSlug }: Draft): Draft => ({
+  publicQuestion: publicQuestion.trim(),
+  answerSlug: answerSlug.trim(),
+});
+
+const isSameDraft = (a: Draft, b: Draft) => a.publicQuestion === b.publicQuestion && a.answerSlug === b.answerSlug;
+
+function useMembership(ids: Set<string>, id: string, active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    ids.add(id);
+    return () => {
+      ids.delete(id);
+    };
+  }, [active, id, ids]);
+}
+
 // The server also answers this code when the answer is the magazine that got the question.
 const isRevisionConflict = (error: unknown) =>
   CombinedGraphQLErrors.is(error) &&
@@ -52,58 +95,66 @@ const isRevisionConflict = (error: unknown) =>
 function ReviewForm({
   item,
   unsavedItems,
+  heldItems,
   onSaved,
-  onOutdated,
+  findLatest,
 }: {
   item: Item;
   unsavedItems: Set<string>;
+  heldItems: Set<string>;
   onSaved: (item: Item) => void;
-  onOutdated: () => Promise<void>;
+  findLatest: (id: string) => Promise<Item | 'missing' | 'unread'>;
 }) {
   const [base, setBase] = useState(item);
   const [draft, setDraft] = useState(() => toDraft(item));
   const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
-  const [notice, setNotice] = useState<'saved' | 'rebased' | 'outdated' | 'rejected' | 'failed'>();
+  const [notice, setNotice] = useState<Notice>();
   const [saving, setSaving] = useState(false);
   const [save] = useMutation(ReviewReaderQuestionDocument);
   const opened = toDraft(base);
-  const edited = draft.publicQuestion !== opened.publicQuestion || draft.answerSlug !== opened.answerSlug;
+  const trimmed = trimDraft(draft);
+  const edited = !isSameDraft(trimmed, opened);
   const undecided = conflicts.length > 0;
 
   // Renaming the answer article changes its slug without a new question revision.
   if (!saving && item !== base && item.revision >= base.revision) {
     const latest = toDraft(item);
-    const rebased = rebaseFields({ opened, draft, latest });
+    const rebased = rebaseFields({ opened, draft: trimmed, latest });
     setBase(item);
-    setDraft(rebased.draft);
+    setDraft({
+      publicQuestion:
+        rebased.draft.publicQuestion === trimmed.publicQuestion ? draft.publicQuestion : rebased.draft.publicQuestion,
+      answerSlug: rebased.draft.answerSlug === trimmed.answerSlug ? draft.answerSlug : rebased.draft.answerSlug,
+    });
     setConflicts([
       ...new Set([...conflicts.filter(field => rebased.draft[field] !== latest[field]), ...rebased.conflicts]),
     ]);
     if (item.revision > base.revision) {
       if (notice === 'outdated') setNotice('rejected');
-      else setNotice(fieldLabels.some(([field]) => draft[field] !== latest[field]) && edited ? 'rebased' : undefined);
+      else setNotice(edited && !isSameDraft(trimmed, latest) ? 'rebased' : undefined);
     }
   }
 
-  useEffect(() => {
-    if (!edited) return;
-    unsavedItems.add(item.id);
-    return () => {
-      unsavedItems.delete(item.id);
-    };
-  }, [edited, item.id, unsavedItems]);
+  useMembership(unsavedItems, item.id, edited);
+  useMembership(heldItems, item.id, edited || saving || (notice !== undefined && notice !== 'saved'));
 
   function edit(change: Partial<Draft>) {
     setDraft({ ...draft, ...change });
     setNotice(undefined);
   }
 
+  function showSaved(saved: Item) {
+    setBase(saved);
+    setDraft(toDraft(saved));
+    setNotice('saved');
+  }
+
   async function update(unlink: boolean) {
     if (saving || undecided) return;
     setNotice(undefined);
     setSaving(true);
-    const publicQuestion = draft.publicQuestion.trim() || null;
-    const answerSlug = unlink ? null : draft.answerSlug.trim();
+    const publicQuestion = trimmed.publicQuestion || null;
+    const answerSlug = unlink ? null : trimmed.answerSlug;
     try {
       const result = await save({
         variables: { input: { id: base.id, expectedRevision: base.revision, publicQuestion, answerSlug } },
@@ -113,17 +164,17 @@ function ReviewForm({
         return;
       }
       const saved = { ...base, publicQuestion, answerSlug, revision: base.revision + 1 };
-      setBase(saved);
-      setDraft(toDraft(saved));
-      setNotice('saved');
+      showSaved(saved);
       onSaved(saved);
     } catch (error) {
       if (!isRevisionConflict(error)) {
         setNotice('failed');
         return;
       }
-      await onOutdated();
-      setNotice('outdated');
+      const latest = await findLatest(base.id);
+      if (typeof latest === 'string') setNotice(latest);
+      else if (isSameDraft(toDraft(latest), { ...trimmed, answerSlug: answerSlug ?? '' })) showSaved(latest);
+      else setNotice('outdated');
     } finally {
       setSaving(false);
     }
@@ -178,18 +229,7 @@ function ReviewForm({
             />
           )
       )}
-      {notice === 'saved' && <p role="status">저장했습니다.</p>}
-      {notice === 'rebased' && (
-        <p role="status">다른 관리자가 이 질문을 먼저 바꿨습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.</p>
-      )}
-      {notice === 'rejected' && (
-        <p role="status">
-          이 질문이 먼저 바뀌어 이번 변경은 저장하지 않았습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.
-        </p>
-      )}
-      {(notice === 'failed' || notice === 'outdated') && (
-        <p role="alert">연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.</p>
-      )}
+      {notice && <p role={notices[notice].role}>{notices[notice].text}</p>}
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"
@@ -219,11 +259,12 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
   const [open, setOpen] = useState(false);
   const [pages, setPages] = useState<string[]>([]);
   const [unsavedItems] = useState(() => new Set<string>());
+  const [heldItems] = useState(() => new Set<string>());
   const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => unsavedItems.size > 0, {
     title: '저장하지 않은 입력을 버릴까요?',
     message: '입력한 내용을 저장하지 않았습니다. 계속하면 입력한 내용이 사라질 수 있습니다.',
   });
-  const { data, loading, error, refetch } = useQuery(MagazineQuestionInboxDocument, {
+  const { client, data, loading, error, refetch } = useQuery(MagazineQuestionInboxDocument, {
     variables: { magazineId, before: pages.at(-1) },
     skip: !open,
     fetchPolicy: 'no-cache',
@@ -234,12 +275,41 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
   const [inbox, setInbox] = useState<{ page: Page; items: Item[] }>();
   if (page && inbox?.page !== page) {
     const listed = new Set(page.items.map(({ id }) => id));
-    const unlisted = inbox?.items.filter(({ id }) => unsavedItems.has(id) && !listed.has(id)) ?? [];
+    const unlisted = inbox?.items.filter(({ id }) => heldItems.has(id) && !listed.has(id)) ?? [];
     setInbox({ page, items: [...page.items, ...unlisted] });
   }
 
   async function reload() {
     await refetch().catch(() => {});
+  }
+
+  // New questions push older ones off a page, so the search continues below the last listed question.
+  async function findLatest(id: string) {
+    try {
+      let latest = (await refetch()).data?.adminMagazineQuestions;
+      for (let reads = 0; latest; reads += 1) {
+        const found = latest.items.find(item => item.id === id);
+        if (found) {
+          replaceItem(found);
+          return found;
+        }
+        const last = latest.items.at(-1);
+        if (!latest.hasMore || !last || reads === MAX_OLDER_PAGE_READS) return 'missing';
+        const older = await client.query({
+          query: MagazineQuestionInboxDocument,
+          variables: { magazineId, before: last.id },
+          fetchPolicy: 'no-cache',
+        });
+        latest = older.data?.adminMagazineQuestions;
+      }
+      return 'unread';
+    } catch {
+      return 'unread';
+    }
+  }
+
+  function replaceItem(latest: Item) {
+    setInbox(inbox => inbox && { ...inbox, items: inbox.items.map(item => (item.id === latest.id ? latest : item)) });
   }
 
   function moveTo(nextPages: string[]) {
@@ -250,7 +320,7 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
   }
 
   function keepSaved(saved: Item) {
-    setInbox(latest => latest && { ...latest, items: latest.items.map(item => (item.id === saved.id ? saved : item)) });
+    replaceItem(saved);
     void reload();
   }
 
@@ -283,11 +353,16 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
             최신 목록 불러오기
           </button>
           {error && (
-            <p role="alert">
-              {inbox
-                ? '최신 목록을 불러오지 못했습니다. 저장한 내용과 작성하던 내용은 남아 있습니다.'
-                : '질문을 불러오지 못했습니다.'}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert">
+                {inbox
+                  ? '최신 목록을 불러오지 못했습니다. 저장한 내용과 작성하던 내용은 남아 있습니다.'
+                  : '질문을 불러오지 못했습니다.'}
+              </p>
+              <Button type="button" variant="text" size="sm" disabled={loading} onClick={() => void reload()}>
+                다시 시도
+              </Button>
+            </div>
           )}
           {!inbox ? (
             loading && <p role="status">불러오는 중…</p>
@@ -297,8 +372,9 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
                 key={item.id}
                 item={item}
                 unsavedItems={unsavedItems}
+                heldItems={heldItems}
                 onSaved={keepSaved}
-                onOutdated={reload}
+                findLatest={findLatest}
               />
             ))
           ) : (
