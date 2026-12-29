@@ -148,6 +148,69 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it('영어 교정문을 실제로 고쳤을 때만 이동 전에 묻고, 저장에 실패하면 계속 보호하다가 성공하면 해제한다', async () => {
+    const saves: unknown[] = [];
+    const { client } = clientReplying((name, variables) => {
+      if (name !== 'SaveProductTranslationOverrideOnAdmin') {
+        return { data: { adminProductTranslationReview: [manualTranslation] } };
+      }
+      saves.push(variables['input']);
+      return saves.length === 1
+        ? { errors: [{ message: '저장 실패' }] }
+        : { data: { saveAdminProductTranslationOverride: true } };
+    });
+    render(
+      <ApolloProvider client={client}>
+        <a href="/products/other">다른 서비스</a>
+        <ProductTranslationReview productId="product-1" />
+      </ApolloProvider>
+    );
+    const editor = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '요약 영어 교정문' });
+    const leave = () => fireEvent.click(screen.getByText('다른 서비스'));
+    const save = () => fireEvent.click(screen.getByRole('button', { name: '교정 저장' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '요약 교정하기' }));
+    expect(blocksLeaving()).toBe(false);
+    fireEvent.change(editor(), { target: { value: 'Rewritten summary' } });
+    expect(blocksLeaving()).toBe(true);
+    fireEvent.change(editor(), { target: { value: manualTranslation.manualValue } });
+    expect(blocksLeaving()).toBe(false);
+
+    fireEvent.change(editor(), { target: { value: 'Rewritten summary' } });
+    leave();
+    answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+    expect(editor().value).toBe('Rewritten summary');
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(blocksLeaving()).toBe(true);
+    leave();
+    answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+    fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '요약 영어 교정문' })).value).toBe(
+      'Rewritten summary'
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '교정 저장' })).toHaveProperty('disabled', false));
+    save();
+    await screen.findByText('변경을 저장하지 못했습니다.');
+    expect(blocksLeaving()).toBe(true);
+    save();
+    await screen.findByText('교정본을 저장했습니다.');
+    expect(blocksLeaving()).toBe(false);
+    expect(saves).toEqual([
+      {
+        productId: 'product-1',
+        field: 'summary',
+        sourceHash: 'hash',
+        sourceRevision: '1',
+        expectedRevision: '1',
+        value: 'Rewritten summary',
+      },
+      expect.objectContaining({ sourceHash: 'hash', expectedRevision: '1', value: 'Rewritten summary' }),
+    ]);
+    client.stop();
+  });
+
   describe('LLM 설정 저장으로 지워지는 키', () => {
     const llmSetting = {
       __typename: 'LlmSetting',
