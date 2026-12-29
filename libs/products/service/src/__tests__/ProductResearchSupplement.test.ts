@@ -194,7 +194,7 @@ const assessAll = (count: number, conflictAt?: number) =>
   });
 const settings = ['배경 설정', '화면 설정', '계정 설정', '알림 설정', '언어 설정'];
 
-it('answers from one help page after reviewing all five of its extra passages', async () => {
+it('도움말 하나에서 추가 발췌 다섯 개가 나와도 모두 검토해 답한다', async () => {
   const { run, complete } = fixture({ ...matched, passageAssessments: assessAll(6) }, [
     { ...sources[0]!, extraSnippets: settings },
   ]);
@@ -209,7 +209,7 @@ it('answers from one help page after reviewing all five of its extra passages', 
   expect(passageAssessments.items.properties.passageIndex.maximum).toBeGreaterThanOrEqual(5);
 });
 
-it('answers when both searches return different passages of the same page', async () => {
+it('두 검색이 같은 페이지의 다른 발췌를 찾아도 답한다', async () => {
   const later = settings.map(passage => `${passage} 바꾸기`);
   const { run, search } = fixture({ ...matched, passageAssessments: assessAll(12) });
   search
@@ -225,7 +225,7 @@ it('answers when both searches return different passages of the same page', asyn
   });
 });
 
-it('answers after reviewing every passage of five results for the same page', async () => {
+it('같은 페이지의 결과 다섯 건에서 나온 발췌를 모두 검토해 답한다', async () => {
   const hits = Array.from({ length: 5 }, (_, hit) => ({
     ...sources[0]!,
     url: `${sources[0]!.url}#${hit}`,
@@ -271,7 +271,7 @@ it('keeps a conflicting top-ranked passage when both searches found the same sou
   });
 });
 
-it('keeps the answer unresolved when the last extra passage conflicts with it', async () => {
+it('마지막 추가 발췌가 답과 충돌하면 미확인으로 남긴다', async () => {
   const { run } = fixture({ ...matched, passageAssessments: assessAll(6, 5) }, [
     { ...sources[0]!, extraSnippets: [...settings.slice(0, 4), '이 기능은 Android에서만 지원합니다.'] },
   ]);
@@ -282,7 +282,7 @@ it('keeps the answer unresolved when the last extra passage conflicts with it', 
   });
 });
 
-it('keeps the answer unresolved when the model skips one of the extra passages', async () => {
+it('모델이 추가 발췌 하나를 검토하지 않으면 미확인으로 남긴다', async () => {
   const { run } = fixture({ ...matched, passageAssessments: assessAll(5) }, [
     { ...sources[0]!, extraSnippets: settings },
   ]);
