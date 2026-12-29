@@ -2,12 +2,13 @@
 
 import { Button, LogOut } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
+import type { MouseEvent } from 'react';
 import { type LogoutButtonProps, useLogoutButton } from './useLogoutButton';
 
 export const LogoutButton = bind<
   LogoutButtonProps,
   {
-    logout: () => void;
+    logout: (event: MouseEvent) => void;
     variant: 'sidebar' | 'contained';
     isLoggingOut: boolean;
   }
@@ -26,6 +27,7 @@ export const LogoutButton = bind<
   return (
     <button
       type="button"
+      data-leaves-page
       disabled={isLoggingOut}
       className="flex min-h-10 items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-destructive-subtle hover:text-destructive transition motion-reduce:transition-none outline-none select-none text-left focus-visible:ring-2 focus-visible:ring-destructive/40 focus-visible:ring-offset-1 disabled:opacity-60 disabled:cursor-not-allowed group"
       onClick={logout}
