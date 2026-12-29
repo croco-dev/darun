@@ -64,6 +64,7 @@ import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { matchesScreenshotAssetReference } from './screenshotAssetReference';
 import { searchWords } from './searchWords';
+import { appNameContains } from './visualAppName';
 import { writeVisualSave } from './writeVisualSave';
 
 type ScreenshotRow = Omit<
@@ -157,8 +158,7 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
     const pattern = `%${escapeLikeLiteral(word)}%`;
     conditions.push(
       or(
-        sql`${products.name} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${products.slug} ILIKE ${pattern} ESCAPE '\\'`,
+        appNameContains(word),
         sql`${productScreenshots.title} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${productScreenshots.imageAlt} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${confirmedVisibleText} ILIKE ${pattern} ESCAPE '\\'`
