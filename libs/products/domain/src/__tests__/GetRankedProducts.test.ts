@@ -32,33 +32,32 @@ describe('GetRankedProducts', () => {
       publishedAt,
     });
 
+  const createProductRepository = (products: Product[]) => ({
+    ...createMockRepository(),
+    findNewestPublishedCandidates: vi.fn<ProductRepository['findNewestPublishedCandidates']>().mockResolvedValue([]),
+    findPublishedCandidatesByIds: vi
+      .fn<ProductRepository['findPublishedCandidatesByIds']>()
+      .mockImplementation(async ids => products.filter(product => ids.includes(product.id))),
+    findPublishedByIds: vi
+      .fn<ProductRepository['findPublishedByIds']>()
+      .mockImplementation(async ids => ids.map(id => products.find(product => product.id === id) ?? null)),
+  });
+
   const createRepository = ({
     votes,
     products = [],
   }: {
     votes: Awaited<ReturnType<RankedProductVoteRepository['findTopNByVoteCount']>>;
     products?: Product[];
-  }) => {
-    const productById = new Map(products.map(product => [product.id, product]));
-
-    return {
-      voteRepository: {
-        findTopNByVoteCount: vi.fn<RankedProductVoteRepository['findTopNByVoteCount']>().mockResolvedValue(votes),
-        findByTargetIds: vi
-          .fn()
-          .mockImplementation(async (ids: readonly string[]) => votes.filter(vote => ids.includes(vote.targetId))),
-      },
-      productRepository: {
-        ...createMockRepository(),
-        findTopNSortByPublishedAtDesc: vi
-          .fn<ProductRepository['findTopNSortByPublishedAtDesc']>()
-          .mockResolvedValue([]),
-        findPublishedByIds: vi
-          .fn<ProductRepository['findPublishedByIds']>()
-          .mockImplementation(async ids => ids.map(id => productById.get(id) ?? null)),
-      } satisfies ProductRepository,
-    };
-  };
+  }) => ({
+    voteRepository: {
+      findTopNByVoteCount: vi.fn<RankedProductVoteRepository['findTopNByVoteCount']>().mockResolvedValue(votes),
+      findByTargetIds: vi
+        .fn()
+        .mockImplementation(async (ids: readonly string[]) => votes.filter(vote => ids.includes(vote.targetId))),
+    },
+    productRepository: createProductRepository(products) satisfies ProductRepository,
+  });
 
   it('applies time decay so a recent product ranks higher', async () => {
     const older = createProduct({
@@ -86,7 +85,7 @@ describe('GetRankedProducts', () => {
     expect(result).toEqual([recent, older]);
   });
 
-  it('loads ranked products in one batch instead of one query per vote', async () => {
+  it('reads whole services in one batch and only for the places it returns', async () => {
     const p1 = createProduct({ id: 'p1' });
     const p2 = createProduct({ id: 'p2' });
     const p3 = createProduct({ id: 'p3' });
@@ -107,8 +106,30 @@ describe('GetRankedProducts', () => {
 
     expect(result).toEqual([p1, p2]);
     expect(productRepository.findPublishedByIds).toHaveBeenCalledTimes(1);
-    expect(productRepository.findPublishedByIds).toHaveBeenCalledWith(['p1', 'p2', 'p3']);
+    expect(productRepository.findPublishedByIds).toHaveBeenCalledWith(['p1', 'p2']);
     expect(mockedMethods(productRepository).findPublishedOneById).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a service that stops being public while the ranking is scored', async () => {
+    const [paused, other] = [createProduct({ id: 'paused' }), createProduct({ id: 'other' })];
+    const { voteRepository, productRepository } = createRepository({
+      votes: [
+        { targetId: paused.id, count: 9 },
+        { targetId: other.id, count: 1 },
+      ],
+      products: [paused, other],
+    });
+    productRepository.findPublishedByIds.mockImplementation(async ids =>
+      ids.map(id => (id === other.id ? other : null))
+    );
+
+    const result = await new GetRankedProducts(
+      voteRepository,
+      productRepository,
+      clockAt(() => now)
+    ).execute({ limit: 2 });
+
+    expect(result).toEqual([other]);
   });
 
   it('returns an empty array when there are no ranked votes', async () => {
@@ -180,7 +201,7 @@ describe('GetRankedProducts', () => {
       const { voteRepository, productRepository } = createRepository({ votes, products });
       const newest = [...products].sort((a, b) => b.publishedAt!.getTime() - a.publishedAt!.getTime());
       voteRepository.findTopNByVoteCount.mockImplementation(async n => votes.slice(0, n));
-      productRepository.findTopNSortByPublishedAtDesc.mockImplementation(async n => newest.slice(0, n));
+      productRepository.findNewestPublishedCandidates.mockImplementation(async n => newest.slice(0, n));
       const ranking = new GetRankedProducts(voteRepository, productRepository, clockAt(getNow));
       const slugs = async (limit: number) => (await ranking.execute({ limit })).map(product => product.id);
       return { home: await slugs(4), page: await slugs(30) };
@@ -235,21 +256,7 @@ describe('GetRankedProducts', () => {
       findTopNByVoteCount: vi.fn().mockImplementation(async (n: number) => allVotes.slice(0, n)),
     } satisfies RankedProductVoteRepository;
 
-    const allProducts = new Map<string, Product | null>([
-      ['unpublished-1', null],
-      ['unpublished-2', null],
-      ['unpublished-3', null],
-      [published[0].id, published[0]],
-      [published[1].id, published[1]],
-    ]);
-
-    const productRepository = {
-      ...createMockRepository(),
-      findPublishedByIds: vi
-        .fn()
-        .mockImplementation(async (ids: string[]) => ids.map(id => allProducts.get(id) ?? null)),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
-    } satisfies ProductRepository;
+    const productRepository = createProductRepository(published) satisfies ProductRepository;
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -282,17 +289,7 @@ describe('GetRankedProducts', () => {
       findTopNByVoteCount: vi.fn().mockImplementation(async (n: number) => allVotes.slice(0, n)),
     } satisfies RankedProductVoteRepository;
 
-    const allProducts = new Map<string, Product | null>(
-      allVotes.map(v => [v.targetId, v.targetId === published.id ? published : null])
-    );
-
-    const productRepository = {
-      ...createMockRepository(),
-      findPublishedByIds: vi
-        .fn()
-        .mockImplementation(async (ids: string[]) => ids.map(id => allProducts.get(id) ?? null)),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
-    } satisfies ProductRepository;
+    const productRepository = createProductRepository([published]) satisfies ProductRepository;
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -373,10 +370,10 @@ describe('GetRankedProducts', () => {
         { targetId: p1.id, count: 10 },
         { targetId: p2.id, count: 5 },
       ],
-      products: [p1, p2],
+      products: [p1, p2, p3],
     });
 
-    productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([p3]);
+    productRepository.findNewestPublishedCandidates.mockResolvedValue([p3]);
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -386,7 +383,7 @@ describe('GetRankedProducts', () => {
 
     expect(result).toHaveLength(3);
     expect(result.map(p => p.id)).toContain(p3.id);
-    expect(productRepository.findTopNSortByPublishedAtDesc).toHaveBeenCalledWith(expect.any(Number));
+    expect(productRepository.findNewestPublishedCandidates).toHaveBeenCalledWith(expect.any(Number));
   });
 
   it('최신 후보의 실제 투표 수를 한 번에 읽어 오래된 고득표 상품보다 앞에 배치한다', async () => {
@@ -401,9 +398,9 @@ describe('GetRankedProducts', () => {
     const zero = createProduct({ id: 'zero' });
     const { voteRepository, productRepository } = createRepository({
       votes: [{ targetId: older.id, count: 100 }],
-      products: [older],
+      products: [older, recent, zero],
     });
-    productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([zero, recent, older, recent]);
+    productRepository.findNewestPublishedCandidates.mockResolvedValue([zero, recent, older, recent]);
     voteRepository.findByTargetIds.mockResolvedValue([
       { targetId: recent.id, count: 5 },
       { targetId: older.id, count: 100 },
@@ -417,7 +414,7 @@ describe('GetRankedProducts', () => {
 
     expect(result.map(product => product.id)).toEqual(['recent', 'older']);
     expect(voteRepository.findByTargetIds).toHaveBeenCalledExactlyOnceWith(['older', 'zero', 'recent']);
-    expect(productRepository.findTopNSortByPublishedAtDesc).toHaveBeenCalledOnce();
+    expect(productRepository.findNewestPublishedCandidates).toHaveBeenCalledOnce();
   });
 
   it('투표 상위 후보도 최종 batch의 최신 투표 수로 평가하고 없는 행은 0표로 처리한다', async () => {
@@ -477,7 +474,7 @@ describe('GetRankedProducts', () => {
       products: [p1, p2],
     });
 
-    productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([p1]);
+    productRepository.findNewestPublishedCandidates.mockResolvedValue([p1]);
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -502,10 +499,10 @@ describe('GetRankedProducts', () => {
 
     const { voteRepository, productRepository } = createRepository({
       votes: [{ targetId: oldHighVote.id, count: 100 }],
-      products: [oldHighVote],
+      products: [oldHighVote, latestZeroVote],
     });
 
-    productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([latestZeroVote]);
+    productRepository.findNewestPublishedCandidates.mockResolvedValue([latestZeroVote]);
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -514,7 +511,7 @@ describe('GetRankedProducts', () => {
     ).execute({ limit: 2 });
 
     expect(result.map(p => p.id)).toEqual([oldHighVote.id, latestZeroVote.id]);
-    expect(productRepository.findTopNSortByPublishedAtDesc).toHaveBeenCalledWith(expect.any(Number));
+    expect(productRepository.findNewestPublishedCandidates).toHaveBeenCalledWith(expect.any(Number));
   });
 
   it('does not drop latest buffer candidates when low-vote recent products are filtered out by votes', async () => {
@@ -529,10 +526,10 @@ describe('GetRankedProducts', () => {
 
     const { voteRepository, productRepository } = createRepository({
       votes: [{ targetId: oldHighVote.id, count: 100 }],
-      products: [oldHighVote],
+      products: [oldHighVote, recentLowVote],
     });
 
-    productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([recentLowVote]);
+    productRepository.findNewestPublishedCandidates.mockResolvedValue([recentLowVote]);
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -560,15 +557,7 @@ describe('GetRankedProducts', () => {
       ),
     } satisfies RankedProductVoteRepository;
 
-    const productRepository = {
-      ...createMockRepository(),
-      findPublishedByIds: vi
-        .fn()
-        .mockImplementation(async (ids: string[]) =>
-          ids.map(id => (id === publishedLowVote.id ? publishedLowVote : null))
-        ),
-      findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
-    } satisfies ProductRepository;
+    const productRepository = createProductRepository([publishedLowVote]) satisfies ProductRepository;
 
     const result = await new GetRankedProducts(
       voteRepository,
@@ -598,20 +587,7 @@ describe('GetRankedProducts', () => {
         findTopNByVoteCount: vi.fn().mockImplementation(async (n: number) => allVotes.slice(0, n)),
       } satisfies RankedProductVoteRepository;
 
-      const allProducts = new Map<string, Product | null>([
-        ['unpublished-1', null],
-        ['unpublished-2', null],
-        [published[0].id, published[0]],
-        [published[1].id, published[1]],
-      ]);
-
-      const productRepository = {
-        ...createMockRepository(),
-        findPublishedByIds: vi
-          .fn()
-          .mockImplementation(async (ids: string[]) => ids.map(id => allProducts.get(id) ?? null)),
-        findTopNSortByPublishedAtDesc: vi.fn().mockResolvedValue([]),
-      } satisfies ProductRepository;
+      const productRepository = createProductRepository(published) satisfies ProductRepository;
 
       const result = await new GetRankedProducts(
         voteRepository,
@@ -788,10 +764,10 @@ describe('GetRankedProducts', () => {
       });
       const { voteRepository, productRepository } = createRepository({
         votes: [{ targetId: highVoteOld.id, count: 100 }],
-        products: [highVoteOld],
+        products: [highVoteOld, zeroVoteNew],
       });
 
-      productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([zeroVoteNew]);
+      productRepository.findNewestPublishedCandidates.mockResolvedValue([zeroVoteNew]);
 
       const result = await new GetRankedProducts(
         voteRepository,
@@ -845,10 +821,10 @@ describe('GetRankedProducts', () => {
           { targetId: midLow.id, count: 5 },
           { targetId: oldModerate.id, count: 100 },
         ],
-        products: [newHigh, midLow, oldModerate],
+        products: [newHigh, midLow, oldModerate, newZero],
       });
 
-      productRepository.findTopNSortByPublishedAtDesc.mockResolvedValue([newZero]);
+      productRepository.findNewestPublishedCandidates.mockResolvedValue([newZero]);
 
       const result = await new GetRankedProducts(
         voteRepository,

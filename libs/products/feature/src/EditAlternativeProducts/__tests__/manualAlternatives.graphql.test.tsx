@@ -63,7 +63,7 @@ function setup(initialIds: string[] = []) {
     deleteMany: vi.fn(),
   };
   const productRepository = {
-    findPublishedByName: vi.fn(async () => []),
+    findPublishedByRegisteredName: vi.fn(async () => []),
     findOneBySlug: vi.fn(async () => source),
     findPublishedOneBySlug: vi.fn(async () => source),
     findOneById: vi.fn(async (id: string) => products.find(product => product.id === id) ?? null),

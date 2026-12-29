@@ -54,6 +54,7 @@ import { ProductDescriptionJobService } from '@darun/products-service';
 import type { Drizzle } from '@darun/provider-database';
 import { PostgresqlAlternativeProductRepository } from '@darun/recommendation-datasource';
 import { SearchableProduct, SearchProduct } from '@darun/search-domain';
+import { matchRegisteredName } from '@darun/search-domain/names';
 import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
 import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { createAuthChecker } from '@darun/utils-apollo-server';
@@ -3379,10 +3380,70 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
           'ranking-zero',
         ]);
         expect(batch).toHaveBeenCalledTimes(2);
+
+        const wholeRowReads: unknown[][] = [];
+        const logged = drizzle(writer, {
+          logger: {
+            logQuery: (query, params) => {
+              if (query.includes('"description"')) wholeRowReads.push(params);
+            },
+          },
+        });
+        const shortRanking = new GetRankedProducts(voteRepository, new PostgresqlProductRepository(logged), {
+          now: () => now,
+          nowMilliseconds: () => now.getTime(),
+        });
+        expect((await shortRanking.execute({ limit: 1 })).map(product => product.id)).toEqual(['ranking-old']);
+        expect(wholeRowReads).toEqual([['ranking-old', false]]);
+
+        batch.mockImplementationOnce(async ids => {
+          await writer`update products set visibility_paused = true where id = 'ranking-old'`;
+          return new PostgresqlVoteRepository(db).findByTargetIds(ids);
+        });
+        expect((await shortRanking.execute({ limit: 2 })).map(product => product.id)).toEqual(['ranking-zero']);
       } finally {
         await writer`delete from products where id in ('ranking-old', 'ranking-recent', 'ranking-zero', 'ranking-hidden')`;
         await writer`delete from votes`;
       }
+    });
+  });
+
+  describe('등록 이름이 같은 공개 서비스 조회', () => {
+    const rows = [
+      { slug: 'registered-naver', name: '네이버 (Naver)', previous: [] },
+      { slug: 'registered-map', name: '네이버 지도 (Naver Map)', previous: ['지도'] },
+      { slug: 'registered-spaced', name: '네이버지도', previous: ['Old  Map (올드 맵)'] },
+      { slug: 'registered-nfd', name: '한글 이름'.normalize('NFD'), previous: ['옛 이름'.normalize('NFD')] },
+      { slug: 'registered-nbsp', name: 'Wide\u00a0Space\u3000Name', previous: [] },
+      { slug: 'naver', name: '초록 검색', previous: [] },
+      { slug: 'registered-wildcard', name: '100%_\\', previous: [] },
+    ];
+    const queries = ['네이버', 'NAVER', 'naver map', 'navermap', '네이버 지도', '네이버지도', '네이버 지도 (naver map)']
+      .concat(['지도', '올드맵', 'old map', '한글이름', '옛 이름', 'widespace name', 'na ver', '네이', '%', '100%_\\'])
+      .concat(['네이버 (', 'map', '없는 이름']);
+    const read = async (query: string, limit = 20) =>
+      (await new PostgresqlProductRepository(db).findPublishedByRegisteredName(query, limit)).map(({ slug }) => slug);
+
+    beforeAll(async () => {
+      for (const { slug, name, previous } of rows)
+        await writer`insert into products (id, name, slug, summary, logo_url, published_at, previous_names)
+          values (${slug}, ${name}, ${slug}, '', '', '2026-01-01', ${JSON.stringify(previous)}::text::json)`;
+      await writer`insert into products (id, name, slug, summary, logo_url, published_at, visibility_paused) values
+        ('registered-draft', '네이버', 'registered-draft', '', '', null, false),
+        ('registered-paused', '네이버', 'registered-paused', '', '', '2026-01-01', true)`;
+    });
+    afterAll(async () => {
+      await writer`delete from products where id = 'naver' or id like 'registered-%'`;
+    });
+
+    it.each(queries)('화면이 이름의 일치를 가리는 규칙과 같은 서비스를 고른다: %s', async query => {
+      const expected = rows.filter(row => matchRegisteredName([row.slug, row.name, ...row.previous], query) > 0);
+      expect((await read(query)).sort()).toEqual(expected.map(row => row.slug).sort());
+    });
+
+    it('개수를 줄이면 띄어쓰기까지 같은 이름을 남긴다', async () => {
+      expect(await read('네이버 지도', 1)).toEqual(['registered-map']);
+      expect(await read('네이버지도', 1)).toEqual(['registered-spaced']);
     });
   });
 

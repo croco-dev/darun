@@ -105,7 +105,7 @@ function fixture() {
     unused,
     {
       findVisualAppCover: vi.fn().mockResolvedValue(null),
-      findPublishedByName: vi.fn().mockResolvedValue([]),
+      findPublishedByRegisteredName: vi.fn().mockResolvedValue([]),
     } as never
   );
   const featureResolver = new FeatureQueryResolver({ execute: vi.fn().mockResolvedValue([]) } as never, unused);

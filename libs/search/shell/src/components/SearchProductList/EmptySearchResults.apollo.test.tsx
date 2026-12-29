@@ -243,6 +243,24 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
       expect(button('send')?.disabled).toBe(false);
     });
 
+    it('보낸 주소로 돌아온 조회가 진행 중이거나 실패해도 제보 상태를 알린다', async () => {
+      const outcome = () => section().querySelector(`[data-suggested-url="${first}"]`)?.textContent;
+      await type(first);
+      await act(async () => section().querySelector('form')!.requestSubmit());
+      expect(section().textContent).toContain('loading');
+      expect(outcome()).toContain('sending');
+
+      await act(async () => requests[requests.length - 1]!.reject(true));
+      expect(section().textContent).toContain('error');
+      expect(outcome()).toContain('sending');
+      await act(async () => suggestions()[0].reject(true));
+      expect(outcome()).toContain('failed');
+      await act(async () => button('retry')!.click());
+      await act(async () => suggestions()[1].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
+      expect(outcome()).toContain('sent');
+      expect(section().textContent).toContain('error');
+    });
+
     it('보낸 주소로 돌아오면 이미 접수했다고 알린다', async () => {
       await act(async () => suggestions()[0].resolve({ suggestOfficialUrl: { matches: [], canSuggest: true } }));
       await lookUp(first);

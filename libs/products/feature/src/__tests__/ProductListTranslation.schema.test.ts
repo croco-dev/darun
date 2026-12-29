@@ -85,7 +85,7 @@ function fixture() {
     unused,
     {
       findVisualAppCover: vi.fn().mockResolvedValue(null),
-      findPublishedByName: vi.fn().mockResolvedValue([]),
+      findPublishedByRegisteredName: vi.fn().mockResolvedValue([]),
     } as never
   );
   const schema = buildSchemaSync({

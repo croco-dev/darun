@@ -1,7 +1,7 @@
 import { Inject, Service } from 'typedi';
 import type { Product } from '../entities/Product';
 import { productInvalidArgs } from '../errors/productError';
-import type { ProductRepository } from '../repositories/ProductRepository';
+import type { ProductRepository, PublishedCandidate } from '../repositories/ProductRepository';
 import { ProductRepositoryToken } from '../repositories/ProductRepository';
 import type { RankedProductVoteRepository } from '../repositories/RankedProductVoteRepository';
 import { RankedProductVoteRepositoryToken } from '../repositories/RankedProductVoteRepository';
@@ -33,16 +33,16 @@ export class GetRankedProducts {
       throw productInvalidArgs('limit must be an integer between 1 and 100.');
     }
     const votedIds = (await this.voteRepository.findTopNByVoteCount(VOTED_CANDIDATES)).map(vote => vote.targetId);
-    const votedProducts = votedIds.length > 0 ? await this.productRepository.findPublishedByIds(votedIds) : [];
+    const publishedProducts =
+      votedIds.length > 0 ? [...(await this.productRepository.findPublishedCandidatesByIds(votedIds))] : [];
     const seenProductIds = new Set(votedIds);
-    const publishedProducts = votedProducts.filter(product => product !== null);
 
     const voteCandidateCount = seenProductIds.size;
     const votePublishedCount = publishedProducts.length;
     const filteredUnpublishedCount = voteCandidateCount - votePublishedCount;
 
     // Fetch latest-published candidates to improve recall for recent low-vote products
-    const latestProducts = await this.productRepository.findTopNSortByPublishedAtDesc(LATEST_CANDIDATES);
+    const latestProducts = await this.productRepository.findNewestPublishedCandidates(LATEST_CANDIDATES);
     const latestCandidateCount = latestProducts.length;
 
     // Union: add latest-published products not already in vote candidates
@@ -92,7 +92,7 @@ export class GetRankedProducts {
 
     const now = this.clock.now();
 
-    return publishedProducts
+    const rankedIds = publishedProducts
       .map(product => ({
         product,
         score: this.score(product, voteCountByProductId.get(product.id) ?? 0, now),
@@ -100,14 +100,17 @@ export class GetRankedProducts {
       }))
       .sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt || a.product.id.localeCompare(b.product.id))
       .slice(0, limit)
-      .map(({ product }) => product);
+      .map(({ product }) => product.id);
+    const rankedProducts = await this.productRepository.findPublishedByIds(rankedIds);
+
+    return rankedProducts.filter(product => product !== null);
   }
 
   invalidateProduct(productId: string): void {
     this.rankingCache.invalidate(productId);
   }
 
-  private score(product: Product, votes: number, now: Date): number {
+  private score(product: PublishedCandidate, votes: number, now: Date): number {
     const publishedAt = product.publishedAt ?? now;
     const ageHours = Math.max(0, now.getTime() - publishedAt.getTime()) / MILLISECONDS_PER_HOUR;
     const ageBucket = Math.floor(ageHours * 12);

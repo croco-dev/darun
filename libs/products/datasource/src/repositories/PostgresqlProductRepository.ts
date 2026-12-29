@@ -5,6 +5,7 @@ import {
   type AdminProductStatus,
   PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS,
   type ProductRepository,
+  type PublishedCandidate,
   type Product,
   ProductScreenshot,
   ProductRepositoryToken,
@@ -65,11 +66,17 @@ import { nextProductPresentationRevision } from './productPublicRevision';
 import { productPublishReviewToken } from './productPublishReviewToken';
 import { lockCategoryMembership, lockCompanyMembership, lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
-import { isRegisteredName, withoutSpaces } from './registeredName';
+import { comparableName, isRegisteredName, withoutSpaces } from './registeredName';
 import { searchWords } from './searchWords';
 import { appNameContains } from './visualAppName';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
+const publishedCandidate = { id: products.id, publishedAt: products.publishedAt };
+
+function publishedCandidateFromRow({ id, publishedAt }: { id: string; publishedAt: Date | null }): PublishedCandidate {
+  return { id, publishedAt: publishedAt ?? undefined };
+}
+
 const byRecency = sql.join(newestProductsFirst, sql`, `);
 
 function newestPublicProductIdsWithTag(tagId: SQLWrapper, limit: number) {
@@ -547,6 +554,19 @@ export class PostgresqlProductRepository implements ProductRepository {
       .then(rows => rows.map(productFromRow));
   }
 
+  async findPublishedByRegisteredName(query: string, limit: number): Promise<Product[]> {
+    const registeredAs = (value: string, normalize?: (text: SQLWrapper) => SQL) =>
+      sql`(${isRegisteredName(products.name, value, normalize)} or lower(${products.slug}) = lower(${value})
+        or ${anyPreviousName(name => isRegisteredName(name, value, normalize))})`;
+    return this.db
+      .select()
+      .from(products)
+      .where(and(publicProduct, registeredAs(query.replace(/\s+/g, ''), comparableName)))
+      .orderBy(desc(registeredAs(query)), asc(products.name), asc(products.id))
+      .limit(limit)
+      .then(rows => rows.map(productFromRow));
+  }
+
   async findPublishedOneById(id: string): Promise<Product | null> {
     return this.findPublishedByIds([id]).then(results => results[0] ?? null);
   }
@@ -746,19 +766,35 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.screenshotCountLoader.load(productId);
   }
 
-  async findPublishedSharingTags(
-    productId: string,
-    limitPerTag: number
-  ): Promise<Pick<Product, 'id' | 'publishedAt'>[]> {
+  async findNewestPublishedCandidates(limit: number): Promise<PublishedCandidate[]> {
+    return this.db
+      .select(publishedCandidate)
+      .from(products)
+      .where(publicProduct)
+      .orderBy(...newestProductsFirst)
+      .limit(limit)
+      .then(rows => rows.map(publishedCandidateFromRow));
+  }
+
+  async findPublishedCandidatesByIds(ids: string[]): Promise<PublishedCandidate[]> {
+    if (ids.length === 0) return [];
+    return this.db
+      .select(publishedCandidate)
+      .from(products)
+      .where(and(inArray(products.id, ids), publicProduct))
+      .then(rows => rows.map(publishedCandidateFromRow));
+  }
+
+  async findPublishedSharingTags(productId: string, limitPerTag: number): Promise<PublishedCandidate[]> {
     const candidateIds = sql`(select candidate.id
       from (select tag_id from product_tags where product_id = ${productId}) tag
       cross join lateral (${newestPublicProductIdsWithTag(sql`tag.tag_id`, limitPerTag)}) candidate)`;
     return this.db
-      .select({ id: products.id, publishedAt: products.publishedAt })
+      .select(publishedCandidate)
       .from(products)
       .where(inArray(products.id, candidateIds))
       .orderBy(...newestProductsFirst)
-      .then(rows => rows.map(({ id, publishedAt }) => ({ id, publishedAt: publishedAt ?? undefined })));
+      .then(rows => rows.map(publishedCandidateFromRow));
   }
 
   async findPublishedByCategoryIdAndLimit(categoryId: string, limit: number): Promise<Product[]> {

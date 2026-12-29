@@ -476,27 +476,35 @@ export class ProductQueryResolver {
     return products.filter((product): product is PublishedProduct => Boolean(product));
   }
 
-  /** The index lags behind new and renamed services, so a service registered under the very name can be missing. */
+  /** The index lags behind new and renamed services, so a service registered under the name can be missing. */
   private async includeRegisteredNames(indexed: PublishedProduct[], query: string): Promise<PublishedProduct[]> {
-    const named = ({ slug, name, previousNames }: PublishedProduct) =>
-      matchRegisteredName([slug, name, ...previousNames], query);
-    if (indexed.some(product => named(product) === 2)) return indexed;
+    const name = query.normalize('NFC').trim();
+    if (!name) return indexed;
     const indexedIds = new Set(indexed.map(product => product.id));
     const registered = await this.productRepository
-      .findPublishedByName(query.normalize('NFC').trim(), MAX_SEARCH_RESULTS)
+      .findPublishedByRegisteredName(name, MAX_SEARCH_RESULTS)
       .catch((error: unknown) => {
         console.error('Registered product name lookup failed', error instanceof Error ? error.name : typeof error);
         return [];
       });
-    const missing = registered.filter(product => named(product) > 0 && !indexedIds.has(product.id));
+    const missing = registered.filter(product => !indexedIds.has(product.id));
     if (missing.length === 0) return indexed;
-    this.reportNamesMissedByIndex(missing);
+    this.reportNamesMissedByIndex(missing, name);
+    const named = ({ slug, name, previousNames }: PublishedProduct) =>
+      matchRegisteredName([slug, name, ...previousNames], query);
     return [...missing, ...indexed].sort((a, b) => named(b) - named(a)).slice(0, MAX_SEARCH_RESULTS);
   }
 
-  /** Search terms can contain personal text, so only the count is logged. */
-  private reportNamesMissedByIndex(products: readonly PublishedProduct[]) {
-    console.warn('Product search index missed registered names', { matched: products.length });
+  /**
+   * The index is not searched by slug, so a service found only by its slug says nothing about the index.
+   * Search terms can contain personal text, so only the count is logged.
+   */
+  private reportNamesMissedByIndex(products: readonly PublishedProduct[], query: string) {
+    const comparable = (text: string) => text.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+    const matched = products.filter(({ name, previousNames }) =>
+      [name, ...previousNames].some(text => comparable(text).includes(comparable(query)))
+    ).length;
+    if (matched > 0) console.warn('Product search index missed registered names', { matched });
   }
 
   /** Visitors search for the name their page shows, which the index and the registered names do not hold. */
@@ -522,7 +530,7 @@ export class ProductQueryResolver {
     const name = query.normalize('NFC').trim();
     if (!name) return [];
     const matched = await this.productRepository.findPublishedByName(name, MAX_SEARCH_RESULTS);
-    if (matched.length > 0) this.reportNamesMissedByIndex(matched);
+    this.reportNamesMissedByIndex(matched, name);
     return matched;
   }
 

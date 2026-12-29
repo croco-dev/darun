@@ -147,7 +147,7 @@ function OfficialUrlMatches({ matches }: { matches: readonly UrlMatch[] }) {
 
 const hasExactMatch = (matches: readonly UrlMatch[]) => matches.some(match => match.exact);
 
-/** Keeps the outcome of a report readable after the visitor moved on to another address. */
+/** Keeps the outcome of a report readable while the results of its address are not on screen. */
 function SentUrlOutcome({ suggestion }: { suggestion: UrlSuggestion }) {
   const t = useTranslations('Search.official');
   const { sentUrl, result, error, loading, send } = suggestion;
@@ -178,17 +178,23 @@ function SentUrlOutcome({ suggestion }: { suggestion: UrlSuggestion }) {
 function OfficialUrlResults({ url, suggestion }: { url: string; suggestion: UrlSuggestion }) {
   const t = useTranslations('Search.official');
   const query = useQuery(LookupOfficialUrlDocument, { variables: { url }, fetchPolicy: 'no-cache', ssr: false });
-  if (query.loading) return <output>{t('loading')}</output>;
-  if (query.error || !query.data)
-    return (
-      <div role="alert">
-        {t('error')}{' '}
-        <Button type="button" onClick={() => void query.refetch().catch(() => {})}>
-          {t('retry')}
-        </Button>
-      </div>
-    );
   const sent = suggestion.sentUrl === url ? suggestion : undefined;
+  if (query.loading || query.error || !query.data)
+    return (
+      <>
+        {sent && <SentUrlOutcome suggestion={sent} />}
+        {query.loading ? (
+          <output>{t('loading')}</output>
+        ) : (
+          <div role="alert">
+            {t('error')}{' '}
+            <Button type="button" onClick={() => void query.refetch().catch(() => {})}>
+              {t('retry')}
+            </Button>
+          </div>
+        )}
+      </>
+    );
   const result = sent?.result ?? query.data.productsByOfficialUrl;
   return (
     <div className="grid gap-3 text-sm break-keep" aria-live="polite">
