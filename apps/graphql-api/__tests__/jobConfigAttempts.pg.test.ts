@@ -1187,32 +1187,63 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
           ? translation.completeJobLease(id, leaseToken, 'failed', { error: reason })
           : research.failJob({ jobId: id, leaseToken, errorCode: 'INVALID_GENERATION', errorMessage: reason });
       const previous = randomUUID();
-      const expiry = new Date(Date.now() + 1000);
-      await claim(previous, expiry);
-      const before = await connection`select * from ${table} where id = ${id}`;
-      const { pending } = await connection.begin(async tx => {
-        await tx`select id from ${table} where id = ${id} for update`;
-        const pending = fail(previous, '이전 실패');
-        await vi.waitFor(async () => {
-          await tx`select pg_stat_clear_snapshot()`;
-          const [row] =
-            await tx`select clock_timestamp() < ${expiry.toISOString()}::timestamptz as valid from pg_stat_activity
-            where pg_backend_pid() = any(pg_blocking_pids(pid))`;
-          expect(row?.['valid']).toBe(true);
-        });
-        await tx`select pg_sleep_until(${expiry.toISOString()}::timestamptz)`;
-        return { pending };
-      });
-      expect(await pending).toBeNull();
-      expect(await connection`select * from ${table} where id = ${id}`).toEqual(before);
       const owner = randomUUID();
-      await claim(owner, new Date(Date.now() + 60_000));
+      const rejectBlockedFailure = async (deadline: Date, change: 'expire' | 'replace') => {
+        await claim(previous, deadline);
+        const { pending, locked } = await connection.begin(async tx => {
+          const locked =
+            change === 'replace'
+              ? await tx`update ${table} set lease_token = ${owner} where id = ${id} returning *`
+              : await tx`select * from ${table} where id = ${id} for update`;
+          const pending = fail(previous, '이전 실패');
+          await vi.waitFor(async () => {
+            await tx`select pg_stat_clear_snapshot()`;
+            const [row] =
+              await tx`select clock_timestamp() < ${deadline.toISOString()}::timestamptz as valid from pg_stat_activity
+              where pg_backend_pid() = any(pg_blocking_pids(pid))`;
+            expect(row?.['valid']).toBe(true);
+          });
+          if (change === 'expire') await tx`select pg_sleep_until(${deadline.toISOString()}::timestamptz)`;
+          return { pending, locked };
+        });
+        expect(await pending).toBeNull();
+        expect(await connection`select * from ${table} where id = ${id}`).toEqual(locked);
+      };
+
+      const expiry = new Date(Date.now() + 1000);
+      await rejectBlockedFailure(expiry, 'expire');
+      vi.useFakeTimers({ toFake: ['Date'], now: expiry.getTime() - 60_000 });
+      try {
+        expect(await fail(previous, '느린 시계')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+
+      await rejectBlockedFailure(new Date(Date.now() + 60_000), 'replace');
       expect(await fail(previous, '늦은 실패')).toBeNull();
-      expect(await fail(owner, '현재 실패')).not.toBeNull();
+      if (kind === 'translation') {
+        await db
+          .update(translationJobs)
+          .set({ message: '보존', sourceHash: 'original', model: 'model-a', promptVersion: 'v2' })
+          .where(eq(translationJobs.id, id));
+      }
+      await connection`update ${table} set updated_at = '2000-01-01' where id = ${id}`;
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 120_000 });
+      try {
+        expect(await fail(owner, '현재 실패')).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
       expect(await fail(owner, '중복 실패')).toBeNull();
-      const [stored] = await connection`select * from ${table} where id = ${id}`;
-      expect(stored?.['status']).toBe(kind === 'supplement' ? 'supplement_failed' : 'failed');
-      expect(stored?.[kind === 'translation' ? 'error' : 'error_message']).toBe('현재 실패');
+      const [stored] = await connection`select *, updated_at between lease_until - interval '60 seconds'
+        and (clock_timestamp() at time zone 'UTC') as fresh from ${table} where id = ${id}`;
+      expect(stored).toMatchObject({
+        status: kind === 'supplement' ? 'supplement_failed' : 'failed',
+        fresh: true,
+        ...(kind === 'translation'
+          ? { error: '현재 실패', message: '보존', source_hash: 'original', model: 'model-a', prompt_version: 'v2' }
+          : { error_code: 'INVALID_GENERATION', error_message: '현재 실패', stage: null }),
+      });
     }
   );
 
