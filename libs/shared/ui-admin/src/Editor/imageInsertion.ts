@@ -1,14 +1,25 @@
 import { GapCursor } from '@tiptap/pm/gapcursor';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, TextSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { Extension, type Editor } from '@tiptap/react';
 
 type ImageInsertion = { from: number; to: number };
+type ImageEdit = { position: number | null; choosing: boolean };
 
 export const imageInsertionKey = new PluginKey<ImageInsertion | null>('imageInsertion');
+export const imageEditKey = new PluginKey<ImageEdit | null>('imageEdit');
 
-export const ImageInsertionTracking = Extension.create({
-  name: 'imageInsertionTracking',
+export function getSelectedImage(selection: Selection) {
+  return selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection : null;
+}
+
+function followImage(transaction: Transaction, position: number) {
+  const moved = transaction.mapping.mapResult(position, 1);
+  return moved.deleted ? null : moved.pos;
+}
+
+export const ImageDraftTracking = Extension.create({
+  name: 'imageDraftTracking',
   addProseMirrorPlugins() {
     return [
       new Plugin<ImageInsertion | null>({
@@ -31,6 +42,23 @@ export const ImageInsertionTracking = Extension.create({
             if (start.deleted || end.deleted || start.pos >= end.pos) return null;
             const selected = transaction.before.slice(from, to);
             return selected.eq(transaction.doc.slice(start.pos, end.pos)) ? { from: start.pos, to: end.pos } : null;
+          },
+        },
+      }),
+      new Plugin<ImageEdit | null>({
+        key: imageEditKey,
+        state: {
+          init: () => null,
+          apply(transaction, edit) {
+            const requested = transaction.getMeta(imageEditKey) as ImageEdit | null | undefined;
+            if (requested !== undefined) return requested;
+            if (!edit) return edit;
+            // Deleting an image can move the selection to its neighbor, which the author did not choose.
+            if (transaction.docChanged) {
+              return { ...edit, position: edit.position === null ? null : followImage(transaction, edit.position) };
+            }
+            if (!edit.choosing || !transaction.selectionSet) return edit;
+            return { ...edit, position: getSelectedImage(transaction.selection)?.from ?? null };
           },
         },
       }),

@@ -10,7 +10,7 @@ import { CaptionedImage } from './CaptionedImage';
 import { DescriptionDocument, DescriptionSection } from './descriptionSections';
 import { EditorLink } from './EditorLink';
 import { HeadingAnchors } from './headingAnchors';
-import { ImageInsertionTracking } from './imageInsertion';
+import { ImageDraftTracking } from './imageInsertion';
 import { getEditorDocumentTableError, readTableRowSpan } from './tableLimits';
 
 // Read native DOM spans so HTML bounds apply before ProseMirror allocates its grid.
@@ -31,7 +31,7 @@ export function createAdminEditorExtensions(
   prepareHeadingAnchors?: (html: string) => string
 ) {
   return [
-    ImageInsertionTracking,
+    ImageDraftTracking,
     Extension.create({
       name: 'tableGridLimit',
       addProseMirrorPlugins() {

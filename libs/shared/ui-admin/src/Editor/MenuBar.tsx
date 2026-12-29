@@ -2,7 +2,7 @@
 
 import { useImageUpload } from '@darun/utils-image-upload';
 import { notifications } from '@mantine/notifications';
-import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AdminModalOpenContext } from '../AdminModal';
@@ -10,7 +10,13 @@ import type { ImageCaption } from './CaptionedImage';
 import { descriptionSectionLabels, getDescriptionSectionSelection, setDescriptionSection } from './descriptionSections';
 import { ImageAltFields } from './ImageAltFields';
 import { ImageCaptionFields } from './ImageCaptionFields';
-import { imageInsertionKey, insertUploadedImage, moveCaretAfterImage } from './imageInsertion';
+import {
+  getSelectedImage,
+  imageEditKey,
+  imageInsertionKey,
+  insertUploadedImage,
+  moveCaretAfterImage,
+} from './imageInsertion';
 import { LinkFields } from './LinkFields';
 import { applyLink, getCurrentLinkSelection, getLinkSelection, type LinkSelection } from './linkSelection';
 import { MenuItem, menuItemVariants } from './MenuItem';
@@ -27,12 +33,7 @@ type MenuBarProps = {
   onPendingFieldsChange?: (pending: boolean) => void;
 };
 
-type ImageDraft = { kind: 'upload'; file: File } | { kind: 'alt' | 'caption'; selection: NodeSelection };
-
-function getSelectedImage(editor: Editor) {
-  const { selection } = editor.state;
-  return selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection : null;
-}
+type ImageDraft = { kind: 'upload'; file: File } | { kind: 'alt' | 'caption'; image: ProseMirrorNode };
 
 export function MenuBar({
   serviceLinks,
@@ -109,7 +110,7 @@ export function MenuBar({
         event.metaKey ||
         !button ||
         button.disabled ||
-        !getSelectedImage(editor)
+        !getSelectedImage(editor.state.selection)
       ) {
         return;
       }
@@ -125,18 +126,6 @@ export function MenuBar({
       editorElement.removeEventListener('keydown', focusImageEditButton, true);
       editorElement.removeEventListener('keydown', openLinkFromShortcut);
     };
-  }, [editor]);
-
-  const retargetImageDraft = useEffectEvent(({ transaction }: { transaction: Transaction }) => {
-    if (!imageDraft || imageDraft.kind === 'upload' || imageDraft.selection.$from.doc === editor.state.doc) return;
-    // Deleting an image can move the selection to its neighbor, so only accept a selection made without an edit.
-    const selection = transaction.selectionSet && !transaction.docChanged ? getSelectedImage(editor) : null;
-    if (selection) setImageDraft({ ...imageDraft, selection });
-  });
-
-  useEffect(() => {
-    editor.on('transaction', retargetImageDraft);
-    return () => void editor.off('transaction', retargetImageDraft);
   }, [editor]);
 
   const handleSelectImage = () => {
@@ -174,6 +163,7 @@ export function MenuBar({
     if (imageDraft?.kind === 'upload' && imageInsertionKey.getState(editor.state)) {
       editor.commands.setMeta(imageInsertionKey, null);
     }
+    if (imageEditKey.getState(editor.state)) editor.commands.setMeta(imageEditKey, null);
     setImageDraft(null);
     if (!disabled && editor.isEditable) editor.commands.focus();
   }
@@ -190,29 +180,36 @@ export function MenuBar({
     return editor.isEditable ? imageInsertionKey.getState(editor.state) : null;
   }
 
-  function updateImage(selection: NodeSelection, attributes: { alt: string } | ImageCaption) {
+  function openImageFields(kind: 'alt' | 'caption') {
+    const selection = getSelectedImage(editor.state.selection);
+    if (!selection) return;
+    editor.commands.setMeta(imageEditKey, { position: selection.from, choosing: false });
+    setImageDraft({ kind, image: selection.node });
+  }
+
+  function requestImageChoice() {
+    const { tr } = editor.state;
+    // Selecting an already selected image sends no transaction, so the choice has to start without one.
+    const selected = getSelectedImage(tr.selection);
+    if (selected) moveCaretAfterImage(tr, selected.from);
+    editor.view.dispatch(tr.setMeta(imageEditKey, { position: null, choosing: true }));
+    notifications.show({
+      message:
+        '설명을 넣을 이미지가 본문에 없어 적용하지 않았습니다. 입력한 내용은 남아 있으니 본문에서 이미지를 선택한 뒤 적용해 주세요.',
+      color: 'red',
+    });
+  }
+
+  function updateImage(attributes: { alt: string } | ImageCaption) {
     if (disabled || !editor.isEditable || activeUpload.current) return;
-    if (editor.state.doc !== selection.$from.doc) {
-      // Selecting an already selected image sends no transaction, so clear a selection the author did not make.
-      const selected = getSelectedImage(editor);
-      if (selected) {
-        const { tr } = editor.state;
-        moveCaretAfterImage(tr, selected.from);
-        editor.view.dispatch(tr);
-      }
-      notifications.show({
-        message:
-          '본문이 바뀌어 적용하지 않았습니다. 입력한 내용은 남아 있으니 본문에서 이미지를 다시 선택한 뒤 적용해 주세요.',
-        color: 'red',
-      });
-      return;
-    }
+    const position = imageEditKey.getState(editor.state)?.position ?? null;
+    if (position === null) return requestImageChoice();
     editor
       .chain()
-      .setNodeSelection(selection.from)
+      .setNodeSelection(position)
       .updateAttributes('image', attributes)
       .command(({ tr }) => {
-        moveCaretAfterImage(tr, selection.from);
+        moveCaretAfterImage(tr, position);
         return true;
       })
       .run();
@@ -222,7 +219,7 @@ export function MenuBar({
   const confirmImage = async (alt: string) => {
     if (disabled || !editor.isEditable || !imageDraft || activeUpload.current) return;
 
-    if (imageDraft.kind === 'alt') return updateImage(imageDraft.selection, { alt });
+    if (imageDraft.kind === 'alt') return updateImage({ alt });
     if (imageDraft.kind !== 'upload') return;
 
     if (!getEditableImageInsertion()) {
@@ -290,7 +287,7 @@ export function MenuBar({
   const activeFormats = useEditorState({
     editor,
     selector: () => ({
-      imageSelected: getSelectedImage(editor) !== null,
+      imageSelected: getSelectedImage(editor.state.selection) !== null,
       linkEditable: getLinkSelection(editor) !== null,
       link: editor.isActive('link'),
       bold: editor.isActive('bold'),
@@ -412,10 +409,7 @@ export function MenuBar({
           type="button"
           className={menuItemVariants()}
           disabled={toolbarDisabled || !activeFormats.imageSelected}
-          onClick={() => {
-            const selection = getSelectedImage(editor);
-            if (selection) setImageDraft({ kind: 'caption', selection });
-          }}
+          onClick={() => openImageFields('caption')}
         >
           이미지 캡션·출처 편집
         </button>
@@ -424,10 +418,7 @@ export function MenuBar({
           className={menuItemVariants()}
           ref={editImageButtonRef}
           disabled={toolbarDisabled || !activeFormats.imageSelected}
-          onClick={() => {
-            const selection = getSelectedImage(editor);
-            if (selection) setImageDraft({ kind: 'alt', selection });
-          }}
+          onClick={() => openImageFields('alt')}
         >
           이미지 대체 텍스트 수정
         </button>
@@ -453,16 +444,16 @@ export function MenuBar({
       )}
       {imageDraft?.kind === 'caption' && (
         <ImageCaptionFields
-          initial={imageDraft.selection.node.attrs as ImageCaption}
+          initial={imageDraft.image.attrs as ImageCaption}
           disabled={disabled}
-          onApply={attributes => updateImage(imageDraft.selection, attributes)}
+          onApply={updateImage}
           onCancel={closeImageFields}
         />
       )}
       {imageDraft && imageDraft.kind !== 'caption' && (
         <ImageAltFields
           adding={imageDraft.kind === 'upload'}
-          initialAlt={imageDraft.kind === 'alt' ? (imageDraft.selection.node.attrs.alt as string | null) : null}
+          initialAlt={imageDraft.kind === 'alt' ? (imageDraft.image.attrs.alt as string | null) : null}
           disabled={disabled || isUploading}
           onConfirm={confirmImage}
           onCancel={closeImageFields}

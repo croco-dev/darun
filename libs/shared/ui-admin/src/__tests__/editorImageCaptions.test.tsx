@@ -1,3 +1,4 @@
+import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Editor } from '@tiptap/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -154,28 +155,84 @@ describe('이미지 설명을 쓰다가 본문을 고친 경우', () => {
     };
   }
 
-  it.each(['caption', 'alt'] as const)('입력한 %s 내용을 남기고 다시 고른 이미지에 적용한다', kind => {
-    const { editor, apply, expectFieldsKept, close } = openFields(kind);
+  function readImages(editor: Editor) {
+    const doc = new DOMParser().parseFromString(editor.getHTML(), 'text/html');
+    return [...doc.querySelectorAll('img')].map(image => ({
+      src: image.getAttribute('src'),
+      alt: image.getAttribute('alt'),
+      caption: image.closest('figure')?.querySelector('figcaption')?.textContent ?? null,
+    }));
+  }
+
+  const described = (kind: 'caption' | 'alt', src: string) => ({
+    src,
+    alt: kind === 'alt' ? '첫 화면' : null,
+    caption: kind === 'caption' ? '첫 화면 도움말' : null,
+  });
+  const untouched = (src: string) => ({ src, alt: null, caption: null });
+
+  function selectImage(editor: Editor, src: string) {
+    act(() => {
+      editor.state.doc.descendants((node, position) => {
+        if (node.attrs.src === src) editor.commands.setNodeSelection(position);
+      });
+    });
+  }
+
+  it.each(['caption', 'alt'] as const)('문단을 고친 뒤 다른 이미지를 거쳐도 %s 내용은 원래 이미지에 적용한다', kind => {
+    const { editor, apply, close } = openFields(kind);
     try {
       act(() => void editor.commands.insertContentAt(2, '고친 '));
-      const edited = editor.getHTML();
+      act(() => void editor.commands.insertContentAt(0, '<p>새 첫 문단</p>'));
+      selectImage(editor, '/second.png');
       apply();
-      expect(editor.getHTML()).toBe(edited);
-      expectFieldsKept();
-
-      act(() => void editor.commands.setNodeSelection(0));
-      apply();
-      const doc = new DOMParser().parseFromString(editor.getHTML(), 'text/html');
-      const [first, second] = doc.querySelectorAll('img');
-      if (kind === 'alt') expect(first.getAttribute('alt')).toBe('첫 화면');
-      else {
-        expect(first.nextElementSibling?.textContent).toBe('첫 화면 도움말');
-        expect(first.nextElementSibling?.querySelector('a')?.getAttribute('href')).toBe('https://example.com/help');
-      }
-      expect(second.outerHTML).toBe('<img src="/second.png">');
-      expect(second.closest('figure')).toBeNull();
-      expect(doc.body.textContent).toContain('고친 사이 문장');
+      expect(readImages(editor)).toEqual([described(kind, '/first.png'), untouched('/second.png')]);
+      expect(editor.getText()).toContain('고친 사이 문장');
       expect(screen.queryByText(/편집 취소$/, { selector: 'button' })).toBeNull();
+    } finally {
+      close();
+    }
+  });
+
+  it.each(['caption', 'alt'] as const)(
+    '이미지를 지운 뒤 다른 이미지를 거치면 %s 적용을 거절하고 안내 뒤에 고른 이미지에만 적용한다',
+    kind => {
+      const { editor, apply, expectFieldsKept, close } = openFields(kind, `${article}<img src="/third.png">`);
+      try {
+        act(() => void editor.commands.deleteSelection());
+        selectImage(editor, '/second.png');
+        const remaining = editor.getHTML();
+        apply();
+        expect(notifications.show).toHaveBeenLastCalledWith(
+          expect.objectContaining({ message: expect.stringContaining('이미지를 선택한 뒤') })
+        );
+        apply();
+        expect(editor.getHTML()).toBe(remaining);
+        expectFieldsKept();
+
+        selectImage(editor, '/second.png');
+        selectImage(editor, '/third.png');
+        apply();
+        expect(readImages(editor)).toEqual([untouched('/second.png'), described(kind, '/third.png')]);
+      } finally {
+        close();
+      }
+    }
+  );
+
+  it('안내 뒤에 고른 이미지를 지우면 옆 이미지에 적용하지 않는다', () => {
+    const { editor, apply, expectFieldsKept, close } = openFields(
+      'caption',
+      '<img src="/first.png"><img src="/second.png"><img src="/third.png">'
+    );
+    try {
+      act(() => void editor.commands.deleteSelection());
+      apply();
+      selectImage(editor, '/second.png');
+      act(() => void editor.commands.deleteSelection());
+      apply();
+      expect(readImages(editor)).toEqual([untouched('/third.png')]);
+      expectFieldsKept();
     } finally {
       close();
     }
