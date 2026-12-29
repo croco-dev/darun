@@ -22,7 +22,11 @@ const sourceMutations = new Set([
   'updateProductScreenshot',
   'updateProductTags',
 ]);
-const sourceQueries = new Set(['AdminProductContentReviewDetail', 'AdminProductContentDraftState']);
+const sourceQueries = new Set([
+  'AdminProductContentReviewDetail',
+  'AdminProductContentDraftState',
+  'ProductContentSyncStatusOnIndexProductButton',
+]);
 const visibilityMutations = new Set([
   'indexProduct',
   'registerProductCompany',

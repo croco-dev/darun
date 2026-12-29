@@ -134,6 +134,20 @@ export function useIndexProductButton({ slug }: { slug: string }) {
   const translationIntentActive = activeIntentStatuses.includes(syncStatus?.translationIntent?.status ?? '');
   const observingSearch = !terminal && !superseded && (Boolean(intentId) || searchIntentActive);
   const observingSyncStatus = observingSearch || translationIntentActive;
+  const latestSyncStatus = data?.productContentSyncStatus;
+  // An edit saved elsewhere on the page registers a newer intent, which no earlier request owns.
+  if (
+    !observingSyncStatus &&
+    !registering &&
+    !retrying &&
+    observedSyncStatus &&
+    latestSyncStatus?.searchIntent &&
+    latestSyncStatus.productId === observedSyncStatus.productId &&
+    BigInt(latestSyncStatus.searchIntent.sourceRevision) > BigInt(observedSearchIntent?.sourceRevision ?? -1)
+  ) {
+    setRequest(undefined);
+    setObservation({ slug, syncStatus: latestSyncStatus });
+  }
   useEffect(() => {
     if ((!terminal && !superseded) || !request || notified.current === request.generation) return;
     notified.current = request.generation;

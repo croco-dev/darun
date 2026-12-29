@@ -1027,4 +1027,44 @@ describe('index completion through real Apollo default cache', () => {
     expect(fixture.lookups).toHaveLength(0);
     expect(notifications.show).not.toHaveBeenCalled();
   });
+
+  it.each(['completed', 'failed'])('상세에서 저장한 편집의 검색 반영을 대기부터 %s까지 따라간다', async outcome => {
+    const fixture = setup();
+    await flush(() => fixture.lookups.shift()!.resolve(response('completed')));
+    await tick(5000);
+    expect(fixture.lookups).toHaveLength(0);
+
+    await flush(() => void fixture.client.refetchQueries({ include: 'active' }));
+    await flush(() => fixture.lookups.shift()!.resolve(response('pending', newerIdentity)));
+    expect(fixture.result.current.syncStatus).toMatchObject({
+      searchStatus: 'pending',
+      sourceRevision: newerIdentity.sourceRevision,
+    });
+
+    await tick();
+    await flush(() => fixture.lookups.shift()!.resolve(response(outcome, newerIdentity)));
+    expect(fixture.result.current.syncStatus?.searchStatus).toBe(outcome);
+    await tick(5000);
+    expect(fixture.lookups).toHaveLength(0);
+    expect(notifications.show).not.toHaveBeenCalled();
+  });
+
+  it('직접 요청한 색인이 끝난 뒤 저장한 편집은 이전 요청을 대체했다고 알리지 않고 따라간다', async () => {
+    const fixture = await setupWaiting();
+    await tick();
+    await flush(() => fixture.lookups.shift()!.resolve(response('completed')));
+    expect(successes()).toHaveLength(1);
+    vi.mocked(notifications.show).mockClear();
+
+    await flush(() => void fixture.client.refetchQueries({ include: 'active' }));
+    await flush(() => fixture.lookups.shift()!.resolve(response('pending', newerIdentity)));
+    expect(fixture.result.current.syncStatus?.searchStatus).toBe('pending');
+    await tick();
+    await flush(() => fixture.lookups.shift()!.resolve(response('completed', newerIdentity)));
+    expect(fixture.result.current.syncStatus).toMatchObject({
+      searchStatus: 'completed',
+      sourceRevision: newerIdentity.sourceRevision,
+    });
+    expect(notifications.show).not.toHaveBeenCalled();
+  });
 });

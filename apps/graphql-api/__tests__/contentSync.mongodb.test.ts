@@ -4989,8 +4989,11 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
       expect(retry.updatedAt).toEqual(original);
       expect(await snapshot(id)).toEqual(before);
       if (kind === 'product') {
-        expect(first.rows[0].content_revision).toBe('1');
-        expect(first.intents.map(intent => intent.kind)).toEqual(['search', 'translation']);
+        expect(first.rows[0].content_revision).toBe('0');
+        expect(first.intents.map(({ kind, source_revision }) => [kind, source_revision])).toEqual([
+          ['search', '1'],
+          ['translation', '0'],
+        ]);
         expect(first.jobs).toHaveLength(1);
       }
     });
@@ -5030,7 +5033,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
         expect(persisted.rows[0].published_at_ms).toBe(first.publishedAt?.getTime());
         expect(persisted.rows[0].updated_at_ms).toBe(first.updatedAt?.getTime());
         if (kind === 'product') {
-          expect(persisted.rows[0].content_revision).toBe('1');
+          expect(persisted.rows[0].content_revision).toBe('0');
           expect(persisted.intents.map(intent => intent.kind)).toEqual(['search', 'translation']);
           expect(persisted.jobs).toHaveLength(1);
         }

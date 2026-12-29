@@ -1,6 +1,7 @@
 import { mockedMethods } from '@darun/utils-vitest-config/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ProductLink } from '../entities/ProductLink';
+import { isKoreanOnlyLinkUrl } from '../link/ProductLinkUrl';
 import type { ProductLinkRepository } from '../repositories/ProductLinkRepository';
 import { AddProductLink } from '../usecases/AddProductLink';
 import { UpdateProductLink } from '../usecases/UpdateProductLink';
@@ -75,4 +76,56 @@ describe('상품 링크 URL 쓰기', () => {
     expect(entity.title).toBe('변경 이름');
     expect(entity.link).toBe('legacy-link');
   });
+});
+
+describe('상품 링크 길이', () => {
+  const longest = { link: `https://example.com/${'가'.repeat(235)}`, displayLink: '😀'.repeat(100) };
+
+  it.each([
+    ['link', '링크는 255자까지 입력할 수 있습니다. 지금은 256자입니다.'],
+    ['displayLink', '표시 링크는 100자까지 입력할 수 있습니다. 지금은 101자입니다.'],
+  ] as const)('저장 한도를 넘은 %s는 어느 값이 긴지 알리고 저장소 호출 전에 거절한다', async (field, message) => {
+    const repo = repository();
+    const changed = { [field]: `${longest[field]}a` };
+    const rejected = { code: 'product/invalid-args', message };
+    await expect(new AddProductLink(repo).execute({ ...values, ...changed })).rejects.toMatchObject(rejected);
+    await expect(
+      new UpdateProductLink(repo).execute({ linkId: 'link-1', productId: values.productId, ...changed })
+    ).rejects.toMatchObject(rejected);
+    expect(mockedMethods(repo).insert).not.toHaveBeenCalled();
+    expect(mockedMethods(repo).updateById).not.toHaveBeenCalled();
+  });
+
+  it('저장 한도와 같은 길이는 추가하고 수정한다', async () => {
+    const repo = repository();
+    const entity = new ProductLink(values);
+    mockedMethods(repo).updateById.mockImplementation(async (_id, _productId, modifier) => modifier(entity));
+    await new AddProductLink(repo).execute({ ...values, ...longest });
+    await new UpdateProductLink(repo).execute({ linkId: 'link-1', productId: values.productId, ...longest });
+    expect(mockedMethods(repo).insert).toHaveBeenCalledWith(expect.objectContaining(longest));
+    expect(entity).toMatchObject(longest);
+  });
+});
+
+describe('한국어로 고정된 주소', () => {
+  it.each([
+    'https://slack.com/intl/ko-kr/',
+    'https://slack.com/intl/ko-kr',
+    'https://www.deepl.com/ko/translator',
+    'https://www.capcut.com/ko-kr/',
+    'https://tinder.com/ko?utm=1#top',
+    'https://example.com/KO_KR/pricing',
+  ])('%s', link => expect(isKoreanOnlyLinkUrl(link)).toBe(true));
+
+  it.each([
+    'https://slack.com/',
+    'https://www.notion.com/product',
+    'https://example.com/korea',
+    'https://example.com/kokoro/ko-op',
+    'https://ko.example.com/',
+    'https://example.com/?lang=ko#/ko',
+    'https://example.com/en/',
+    '/ko',
+    '',
+  ])('고정되지 않은 주소: %s', link => expect(isKoreanOnlyLinkUrl(link)).toBe(false));
 });

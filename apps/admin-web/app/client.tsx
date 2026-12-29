@@ -6,7 +6,10 @@ import { createTheme, MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { useCookies } from 'next-client-cookies';
 import { ReactNode } from 'react';
+import { createAdminIdTokenResolver } from '../features/auth/adminIdToken';
 import { container } from './container';
+
+const resolveIdToken = createAdminIdTokenResolver(container.authService);
 
 // Notifications use `teal` for success and `red` for failure; map them onto the brand leaf/cherry scales.
 const theme = createTheme({
@@ -33,7 +36,7 @@ export const ClientRootProvider = ({ children }: { children: ReactNode }) => {
   const cookies = useCookies();
 
   return (
-    <ApolloProvider makeClient={() => container.apolloClient} cookies={cookies}>
+    <ApolloProvider makeClient={() => container.apolloClient} cookies={cookies} resolveIdToken={resolveIdToken}>
       <AuthProvider authService={container.authService} cookies={cookies}>
         <MantineProvider theme={theme}>
           <Notifications position="top-right" zIndex={1000} />

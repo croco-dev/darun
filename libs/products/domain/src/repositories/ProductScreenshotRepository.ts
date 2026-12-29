@@ -110,7 +110,7 @@ export interface ProductScreenshotRepository {
   updateById(
     id: string,
     modifier: (screenshot: ProductScreenshot) => ProductScreenshot,
-    validateLocked?: (locked: ProductScreenshot, findReferencingFlowIds: () => Promise<string[]>) => Promise<void>,
+    validateLocked?: (locked: ProductScreenshot, findReferencingFlowTitles: () => Promise<string[]>) => Promise<void>,
     /** Same transaction as metadata; undefined preserves tags, null/[] clears them. */
     uiElements?: readonly string[] | null
   ): Promise<ProductScreenshot>;
@@ -119,7 +119,7 @@ export interface ProductScreenshotRepository {
    */
   deleteWithLock(
     id: string,
-    validateLocked: (locked: ProductScreenshot, findReferencingFlowIds: () => Promise<string[]>) => Promise<void>
+    validateLocked: (locked: ProductScreenshot, findReferencingFlowTitles: () => Promise<string[]>) => Promise<void>
   ): Promise<void>;
   findManyVisualPublishedByFilterAndAfterIdAndLimit(
     filter: VisualScreenshotFilter,

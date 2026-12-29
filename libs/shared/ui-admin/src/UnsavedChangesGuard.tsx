@@ -7,15 +7,17 @@ import { AdminConfirmDialog } from './AdminConfirmDialog';
 /** A function is read when the user tries to leave, so uncontrolled forms that do not re-render still count. */
 export type UnsavedChanges = boolean | (() => boolean);
 
-// A confirmed link leaves the whole page, so every other guard on it lets the same click through.
-let confirmedLink: HTMLAnchorElement | null = null;
+// A confirmed click leaves the whole page, so every other guard on it lets the same click through.
+let confirmedControl: HTMLElement | null = null;
 
 function hasChanges(unsaved: UnsavedChanges) {
   return typeof unsaved === 'function' ? unsaved() : unsaved;
 }
 
-function findLeavingLink(event: MouseEvent): HTMLAnchorElement | null {
+function findLeavingControl(event: MouseEvent): HTMLElement | null {
   if (event.defaultPrevented || event.button !== 0) return null;
+  const button = event.target instanceof Element ? event.target.closest('button[data-leaves-page]') : null;
+  if (button instanceof HTMLButtonElement) return button;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
   if (!(anchor instanceof HTMLAnchorElement)) return null;
@@ -27,13 +29,14 @@ function findLeavingLink(event: MouseEvent): HTMLAnchorElement | null {
 }
 
 /**
- * Asks before a reload, tab close, or in-app link click drops unsaved input.
+ * Asks before a reload, tab close, in-app link click, or `data-leaves-page` button click drops unsaved input.
+ * The marked button's handler must skip a prevented click, as the router's link handler does.
  * Browser back/forward is not intercepted: the App Router has no way to cancel a history pop.
  * Render the returned element so the confirmation can open.
  */
 export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
   const unsavedRef = useRef(unsaved);
-  const [pendingLink, setPendingLink] = useState<HTMLAnchorElement | null>(null);
+  const [pendingControl, setPendingControl] = useState<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
     unsavedRef.current = unsaved;
@@ -48,10 +51,10 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
     };
     // Capture runs before the router's link handler, which skips navigation once the event is prevented.
     const handleClick = (event: MouseEvent) => {
-      const link = findLeavingLink(event);
-      if (!link || link === confirmedLink || !hasChanges(unsavedRef.current)) return;
+      const control = findLeavingControl(event);
+      if (!control || control === confirmedControl || !hasChanges(unsavedRef.current)) return;
       event.preventDefault();
-      setPendingLink(link);
+      setPendingControl(control);
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     document.addEventListener('click', handleClick, true);
@@ -63,27 +66,27 @@ export function useUnsavedChangesGuard(unsaved: UnsavedChanges): ReactNode {
 
   return (
     <AdminConfirmDialog
-      opened={pendingLink !== null}
+      opened={pendingControl !== null}
       title="저장하지 않고 나갈까요?"
       confirmLabel="저장하지 않고 나가기"
       cancelLabel="계속 수정"
       onConfirm={() => {
-        const link = pendingLink;
-        setPendingLink(null);
-        if (!link) return;
-        // Replaying the click keeps the link's own routing, such as closing the mobile menu.
-        if (!link.isConnected) {
-          window.location.assign(link.href);
+        const control = pendingControl;
+        setPendingControl(null);
+        if (!control) return;
+        if (!control.isConnected && control instanceof HTMLAnchorElement) {
+          window.location.assign(control.href);
           return;
         }
-        confirmedLink = link;
+        // Replaying the click keeps the control's own handling, such as closing the mobile menu.
+        confirmedControl = control;
         try {
-          link.click();
+          control.click();
         } finally {
-          confirmedLink = null;
+          confirmedControl = null;
         }
       }}
-      onCancel={() => setPendingLink(null)}
+      onCancel={() => setPendingControl(null)}
     >
       <p>입력한 내용을 저장하지 않았습니다. 나가면 입력한 내용이 사라집니다.</p>
     </AdminConfirmDialog>

@@ -27,6 +27,7 @@ import {
 } from '@darun/ui-admin';
 import { notifications } from '@mantine/notifications';
 import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
+import { kstToday } from '../../../lib/datetime';
 
 gql`
   query AdminProductUsageConditions($slug: String!) {
@@ -217,9 +218,10 @@ function UsageConditionsForm({
               onChange={event => change(id, 'excerpt', event.target.value)}
             />
           </AdminField>
-          <AdminField label="확인 날짜">
+          <AdminField label="확인 날짜" help="한국 기준 오늘까지 입력할 수 있습니다.">
             <AdminInput
               type="date"
+              max={kstToday()}
               required
               value={checkedOn}
               onChange={event => change(id, 'checkedOn', event.target.value)}

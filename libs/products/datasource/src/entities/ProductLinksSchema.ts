@@ -1,4 +1,4 @@
-import { ProductLinkRole } from '@darun/products-domain/link';
+import { PRODUCT_LINK_MAX_LENGTH, ProductLinkRole } from '@darun/products-domain/link';
 import { sql } from 'drizzle-orm';
 import { boolean, pgEnum, pgTable, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
@@ -12,8 +12,8 @@ export const productLinks = pgTable(
     productId: varchar('product_id', { length: 26 }).notNull(),
     title: varchar('title', { length: 255 }).notNull(),
     iconUrl: varchar('icon_url', { length: 255 }).notNull(),
-    link: varchar('link', { length: 255 }).notNull(),
-    displayLink: varchar('display_link', { length: 100 }).notNull(),
+    link: varchar('link', { length: PRODUCT_LINK_MAX_LENGTH.link }).notNull(),
+    displayLink: varchar('display_link', { length: PRODUCT_LINK_MAX_LENGTH.displayLink }).notNull(),
     role: productLinkRoleEnum('role'),
     isDesignatedPrimary: boolean('is_designated_primary').notNull().default(false),
     createdAt: timestamp('created_at')

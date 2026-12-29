@@ -1,13 +1,16 @@
 import 'reflect-metadata';
 import { PostgresqlProductContentReviews, PostgresqlProductRepository } from '@darun/products-datasource';
-import { EditProduct } from '@darun/products-domain';
+import { EditProduct, PublishProduct } from '@darun/products-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+import { Container } from 'typedi';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { ProductContentSyncRegistrarToken } from '../../../libs/products/datasource/src/repositories/productContentSync';
+import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
 import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProductContentReviews.resolver';
 
 const url = process.env['PRODUCT_CONTENT_REVIEW_TEST_DATABASE_URL'];
@@ -92,6 +95,7 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
 
   beforeEach(async () => {
     entries = [];
+    await sql`delete from product_content_sync_intents`;
     await sql`delete from product_features`;
     await sql`delete from products`;
     await sql`insert into products (id, slug, name, summary, description, logo_url, content_revision)
@@ -291,6 +295,29 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
     },
     15000
   );
+
+  it.each([
+    ['내용을 바꾸지 않고', undefined, 'CURRENT'],
+    ['요약을 고친 뒤', '고친 요약', 'CHANGED'],
+  ] as const)('검토한 서비스를 %s 발행하면 상세와 목록의 검토 상태가 이어진다', async (_case, summary, status) => {
+    Container.set(ProductContentSyncRegistrarToken, { register: registerProductContentSync });
+    try {
+      const repository = new PostgresqlProductRepository(writerDb);
+      await data(recordMutation, { input: submission() });
+      if (summary) await new EditProduct(repository).execute({ id: productId, summary });
+      await new PublishProduct(repository).execute({ id: productId });
+
+      expect(await data(detailQuery)).toMatchObject({ detail: { status } });
+      expect(await data(listQuery, { filter: 'ALL' })).toMatchObject({ page: { items: [{ id: productId, status }] } });
+      const changed = await data<{ page: { items: unknown[] } }>(listQuery, { filter: 'CHANGED' });
+      expect(changed.page.items).toHaveLength(status === 'CHANGED' ? 1 : 0);
+      const intents =
+        await sql`select kind from product_content_sync_intents where product_id = ${productId} order by kind`;
+      expect(intents.map(intent => intent['kind'])).toEqual(['search', 'translation']);
+    } finally {
+      Container.remove(ProductContentSyncRegistrarToken);
+    }
+  });
 
   it('서울 자정 전후에 같은 확인일의 표시와 필터를 함께 갱신한다', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

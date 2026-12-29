@@ -35,6 +35,7 @@ interface Request {
   resolve: (data: Record<string, unknown>) => void;
   fail: () => void;
   conflict: () => void;
+  reject: (message: string) => void;
 }
 const clients: ApolloClient[] = [];
 const scrolledIntoView: Element[] = [];
@@ -90,6 +91,10 @@ function setup() {
                   },
                 ],
               });
+              observer.complete();
+            },
+            reject(message) {
+              observer.next({ errors: [{ message, extensions: { code: 'magazine/invalid-args' } }] });
               observer.complete();
             },
             fail() {
@@ -1702,5 +1707,28 @@ describe('독자 질문 검토', () => {
       publicQuestion: '한 번 더 다듬은 질문',
       answerSlug: 'right-answer',
     });
+  });
+
+  it('질문을 받은 글을 답변으로 고르면 다른 글을 고르라고 알리고 입력을 남긴다', async () => {
+    const message = '질문을 받은 글은 답변으로 연결할 수 없습니다. 다른 발행 글의 주소를 입력해 주세요.';
+    const fixture = await openInbox();
+    const list = await fixture.take('MagazineQuestionInbox');
+    await flush(() => list.resolve(inbox(false, question)));
+    fireEvent.change(publicQuestion(), { target: { value: '다듬던 질문' } });
+    const answer = screen.getByLabelText<HTMLInputElement>('발행한 답변 글의 주소');
+    fireEvent.change(answer, { target: { value: 'sample-magazine' } });
+    fireEvent.click(screen.getByRole('button', { name: '답변 글 연결' }));
+    const review = await fixture.take('ReviewReaderQuestion');
+    await flush(() => review.reject(message));
+
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    expect(publicQuestion().value).toBe('다듬던 질문');
+    expect(answer.value).toBe('sample-magazine');
+
+    fireEvent.click(screen.getByRole('button', { name: '최신 목록 불러오기' }));
+    const pushedOff = await fixture.take('MagazineQuestionInbox');
+    await flush(() => pushedOff.resolve(inbox(false)));
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    expect(answer.value).toBe('sample-magazine');
   });
 });

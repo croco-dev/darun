@@ -90,6 +90,7 @@ import { PostgresqlProductScreenshotRepository } from '../repositories/Postgresq
 import { PostgresqlProductTagDictionary } from '../repositories/PostgresqlProductTagDictionary';
 import { PostgresqlProductTagRepository } from '../repositories/PostgresqlProductTagRepository';
 import { ProductContentSyncRegistrarToken } from '../repositories/productContentSync';
+import { getProductPublicRevision } from '../repositories/productPublicRevision';
 import { lockProductSource } from '../repositories/productSourceMutex';
 const { graphql } = createRequire(`${process.cwd()}/package.json`)('graphql') as typeof GraphQL;
 
@@ -354,6 +355,10 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
         caption: '',
       })),
     });
+    const inUse = {
+      code: 'product-screenshot/in-use',
+      message: '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 가입 플로',
+    };
     const [before] = await db.select().from(products).where(eq(products.id, product.id));
     await expect(
       update.execute({
@@ -361,10 +366,8 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
         imageAlt: '거절할 alt',
         platform: 'IOS',
       })
-    ).rejects.toMatchObject({ code: 'product-screenshot/in-use' });
-    await expect(remove.execute(screens[0]!.id)).rejects.toMatchObject({
-      code: 'product-screenshot/in-use',
-    });
+    ).rejects.toMatchObject(inUse);
+    await expect(remove.execute(screens[0]!.id)).rejects.toMatchObject(inUse);
     const [after] = await db.select().from(products).where(eq(products.id, product.id));
     expect(after!.contentRevision).toBe(before!.contentRevision);
     expect(await db.select().from(productScreenshots).where(eq(productScreenshots.id, screens[0]!.id))).toMatchObject([
@@ -864,7 +867,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     const after = await syncState([owner.id]);
     expect(after.products[0]!.contentRevision).toBe(before.products[0]!.contentRevision + BigInt(1));
     expect(after.search[after.search.length - 1]).toMatchObject({
-      sourceRevision: after.products[0]!.contentRevision,
+      sourceRevision: getProductPublicRevision(after.products[0]!),
       status: 'pending',
     });
   });
@@ -885,7 +888,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
 
   async function expectSearchRevisions(productId: string, revisions: bigint[]) {
     const state = await syncState([productId]);
-    expect(state.products[0]?.contentRevision).toBe(revisions[revisions.length - 1]);
+    expect(getProductPublicRevision(state.products[0]!)).toBe(revisions[revisions.length - 1]);
     expect(state.search.map(intent => ({ revision: intent.sourceRevision, status: intent.status }))).toEqual(
       revisions.map((revision, index) => ({
         revision,
@@ -964,11 +967,11 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     expect((await repository.findOneById(feature.id))?.summary).toBe(stored ?? undefined);
     expect((await repository.findManyByProductId(product.id))[0]?.summary).toBe(stored ?? undefined);
 
-    const revision = stored === feature.summary ? BigInt(1) : BigInt(2);
+    const revision = stored === feature.summary ? BigInt(0) : BigInt(1);
     const state = await syncState([product.id]);
     expect(state.products[0]?.contentRevision).toBe(revision);
     expect(state.search.filter(intent => intent.status === 'pending').map(intent => intent.sourceRevision)).toEqual([
-      revision,
+      revision + BigInt(1),
     ]);
     const pendingTranslations = state.translation.intents.filter(intent => intent.status === 'pending');
     expect(pendingTranslations.map(intent => intent.sourceRevision)).toEqual([revision]);
