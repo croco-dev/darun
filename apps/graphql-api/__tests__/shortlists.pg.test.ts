@@ -115,6 +115,24 @@ suite('공유 비교 후보 목록의 토큰 권한과 추가 규칙', () => {
     expect(await readList('f'.repeat(64))).toBeNull();
   });
 
+  it('지금의 등록 규칙과 다른 주소로 공개된 상품도 담고, 비공개로 바뀌면 거절한다', async () => {
+    await sql`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused) values
+      ('product-dotted', 'a.b', '점 도구', '', '', '2026-01-01', false)`;
+    const created = await createList('a.b', 'beta-tool');
+    expect((await readList(created))?.items.map(item => item.slug)).toEqual(['a.b', 'beta-tool']);
+
+    const addToken = await createList('alpha-tool', 'beta-tool');
+    expect(await add(addToken, 'a.b', '예전 주소')).toBe(true);
+    expect((await readList(addToken))?.items.map(item => item.slug)).toEqual(['alpha-tool', 'beta-tool', 'a.b']);
+
+    await sql`update products set visibility_paused = true where slug = 'a.b'`;
+    const other = await createList('gamma-tool', 'delta-tool');
+    expect((await execute(createShortlist, { slugs: ['a.b', 'beta-tool'] })).errors).toMatchObject([badInput]);
+    expect(
+      (await execute(addShortlistItem, { shareToken: other, slug: 'a.b', shortlistReason: '이유' })).errors
+    ).toMatchObject([badInput]);
+  });
+
   it('열람 토큰과 다른 토큰으로는 후보를 추가할 수 없다', async () => {
     const addToken = await createList('alpha-tool', 'beta-tool');
     const { viewToken } = (await readList(addToken))!;

@@ -1,4 +1,3 @@
-import { getProductSlugError } from '@darun/products-domain/info';
 import { TranslationService } from '@darun/translation-domain';
 import type { GraphQLContext } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
@@ -34,9 +33,17 @@ class Shortlist {
 
 const controlCharacters = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 const validToken = /^[a-f0-9]{64}$/;
+const productSlugLimit = 100;
 
 function badInput(message: string) {
   return new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
+}
+
+/** Published services keep addresses that new ones could no longer take, so only text no address can hold is refused. */
+function assertSearchableSlug(slug: string) {
+  if (!slug || slug.length > productSlugLimit || controlCharacters.test(slug)) {
+    throw badInput('서비스 주소를 확인해 주세요.');
+  }
 }
 
 function normalizeReason(value: string) {
@@ -66,10 +73,7 @@ export class ShortlistsResolver {
     if (!sender || !salt) throw new Error('목록 생성 요청을 확인하지 못했습니다.');
     const creatorHash = createHmac('sha256', salt).update(`shortlist:${sender}`).digest('hex');
     if (slugs.length !== 2) throw badInput('비교할 공개 상품 두 개를 선택해 주세요.');
-    for (const slug of slugs) {
-      const error = getProductSlugError(slug);
-      if (error) throw badInput(error);
-    }
+    slugs.forEach(assertSearchableSlug);
     const [first, second] = slugs;
     if (first === second) throw badInput('서로 다른 공개 상품 두 개를 선택해 주세요.');
     const addToken = await this.shortlists.create([first, second], creatorHash).catch(() => {
@@ -107,8 +111,7 @@ export class ShortlistsResolver {
     @Arg('shortlistReason', () => String) shortlistReason: string
   ): Promise<boolean> {
     if (!validToken.test(shareToken)) throw badInput('공유 링크를 확인해 주세요.');
-    const slugError = getProductSlugError(slug);
-    if (slugError) throw badInput(slugError);
+    assertSearchableSlug(slug);
     const added = await this.shortlists.addItem(shareToken, slug, normalizeReason(shortlistReason)).catch(() => {
       // DB 예외에는 요청 원문과 토큰 해시가 포함된다.
       throw new Error('비교 후보를 추가하지 못했습니다.');
