@@ -217,6 +217,57 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
     }
   });
 
+  it('방문 기록을 갱신하지 못해도 더 불러온 서비스를 한 번씩 보이고 다음 커서로 이어 읽는다', async () => {
+    state.locale = 'ko';
+    const cursors: (string | undefined)[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new SchemaLink({
+        schema,
+        rootValue: {
+          categoryBySlug: () => category('design'),
+          productsByCategory: ({ after }: { after?: string }) => {
+            cursors.push(after);
+            if (!after) return page();
+            const isLast = after === 'design-next-2';
+            return {
+              totalCount: 26,
+              edges: [{ node: product(isLast ? 26 : 25) }],
+              pageInfo: { hasNextPage: !isLast, endCursor: isLast ? 'end' : 'design-next-2' },
+            };
+          },
+        },
+      }),
+    });
+    const host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    await act(async () =>
+      root?.render(
+        <ApolloProvider client={client}>
+          <Suspense fallback={<p>loading</p>}>
+            <CategoryProductSection slug="design" />
+          </Suspense>
+        </ApolloProvider>
+      )
+    );
+    const refuse = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+      throw new DOMException('Too many calls', 'SecurityError');
+    });
+    try {
+      for (const shown of [25, 26]) {
+        await act(async () => host.querySelector<HTMLButtonElement>('button')!.click());
+        await act(async () => vi.advanceTimersByTimeAsync(0));
+        expect(host.querySelectorAll('[role="group"] a')).toHaveLength(shown);
+        expect(host.textContent).not.toContain('loadMoreFailed');
+      }
+      expect(refuse).toHaveBeenCalled();
+      expect(cursors).toEqual([undefined, 'design-next', 'design-next-2']);
+    } finally {
+      refuse.mockRestore();
+      client.stop();
+    }
+  });
+
   it('최초 조회 실패는 빈 목록으로 숨기지 않고 route 오류 경계에 전달한다', async () => {
     state.locale = 'ko';
     const failure = deferred<ReturnType<typeof page>>();
