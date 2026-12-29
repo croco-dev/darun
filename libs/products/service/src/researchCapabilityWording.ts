@@ -123,11 +123,17 @@ const allowingFeature = String.raw`\p{L}*\s*수\s*있는\s+${sharingFeature}`;
 const usesFeature = String.raw`[^.!?]*(?<!${koreanContent})(?:을|를)\s+(?:\p{L}+\s+)?${use}`;
 const offersFeature = String.raw`[^.!?]*(?:(?<!${koreanContent})(?:을|를)\s+(?:\p{L}+\s+)?${offer}|(?<!${koreanContent})(?:이|가)\s+(?:${offer}|열))`;
 const offersOtherFeature = String.raw`[^.!?]*(?<!${koreanContent}|${sharingFeature})(?:을|를)\s+(?:\p{L}+\s+)?${offer}`;
-const invitedAccess = String.raw`${koreanObject}\s+(?:\p{L}+\s+)?${contentAccess}(?:${allowed}|\p{L}*(?:합니다|해요|도록|거나)|${allowingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원)))(?!${usesFeature}|${offersOtherFeature})`;
+const featureModifier = '(?:AI|베타|실험|시범|신규|새|새로운)';
+const plainModifier = String.raw`(?:(?!${featureModifier}\s|\p{L}+(?:을|를|은|는|이|가|에|에서|로)\s)\p{L}+\s+)?`;
+const invitedAccess = String.raw`${plainModifier}${koreanObject}\s+(?:\p{L}+\s+)?${contentAccess}(?:${allowed}|\p{L}*(?:합니다|해요|도록|거나)|${allowingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원)))(?!${usesFeature}|${offersOtherFeature})`;
 const sharedContent = String.raw`${contentAccess}\p{L}*(?:\s*수\s*있)?는\s+(?:\p{L}+\s+){0,2}?(?:${koreanContent}(?:${copula}|\s+${sharingFeature}|(?:을|를)\s+(?:\p{L}+\s+){0,2}?${contentMaking})|${koreanObject}(?!${usesFeature}|${offersFeature}))`;
 const grantedAccess = String.raw`(?:${koreanObject}\s+(?:공개|공유|보여\s*줄)|(?:\p{L}+\s+){0,2}?권한(?:을|를)\s+(?:줄|부여|설정))(?:${allowed}|하(?:거나|도록)|${allowingFeature}${copula})(?!${usesFeature}|${offersFeature})`;
+// 「비공개 페이지는 초대받은 사람만 볼 수 있습니다」처럼 권한을 정한 콘텐츠가 앞에 온 문장이다.
+const contentTopic = String.raw`(?<=(?<!\p{L}|${featureModifier}\s+(?:\p{L}+\s+){0,2})${koreanContent}(?:은|는|이|가|을|를|도|에는)\s+(?:(?!\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+){0,2})`;
+const viewing = '(?:볼|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|편집|수정)';
+const topicAccess = String.raw`${contentTopic}${invitedAudience}\s+(?:(?!\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+)?${viewing}${allowed}(?!${usesFeature}|${offersOtherFeature})`;
 const contentSharing = new RegExp(
-  String.raw`(?<!\p{L})(?:${invitedAudience}\s+(?:${invitedAccess}|${sharedContent})|${selectedAudience}\s+${grantedAccess})`,
+  String.raw`(?<!\p{L})(?:${topicAccess}|${invitedAudience}\s+(?:${invitedAccess}|${sharedContent})|${selectedAudience}\s+${grantedAccess})`,
   'gu'
 );
 
