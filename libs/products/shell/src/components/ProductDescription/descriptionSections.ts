@@ -28,7 +28,9 @@ const REGRET_KEYWORDS = [
   'Things to consider',
 ];
 
-type ClassifyTitle = (title: string) => DescriptionSection['type'];
+type SectionType = DescriptionSection['type'];
+/** `index` counts the titles of the introduction in reading order. */
+type ClassifyTitle = (title: string, index: number) => SectionType;
 
 // Korean attaches particles to a word ("장점은"), but an English keyword must end where the word does ("Consistent").
 const openingPattern = (keywords: readonly string[]) =>
@@ -36,7 +38,7 @@ const openingPattern = (keywords: readonly string[]) =>
 const RECOMMEND_OPENING = openingPattern(RECOMMEND_KEYWORDS);
 const REGRET_OPENING = openingPattern(REGRET_KEYWORDS);
 
-const classifyByOpening: ClassifyTitle = title => {
+const classifyByOpening = (title: string): SectionType => {
   if (RECOMMEND_OPENING.test(title)) return 'recommend';
   return REGRET_OPENING.test(title) ? 'regret' : 'default';
 };
@@ -53,15 +55,17 @@ const REGRET_LABEL = labelPattern(REGRET_KEYWORDS, '아쉽다면');
 // Introductions written without HTML also head their drawbacks with this title.
 const PLAIN_REGRET_LABEL = labelPattern([...REGRET_KEYWORDS, '고려가 필요'], '아쉽다면');
 
-const classifyByLabel: ClassifyTitle = title => {
+const classifyByLabel = (title: string): SectionType => {
   if (RECOMMEND_LABEL.test(title)) return 'recommend';
   return REGRET_LABEL.test(title) ? 'regret' : 'default';
 };
 
-const classifyPlainTitle: ClassifyTitle = title => {
+const classifyPlainTitle = (title: string): SectionType => {
   if (RECOMMEND_LABEL.test(title)) return 'recommend';
   return PLAIN_REGRET_LABEL.test(title) ? 'regret' : 'default';
 };
+
+const TITLE_TAGS = 'h2, h3';
 
 function readTitle(heading: Element): string {
   const textHeading = heading.cloneNode(true) as Element;
@@ -71,7 +75,8 @@ function readTitle(heading: Element): string {
 
 function splitIntoSections(content: DocumentFragment, classify: ClassifyTitle): DescriptionSection[] {
   const sections: DescriptionSection[] = [];
-  let currentType: DescriptionSection['type'] = 'default';
+  let titleCount = 0;
+  let currentType: SectionType = 'default';
   const currentContent = content.ownerDocument.createElement('div');
   const flushSection = () => {
     if (currentContent.innerHTML.trim()) {
@@ -91,9 +96,9 @@ function splitIntoSections(content: DocumentFragment, classify: ClassifyTitle): 
       continue;
     }
 
-    if (element?.matches('h2, h3')) {
+    if (element?.matches(TITLE_TAGS)) {
       flushSection();
-      currentType = classify(readTitle(element));
+      currentType = classify(readTitle(element), titleCount++);
     } else if (currentType !== 'default' && element?.matches('hr')) {
       flushSection();
     }
@@ -110,8 +115,10 @@ function splitIntoSections(content: DocumentFragment, classify: ClassifyTitle): 
   return sections;
 }
 
+const parseHtml = (html: string): DocumentFragment => DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+
 function readSections(description: string, classify: ClassifyTitle): DescriptionSection[] {
-  return splitIntoSections(DOMPurify.sanitize(description, { RETURN_DOM_FRAGMENT: true }), classify);
+  return splitIntoSections(parseHtml(description), classify);
 }
 
 export function readDescriptionSections(description: string): DescriptionSection[] {
@@ -124,25 +131,52 @@ const HTML_TAG = /<\/?[a-z][^>]*>/i;
 // A title on a line of its own, sometimes with a subtitle: "[이런 분께 추천해요] - 편견 없는 내비게이션".
 const BRACKETED_TITLE = /^\[([^\]]+)\](?:\s*[-–—:：].*)?$/;
 
+const isPlainText = (description: string) => !HTML_TAG.test(description);
+
+const readPlainLines = (description: string) => description.split('\n').map(line => line.trim());
+const readBracketedTitle = (line: string) => BRACKETED_TITLE.exec(line)?.[1].trim();
+
+function readTitleTypes(description: string): SectionType[] {
+  if (isPlainText(description)) {
+    return readPlainLines(description).flatMap(line => {
+      const title = readBracketedTitle(line);
+      return title === undefined ? [] : [classifyPlainTitle(title)];
+    });
+  }
+  return Array.from(parseHtml(description).children)
+    .filter(element => element.matches(TITLE_TAGS))
+    .map(heading => classifyByLabel(readTitle(heading)));
+}
+
 /**
  * The points under the "recommended if" and "drawbacks" headings, as plain text for places that cannot show the article.
  * Those places drop the heading, so a section with an unclear one is left out.
+ *
+ * A translated heading can be worded in any way. A translation keeps the structure of the Korean `original`, so the
+ * heading at the same position there decides what a section is, as long as both have the same number of headings.
  */
-export function readDescriptionFit(description: string | null | undefined): DescriptionFit {
-  if (description && !HTML_TAG.test(description)) return readPlainFit(description);
-  const sections = description ? readSections(description, classifyByLabel) : [];
-  const pointsOf = (type: DescriptionSection['type']) =>
+export function readDescriptionFit(description: string | null | undefined, original?: string | null): DescriptionFit {
+  if (!description) return { recommend: [], regret: [] };
+  const originalTypes = original ? readTitleTypes(original) : [];
+  const isAligned = originalTypes.length > 0 && originalTypes.length === readTitleTypes(description).length;
+  const classifyByOriginal: ClassifyTitle = (_title, index) => originalTypes[index];
+  if (isPlainText(description)) {
+    return readPlainFit(description, isAligned ? classifyByOriginal : classifyPlainTitle);
+  }
+  const sections = readSections(description, isAligned ? classifyByOriginal : classifyByLabel);
+  const pointsOf = (type: SectionType) =>
     sections.filter(section => section.type === type).flatMap(section => readPoints(section.html));
   return { recommend: pointsOf('recommend'), regret: pointsOf('regret') };
 }
 
 // The closing paragraph and the byline follow a blank line, so the points end there.
-function readPlainFit(description: string): DescriptionFit {
+function readPlainFit(description: string, classify: ClassifyTitle): DescriptionFit {
   const fit: DescriptionFit = { recommend: [], regret: [] };
-  let type: DescriptionSection['type'] = 'default';
-  for (const line of description.split('\n').map(text => text.trim())) {
-    const title = BRACKETED_TITLE.exec(line)?.[1].trim();
-    if (title !== undefined) type = classifyPlainTitle(title);
+  let titleCount = 0;
+  let type: SectionType = 'default';
+  for (const line of readPlainLines(description)) {
+    const title = readBracketedTitle(line);
+    if (title !== undefined) type = classify(title, titleCount++);
     else if (!line) type = 'default';
     else if (type !== 'default') fit[type].push(line.replace(/^[+-]\s*/, ''));
   }
@@ -150,7 +184,7 @@ function readPlainFit(description: string): DescriptionFit {
 }
 
 function readPoints(html: string): string[] {
-  const content = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  const content = parseHtml(html);
   const topLevelItems = Array.from(content.querySelectorAll('li')).filter(item => !item.parentElement?.closest('li'));
   const blocks = topLevelItems.length > 0 ? topLevelItems : Array.from(content.querySelectorAll('p'));
   return blocks

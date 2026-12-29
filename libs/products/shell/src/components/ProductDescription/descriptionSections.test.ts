@@ -132,3 +132,51 @@ it('reads a bracketed line of an HTML introduction as text, not as a title', () 
   expect(readDescriptionFit('<p>[장점]</p><ul><li>Point</li></ul>')).toEqual({ recommend: [], regret: [] });
   expect(readDescriptionFit('<h2>고려가 필요해요</h2><ul><li>Point</li></ul>')).toEqual({ recommend: [], regret: [] });
 });
+
+const korean =
+  '<h2>소개</h2><p>본문</p><h2>추천한다면 - 빠른 결제</h2><ul><li>한 번에 결제</li></ul><p>사이 글</p>' +
+  '<h3>아쉽다면 - 설정</h3><ul><li>설정이 많음</li></ul>';
+const english = (recommend: string, regret: string) =>
+  `<h2>About</h2><p>Body</p><h2>${recommend}</h2><ul><li>Pay in one step</li></ul><p>Between</p>` +
+  `<h3>${regret}</h3><ul><li>Many settings</li></ul>`;
+
+it.each([
+  ['Recommended if – Fast payment', 'Drawbacks – Settings'],
+  ['If you want speed', 'Pros and cons'],
+])('reads a translated introduction by the sections of its original when titled "%s" and "%s"', (recommend, regret) => {
+  expect(readDescriptionFit(english(recommend, regret), korean)).toEqual({
+    recommend: ['Pay in one step'],
+    regret: ['Many settings'],
+  });
+});
+
+it('reads a translated introduction without HTML by the bracketed titles of its original', () => {
+  const translated = `[Assets] - At a glance
+
+[Recommended for people like this]
++ If you need easy transfers
+
+[Needs consideration]
+- There are other options.
+
+We recommend Toss.`;
+  expect(readDescriptionFit(translated, toss)).toEqual({
+    recommend: ['If you need easy transfers'],
+    regret: ['There are other options.'],
+  });
+});
+
+it('reads a translated introduction by its own titles when the original is unread or has another number of sections', () => {
+  const translated = english('Recommended if', 'Drawbacks');
+  const own = { recommend: ['Pay in one step'], regret: ['Many settings'] };
+  expect(readDescriptionFit(translated, null)).toEqual(own);
+  expect(readDescriptionFit(translated, '<h2>추천한다면</h2><ul><li>하나</li></ul>')).toEqual(own);
+  expect(readDescriptionFit(translated, '제목 없는 소개')).toEqual(own);
+});
+
+it('leaves both sides empty when no title of the original names one', () => {
+  expect(readDescriptionFit('<h2>Pros</h2><ul><li>Point</li></ul>', '<h2>소개</h2><ul><li>항목</li></ul>')).toEqual({
+    recommend: [],
+    regret: [],
+  });
+});
