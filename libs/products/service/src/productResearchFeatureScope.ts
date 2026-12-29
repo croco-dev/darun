@@ -1,18 +1,46 @@
-import { isSameHostOrSubdomain, type ResearchAnchor } from '@darun/products-domain';
+import { isSameHostOrSubdomain, storeAppId, type ResearchAnchor } from '@darun/products-domain';
 import { comparisonExcerptClaim } from './productResearchQuotedConditions';
+import { itemProgress, trackedItem } from './researchCapabilityWording';
 
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
 type AttributionPurpose = 'support' | 'comparison';
 
-const koreanParticles = ['은', '는', '이', '가', '을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'];
-const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|only product)\b|제외|달리/u;
-const negativeAttribution = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|지원하지/u;
+const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
+const koreanParticles = [
+  ...comparisonSubjectParticles,
+  ...['을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'],
+  ...['으로는', '으로도', '로는', '로도', '에는', '에도'],
+];
+const contrastingAttribution =
+  /\b(?:whereas|unlike|except|difference between|only product)\b|제외|(?<!\p{L})달리(?!\p{L})/u;
+const englishDenial = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b/u;
+const koreanSupportDenial =
+  /지원하지|(?:(?:지원|제공|포함|허용|가능|작동|동작)[이은도]? ?|(?:사용|이용)[이은도] ?)(?:(?:하|되)지(?:는|도)? (?:않|못)|안 [되돼됩])|(?:사용|이용|지원|제공)할 수 없|미지원|안 (?:됩니다|돼요|된다)|불가능?(?:합니다|하다|해요|함)/u;
+// 「내보낼 수 없는 웹 앱입니다」처럼 제품 자체를 꾸미는 부정은 그 제품의 미지원을 말한다.
+// 「읽지 않은 메시지」「놓치지 않는 일정」「다른 사람이 볼 수 없는 메모」는 기능이 다루는 것을 꾸민다.
+const productEnding =
+  '(?:서비스|앱|제품|도구|프로그램|플랫폼|버전)(?:입니다|이에요|예요|이며|이고|이다|(?:을|를) 제공)';
+const itemNegation = String.raw`(?<=${itemProgress})지 \p{L}+ ${trackedItem}(?!\p{L}* ${productEnding})`;
+const productNegation = String.raw`(?:(?!${itemNegation})(?<!놓치|잊|잃어버리|끊기|멈추|유출되|노출되)지 (?:않는|않은|못하는)|(?<!(?:다른 \p{L}+|타인이|남이|외부에서|아무도) (?:\p{L}+ )?\p{L}+ )수 없는|안 되는)`;
+const productModifiers = String.raw`(?:(?!\p{L}*(?:도|는|을|를|가|에게|에서) )[\p{L}\p{N}]+ ){0,2}`;
+const koreanProductDenial = new RegExp(
+  String.raw`${productNegation} (?:${productModifiers}${productEnding}|기능(?:입니다|이에요|예요|이며|이고|이다))`,
+  'u'
+);
+// 「로그인하지 않은 사람」처럼 뒤의 명사나 서술을 꾸미는 부정은 기능의 지원을 부정하지 않는다.
+const koreanPredicateDenial =
+  /않(?!(?:은|는|을|던|았던|도록|게|아도|고도|으면|더라도|는지|은지)(?!\p{L})|고(?!\p{L}).* 수 있)|수 없(?!(?:는|을|던|었던|도록|게|어도|으면|더라도|는지|이)(?!\p{L}))/u;
+const negativeAttribution = new RegExp(
+  [englishDenial, koreanSupportDenial, koreanProductDenial, koreanPredicateDenial]
+    .map(pattern => pattern.source)
+    .join('|'),
+  'u'
+);
 const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
 const comparisonContrast = /\b(?:but|while|although)\b|반면|하지만/u;
 const delegatedClaim = /\b(?:allows?|lets?|enables?|helps?)\s+[^,;:.]*\b(?:offer|provide|support|charge)\b/iu;
 const comparisonPredicate =
   /^(?:both\s+)?(?:does|doesn|do|don|can|cannot|may|will|now|currently|never|no longer|is|are|has|have|offers?|supports?|provides?|includes?|charges?|requires?|allows?|lets?|features?|omits?|limits?|restricts?)\b/u;
-const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
 const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
@@ -34,6 +62,13 @@ const githubProductSections = new Set([
 
 export function maskCalendarAbbreviationStops(text: string): string {
   return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
+}
+
+function hasFollowingSentence(excerpt: string): boolean {
+  const text = maskCalendarAbbreviationStops(excerpt)
+    .replace(/\b([Ee]\.g|[Ii]\.e|[Vv]s)\.(?=\s)/gu, '$1')
+    .replace(/\b(Inc|Ltd|Corp|Co|etc)\.(?=\s+\p{Ll})/gu, '$1');
+  return /\p{Sentence_Terminal}\s+\S/u.test(text);
 }
 
 function sharesAttribution(words: string, names: string[]): boolean {
@@ -151,10 +186,50 @@ function publisherHost(url: URL): string {
   return url.hostname.replace(/^www\./u, '');
 }
 
+// 「스위트: 메일, 캘린더, 문서」의 메일처럼 사이트 이름과 나뉜 자리에 나열된 이름은 사이트의 하위 제품일 수 있다.
+function listsAmongProducts(title: string, name: string): boolean {
+  const sections = title.split(/[:|]|\s[-–—]\s/u).filter(section => productWords(section));
+  if (sections.length < 2) return false;
+  return sections.some((section, index) => {
+    const phrases = section.split(/[,、]/u).map(productWords);
+    // 「차가 필요할 땐, 쏘카」는 나열이 아니라 소개 문구와 이름이다.
+    if (phrases.length === 2 && (phrases[1] === name || (index === 0 && phrases[0] === name))) return false;
+    const items = section.split(/[,、·/&+]|(?<=\p{L})[와과]\s|\s(?:및|and)\s/u).map(productWords);
+    return items.length > 1 && items.includes(name);
+  });
+}
+
+function isLocalePath(url: URL): boolean {
+  const segments = url.pathname.split('/').filter(Boolean);
+  return segments.length === 1 && localePathSegment.test(decodePathSegment(segments[0]!));
+}
+
+function isHomePath(url: URL): boolean {
+  return url.pathname === '/' || isLocalePath(url);
+}
+
+// 「/hr」이 「Suite HR」의 주소이듯 이름에 그대로 들어 있는 경로는 언어 표시가 아니라 제품 경로다.
+function requestedProductPath(inputUrl: URL, displayName: string): { name: string; explicit: boolean } {
+  const path = productPath(inputUrl);
+  const isLocale = localePathSegment.test(path.name.replace(/ /gu, '-')) && !containsName(displayName, path.name);
+  return isLocale && publisherHost(inputUrl) !== 'github.com' ? { ...path, name: '' } : path;
+}
+
+const publicSuffixLabel = /^(?:ac|co|com|edu|go|gov|ne|net|or|org|pe|re)$/u;
+
+function hostLabelsOf(url: URL): string[] {
+  const labels = url.hostname.split('.');
+  const registered = publisherHost(url).split('.');
+  const [suffix, country] = registered.slice(-2);
+  const hasPublicSuffix =
+    registered.length > 2 && country?.length === 2 && suffix !== undefined && publicSuffixLabel.test(suffix);
+  return labels.slice(0, hasPublicSuffix ? -2 : -1);
+}
+
 function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl: URL, citedName: string): boolean {
   if (!inputName || publisherHost(inputUrl) !== publisherHost(sourceUrl)) return false;
   const { name: sourceName, explicit } = productPath(sourceUrl);
-  const rootedInput = inputUrl.pathname === '/';
+  const rootedInput = isHomePath(inputUrl) && inputName !== productPath(inputUrl).name;
   const candidates =
     sourceName || !rootedInput ? [sourceName] : sourceUrl.pathname.split('/').filter(Boolean).map(pathProductName);
   return candidates.some(
@@ -167,9 +242,46 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
   );
 }
 
+const companyPathSegment =
+  /^(?:blog|careers?|changelog|company|contact|customers?|docs|documentation|download|enterprise|faqs?|guides?|help|help-center|integrations?|learn|legal|news|plans?|press|privacy|releases?|resources|security|solutions?|support|templates?|terms|updates?|use-cases?)$/iu;
+
+function productPathSegments(url: URL): string[] {
+  const segments = url.pathname.split('/').filter(Boolean).map(decodePathSegment);
+  return segments.length > 0 && localePathSegment.test(segments[0]!) ? segments.slice(1) : segments;
+}
+
+function isOtherStoreApp(inputUrl: URL, sourceUrl: URL): boolean {
+  const requested = storeAppId(inputUrl);
+  const cited = storeAppId(sourceUrl);
+  return !!requested && !!cited && requested !== cited && publisherHost(inputUrl) === publisherHost(sourceUrl);
+}
+
+/** 입력한 사이트의 페이지가 조사 대상이 아닌 다른 제품의 경로인지 읽는다. 요금·도움말 같은 공용 페이지는 아니다. */
+export function isOtherProductPath(inputUrl: URL, sourceUrl: URL, targetNames: readonly string[]): boolean {
+  if (storeAppId(inputUrl)) return isOtherStoreApp(inputUrl, sourceUrl);
+  const requested = productPathSegments(inputUrl);
+  const cited = productPathSegments(sourceUrl);
+  const namesOther = (segment: string | undefined) =>
+    segment !== undefined &&
+    !genericPathSegment.test(segment) &&
+    !companyPathSegment.test(segment) &&
+    ![...targetNames, ...requested.map(productWords)].includes(productWords(segment));
+
+  const explicit = cited.findIndex(segment => /^products?$/iu.test(segment));
+  if (explicit >= 0) return namesOther(cited[explicit + 1]);
+  if (!namesProductPath(requested)) return false;
+  const divergence = requested.findIndex((segment, index) => segment !== cited[index]);
+  return divergence >= 0 && namesOther(cited[divergence]);
+}
+
+function namesProductPath(segments: string[]): boolean {
+  return segments.some(segment => !genericPathSegment.test(segment) && !companyPathSegment.test(segment));
+}
+
 function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
   const inputHost = publisherHost(inputUrl);
   if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';
+  if (isOtherStoreApp(inputUrl, citedUrl)) return 'SIBLING';
   const path = productPath(citedUrl);
   if (path.explicit && path.name && !targetNames.has(path.name)) return 'SIBLING';
   return 'TARGET_SITE';
@@ -208,13 +320,6 @@ function containsTargetComparisonClaim(excerpt: string, names: string[], targetN
       .split(comparisonClauseBoundary)
       .map(productWords)
       .some(clause => [...targetNames].some(name => startsWithComparisonSubject(clause, name)))
-  );
-}
-
-function mentionsFeatureProduct(words: string, name: string, purpose: AttributionPurpose): boolean {
-  if (mentionsName(words, name)) return true;
-  return (
-    purpose === 'comparison' && comparisonSubjectParticles.some(particle => containsName(words, `${name}${particle}`))
   );
 }
 
@@ -257,7 +362,7 @@ function needsTargetAttributionReview(
     comparison?.attributed === false ||
     contrastingAttribution.test(excerptWords) ||
     (negativeAttribution.test(excerptWords) && !comparison?.directlyAttributedDenial) ||
-    /\p{Sentence_Terminal}\s+\S/u.test(maskCalendarAbbreviationStops(excerpt)) ||
+    hasFollowingSentence(excerpt) ||
     limitedToAnotherProduct ||
     !sharesAttribution(excerptWords, uniqueNames)
   );
@@ -269,8 +374,9 @@ export function createFeatureProductScope(
   identityAnchors: ReadonlyArray<{ url: string; title: string; excerpt: string; passages: readonly string[] }>
 ) {
   const displayName = productWords(name);
-  const { name: pathName, explicit } = productPath(inputUrl);
-  const hostLabels = inputUrl.hostname.split('.').slice(0, -1);
+  const { name: pathName, explicit } = requestedProductPath(inputUrl, displayName);
+  const isHomeInput = !pathName && isHomePath(inputUrl);
+  const hostLabels = hostLabelsOf(inputUrl);
   const vendorLabels = hostLabels.filter(
     label => !/^(?:www|docs|help|support|app|apps|product|products|co)$/u.test(label)
   );
@@ -288,7 +394,7 @@ export function createFeatureProductScope(
         return [next && identityContinuation.test(next) ? sentence + ' ' + next : sentence];
       });
     });
-    return { url: new URL(anchor.url), title: productWords(anchor.title), words, context };
+    return { url: new URL(anchor.url), rawTitle: anchor.title, title: productWords(anchor.title), words, context };
   });
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const publisherHostname = publisherHost(inputUrl);
@@ -310,8 +416,12 @@ export function createFeatureProductScope(
     !source.context.some(sentence => isDirectIdentity(sentence) && separateOffering.test(sentence));
   const identifiesPublisher = (source: (typeof identitySources)[number]) =>
     hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
-  const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;
-  const isInRequestedPath = (url: URL) => isRequestedPath(url) || url.pathname.startsWith(`${requestedPath}/`);
+  // 스토어는 앱마다 경로가 같거나 앱 이름에 따라 달라져 앱 ID로만 같은 앱인지 안다.
+  const requestedAppId = storeAppId(inputUrl);
+  const isRequestedPath = (url: URL) =>
+    requestedAppId ? storeAppId(url) === requestedAppId : url.pathname.replace(/\/+$/u, '') === requestedPath;
+  const isInRequestedPath = (url: URL) =>
+    isRequestedPath(url) || (!requestedAppId && url.pathname.startsWith(`${requestedPath}/`));
   const isBrandedAlias = brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`);
   const sourceNamedAlias =
     !!pathName &&
@@ -336,20 +446,29 @@ export function createFeatureProductScope(
     hostLabels.length > 1 &&
     vendorLabels.includes(firstHostLabel) &&
     containsName(displayName, firstHostLabel);
-  const localizedRootName = inputUrl.pathname === '/' && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
+  const localizedRootName = isHomeInput && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
   const compactDisplayName = displayName.replace(/ /gu, '');
   const marketingHostname =
-    inputUrl.pathname === '/' &&
+    isHomeInput &&
     compactDisplayName.length >= 3 &&
     ['use', 'get', 'try'].some(prefix => hostProductName.replace(/ /gu, '') === prefix + compactDisplayName);
+  const homeTitleNamesTarget = (title: string) =>
+    mentionsName(title, displayName) &&
+    (localizedRootName || containsName(displayName, hostProductName) || !mentionsName(title, hostProductName));
   const confirmedRootName = identitySources.some(
     source =>
-      identifiesPublisher(source) &&
-      (isGitHubRepository
-        ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
-        : source.url.pathname === inputUrl.pathname ||
-          (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
-          (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname)))
+      (isHomeInput &&
+        !isGitHub &&
+        isHomePath(source.url) &&
+        hasProductIdentityExcerpt(source) &&
+        homeTitleNamesTarget(source.title) &&
+        !listsAmongProducts(source.rawTitle, displayName)) ||
+      (identifiesPublisher(source) &&
+        (isGitHubRepository
+          ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
+          : isRequestedPath(source.url) ||
+            (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
+            (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname))))
   );
   const requiresRootBinding =
     !pathName &&
@@ -414,13 +533,14 @@ export function createFeatureProductScope(
   const sitePublisherIsNamed =
     ownSiteIdentity || (explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias)));
   const needsPublisherPath =
-    !sitePublisherIsNamed &&
-    !localizedHostPage &&
-    (pathSegments.length > 1 ||
-      (!!pathName &&
-        pathName !== hostProductName &&
-        (displayName === pathName ||
-          identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
+    !!requestedAppId ||
+    (!sitePublisherIsNamed &&
+      !localizedHostPage &&
+      (pathSegments.length > 1 ||
+        (!!pathName &&
+          pathName !== hostProductName &&
+          (displayName === pathName ||
+            identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source))))));
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) =>
     isGitHubRepository ? inRequestedRepository(url) : !needsPublisherPath || isInRequestedPath(url);
@@ -469,7 +589,7 @@ export function createFeatureProductScope(
     }
     if (rawNames.length === 0) return classifyUnnamedQuote(purpose, inputUrl, targetNames, sourceUrl);
     const excerptWords = productWords(excerpt);
-    const mentioned = (product: string) => mentionsFeatureProduct(excerptWords, product, purpose);
+    const mentioned = (product: string) => mentionsName(excerptWords, product);
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);

@@ -4,6 +4,11 @@ import { truncateText } from './truncateText';
 
 const MAX_SOURCE_SNIPPET_CHARS = 700;
 const MAX_EXTRA_SNIPPETS_PER_SOURCE = 3;
+// 검색 건수는 ProductResearchService의 SUPPLEMENT_SEARCH_COUNTS가, 추가 발췌 수는 BraveSearchClient의 MAX_EXTRA_SNIPPETS가 정한다.
+const MAX_SUPPLEMENT_RESULTS = 5;
+const MAX_PROVIDER_EXTRA_SNIPPETS = 5;
+const DESCRIPTIONS_PER_RESULT = 1;
+const MAX_SUPPLEMENT_PASSAGES = MAX_SUPPLEMENT_RESULTS * (DESCRIPTIONS_PER_RESULT + MAX_PROVIDER_EXTRA_SNIPPETS);
 
 export const RESEARCH_LIMITS = {
   maxSearchQueries: 5,
@@ -11,6 +16,7 @@ export const RESEARCH_LIMITS = {
   maxUniqueSources: 15,
   maxSnippetChars: MAX_SOURCE_SNIPPET_CHARS,
   maxExtraSnippetsPerSource: MAX_EXTRA_SNIPPETS_PER_SOURCE,
+  maxSupplementPassages: MAX_SUPPLEMENT_PASSAGES,
   maxFeatures: 8,
   maxTags: 10,
   maxAlternatives: 8,
@@ -75,12 +81,16 @@ export type RawSearchSource = {
 
 export function normalizeResearchSources(
   rawSources: RawSearchSource[],
-  inputHostname: string
+  inputHostname: string,
+  limits = {
+    maxResults: RESEARCH_LIMITS.maxSearchQueries * RESEARCH_LIMITS.resultsPerQuery,
+    maxExtraSnippets: RESEARCH_LIMITS.maxExtraSnippetsPerSource as number,
+  }
 ): NormalizedResearchSource[] {
   const sourceByUrl = new Map<string, NormalizedResearchSource>();
   const collected: NormalizedResearchSource[] = [];
 
-  for (const raw of rawSources.slice(0, RESEARCH_LIMITS.maxSearchQueries * RESEARCH_LIMITS.resultsPerQuery)) {
+  for (const raw of rawSources.slice(0, limits.maxResults)) {
     const canonical = normalizeResearchSourceUrl(raw.url)?.canonicalUrl;
     if (!canonical) {
       continue;
@@ -118,7 +128,7 @@ export function normalizeResearchSources(
       }
       if (!source.snippet) {
         source.snippet = snippet;
-      } else if (source.extraSnippets.length < MAX_EXTRA_SNIPPETS_PER_SOURCE) {
+      } else if (source.extraSnippets.length < limits.maxExtraSnippets) {
         source.extraSnippets.push(snippet);
       }
     }

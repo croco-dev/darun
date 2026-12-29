@@ -10,6 +10,43 @@ import { describe, expect, it, vi } from 'vitest';
 import { quotesHaveDistinctConditions, quotesHaveSharedConditions } from '../productResearchQuotedConditions';
 import { ProductResearchReviewService } from '../ProductResearchReviewService';
 import { ProductResearchService, type ProductResearchWebSearch } from '../ProductResearchService';
+import { classifyResearchFeatureAvailability } from '../researchFeatureAvailability';
+import {
+  confirmedKoreanReleases,
+  heldCsvExportStages,
+  heldEnglishLaunches,
+  heldFeatureStages,
+  heldFeaturesForLimitedUsers,
+  heldForecastsOfTranslatedFeatures,
+  heldInvitedOffers,
+  heldReleaseStages,
+  homeTitlesNamingProduct,
+  homeTitlesWithoutProduct,
+  permissionsNamingProduct,
+  registeredContentPermissions,
+  registeredFeatures,
+  registeredItemDescriptions,
+  releasesWithoutHold,
+  supportedConditions,
+  targetEvidence,
+  unconditionalUses,
+  unconfirmedKoreanReleases,
+  unconfirmedSupport,
+  unreportedConditions,
+  unsupportedConditions,
+} from './productResearchSentences';
+
+type ResearchDraft = Pick<ProductResearchDraftV1, 'features' | 'heldFeatures'>;
+
+function expectRegistered(draft: ResearchDraft): void {
+  expect(draft.heldFeatures ?? []).toEqual([]);
+  expect(draft.features).toHaveLength(1);
+}
+
+function expectHeld(draft: ResearchDraft): void {
+  expect(draft.features).toEqual([]);
+  expect(draft.heldFeatures).toHaveLength(1);
+}
 
 function source(overrides: Partial<NormalizedResearchSource> = {}): NormalizedResearchSource {
   return {
@@ -5096,6 +5133,329 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       expect(draft([{ original: beta }, { original: release, external: true }]).features).toEqual([]);
     });
 
+    it.each(registeredFeatures)(
+      '제공 중인 기능의 설명을 출시 예고나 제한 제공으로 읽지 않는다 (%s)',
+      (featureName, original) => {
+        for (const summary of ['기능을 설명합니다.', original]) {
+          const result = draft([{ original, summary }], false, featureName);
+          expectRegistered(result);
+        }
+      }
+    );
+
+    it.each(heldCsvExportStages)('출시 예고와 제한 제공은 계속 보류한다 (%s: %s)', (stage, original) => {
+      const result = draft([{ original }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage, anchor: { excerpt: original } });
+    });
+
+    it.each(heldForecastsOfTranslatedFeatures)(
+      '기능 이름을 번역해 원문의 이름과 달라도 출시 예고를 보류한다 (%s)',
+      original => {
+        for (const featureName of ['AI 요약', 'CSV 내보내기']) {
+          const result = draft([{ original }], false, featureName);
+          expectHeld(result);
+        }
+      }
+    );
+
+    it.each(heldFeaturesForLimitedUsers)(
+      '제한된 사용자에게만 주는 기능은 콘텐츠의 공유 권한으로 읽지 않고 보류한다 (%s)',
+      original => {
+        const result = draft([{ original }], false, 'AI 요약');
+        expectHeld(result);
+      }
+    );
+
+    it.each(heldFeatureStages)(
+      '기능 자체의 단계를 말한 문장은 다루는 항목의 상태로 읽지 않고 보류한다 (%s)',
+      original => {
+        const result = draft([{ original }], false, 'AI 요약');
+        expectHeld(result);
+      }
+    );
+
+    it.each(heldEnglishLaunches)('항목의 상태가 아니라 기능의 출시를 말한 영어 문장은 보류한다 (%s)', original => {
+      const result = draft([{ original }], false, '오프라인 노트');
+      expectHeld(result);
+    });
+
+    it.each(registeredItemDescriptions)(
+      '다루는 항목의 상태·기록·공유 권한을 설명한 기능은 끝맺음이 달라도 등록 후보로 둔다 (%s)',
+      original => {
+        for (const summary of ['기능을 설명합니다.', original]) {
+          const result = draft([{ original, summary }], false, '주요 기능');
+          expectRegistered(result);
+        }
+      }
+    );
+
+    it.each(heldReleaseStages)(
+      '기능의 출시 전 단계·예고·이용 제한을 말한 문장은 끝맺음이 달라도 보류한다 (%s)',
+      original => {
+        const result = draft([{ original }], false, '주요 기능');
+        expectHeld(result);
+      }
+    );
+
+    describe('초대받은 사람만 쓰는 대상', () => {
+      const withParticle = (noun: string, afterConsonant: string, afterVowel: string) =>
+        noun + ((noun.charCodeAt(noun.length - 1) - 0xac00) % 28 > 0 ? afterConsonant : afterVowel);
+      const topic = (noun: string) => withParticle(noun, '은', '는');
+      const object = (noun: string) => withParticle(noun, '을', '를');
+      const at = (noun: string) => `${noun}에`;
+      const subject = (noun: string) => withParticle(noun, '이', '가');
+      const permissions = [
+        { audience: '사람만', attach: object, states: '볼 수 있습니다', because: '볼 수 있어', modifies: '볼 수 있는' },
+        { audience: '멤버만', attach: object, states: '열 수 있어요', because: '열 수 있어서', modifies: '열 수 있는' },
+        {
+          audience: '팀원만',
+          attach: at,
+          states: '접근할 수 있습니다',
+          because: '접근할 수 있어',
+          modifies: '접근할 수 있는',
+        },
+        {
+          audience: '사용자만',
+          attach: at,
+          states: '접근 가능합니다',
+          because: '접근 가능해',
+          modifies: '접근 가능한',
+        },
+        {
+          audience: '고객만',
+          attach: at,
+          states: '참여할 수 있습니다',
+          because: '참여할 수 있어',
+          modifies: '참여할 수 있는',
+        },
+        { audience: '사람에게만', attach: subject, states: '표시됩니다', because: '표시되어', modifies: '표시되는' },
+        { audience: '사람에게만', attach: subject, states: '보입니다', because: '보여서', modifies: '보이는' },
+        { audience: '멤버에게만', attach: subject, states: '공개됩니다', because: '공개되어', modifies: '공개되는' },
+        {
+          audience: '사람에게만',
+          attach: object,
+          states: '공유합니다',
+          because: '공유하도록 설정해',
+          modifies: '공유하는',
+        },
+        { audience: '팀원에게만', attach: object, states: '공개해요', because: '공개하거나', modifies: '공개하는' },
+        {
+          audience: '멤버에게만',
+          attach: object,
+          states: '공유할 수 있습니다',
+          because: '공유할 수 있어',
+          modifies: '공유할 수 있는',
+        },
+        {
+          audience: '사람에게만',
+          attach: object,
+          states: '공개할 수 있어요',
+          because: '공개할 수 있어서',
+          modifies: '공개할 수 있는',
+        },
+      ];
+      type Permission = (typeof permissions)[number];
+      const orders: [string, (noun: string, permission: Permission) => string][] = [
+        ['대상이 앞에 온다', (noun, { audience, states }) => `${topic(noun)} 초대받은 ${audience} ${states}.`],
+        [
+          '이유로 이어진다',
+          (noun, { audience, because }) =>
+            `${topic(noun)} 초대받은 ${audience} ${because} 민감한 대화를 나누기 좋습니다.`,
+        ],
+        ['사람이 앞에 온다', (noun, { audience, attach, states }) => `초대받은 ${audience} ${attach(noun)} ${states}.`],
+        [
+          '대상을 꾸민다',
+          (noun, { audience, modifies }) =>
+            `Linear에서는 초대받은 ${audience} ${modifies} ${object(noun)} 만들 수 있습니다.`,
+        ],
+        [
+          '사람이 앞에 오고 기능으로 끝난다',
+          (noun, { audience, attach, modifies }) => `초대받은 ${audience} ${attach(noun)} ${modifies} 기능입니다.`,
+        ],
+      ];
+      const contents = ['페이지', '비공개 채널', '워크스페이스', '팀스페이스', '비공개 그룹', '대시보드', '화이트보드'];
+      const features = ['이 기능', 'AI 요약', '문서 요약', '페이지 분석', '에버노트', 'AI 문서'];
+      const previews = ['알파', '프리뷰', '미리보기', '테스트', '시험', '얼리 액세스', '베타'].map(
+        stage => `${stage} 채널`
+      );
+      const isHeld = (original: string) => draft([{ original }], false, '주요 기능').features.length === 0;
+      const sentences = (nouns: string[], write: (noun: string, permission: Permission) => string) =>
+        nouns.flatMap(noun => permissions.map(permission => write(noun, permission)));
+
+      it.each(orders)('콘텐츠의 공유 권한은 등록 후보로 둔다 (%s)', (_, write) => {
+        expect(sentences(contents, write).filter(isHeld)).toEqual([]);
+      });
+
+      it.each(orders)('초대받은 사람만 쓰는 기능은 보류한다 (%s)', (_, write) => {
+        expect(sentences(features, write).filter(original => !isHeld(original))).toEqual([]);
+      });
+
+      it.each(orders)('출시 전 콘텐츠는 초대받은 사람만 쓴다고 하면 보류한다 (%s)', (_, write) => {
+        expect(sentences(previews, write).filter(original => !isHeld(original))).toEqual([]);
+      });
+
+      it.each(['사용 가능합니다', '이용 가능해요', '사용할 수 있습니다', '이용할 수 있어 편리합니다'])(
+        '콘텐츠라도 초대받은 사람만 %s라고 하면 보류한다',
+        states => {
+          const originals = [...contents, ...features].flatMap(noun => [
+            `${topic(noun)} 초대받은 사람만 ${states}.`,
+            `초대받은 관리자만 ${object(noun)} ${states}.`,
+          ]);
+          expect(originals.filter(original => !isHeld(original))).toEqual([]);
+        }
+      );
+
+      it('콘텐츠를 초대받은 사람만 쓰는 기능이라고 소개하면 보류한다', () => {
+        const introduced = sentences(
+          ['화이트보드', '문서', '비공개 페이지', 'AI 요약', '에버노트'],
+          (noun, { audience, modifies }) => `${topic(noun)} 초대받은 ${audience} ${modifies} 기능입니다.`
+        );
+        expect(introduced.filter(original => !isHeld(original))).toEqual([]);
+      });
+
+      it.each(['현재', '현재는', '지금은', '우선', '먼저', '당분간', '아직', '아직은'])(
+        '%s 초대받은 사람에게만 열었다고 하면 단계적 공개일 수 있어 보류한다',
+        timing => {
+          const limited = orders.flatMap(([, write]) =>
+            sentences(['대시보드'], write).flatMap(sentence => [
+              `${timing} ${sentence}`,
+              sentence.replace('초대받은', `${timing} 초대받은`),
+            ])
+          );
+          const granted = [
+            `${timing} 일부 사용자에게만 문서를 공유할 수 있습니다.`,
+            `Linear에서는 ${timing} 일부 사용자에게만 편집 권한을 줄 수 있습니다.`,
+          ];
+          expect([...limited, ...granted].filter(original => !isHeld(original))).toEqual([]);
+        }
+      );
+
+      it.each(['사전', '시범', '테스트', '선', '한정', '순차', '단독', '미리', '임시로', '시범적으로', '특별히'])(
+        '%s 공개한다고 하면 아직 일부에게만 제공하는 기능일 수 있어 보류한다',
+        stage => {
+          const originals = ['대시보드', '화이트보드'].flatMap(noun => [
+            `초대받은 고객에게만 ${object(noun)} ${stage} 공개합니다.`,
+            `초대받은 고객에게만 ${subject(noun)} ${stage} 공개됩니다.`,
+            `초대받은 고객에게만 ${stage} ${object(noun)} 공개합니다.`,
+            `${topic(noun)} 초대받은 고객에게만 ${stage} 공개합니다.`,
+            `${topic(noun)} ${stage} 초대받은 고객에게만 공개됩니다.`,
+            `초대받은 고객만 ${object(noun)} ${stage} 볼 수 있습니다.`,
+            `초대받은 고객만 볼 수 있는 ${object(noun)} ${stage} 공개합니다.`,
+          ]);
+          expect(originals.filter(original => !isHeld(original))).toEqual([]);
+        }
+      );
+
+      it.each(['실시간으로', '브라우저에서', '함께', '자유롭게'])(
+        '콘텐츠를 %s 다룬다고 덧붙여도 등록 후보로 둔다',
+        manner => {
+          const originals = ['비공개 문서', '비공개 페이지', '대시보드'].flatMap(noun => [
+            `${topic(noun)} 초대받은 사람만 ${manner} 편집할 수 있습니다.`,
+            `${topic(noun)} 초대받은 멤버만 ${manner} 볼 수 있어요.`,
+            `${topic(noun)} 초대받은 사람에게만 ${manner} 공유합니다.`,
+          ]);
+          expect(originals.filter(isHeld)).toEqual([]);
+        }
+      );
+
+      it.each(registeredContentPermissions)(
+        '콘텐츠를 누가 볼 수 있는지 말한 문장은 등록 후보로 둔다 (%s)',
+        original => {
+          expect(isHeld(original)).toBe(false);
+        }
+      );
+
+      it.each(heldInvitedOffers)('제공 대상이나 시험 참여자를 말한 문장은 보류한다 (%s)', original => {
+        expect(isHeld(original)).toBe(true);
+      });
+
+      it.each(permissionsNamingProduct)(
+        '조사 대상인 %s에서 콘텐츠를 볼 사람을 정한다고 하면 등록 후보로 둔다 (%s)',
+        (name, original, originalUrl) => {
+          const payload = llmPayload();
+          const introduction = `${name}은 협업 도구입니다.`;
+          const result = ProductResearchService.buildDraftValidator({
+            raw: {
+              ...payload,
+              name,
+              nameAnchors: [{ sourceId: 's1', excerpt: introduction }],
+              summary: '협업 도구',
+              summaryAnchors: [{ sourceId: 's1', excerpt: introduction }],
+              features: [
+                {
+                  ...payload.features[0],
+                  name: '접근 권한',
+                  summary: original,
+                  anchors: [{ sourceId: 'help', excerpt: original, productNames: [name] }],
+                },
+              ],
+            },
+            originalUrl,
+            sources: [
+              source({ url: originalUrl, title: name, snippet: introduction }),
+              source({ id: 'help', url: new URL('/help', originalUrl).href, title: '도움말', snippet: original }),
+            ].map(item => ({ ...item, extraSnippets: [], hostname: new URL(item.url).hostname })),
+            categories: [],
+            model: 'test',
+            promptVersion: 'test',
+          });
+          expectRegistered(result);
+        }
+      );
+
+      it.each(permissionsNamingProduct)(
+        '주제어가 조사 대상 %s의 이름일 때만 공유 권한으로 읽는다 (%s)',
+        (name, original) => {
+          expect(classifyResearchFeatureAvailability(original, undefined, [name.toLowerCase()])).toBeUndefined();
+          expect(classifyResearchFeatureAvailability(original)).toBe('REVIEW_REQUIRED');
+          expect(classifyResearchFeatureAvailability(original, undefined, ['linear'])).toBe('REVIEW_REQUIRED');
+        }
+      );
+
+      it('조사 대상을 소개해도 다루는 콘텐츠를 말하지 않으면 보류한다', () => {
+        const original = '에버노트는 초대받은 사용자만 접근할 수 있습니다.';
+        expect(classifyResearchFeatureAvailability(original, undefined, ['에버노트'])).toBe('REVIEW_REQUIRED');
+      });
+    });
+
+    it.each(['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const)(
+      '모델이 %s로 표시한 발췌는 기능을 설명한 문장이어도 보류한다',
+      availabilityHold => {
+        const original = 'Linear에서 아직 읽지 않은 메시지만 모아 볼 수 있습니다.';
+        const result = draft([{ original, availabilityHold }], false, '안 읽은 메시지 모아 보기');
+        expectHeld(result);
+      }
+    );
+
+    describe('한국어 출시 소식', () => {
+      const koreanBeta = '2026년 1월 5일, Linear의 AI 요약은 비공개 베타로 제공됩니다.';
+      const afterBeta = (original: string, quote: { external?: boolean } = {}) =>
+        draft([{ original: koreanBeta }, { original, ...quote }], false, 'AI 요약');
+
+      it.each(confirmedKoreanReleases)('베타 뒤에 나온 공식 출시 문장으로 보류를 푼다 (%s)', original => {
+        const result = afterBeta(original);
+        expect(result.heldFeatures ?? []).toEqual([]);
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+      });
+
+      it.each(unconfirmedKoreanReleases)('출시를 확인할 수 없는 문장은 보류를 풀지 않는다 (%s)', original => {
+        const result = afterBeta(original);
+        expectHeld(result);
+      });
+
+      it('외부 기사만 있는 출시는 보류를 풀지 않는다', () => {
+        const result = afterBeta('2026년 3월 2일, Linear의 AI 요약이 출시되었습니다.', { external: true });
+        expectHeld(result);
+      });
+
+      it.each(releasesWithoutHold)('보류할 근거가 없으면 출시 문장만으로 등록할 수 있다 (%s)', original => {
+        const result = draft([{ original, summary: '긴 문서를 짧게 요약합니다.' }], false, 'AI 요약');
+        expect(result.features).toHaveLength(1);
+        expect(result.heldFeatures ?? []).toEqual([]);
+      });
+    });
+
     it('separates ordinary capabilities from rollout restrictions', () => {
       const calendarFeature = 'Linear shows upcoming releases on a calendar.';
       const filterFeature = 'Linear lets workspace admins filter beta versions in search.';
@@ -5787,8 +6147,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       const limitedLater =
         'On 2020-05-01, Linear CSV export entered a private beta for invited Canadian workspace admins.';
       const conflictingProposalRows = draft([{ original: release }, { original: limitedLater }], true);
-      expect(conflictingProposalRows.features).toEqual([]);
-      expect(conflictingProposalRows.heldFeatures).toHaveLength(1);
+      expectHeld(conflictingProposalRows);
       expect(conflictingProposalRows.heldFeatures?.[0]?.anchors.map(anchor => anchor.excerpt)).toEqual([
         release,
         limitedLater,
@@ -7026,35 +7385,35 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
 
   it.each([
     { excerpt: '웹 Pro 플랜에서 CSV 내보내기 지원', summary: 'CSV 내보내기를 지원합니다', keepsScope: true },
-    { excerpt: 'CSV 내보내기 지원', summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다', rejects: true },
-    { name: '무료 CSV 내보내기', excerpt: 'CSV 내보내기 지원', summary: 'CSV 내보내기 지원', rejects: true },
-    { name: 'Free CSV export', excerpt: 'Export CSV files.', summary: 'Export CSV files.', rejects: true },
+    { excerpt: 'CSV 내보내기 지원', summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다', unconfirmed: true },
+    { name: '무료 CSV 내보내기', excerpt: 'CSV 내보내기 지원', summary: 'CSV 내보내기 지원', unconfirmed: true },
+    { name: 'Free CSV export', excerpt: 'Export CSV files.', summary: 'Export CSV files.', unconfirmed: true },
     { excerpt: 'CSV export requires a Pro subscription.', summary: 'Export CSV files.', keepsScope: true },
     {
       excerpt: 'Export CSV files.',
       summary: 'CSV export is available on all supported platforms.',
       unrelatedQuote: 'SAML SSO is available with the Business plan.',
-      rejects: true,
+      unconfirmed: true,
     },
     {
       excerpt: 'Share files with the team.',
       summary: 'File sharing is available on all supported platforms.',
       unrelatedQuote: 'SAML SSO is available with the Business plan.',
-      rejects: true,
+      unconfirmed: true,
     },
     {
       excerpt: 'CSV 내보내기를 사용할 수 있습니다.',
       summary: '모든 플랫폼에서 CSV 내보내기를 지원합니다.',
       unrelatedQuote: 'SAML SSO는 Business 플랜에서만 사용할 수 있습니다.',
-      rejects: true,
+      unconfirmed: true,
     },
     {
       excerpt: 'CSV 내보내기 지원',
       summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다',
       unrelatedQuote: '무료 데모를 신청하세요.',
-      rejects: true,
+      unconfirmed: true,
     },
-    { excerpt: 'Export CSV files.', summary: 'CSV export is available on all supported platforms.', rejects: true },
+    { excerpt: 'Export CSV files.', summary: 'CSV export is available on all supported platforms.', unconfirmed: true },
     { excerpt: 'Enter any text in the answer box', summary: 'Accepts free-form text' },
     { excerpt: 'View settled invoices', summary: 'View paid invoices' },
     { excerpt: 'Read articles without advertisements.', summary: 'Read ad-free' },
@@ -7062,36 +7421,99 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     { name: 'Hands-free voice controls', excerpt: 'Control the app by voice.', summary: 'Use voice controls' },
   ])(
     'keeps only evidence-backed conditions for "$summary"',
-    ({ name, excerpt, summary, keepsScope, rejects, unrelatedQuote }) => {
+    ({ name, excerpt, summary, keepsScope, unconfirmed, unrelatedQuote }) => {
       const payload = llmPayload();
       const anchor = { sourceId: 's1', excerpt };
-      const build = () =>
-        ProductResearchService.buildDraftValidator({
-          raw: {
-            ...payload,
-            features: [
-              {
-                ...payload.features[0],
-                name: name ?? payload.features[0].name,
-                summary,
-                anchors: [anchor],
-                scopeAnchors: unrelatedQuote ? [{ sourceId: 's1', excerpt: unrelatedQuote }] : [],
-              },
-            ],
-          },
-          originalUrl: 'https://linear.app/',
-          sources: [source({ extraSnippets: unrelatedQuote ? [excerpt, unrelatedQuote] : [excerpt] })],
-          categories: [],
-          model: 'test',
-          promptVersion: 'research-v4',
-        });
-      if (rejects) {
-        expect(build).toThrow('요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.');
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          features: [
+            {
+              ...payload.features[0],
+              name: name ?? payload.features[0].name,
+              summary,
+              anchors: [anchor],
+              scopeAnchors: unrelatedQuote ? [{ sourceId: 's1', excerpt: unrelatedQuote }] : [],
+            },
+            {
+              ...payload.features[0],
+              name: '댓글',
+              summary: '댓글을 남깁니다.',
+              anchors: [{ sourceId: 's1', excerpt: '댓글을 남깁니다' }],
+            },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source({ extraSnippets: [excerpt, unrelatedQuote ?? '', '댓글을 남깁니다'].filter(Boolean) })],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v4',
+      });
+      const names = draft.features.map(feature => feature.name);
+      if (unconfirmed) {
+        expect(names).toEqual(['댓글']);
+        expect(draft.heldFeatures).toMatchObject([
+          { availability: { stage: 'REVIEW_REQUIRED', anchor: { sourceId: 's1', excerpt } } },
+        ]);
+        expect(draft.heldFeatures?.[0]?.summary).not.toBe(summary);
       } else {
-        expect(build().features[0]).toMatchObject({ summary, scopeAnchors: keepsScope ? [anchor] : [] });
+        expect(names).toHaveLength(2);
+        expect(draft.features[0]).toMatchObject({ summary, scopeAnchors: keepsScope ? [anchor] : [] });
       }
     }
   );
+
+  const draftOf = (excerpt: string, summary = '기능을 설명합니다.') => {
+    const payload = llmPayload();
+    return ProductResearchService.buildDraftValidator({
+      raw: {
+        ...payload,
+        features: [{ ...payload.features[0], summary, anchors: [{ sourceId: 's1', excerpt }], scopeAnchors: [] }],
+      },
+      originalUrl: 'https://linear.app/',
+      sources: [source({ extraSnippets: [excerpt] })],
+      categories: [],
+      model: 'test',
+      promptVersion: 'test',
+    });
+  };
+
+  it.each(supportedConditions)(
+    '기기 표현과 기능이 다루는 대상의 요금을 근거 없는 조건으로 보지 않는다 (%s)',
+    (summary, excerpt) => {
+      const draft = draftOf(excerpt, summary);
+      expect(draft.features).toMatchObject([{ summary, scopeAnchors: [] }]);
+      expect(draft.heldFeatures ?? []).toEqual([]);
+    }
+  );
+
+  it.each(unsupportedConditions)(
+    '근거 없는 넓은 조건은 확정하지 않고 확인하도록 남긴다 (%s, %s)',
+    (summary, excerpt) => {
+      const draft = draftOf(excerpt, summary);
+      expectHeld(draft);
+      expect(draft.heldFeatures?.[0]?.summary).not.toContain(summary);
+    }
+  );
+
+  describe('원문에 적힌 이용 조건', () => {
+    it.each(unreportedConditions)('모델이 표시하지 않은 조건도 등록 전에 확인하게 한다 (%s)', excerpt => {
+      expect(draftOf(excerpt).features).toMatchObject([{ scopeAnchors: [{ sourceId: 's1', excerpt }] }]);
+    });
+
+    it.each(unconditionalUses)('이용을 제한하지 않는 문장에는 조건을 붙이지 않는다 (%s)', excerpt => {
+      expect(draftOf(excerpt).features).toMatchObject([{ scopeAnchors: [] }]);
+    });
+
+    it.each([
+      'Linear은 미국에서만 CSV 내보내기를 지원합니다.',
+      'Linear offers CSV export on Business and Enterprise plans.',
+    ])('제한된 이용 조건은 모든 플랫폼이나 무료의 근거가 되지 않는다 (%s)', excerpt => {
+      const draft = draftOf(excerpt, '모든 플랫폼에서 무료로 CSV를 내보냅니다.');
+      expect(draft.features).toEqual([]);
+      expect(draft.heldFeatures).toMatchObject([{ scopeAnchors: [{ sourceId: 's1', excerpt }] }]);
+    });
+  });
 
   it('keeps the target feature and discards a condition explicitly attributed to another product', () => {
     const identity = 'Mail handles email.';
@@ -7297,11 +7719,78 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       promptVersion: 'research-v6',
     });
 
-    expect(draft.features).toEqual([]);
-    expect(draft.heldFeatures).toHaveLength(1);
+    expectHeld(draft);
     expect(draft.heldFeatures?.[0]).toMatchObject({
       anchors: anchors.map(({ sourceId, excerpt }) => ({ sourceId, excerpt, productScope: 'TARGET' })),
       evidenceType: 'MULTIPLE_EXTERNAL',
+    });
+  });
+
+  describe('다른 제품이 섞였다는 주의', () => {
+    const warningsOf = (originalUrl: string, otherPages: string[], warnings: string[] = []) =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          name: 'Suite',
+          nameAnchors: [{ sourceId: 's1', excerpt: 'Suite는 협업 서비스입니다.' }],
+          features: [],
+          warnings,
+        },
+        originalUrl,
+        sources: [originalUrl, ...otherPages.map(page => new URL(page, originalUrl).href)].map((url, index) =>
+          source({
+            id: `s${index + 1}`,
+            url,
+            hostname: new URL(url).hostname,
+            title: 'Suite',
+            snippet: 'Suite는 협업 서비스입니다.',
+          })
+        ),
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      }).warnings;
+
+    it.each([
+      ['https://suite.example/', ['/pricing', '/help', '/help/start', '/ko/pricing', '/docs/api', '/blog/launch']],
+      ['https://suite.example/ko', ['/', '/en', '/ko/pricing', '/help']],
+      ['https://www.suite.example/', ['https://suite.example/pricing', '/products', '/product/features']],
+      ['https://suite.example/', ['/products/suite']],
+      ['https://suite.example/tool', ['/', '/tool/pricing', '/pricing', '/ko/tool', '/help/tool']],
+      ['https://suite.example/products/mail', ['/', '/products', '/products/mail/pricing', '/mail', '/pricing']],
+      ['https://github.com/suite/app', ['/suite/app/releases', '/suite/app/blob/main/README.md']],
+      [
+        'https://play.google.com/store/apps/details?id=com.suite.app',
+        ['/store/apps/details?hl=ko&id=com.suite.app', '/store/apps/dev?id=123'],
+      ],
+      [
+        'https://chromewebstore.google.com/detail/suite/ddkjiahejlhfcafbddmgiahcphecmpfh',
+        ['/detail/ddkjiahejlhfcafbddmgiahcphecmpfh', '/detail/suite-app/ddkjiahejlhfcafbddmgiahcphecmpfh/reviews'],
+      ],
+    ])('%s의 같은 제품 페이지에는 붙이지 않는다', (originalUrl, pages) => {
+      expect(warningsOf(originalUrl, pages)).not.toContain('AMBIGUOUS_PRODUCT');
+    });
+
+    it.each([
+      ['https://suite.example/', '/products/calendar'],
+      ['https://suite.example/', '/ko/products/calendar/pricing'],
+      ['https://suite.example/ko', '/products/calendar'],
+      ['https://www.suite.example/', 'https://suite.example/products/calendar'],
+      ['https://suite.example/tool', '/another-tool'],
+      ['https://suite.example/tool', '/another-tool/pricing'],
+      ['https://suite.example/products/mail', '/products/calendar'],
+      ['https://suite.example/apps/mail', '/apps/calendar'],
+      ['https://github.com/suite/app', '/suite/other'],
+      ['https://play.google.com/store/apps/details?id=com.suite.app', '/store/apps/details?id=com.other.app'],
+      [
+        'https://chromewebstore.google.com/detail/suite/ddkjiahejlhfcafbddmgiahcphecmpfh',
+        '/detail/suite/abcdefghijklmnopabcdefghijklmnop',
+      ],
+    ])('%s의 자료에 %s가 섞이면 붙인다', (originalUrl, page) => {
+      expect(warningsOf(originalUrl, ['/pricing', page])).toContain('AMBIGUOUS_PRODUCT');
+    });
+
+    it('모델이 보낸 주의는 그대로 남긴다', () => {
+      expect(warningsOf('https://suite.example/', ['/pricing'], ['AMBIGUOUS_PRODUCT'])).toContain('AMBIGUOUS_PRODUCT');
     });
   });
 
@@ -7392,7 +7881,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         [
           { title: 'Linear', url: 'https://support.linear.app/start', description: 'Linear는 이슈 트래킹 도구입니다' },
           { title: 'Linear', url: 'https://notlinear.app/', description: '빠르게 이슈를 관리합니다' },
-          { title: 'Pricing', url: 'https://linear.app/pricing', description: '요금 안내' },
+          { title: 'Calendar', url: 'https://linear.app/products/calendar', description: '일정 안내' },
         ],
         new URL(originalUrl).hostname
       );
@@ -7421,6 +7910,234 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     ]);
     expect(withWww.warnings).toContain('AMBIGUOUS_PRODUCT');
     expect(withWww.identity.name.evidenceType).toBe('INPUT_HOST');
+  });
+
+  describe('조사 대상의 이름', () => {
+    type FeatureQuote = { excerpt: string; productName: string; url: string };
+    const productScopes = (input: {
+      name: string;
+      originalUrl: string;
+      title: string;
+      identity: string;
+      identityUrl?: string;
+      quotes: FeatureQuote[];
+    }) => {
+      const payload = llmPayload();
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          name: input.name,
+          nameAnchors: [{ sourceId: 's1', excerpt: input.identity }],
+          summary: null,
+          summaryAnchors: [],
+          features: input.quotes.map(({ excerpt, productName }, index) => ({
+            ...payload.features[0],
+            name: `기능 ${index}`,
+            summary: '기능을 설명합니다.',
+            anchors: [{ sourceId: `quote-${index}`, excerpt, productNames: [productName] }],
+          })),
+        },
+        originalUrl: input.originalUrl,
+        sources: [
+          source({ url: input.identityUrl ?? input.originalUrl, title: input.title, snippet: input.identity }),
+          ...input.quotes.map(({ excerpt, url }, index) => source({ id: `quote-${index}`, url, snippet: excerpt })),
+        ].map(item => ({ ...item, extraSnippets: [], hostname: new URL(item.url).hostname })),
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+      return draft.features.map(feature => feature.anchors.map(anchor => anchor.productScope));
+    };
+
+    it.each(homeTitlesNamingProduct)(
+      '소개 문구가 앞에 온 홈 제목에서도 %s의 이름을 알아본다 (%s)',
+      (name, originalUrl, title, identityUrl) => {
+        const help = new URL('/help/intro', originalUrl).href;
+        expect(
+          productScopes({
+            name,
+            originalUrl,
+            title,
+            identityUrl,
+            identity: `${name}은 생활을 돕는 서비스입니다.`,
+            quotes: [{ excerpt: `${name}는 부름 서비스를 제공합니다.`, productName: name, url: help }],
+          })
+        ).toEqual([['TARGET']]);
+      }
+    );
+
+    it.each([
+      ['https://hometax.go.kr/', 'go', 'hometax'],
+      ['https://www.daangn.com/kr/', 'kr', 'daangn'],
+      ['https://channel.io/ko', 'ko', 'channel'],
+      ['https://shop.example.com.au/', 'com', 'example'],
+      ['https://go.com/', 'com', 'go'],
+    ])('%s에서 %s를 제품 이름으로 쓰지 않는다', (originalUrl, notName, hostName) => {
+      const quote = (productName: string) => ({
+        excerpt: `${productName} provides notifications.`,
+        productName,
+        url: new URL('/help/intro', originalUrl).href,
+      });
+      expect(
+        productScopes({
+          name: '알 수 없는 이름',
+          originalUrl,
+          title: '안내',
+          identity: '여러 안내를 모았습니다.',
+          quotes: [quote(notName), quote(hostName)],
+        })
+      ).toEqual([['UNCONFIRMED'], ['TARGET']]);
+    });
+
+    const scopeOf = (name: string, excerpt: string, productNames = [name]) => {
+      const payload = llmPayload();
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          name,
+          nameAnchors: [{ sourceId: 's1', excerpt: `${name}는 유용한 서비스입니다.` }],
+          summary: null,
+          summaryAnchors: [],
+          features: [
+            {
+              ...payload.features[0],
+              name: '주요 기능',
+              summary: '기능을 설명합니다.',
+              anchors: [{ sourceId: 'quote', excerpt, productNames }],
+            },
+          ],
+        },
+        originalUrl: 'https://service.example/',
+        sources: [
+          source({ url: 'https://service.example/', title: name, snippet: `${name}는 유용한 서비스입니다.` }),
+          source({ id: 'quote', url: 'https://service.example/help', title: '도움말', snippet: excerpt }),
+        ].map(item => ({ ...item, extraSnippets: [], hostname: 'service.example' })),
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+      return [...draft.features, ...(draft.heldFeatures ?? [])][0]?.anchors[0]?.productScope;
+    };
+
+    it.each(targetEvidence)('%s의 기능을 설명한 문장을 대상의 근거로 쓴다 (%s)', (name, excerpt) => {
+      expect(scopeOf(name, excerpt)).toBe('TARGET');
+    });
+
+    it.each(unconfirmedSupport)(
+      '%s의 지원을 확정하지 않는 문장은 확인이 필요하다 (%s)',
+      (name, excerpt, productNames?: string) => {
+        expect(scopeOf(name, excerpt, productNames?.split(', '))).toBe('UNCONFIRMED');
+      }
+    );
+
+    it('이름과 같은 두 글자 경로는 요청한 제품으로 본다', () => {
+      expect(
+        productScopes({
+          name: 'HR',
+          originalUrl: 'https://suite.example/hr',
+          title: 'HR by Suite',
+          identity: 'HR is a people management app.',
+          quotes: [
+            { excerpt: 'HR tracks leave.', productName: 'HR', url: 'https://suite.example/hr/leave' },
+            { excerpt: 'Suite sends invoices.', productName: 'Suite', url: 'https://suite.example/invoices' },
+          ],
+        })
+      ).toEqual([['TARGET'], ['UNCONFIRMED']]);
+    });
+
+    describe.each([
+      {
+        store: 'Google Play',
+        app: 'https://play.google.com/store/apps/details?id=viva.republica.toss',
+        sameApp: 'https://play.google.com/store/apps/details?hl=ko&id=viva.republica.toss',
+        otherApp: 'https://play.google.com/store/apps/details?id=com.kakaobank.channel',
+        noApp: 'https://play.google.com/store/apps/details',
+      },
+      {
+        store: 'Chrome 웹 스토어',
+        app: 'https://chromewebstore.google.com/detail/toss/ddkjiahejlhfcafbddmgiahcphecmpfh',
+        sameApp: 'https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh/reviews',
+        otherApp: 'https://chromewebstore.google.com/detail/toss/abcdefghijklmnopabcdefghijklmnop',
+        noApp: 'https://chromewebstore.google.com/category/extensions',
+      },
+    ])('$store의 앱', ({ app, sameApp, otherApp, noApp }) => {
+      const scopeOfPages = (name: string, identityUrl: string, pages: string[]) =>
+        productScopes({
+          name,
+          originalUrl: app,
+          title: name,
+          identityUrl,
+          identity: `${name}는 유용한 앱입니다.`,
+          quotes: pages.map(url => ({ excerpt: `${name}는 송금을 제공합니다.`, productName: name, url })),
+        });
+
+      it.each(['토스', 'Google'])('같은 앱 ID의 페이지만 %s의 기능 근거로 쓴다', name => {
+        expect(scopeOfPages(name, app, [app, sameApp, otherApp, noApp])).toEqual([
+          ['TARGET'],
+          ['TARGET'],
+          ['UNCONFIRMED'],
+          ['UNCONFIRMED'],
+        ]);
+      });
+
+      it('다른 앱의 페이지로는 조사 대상의 이름을 확정하지 않는다', () => {
+        expect(scopeOfPages('토스', otherApp, [app])).toEqual([['UNCONFIRMED']]);
+        expect(scopeOfPages('토스', sameApp, [app])).toEqual([['TARGET']]);
+      });
+    });
+
+    it.each(['https://www.socar.kr/', 'https://www.socar.kr/ko'])(
+      '이름을 확인해도 같은 사이트의 다른 제품 기능은 확인이 필요하다 (%s)',
+      originalUrl => {
+        expect(
+          productScopes({
+            name: '쏘카',
+            originalUrl,
+            title: '차가 필요할 땐, 쏘카',
+            identity: '쏘카는 카셰어링 서비스입니다.',
+            quotes: [
+              {
+                excerpt: '쏘카는 주차권을 판매합니다.',
+                productName: '쏘카',
+                url: 'https://www.socar.kr/products/modu-parking',
+              },
+              {
+                excerpt: '모두의주차장은 주차권을 판매합니다.',
+                productName: '모두의주차장',
+                url: 'https://www.socar.kr/help/parking',
+              },
+              {
+                excerpt: '쏘카와 모두의주차장을 연결합니다.',
+                productName: '쏘카',
+                url: 'https://www.socar.kr/products/modu-parking',
+              },
+            ],
+          })
+        ).toEqual([['UNCONFIRMED'], ['UNCONFIRMED'], ['UNCONFIRMED']]);
+      }
+    );
+
+    it.each(homeTitlesWithoutProduct)(
+      '홈 제목이 대상으로 소개하지 않은 이름은 확인하지 않는다 (%s, %s, %s, %s)',
+      (name, originalUrl, title, identityUrl) => {
+        expect(
+          productScopes({
+            name,
+            originalUrl,
+            title,
+            identityUrl,
+            identity: `${name}는 유용한 서비스입니다.`,
+            quotes: [
+              {
+                excerpt: `${name}는 알림을 제공합니다.`,
+                productName: name,
+                url: new URL('/help/alerts', originalUrl).href,
+              },
+            ],
+          })
+        ).toEqual([['UNCONFIRMED']]);
+      }
+    );
   });
 
   describe('회사·대안 후보의 웹사이트', () => {
@@ -8071,6 +8788,23 @@ describe('ProductResearchService.executeResearch', () => {
       `${url} 서비스 소개 기능`,
       `${host} pricing features`,
       `${host} 회사 소개`,
+    ]);
+  });
+
+  it.each([
+    ['https://play.google.com/store/apps/details?id=viva.republica.toss', 'play.google.com', 'viva.republica.toss'],
+    [
+      'https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh',
+      'chromewebstore.google.com',
+      'ddkjiahejlhfcafbddmgiahcphecmpfh',
+    ],
+  ])('%s의 모든 검색어가 스토어가 아니라 그 앱을 가리킨다', (url, host, appId) => {
+    expect(ProductResearchService.buildQueries(host, url)).toEqual([
+      `${host} ${appId} 공식 사이트`,
+      `site:${host} ${appId}`,
+      `${url} 서비스 소개 기능`,
+      `${host} ${appId} pricing features`,
+      `${host} ${appId} 회사 소개`,
     ]);
   });
 

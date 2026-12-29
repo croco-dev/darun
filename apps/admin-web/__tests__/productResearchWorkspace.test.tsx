@@ -2175,6 +2175,47 @@ describe('admin research workspace flow', () => {
     });
   });
 
+  it.each(['Linear은 미국에서만 결제 기능을 지원합니다.', 'Linear은 멤버십 회원에게만 오프라인 저장을 제공합니다.'])(
+    '지역이나 회원 조건도 원문을 보여 주고 확인한 뒤에만 등록한다 (%s)',
+    async excerpt => {
+      testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+      const scenario = newScenario();
+      scenario.jobResponses = [
+        {
+          ...completedJob,
+          result: {
+            ...completedJob.result,
+            promptVersion: 'research-v4',
+            features: [
+              {
+                ...completedJob.result.features[0],
+                scopeAnchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
+                sourceComparisons: null,
+                anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
+              },
+            ],
+          },
+        },
+      ];
+      render(
+        <ApolloProvider client={makeClient(scenario)}>
+          <ProductResearchSection />
+        </ApolloProvider>
+      );
+      const confirm = await screen.findByRole('checkbox', { name: '기능 1 이름과 설명에 원문 조건을 반영했습니다' });
+      expect(within(screen.getByRole('list', { name: /^원문에 나온/ })).getByText(excerpt)).toBeTruthy();
+      fireEvent.submit(confirm.closest('form')!);
+      expect(scenario.materializeVars).toEqual([]);
+      fireEvent.change(document.querySelector('input[name="review-logo-url"]')!, {
+        target: { value: 'https://linear.app/logo.png' },
+      });
+      const submit = screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }) as HTMLButtonElement;
+      expect(submit.disabled).toBe(true);
+      fireEvent.click(confirm);
+      await waitFor(() => expect(submit.disabled).toBe(false));
+    }
+  );
+
   it.each([256, 300])('기존 %i자 기능 설명을 보존하고 필드 오류를 고친 뒤에만 등록한다', async length => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const summary = '가'.repeat(length);

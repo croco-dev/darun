@@ -186,7 +186,7 @@ export {
   isSameHostOrSubdomain,
 } from './services/ProductResearchSource';
 export { truncateText } from './services/truncateText';
-export { normalizeOfficialUrl, suggestSlug, isSafeSlug } from './research/ProductResearchUrl';
+export { normalizeOfficialUrl, storeAppId, suggestSlug, isSafeSlug } from './research/ProductResearchUrl';
 export type { NormalizeOfficialUrlResult } from './research/ProductResearchUrl';
 export type {
   ProductResearchJobRepository,

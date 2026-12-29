@@ -10,6 +10,7 @@ import {
   isAnchorExcerptPresent,
   isSameHostOrSubdomain,
   normalizeOfficialUrl,
+  storeAppId,
   normalizeResearchSourceUrl,
   normalizeResearchSources,
   productIdempotencyKeyConflict,
@@ -57,12 +58,14 @@ import { randomUUID } from 'node:crypto';
 import {
   createFeatureProductScope,
   explicitResearchProductName,
+  isOtherProductPath,
   searchableProductName,
   type FeatureProductScope,
 } from './productResearchFeatureScope';
 import {
   explicitPaidResearchCondition,
   featureTailHasUnverifiedConditions,
+  limitsFeatureUse,
   productClaimWithQuotedConditions,
   quotedPriceTerms,
   quotesHaveDistinctConditions,
@@ -208,7 +211,7 @@ function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: 
   }
   if (!hasCompanyEvidence) return;
   const searchHost = hostnameWithoutWww(inputUrl.hostname);
-  return [`site:${searchHost}`, 'help documentation features', searchableProductName(inputUrl)]
+  return [`site:${searchHost}`, 'help documentation features', storeAppId(inputUrl) ?? searchableProductName(inputUrl)]
     .filter(Boolean)
     .join(' ');
 }
@@ -222,6 +225,28 @@ const broadFeatureScopePatterns = [
   /\bno (?:charge|fee|cost)\b/iu,
   /\b(?:all|every)\s+(?:(?:supported|available|major)\s+)?(?:platforms?|devices?|plans?)\b/iu,
 ];
+const everyDeviceClaim = /(?:모든|전체)\s*기기|\b(?:all|every)\s+(?:(?:supported|available|major)\s+)?devices?\b/giu;
+const ownDevices = /\b(?:all|each|any|every(?: one)?)\s+(?:of\s+)?(?:your|their|my|our)\s+devices?\b/iu;
+const deviceKinds = [
+  /\b(?:phones?|smartphones?|iphones?|mobile|android|ios)\b|스마트폰|휴대폰|휴대전화|아이폰|모바일|안드로이드/iu,
+  /\b(?:tablets?|ipads?|ipados)\b|태블릿|아이패드/iu,
+  /\b(?:computers?|desktops?|laptops?|pcs?|macs?|macos|windows)\b|컴퓨터|데스크톱|노트북|맥북|윈도우/iu,
+  /\b(?:watch|watches)\b|워치/iu,
+  /\b(?:web|browsers?)\b|웹|브라우저/iu,
+];
+const everyDeviceMinKinds = 3;
+const limitedDevices = /\b(?:not|only|except|excluding|without|cannot)\b|n[’']t\b|제외|않|없|만(?!\p{L})/iu;
+const soldItem =
+  '(?:구독|뉴스레터|멤버십|콘텐츠|강의|강좌|게시물|게시글|이벤트|상품|티켓|이용권|구독자|회원|고객|멤버)(?:을|를)';
+// 서비스를 쓰는 값이 아니라 기능이 다루는 상품이나 콘텐츠의 값을 말하는 표현이다.
+const handledItemPrice = new RegExp(
+  [
+    String.raw`(?:무료\s*(?:및|와|·|또는)\s*)?유료\s*${soldItem}\s+(?:\p{L}+\s+){0,2}?(?:판매|팔|만들|개설|운영|발행|모집|관리|분석)`,
+    String.raw`(?<=(?:저작권|로열티|라이선스)[^.!?]{0,20})무료\s*(?:음악|음원|효과음|이미지|사진|영상|폰트|글꼴|아이콘|소스)`,
+    String.raw`\b(?:sell|offer|create|manage)(?:s|ing)? (?:free (?:and|or) )?paid (?:plans?|tiers?) (?:to|for) your \p{L}+`,
+  ].join('|'),
+  'giu'
+);
 const restrictedFeatureScopePatterns = [
   /(?:플랜|요금제|구독)\s*(?:에서|에만|전용|사용자)/u,
   /(?:웹|모바일|데스크톱|iOS|Android|Windows|macOS)\s*(?:에서|에만|전용|사용자)/iu,
@@ -662,7 +687,17 @@ function hasFreePriceWord(text: string): boolean {
 }
 
 function mentionsBroadFeatureScope(text: string): boolean {
-  return broadFeatureScopePatterns.some(pattern => pattern.test(text)) || hasFreePriceWord(text);
+  const claims = text.replace(handledItemPrice, '');
+  return broadFeatureScopePatterns.some(pattern => pattern.test(claims)) || hasFreePriceWord(claims);
+}
+
+function claimsOnlyEveryDevice(text: string): boolean {
+  return !mentionsBroadFeatureScope(text.replace(everyDeviceClaim, ''));
+}
+
+function supportsEveryDevice(excerpt: string): boolean {
+  if (limitedDevices.test(excerpt)) return false;
+  return ownDevices.test(excerpt) || deviceKinds.filter(kind => kind.test(excerpt)).length >= everyDeviceMinKinds;
 }
 
 function mentionsFeatureScope(excerpt: string): boolean {
@@ -982,6 +1017,17 @@ function parseStrictJsonObject(raw: string): Record<string, unknown> {
   return JSON.parse(trimmed) as Record<string, unknown>;
 }
 
+function readSupplementAnswer(response: string): Record<string, unknown> | undefined {
+  let raw: Record<string, unknown>;
+  try {
+    raw = parseStrictJsonObject(response);
+  } catch {
+    return undefined;
+  }
+  const isStated = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+  return isStated(raw.answer) || isStated(raw.unresolvedReason) ? raw : undefined;
+}
+
 type DraftPayload = {
   name?: unknown;
   suggestedSlug?: unknown;
@@ -1018,7 +1064,7 @@ const RESEARCH_SYSTEM_PROMPT = `당신은 Darun의 서비스 리서치 에디터
 절대 불변 원칙:
 1. 근거에 없는 사실(가격, 사용자 수, 수상, 수치, 출시일)을 추가하거나 추론하지 마십시오.
 2. 모든 핵심 진술(name, summary, features)은 해당 출처의 발췌(excerpt)를 anchors에 명시해야 합니다. 발췌는 출처 텍스트에 그대로 존재해야 합니다.
-3. 기능의 요금제·플랫폼 조건이 출처에 명시되어 있으면 같은 기능의 제한을 포함한 원문을 scopeAnchors와 anchors에 함께 인용하고 기능 이름·요약에도 해당 조건을 보존하십시오. 요약에 조건을 담지 못해도 scopeAnchors의 발췌는 유지하십시오. 명시된 조건이 없으면 scopeAnchors는 []로 두고 무료, 모든 요금제, 전체 플랫폼처럼 범위를 추정하지 마십시오.
+3. 기능의 요금제·회원 등급·플랫폼·지역 조건이 출처에 명시되어 있으면 같은 기능의 제한을 포함한 원문을 scopeAnchors와 anchors에 함께 인용하고 기능 이름·요약에도 해당 조건을 보존하십시오. 요약에 조건을 담지 못해도 scopeAnchors의 발췌는 유지하십시오. 명시된 조건이 없으면 scopeAnchors는 []로 두고 무료, 모든 요금제, 전체 플랫폼, 모든 지역처럼 범위를 추정하지 마십시오.
 4. hostname 일치는 검색 힌트일 뿐 공식 인증이나 서로 독립된 검증이 아닙니다. 같은 호스트의 다른 제품 경로를 동일 제품으로 단정하지 마십시오.
 5. 출력은 JSON 객체 하나만 허용됩니다. 코드 블록, 설명 문구를 포함하지 마십시오.
 originalUrl의 제품 경로와 출처에 명시된 제품 이름으로 조사 대상을 식별하십시오.
@@ -1053,12 +1099,12 @@ export class ProductResearchService {
             anchors: { type: 'array', maxItems: 5, items: researchAnchorSchema },
             passageAssessments: {
               type: 'array',
-              maxItems: 5 * (1 + RESEARCH_LIMITS.maxExtraSnippetsPerSource),
+              maxItems: RESEARCH_LIMITS.maxSupplementPassages,
               items: {
                 type: 'object',
                 properties: {
                   sourceId: { type: 'string' },
-                  passageIndex: { type: 'integer', minimum: 0, maximum: RESEARCH_LIMITS.maxExtraSnippetsPerSource },
+                  passageIndex: { type: 'integer', minimum: 0, maximum: RESEARCH_LIMITS.maxSupplementPassages - 1 },
                   assessment: { type: 'string', enum: ['SUPPORTS', 'CONFLICTS', 'INSUFFICIENT'] },
                 },
                 required: ['sourceId', 'passageIndex', 'assessment'],
@@ -1363,13 +1409,17 @@ export class ProductResearchService {
       const citedScope = anchors.filter(anchor => mentionsFeatureScope(anchor.excerpt));
       const scopeAnchors = [
         ...reportedScope,
-        ...citedScope.filter(
-          anchor => !reportedScope.some(scope => scope.sourceId === anchor.sourceId && scope.excerpt === anchor.excerpt)
+        ...anchors.filter(
+          anchor =>
+            (citedScope.includes(anchor) || limitsFeatureUse(anchor.excerpt)) &&
+            !reportedScope.some(scope => scope.sourceId === anchor.sourceId && scope.excerpt === anchor.excerpt)
         ),
       ];
+      const featureCopy = `${featureName} ${featureSummary}`;
       const unsupportedScope =
-        mentionsBroadFeatureScope(`${featureName} ${featureSummary}`) &&
+        mentionsBroadFeatureScope(featureCopy) &&
         !citedScope.length &&
+        !(claimsOnlyEveryDevice(featureCopy) && anchors.some(anchor => supportsEveryDevice(anchor.excerpt))) &&
         !reportedScope.some(
           scope =>
             mentionsFeatureScope(scope.excerpt) &&
@@ -1409,7 +1459,11 @@ export class ProductResearchService {
       const availabilityComparisons = (sourceComparisons ?? []).flatMap(comparison =>
         comparison.anchors.flatMap(anchor => {
           if (anchor.productScope !== 'TARGET') return [];
-          const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
+          const stage = classifyResearchFeatureAvailability(
+            anchor.excerpt,
+            featureName,
+            classifyFeatureAnchor.targetNames
+          );
           return stage && stage !== 'RELEASED'
             ? [{ ...anchor, holdOnly: true as const, scopeOnly: true as const }]
             : [];
@@ -1477,12 +1531,14 @@ export class ProductResearchService {
       const hasLocallyNamedHold =
         officialAnchors.some(anchor => {
           if (!normalizeResearchFeatureName(anchor.excerpt).includes(normalizedLabel)) return false;
-          const stage = classifyResearchFeatureAvailability(anchor.excerpt, label) ?? anchor.availabilityHold;
+          const stage =
+            classifyResearchFeatureAvailability(anchor.excerpt, label, classifyFeatureAnchor.targetNames) ??
+            anchor.availabilityHold;
           return stage && stage !== 'RELEASED';
         }) ||
         publisherStatements.some(statement => {
           if (!researchQuoteNamesFeature(statement, label, classifyFeatureAnchor.targetNames)) return false;
-          const stage = classifyResearchFeatureAvailability(statement, label);
+          const stage = classifyResearchFeatureAvailability(statement, label, classifyFeatureAnchor.targetNames);
           return stage && stage !== 'RELEASED';
         });
       if (!hasLocallyNamedHold) return sourceName;
@@ -1541,17 +1597,11 @@ export class ProductResearchService {
         classifyFeatureAnchor.isSiblingSource
       );
       const assertedAvailability = (feature: ProductResearchFeature, name = feature.name) =>
-        classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
-      const unsupportedScope = candidates.find(candidate => candidate.unsupportedScope);
-      if (
-        unsupportedScope &&
-        (!availability || availability.stage === 'REVIEW_REQUIRED' || availability.anchor.productScope !== 'TARGET')
-      ) {
-        throw new Error(`features[${unsupportedScope.index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
-      }
+        classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name, classifyFeatureAnchor.targetNames);
       const ambiguous = !availability && candidates.find(candidate => assertedAvailability(candidate.feature));
-      if (!availability && !ambiguous) {
-        for (const candidate of candidates) selectableFeatures.set(candidate.index, candidate.feature);
+      const supportedCandidates = candidates.filter(candidate => !candidate.unsupportedScope);
+      if (!availability && !ambiguous && supportedCandidates.length > 0) {
+        for (const candidate of supportedCandidates) selectableFeatures.set(candidate.index, candidate.feature);
         continue;
       }
       const citedCandidate = candidates.find(
@@ -1565,7 +1615,9 @@ export class ProductResearchService {
             summary:
               confirmedExcerpt && confirmedExcerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
                 ? confirmedExcerpt
-                : '출처에 명시된 제공 상태를 확인하세요.',
+                : availability
+                  ? '출처에 명시된 제공 상태를 확인하세요.'
+                  : '요금제·플랫폼 조건을 뒷받침하는 발췌가 없습니다. 원문을 확인하세요.',
           }
         : selectedCandidate.feature;
       const anchorKey = (anchor: ResearchAnchor) => anchor.sourceId + ':' + anchor.excerpt;
@@ -1625,7 +1677,11 @@ export class ProductResearchService {
               [...mergeAnchors('anchors'), ...mergeAnchors('scopeAnchors')].map(anchor => [anchorKey(anchor), anchor])
             ).values(),
           ].filter(anchor => {
-            if (classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) === 'RELEASED') return false;
+            if (
+              classifyResearchFeatureAvailability(anchor.excerpt, evidenceName, classifyFeatureAnchor.targetNames) ===
+              'RELEASED'
+            )
+              return false;
             const source = sourceById.get(anchor.sourceId);
             if (
               releasesForCondition(anchor).every(event =>
@@ -1955,12 +2011,11 @@ export class ProductResearchService {
     }
 
     pushWarnings(payload.warnings);
-    const inputPath = new URL(originalUrl).pathname.replace(/\/$/, '') || '/';
     if (
       sources.some(
         source =>
           hostnameWithoutWww(source.hostname) === hostnameWithoutWww(inputHostname) &&
-          (new URL(source.url).pathname.replace(/\/$/, '') || '/') !== inputPath
+          isOtherProductPath(inputUrl, new URL(source.url), classifyFeatureAnchor.targetNames)
       )
     ) {
       warnings.add('AMBIGUOUS_PRODUCT');
@@ -2531,7 +2586,9 @@ export class ProductResearchService {
             url: source.url,
             hostname: source.hostname,
             snippet: truncateText(source.snippet, 700),
-            extraSnippets: source.extraSnippets.slice(0, 3),
+            extraSnippets: supplement
+              ? source.extraSnippets
+              : source.extraSnippets.slice(0, RESEARCH_LIMITS.maxExtraSnippetsPerSource),
             relationToInput: source.relationToInput,
           })),
         },
@@ -2596,11 +2653,14 @@ export class ProductResearchService {
         }
         if (!canSettle()) return job;
         if (supplement) {
-          let raw: Record<string, unknown>;
-          try {
-            raw = parseStrictJsonObject(rawResponse);
-          } catch {
-            raw = {};
+          const raw = readSupplementAnswer(rawResponse);
+          if (!raw) {
+            return await deps.jobRepository.retryJobLease({
+              jobId,
+              leaseToken,
+              errorCode: 'INVALID_GENERATION',
+              errorMessage: 'AI의 답을 읽지 못했습니다. 질문을 다시 요청해 주세요.',
+            });
           }
           return await deps.jobRepository.completeJob({
             jobId,
@@ -2675,13 +2735,15 @@ export class ProductResearchService {
 
   static buildQueries(hostname: string, officialUrl: string): string[] {
     const host = hostnameWithoutWww(hostname);
-    const product = searchableProductName(new URL(officialUrl));
+    const appId = storeAppId(new URL(officialUrl));
+    const product = appId ?? searchableProductName(new URL(officialUrl));
+    const publisher = appId ? `${host} ${appId}` : host;
     return [
-      `${host} 공식 사이트`,
+      `${publisher} 공식 사이트`,
       `site:${host} ${product || host}`,
       `${officialUrl} 서비스 소개 기능`,
       `${product ? `${host} ${product}` : host} pricing features`,
-      `${host} 회사 소개`,
+      `${publisher} 회사 소개`,
     ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
 
@@ -2707,7 +2769,10 @@ export class ProductResearchService {
       (extraSnippets ?? []).map(description => ({ title, url, description }))
     );
     const passages = [...primary, ...extra];
-    const sources = normalizeResearchSources(passages, hostname).map(source => ({
+    const sources = normalizeResearchSources(passages, hostname, {
+      maxResults: RESEARCH_LIMITS.maxSupplementPassages,
+      maxExtraSnippets: RESEARCH_LIMITS.maxSupplementPassages - 1,
+    }).map(source => ({
       ...source,
       snippet: jsonbResearchText(source.snippet),
       extraSnippets: source.extraSnippets.map(jsonbResearchText),
