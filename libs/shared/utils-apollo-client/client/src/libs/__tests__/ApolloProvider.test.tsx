@@ -3,7 +3,7 @@ import { useApolloClient } from '@apollo/client/react';
 import { render } from '@testing-library/react';
 import type { Cookies } from 'next-client-cookies';
 import React, { useEffect, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApolloProvider } from '../ApolloProvider';
 
 interface ChainedLink {
@@ -222,5 +222,49 @@ describe('ApolloProvider', () => {
     });
 
     expect(capturedHeaders['Authorization']).toBeUndefined();
+  });
+
+  it('sends the token the app resolved instead of an expired cookie token', async () => {
+    const authorization: Array<string | undefined> = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            authorization.push(operation.getContext().headers?.Authorization);
+            observer.next({ data: { probe: true } });
+            observer.complete();
+          })
+      ),
+    });
+    render(
+      <ApolloProvider
+        makeClient={() => client}
+        cookies={createMockCookies(() => 'expired')}
+        resolveIdToken={async cookieToken => `refreshed-from-${cookieToken}`}
+      >
+        <div>Child</div>
+      </ApolloProvider>
+    );
+    await client.query({ query: TEST_QUERY });
+    expect(authorization).toEqual(['Bearer refreshed-from-expired']);
+  });
+
+  it('does not send a request whose token could not be resolved', async () => {
+    const send = vi.fn();
+    const client = new ApolloClient({ cache: new InMemoryCache(), link: new ApolloLink(send) });
+    render(
+      <ApolloProvider
+        makeClient={() => client}
+        cookies={createMockCookies(() => 'expired')}
+        resolveIdToken={async () => {
+          throw new Error('signed out');
+        }}
+      >
+        <div>Child</div>
+      </ApolloProvider>
+    );
+    await expect(client.query({ query: TEST_QUERY })).rejects.toThrow('signed out');
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -140,6 +140,20 @@ export class FirebaseAuthService implements AuthService {
     };
   }
 
+  public async getIdToken() {
+    const user = typeof window === 'undefined' ? null : getAuth().currentUser;
+    if (!user || this.signOutsInFlight > 0) return undefined;
+    try {
+      // Firebase renews the token here when it is about to expire.
+      const { token } = await user.getIdTokenResult(false);
+      return this.signOutsInFlight === 0 && getAuth().currentUser === user ? token : undefined;
+    } catch (error) {
+      // Firebase signs the account out before it rejects a session that can no longer be renewed.
+      if (!getAuth().currentUser) return null;
+      throw error;
+    }
+  }
+
   public onIdTokenChanged(handler: (user?: AuthUser) => void, onError?: () => void) {
     const subscriber = { onChange: handler, onError };
     this.authHandlers.add(subscriber);
