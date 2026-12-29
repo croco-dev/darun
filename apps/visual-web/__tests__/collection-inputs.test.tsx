@@ -433,6 +433,44 @@ it('메모 칸은 이 창에서 담은 모든 컬렉션의 메모가 되고, 몇
   expect(screen.getByText('이 창에서 담은 컬렉션 2곳에 함께 저장돼요.')).toBeTruthy();
 });
 
+it('이미 담겨 있던 컬렉션의 메모는 이 창에서 바뀌지 않는다고 입력 전에 알린다', async () => {
+  const saved = { ...item, memo: '기존 메모' };
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [
+        { id: 'first', name: '결제 사례', createdAt: 1, items: [saved] },
+        { id: 'second', name: '온보딩 사례', createdAt: 2, items: [] },
+      ],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<SaveButton item={item} />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+  const description = () =>
+    (memo.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map(id => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+  expect(description()).toContain('이미 담겨 있던 컬렉션의 메모는 여기에서 보이지 않고 바뀌지도 않아요.');
+  expect(screen.getByRole('link', { name: '컬렉션 보기' }).getAttribute('href')).toBe('/collections');
+
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
+  fireEvent.change(memo, { target: { value: '새 메모' } });
+  await act(async () => fireEvent.blur(memo));
+  expect(persisted().map(collection => collection.items)).toEqual([[saved], [{ ...item, memo: '새 메모' }]]);
+  expect(description()).toContain('이 창에서 담은 컬렉션 1곳에 함께 저장돼요.');
+  expect(description()).toContain('이미 담겨 있던 컬렉션의 메모는');
+
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+  expect(description()).not.toContain('이미 담겨 있던 컬렉션의 메모는');
+});
+
 it('메모를 적고 Escape로 닫아도 담아 둔 항목에 메모를 저장한다', async () => {
   render(
     <ToastProvider>

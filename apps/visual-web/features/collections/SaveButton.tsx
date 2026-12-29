@@ -41,9 +41,15 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const memoId = useId();
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const memoScopeId = useId();
+  const earlierSaveId = useId();
 
-  const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
+  const savedCollections = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id));
+  const savedCount = savedCollections.length;
+  const hasEarlierSave = savedCollections.some(c => !savedHere.has(c.id));
   const isSaved = savedCount > 0;
+  const memoDescription = [savedHere.size > 0 && memoScopeId, hasEarlierSave && earlierSaveId]
+    .filter(Boolean)
+    .join(' ');
   const isMemoBlank = normalizeCollectionMemo(memo) === '';
   const hasRemovedMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
 
@@ -232,7 +238,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               readOnly={writing}
               onChange={event => setMemo(event.target.value)}
               onBlur={() => void applyMemo()}
-              aria-describedby={savedHere.size > 0 ? memoScopeId : undefined}
+              aria-describedby={memoDescription || undefined}
               maxLength={COLLECTION_MEMO_MAX_LENGTH}
               rows={2}
               className="mt-1 block w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -240,6 +246,12 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             {savedHere.size > 0 && (
               <p id={memoScopeId} className="mt-1 text-xs text-muted-foreground">
                 이 창에서 담은 컬렉션 {savedHere.size}곳에 함께 저장돼요.
+              </p>
+            )}
+            {hasEarlierSave && (
+              <p id={earlierSaveId} className="mt-1 text-xs text-muted-foreground">
+                이미 담겨 있던 컬렉션의 메모는 여기에서 보이지 않고 바뀌지도 않아요. 아래 ‘컬렉션 보기’에서 고칠 수
+                있어요.
               </p>
             )}
           </div>
