@@ -5109,6 +5109,8 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       ['예약 발송', 'Linear messages can be set to send at a specific time.'],
       ['예약 게시물', 'Linear shows posts scheduled for the week on one calendar.'],
       ['미처리 이슈', 'Linear lists issues that are not yet assigned to a teammate.'],
+      ['안 읽은 메시지', 'Linear shows messages you have not yet read.'],
+      ['미완료 작업', 'Linear groups tasks not yet completed by due date.'],
       ['자동 페이지 추가', 'When a task is done, Linear will add a new page to your database.'],
       ['자동 알림', 'If someone mentions you, Linear will automatically open the thread.'],
       ['파일 동기화', 'The latest version of all your files and folders will be available across every device.'],
@@ -5168,6 +5170,59 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         expect(result.features).toEqual([]);
         expect(result.heldFeatures).toHaveLength(1);
       }
+    });
+
+    it.each([
+      'Linear는 현재 일부 사용자에게만 문서를 편집하는 AI 기능을 제공합니다.',
+      'Linear는 선정된 고객에게만 문서를 공유하는 새 기능을 공개합니다.',
+      '선택된 워크스페이스에만 문서를 조회하는 AI 요약이 제공됩니다.',
+      '초대받은 사용자만 문서를 편집하는 AI 기능을 사용할 수 있습니다.',
+      '초대받은 사용자만 문서를 편집하는 AI 요약을 쓸 수 있습니다.',
+      '일부 사용자에게만 문서를 공유할 수 있는 기능입니다.',
+      '초대받은 사용자만 볼 수 있는 페이지에서 AI 요약을 제공합니다.',
+    ])('제한된 사용자에게만 주는 기능은 콘텐츠의 공유 권한으로 읽지 않고 보류한다 (%s)', original => {
+      const result = draft([{ original }], false, 'AI 요약');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures).toHaveLength(1);
+    });
+
+    it.each([
+      'Linear의 AI 요약은 아직 일반 사용자에게 보이지 않는 내부 테스트 기능입니다.',
+      'Linear의 AI 요약은 아직 안정화되지 않은 초기 실험 기능입니다.',
+      'Linear의 AI 요약은 아직 다듬어지지 않은 초기 단계입니다.',
+      'Linear는 아직 일부 계정에서 보이지 않는 AI 요약을 소개합니다.',
+      'Linear의 AI 요약은 아직 완료되지 않은 프로젝트입니다.',
+      'Linear의 AI 요약은 아직 완료되지 않은 작업이라 일부만 보입니다.',
+      'Linear의 AI 요약은 아직 정식 버전이 없는 실험 기능입니다.',
+      'Linear는 아직 검증되지 않은 AI 요약을 소개합니다.',
+      'Linear는 다음 주 회의를 요약하는 AI 기능을 제공합니다.',
+      'Linear는 5월 31일까지 AI 요약을 제공합니다.',
+    ])('기능 자체의 단계를 말한 문장은 다루는 항목의 상태로 읽지 않고 보류한다 (%s)', original => {
+      const result = draft([{ original }], false, 'AI 요약');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures).toHaveLength(1);
+    });
+
+    it.each([
+      'With the upcoming Linear update, your notes will be available offline.',
+      'In the new version of Linear, your notes will be available offline.',
+      'Your notes will be available offline with the upcoming Linear update.',
+      'Your notes will be available offline once we finish the Linear sync engine.',
+      'After the Linear upgrade, your files will be accessible on all devices.',
+      'After an app update, Linear will add the links to your notes.',
+      'Linear video calls are not yet live.',
+      'Linear video calls are not yet open to everyone.',
+      'Linear video calls are not yet generally available.',
+      'Linear video calls are not yet rolled out.',
+      'Linear video calls are not yet accessible.',
+      'Linear notes are not yet synced across devices.',
+      'Linear documents are not yet translated into Korean.',
+      'Linear issues are not yet assigned automatically.',
+      'Linear video calls that are not yet live appear in the roadmap.',
+    ])('항목의 상태가 아니라 기능의 출시를 말한 영어 문장은 보류한다 (%s)', original => {
+      const result = draft([{ original }], false, '오프라인 노트');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures).toHaveLength(1);
     });
 
     it.each(['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const)(
