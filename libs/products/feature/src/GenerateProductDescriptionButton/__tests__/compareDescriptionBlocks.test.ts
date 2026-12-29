@@ -185,4 +185,61 @@ describe('상품 소개 비교', () => {
       { type: 'added', after: { content: [{ text: '지원 기기 ' }, { text: '웹앱', url: '/guide' }] } },
     ]);
   });
+
+  describe('AI 후보를 편집기에서 다시 저장했을 때', () => {
+    const candidate = (ending: string) =>
+      '<p>안내 <a href="https://example.test/guide" target="_blank" rel="noopener noreferrer">공식</a></p>\n' +
+      '<ul><li>칸반 보드</li><li>문서 <a href="https://example.test/doc" target="_blank" rel="noopener noreferrer">보기</a>' +
+      `<ul><li>하위 항목</li></ul></li></ul>\n<p>작은 팀에 ${ending}</p>`;
+    const edited = (ending: string) =>
+      '<p>안내 <a target="_blank" rel="noopener noreferrer" href="https://example.test/guide">공식</a></p>' +
+      '<ul><li><p>칸반 보드</p></li><li><p>문서 <a target="_blank" rel="noopener noreferrer" href="https://example.test/doc">보기</a></p>' +
+      `<ul><li><p>하위 항목</p></li></ul></li></ul><p>작은 팀에 ${ending}</p>`;
+
+    it('고친 문장만 변경으로 표시한다', () => {
+      expect(
+        compareDescriptionBlocks(candidate('알맞습니다.'), edited('잘 맞습니다.')).filter(({ type }) => type !== 'same')
+      ).toMatchObject([
+        { type: 'removed', before: { content: [{ text: '작은 팀에 알맞습니다.' }] } },
+        { type: 'added', after: { content: [{ text: '작은 팀에 잘 맞습니다.' }] } },
+      ]);
+    });
+
+    it.each([
+      ['목록 안의 글자 굵기', '칸반 보드', '<strong>칸반 보드</strong>'],
+      [
+        '링크를 여는 방식',
+        'target="_blank" rel="noopener noreferrer" href="https://example.test/guide"',
+        'href="https://example.test/guide"',
+      ],
+    ])('%s만 바꾸면 서식 변경으로 표시한다', (_name, from, to) => {
+      const changes = compareDescriptionBlocks(candidate('좋습니다.'), edited('좋습니다.').replace(from, to));
+      expect(changes.map(({ type }) => type).sort()).toEqual(['format', 'same', 'same']);
+    });
+
+    it('줄을 나눠 쓴 추천 상황 목록을 그대로 두면 유지로 표시한다', () => {
+      const rendered =
+        '<section data-description-section="recommend"><h2>이런 경우에 추천합니다</h2>\n<ul>\n' +
+        '<li>송금이 잦은 사람 <a href="https://example.test/guide" target="_blank" rel="noopener noreferrer">안내</a></li>\n' +
+        '<li>작은 팀<ul><li>다섯 명까지</li></ul></li>\n</ul></section>';
+      const saved =
+        '<section data-description-section="recommend"><h2>이런 경우에 추천합니다</h2><ul>' +
+        '<li><p>송금이 잦은 사람 <a target="_blank" rel="noopener noreferrer" href="https://example.test/guide">안내</a></p></li>' +
+        '<li><p>작은 팀</p><ul><li><p>다섯 명까지</p></li></ul></li></ul></section>';
+      expect(compareDescriptionBlocks(rendered, saved).map(({ type }) => type)).toEqual(['same', 'same']);
+    });
+
+    it('링크 주소가 달라지면 내용 변경으로 표시한다', () => {
+      const changes = compareDescriptionBlocks(
+        candidate('좋습니다.'),
+        edited('좋습니다.').replace('https://example.test/guide', 'https://example.test/new')
+      );
+      expect(changes.map(({ type }) => type)).toEqual(['removed', 'added', 'same', 'same']);
+    });
+
+    it('한 항목을 두 문단으로 나누면 변경으로 표시한다', () => {
+      const split = '<ul><li><p>칸반</p><p>보드</p></li></ul>';
+      expect(compareDescriptionBlocks('<ul><li>칸반 보드</li></ul>', split)).toMatchObject([{ type: 'format' }]);
+    });
+  });
 });

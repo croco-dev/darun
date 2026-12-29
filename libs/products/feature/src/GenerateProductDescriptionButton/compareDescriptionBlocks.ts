@@ -105,6 +105,32 @@ function describeMeaning(key: string, value: unknown): unknown {
   return key === 'text' && typeof value === 'string' ? value.replace(/\s+/g, ' ') : value;
 }
 
+function isOnlyParagraph(paragraph: Element): boolean {
+  return Array.from(paragraph.parentNode?.childNodes ?? []).every(
+    sibling =>
+      sibling === paragraph ||
+      (sibling instanceof Element ? listTags.has(sibling.tagName) : !sibling.textContent?.trim())
+  );
+}
+
+// AI candidates and the editor write the same list items and links as different HTML.
+function readFormatting(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  for (const paragraph of copy.querySelectorAll('li > p')) {
+    if (!paragraph.attributes.length && isOnlyParagraph(paragraph)) paragraph.replaceWith(...paragraph.childNodes);
+  }
+  for (const list of [copy, ...copy.querySelectorAll('ul, ol')].filter(({ tagName }) => listTags.has(tagName))) {
+    const blanks = Array.from(list.childNodes).filter(child => child instanceof Text && !child.data.trim());
+    for (const blank of blanks) blank.remove();
+  }
+  for (const node of [copy, ...copy.querySelectorAll('*')]) {
+    const attributes = Array.from(node.attributes).sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const attribute of attributes) node.removeAttributeNode(attribute);
+    for (const attribute of attributes) node.setAttributeNode(attribute);
+  }
+  return copy.outerHTML;
+}
+
 function readDescriptionBlocks(html: string): DescriptionBlock[] {
   const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
   function read(node: Node): DescriptionBlock[] {
@@ -147,7 +173,7 @@ function readDescriptionBlocks(html: string): DescriptionBlock[] {
         list,
         media,
         quoteBoundaries: tag === 'BLOCKQUOTE' ? ['single'] : [],
-        markup: element?.outerHTML ?? JSON.stringify(content),
+        markup: element ? readFormatting(element) : JSON.stringify(content),
         meaning: JSON.stringify([kind, content, list, media], describeMeaning),
       },
     ];
