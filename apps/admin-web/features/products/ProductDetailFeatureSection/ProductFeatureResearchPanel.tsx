@@ -22,7 +22,7 @@ import {
 } from '../ProductResearchSection/ResearchFieldEvidence';
 import { expectsFeatureConditions } from '../ProductResearchSection/researchWorkspaceState';
 import { AdoptedFeatureEvidenceComparison } from './AdoptedFeatureEvidenceComparison';
-import { suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
+import { hasSameFeatureName, suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
 
 const WORKSPACE = gql`
   query AdminProductFeatureResearchWorkspace($slug: String!, $jobId: ID) {
@@ -186,7 +186,7 @@ type ApplyVariables = {
   };
 };
 
-type ProposalChoice = { target: string; conditionsReviewed?: boolean };
+type ProposalChoice = { target: string; conditionsReviewed?: boolean; distinctFromSameName?: boolean };
 
 function buildSources(sources: ResearchSource[], prefix: string) {
   return new Map(sources.map((source, index) => [source.id, { ...source, targetId: `${prefix}-${index}` }]));
@@ -272,7 +272,19 @@ function FeatureComparison({
   const hasUnreviewedConditions = selections.some(
     ({ proposal }) => suggestions[proposal]?.scopeAnchors?.length && !choices[proposal]?.conditionsReviewed
   );
-  const ready = selections.length > 0 && !duplicate && !conditionsUnavailable && !hasUnreviewedConditions;
+  const sameNameFeatures = (proposal: number) =>
+    choices[proposal]?.target === 'add'
+      ? features.filter(feature => hasSameFeatureName(feature.name, suggestions[proposal]!.name))
+      : [];
+  const hasUnconfirmedSameName = selections.some(
+    ({ proposal }) => sameNameFeatures(proposal).length > 0 && !choices[proposal]?.distinctFromSameName
+  );
+  const ready =
+    selections.length > 0 &&
+    !duplicate &&
+    !conditionsUnavailable &&
+    !hasUnreviewedConditions &&
+    !hasUnconfirmedSameName;
   if (!suggestions.length) return <p>비교할 기능 제안이 없습니다.</p>;
 
   return (
@@ -290,8 +302,13 @@ function FeatureComparison({
         const candidates = suggestFeatureMatches(feature, features);
         const candidateHeadingId = `${baseId}-candidates-${index}`;
         const conditionsId = `${baseId}-conditions-${index}`;
+        const sameNames = sameNameFeatures(index);
+        const sameNameId = `${baseId}-same-name-${index}`;
         const choose = (target: string) =>
-          setChoices(previous => ({ ...previous, [index]: { ...previous[index], target } }));
+          setChoices(previous => ({
+            ...previous,
+            [index]: { ...previous[index], target, distinctFromSameName: undefined },
+          }));
         return (
           <fieldset key={index} className="min-w-0 space-y-3 rounded-lg border border-dark-200 px-3 pb-3">
             <legend className="max-w-full break-words px-1 font-semibold">{feature.name}</legend>
@@ -397,6 +414,35 @@ function FeatureComparison({
                 ))}
               </AdminSelect>
             </AdminField>
+            {choice && sameNames.length > 0 && (
+              <div className="grid gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
+                <p id={sameNameId} className="font-medium">
+                  이름이 같은 기능이 이미 있습니다.
+                </p>
+                <ul aria-labelledby={sameNameId} className="grid gap-2">
+                  {sameNames.map(item => (
+                    <li key={item.id}>
+                      <p className="font-medium">{item.name}</p>
+                      <p className="text-dark-700">{item.summary ?? '요약 없음'}</p>
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    checked={choice.distinctFromSameName === true}
+                    disabled={!canApply || busy}
+                    onChange={event => {
+                      const distinctFromSameName = event.currentTarget.checked;
+                      setChoices(previous => ({ ...previous, [index]: { ...choice, distinctFromSameName } }));
+                    }}
+                    aria-describedby={sameNameId}
+                  />
+                  <span>위 기능과 다른 기능이라 새로 추가합니다</span>
+                </label>
+              </div>
+            )}
             {current && (
               <AdoptedFeatureEvidenceComparison
                 key={current.id}
@@ -424,6 +470,11 @@ function FeatureComparison({
       {hasUnreviewedConditions && (
         <p role="status" className="text-sm text-dark-700">
           반영할 기능의 요금제·플랫폼 조건을 확인해 주세요.
+        </p>
+      )}
+      {hasUnconfirmedSameName && (
+        <p role="status" className="text-sm text-dark-700">
+          새로 추가할 기능이 이름이 같은 기능과 다른지 확인해 주세요.
         </p>
       )}
       {canApply && (

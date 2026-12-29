@@ -40,6 +40,15 @@ function normalizedText(text: string) {
   return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
+function nameKey(name: string) {
+  return normalizedText(name).replaceAll(' ', '');
+}
+
+export function hasSameFeatureName(left: string, right: string) {
+  const key = nameKey(left);
+  return key.length > 0 && key === nameKey(right);
+}
+
 function normalizedSummary(summary: string | null) {
   return normalizedText(summary ?? '')
     .replace(/[.。]$/u, '')
@@ -169,9 +178,8 @@ function summarySupportsRephrasing(
 }
 
 export function suggestFeatureMatches(proposal: FeatureText, features: ExistingFeature[]) {
-  const proposalLabel = normalizedText(proposal.name);
-  const proposalName = words(proposalLabel);
-  const proposalNamePhrase = proposalName.join(' ');
+  const proposalName = words(normalizedText(proposal.name));
+  const proposalNamePhrase = proposalName.join('');
   const proposalRoleWords = proposalName.filter(word => !genericNameWords.has(word));
   const proposalNameTerms = nameTermsForComparison(proposalName);
   const proposalSummaryText = normalizedSummary(proposal.summary);
@@ -201,9 +209,8 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
 
   return preparedFeatures
     .flatMap(({ feature, summaryText, summary, summaryKey }) => {
-      const label = normalizedText(feature.name);
-      const name = words(label);
-      const sameName = label.length > 0 && label === proposalLabel;
+      const name = words(normalizedText(feature.name));
+      const sameName = hasSameFeatureName(feature.name, proposal.name);
       const roleWords = name.filter(word => !genericNameWords.has(word));
       const sameNameWords = sameName || sameTerms(proposalNameTerms, nameTermsForComparison(name));
 
@@ -224,7 +231,7 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const shorterSummarySize = Math.min(proposalSummarySize, summarySize);
       const similarSummary = summaryMatches.length >= 2 && summaryMatches.length * 2 >= shorterSummarySize;
       const rephrasedSummary = summarySupportsRephrasing(
-        name.join(' ') === proposalNamePhrase,
+        name.join('') === proposalNamePhrase,
         allSummaryTermsMatch,
         [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1),
         similarSummary ? distinctSummaryMatches.length : 0

@@ -672,3 +672,63 @@ it('조건을 불러오지 못한 제안은 고르면 이유를 알리고 반영
   fireEvent.change(within(proposal(0)).getByRole('combobox'), { target: { value: 'collaboration' } });
   expect(submit().disabled).toBe(false);
 });
+
+it.each([null, '회의 참가자에게 화면을 보여 줍니다.'])(
+  '띄어쓰기만 다른 기존 기능을 요약이 %s일 때도 같은 이름의 후보로 보여준다',
+  async summary => {
+    const { proposal } = await mount(
+      [
+        { id: 'record', name: '화면 녹화', summary: null },
+        { id: 'share', name: '화면공유', summary },
+      ],
+      [{ name: '화면 공유', summary: '회의 참가자에게 화면을 보여 줍니다.' }]
+    );
+    const rows = within(within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' })).getAllByRole(
+      'listitem'
+    );
+
+    expect(within(rows[0]!).getByRole('button', { name: '화면공유 수정 대상으로 선택' })).toBeTruthy();
+    expect(within(rows[0]!).getByText('이름이 같습니다.')).toBeTruthy();
+  }
+);
+
+it.each(['오프라인 모드', '오프라인모드'])(
+  '같은 이름의 기능 %s가 있으면 요약을 보여 주고 다른 기능이라고 확인한 뒤에만 새로 추가한다',
+  async name => {
+    const existingSummary = '네트워크가 끊겨도 문서를 열어 볼 수 있습니다.';
+    const { form, proposal, apply } = await mount(
+      [{ id: 'offline', name, summary: existingSummary }, features[3]!],
+      [{ name: '오프라인 모드', summary: '인터넷 연결 없이도 노트를 작성하고 다시 연결되면 자동으로 동기화합니다.' }]
+    );
+    const group = within(proposal(0));
+    const select = group.getByRole('combobox');
+    const submit = () => within(form).getByRole<HTMLButtonElement>('button', { name: '선택한 기능 1개 반영' });
+    expect(group.queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
+    expect(group.queryByText(existingSummary)).toBeNull();
+
+    fireEvent.change(select, { target: { value: 'backup' } });
+    expect(group.queryByRole('checkbox')).toBeNull();
+    expect(submit().disabled).toBe(false);
+
+    fireEvent.change(select, { target: { value: 'add' } });
+    const sameName = within(group.getByRole('list', { name: '이름이 같은 기능이 이미 있습니다.' }));
+    expect(sameName.getByText(name)).toBeTruthy();
+    expect(sameName.getByText(existingSummary)).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    fireEvent.submit(form);
+    expect(apply).not.toHaveBeenCalled();
+
+    fireEvent.click(group.getByRole('checkbox', { name: '위 기능과 다른 기능이라 새로 추가합니다' }));
+    fireEvent.click(submit());
+    await screen.findByText('선택한 기능과 근거를 반영했습니다.');
+    expect(apply.mock.calls[0]![0].input.selections).toEqual([{ proposal: 0, featureId: null }]);
+  }
+);
+
+it('같은 이름의 기능이 없으면 안내 없이 새 기능으로 추가한다', async () => {
+  const { form, proposal } = await mount();
+  fireEvent.change(within(proposal(2)).getByRole('combobox'), { target: { value: 'add' } });
+
+  expect(within(form).queryByText('이름이 같은 기능이 이미 있습니다.')).toBeNull();
+  expect(within(form).getByRole<HTMLButtonElement>('button', { name: '선택한 기능 1개 반영' }).disabled).toBe(false);
+});
