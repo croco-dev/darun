@@ -354,6 +354,17 @@ describe('save feedback', () => {
     expect(toast?.querySelector('button')?.textContent).toBe('저장함 보기');
   });
 
+  it('tells a visitor in the KakaoTalk browser how to reach a browser that can log in', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) Mobile/22A3354 KAKAOTALK 11.0.0');
+    await render();
+    await signIn(null);
+    await openLogin();
+    expect(host.querySelector('dialog')?.open).toBe(true);
+    expect(loginDialogText()).toContain('Google 로그인이 막혀 있어요');
+    expect(loginDialogText()).toContain('링크 복사');
+    expect(loginDialogText()).not.toContain('Google로 로그인');
+  });
+
   it('asks a signed-out visitor to log in and return to the page they were on', async () => {
     window.history.replaceState(null, '', '/flows?platform=IOS');
     props = { ...props, appearance: 'card' } as typeof props;

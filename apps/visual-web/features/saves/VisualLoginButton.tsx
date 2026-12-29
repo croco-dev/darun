@@ -4,6 +4,7 @@ import { useAuthService, useAuthState } from '@darun/provider-auth/client';
 import { Button } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
 import { useCallback, useSyncExternalStore } from 'react';
+import { MessengerLoginNotice, useIsMessengerBrowser } from './MessengerLoginNotice';
 
 type AuthService = ReturnType<typeof useAuthService>;
 type LoginState = 'idle' | 'pending' | 'cancelled' | 'blocked' | 'failed';
@@ -62,6 +63,7 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
     () => 'idle'
   );
   const isPending = loginState === 'pending';
+  const isMessengerBrowser = useIsMessengerBrowser();
 
   const login = async () => {
     if (isLoading || isError || loginStates.get(authService) === 'pending') return;
@@ -84,6 +86,8 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
       setLoginState(authService, result);
     }
   };
+
+  if (isMessengerBrowser) return <MessengerLoginNotice />;
 
   if (isError) {
     return (
