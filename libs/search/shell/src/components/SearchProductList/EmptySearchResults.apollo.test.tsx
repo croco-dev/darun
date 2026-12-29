@@ -52,7 +52,7 @@ const product = {
 };
 const responses = {
   [categories]: {
-    categories: [
+    publicProductCategories: [
       {
         __typename: 'Category',
         id: 'c1',
@@ -385,7 +385,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
       requests
         .find(request => request.name === categories)!
         .resolve({
-          categories: labels.map((labelKo, index) => ({
+          publicProductCategories: labels.map((labelKo, index) => ({
             __typename: 'Category',
             id: `c${index}`,
             slug: `category-${index}`,
@@ -412,6 +412,35 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(links[0].textContent).toContain('list.category.viewAll');
     expect(container.querySelector('section article')?.textContent).toBe('Orbit');
     expect(container.textContent).not.toContain('list.empty.noResults');
+  });
+
+  describe.each([0, 1])('공개 카테고리 51개 중 마지막 이름을 자모가 나뉜 한글로 찾을 때 (결과 %i건)', count => {
+    it('그 카테고리를 한 번만 앞에 보여 준다', async () => {
+      await render(count, '협업 도구'.normalize('NFD'));
+      const list = Array.from({ length: 51 }, (_, index) => ({
+        __typename: 'Category',
+        id: `c${index}`,
+        slug: index === 50 ? 'collaboration' : `category-${index}`,
+        labelKo: index === 50 ? '협업 도구' : `분류 ${index}`,
+        labelEn: index === 50 ? 'Collaboration' : `Category ${index}`,
+      }));
+      await act(async () =>
+        requests.find(request => request.name === categories)!.resolve({ publicProductCategories: list })
+      );
+      if (!count) {
+        await act(async () =>
+          requests
+            .find(request => request.name === 'NamedCategoryProductsOnSearch')!
+            .resolve({ productsByCategory: { totalCount: 1, edges: [{ node: { ...product, voteCount: 7 } }] } })
+        );
+      }
+      const links = [...container.querySelectorAll('a[href^="/ko/categories/"]')].map(link =>
+        link.getAttribute('href')
+      );
+      expect(links[0]).toBe('/ko/categories/collaboration');
+      expect(links).toHaveLength(count ? 1 : 9);
+      expect(new Set(links).size).toBe(links.length);
+    });
   });
 
   it('says nothing was found when the named category has no public service', async () => {
@@ -545,7 +574,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expectStaticResults();
     expect(requests.map(request => request.name)).toEqual([search, categories, trending]);
     await act(async () => {
-      requests[1].resolve({ categories: [] });
+      requests[1].resolve({ publicProductCategories: [] });
       requests[2].resolve({ rankedProducts: [] });
     });
     expect(container.textContent).toContain('list.empty.categoriesEmpty');

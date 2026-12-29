@@ -133,6 +133,7 @@ createServer(async (request, response) => {
         searchProducts: [],
         productSearchResults: [],
         categories: [],
+        publicProductCategories: [],
         productResearchJob: job,
       },
     };

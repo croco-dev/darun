@@ -93,10 +93,10 @@ describe('route error recovery', () => {
           operation =>
             new Observable(observer => {
               const succeed = () => {
-                observer.next({ data: { categories: [], rankedProducts: [] } });
+                observer.next({ data: { publicProductCategories: [], rankedProducts: [] } });
                 observer.complete();
               };
-              if (operation.operationName === operationName && operation.variables.first === 8) {
+              if (operation.operationName === operationName && [undefined, 8].includes(operation.variables.first)) {
                 requests.push(succeed);
                 if (requests.length === 1) {
                   observer.next({ errors: [{ message: 'initial discovery failed' }] });
@@ -177,7 +177,7 @@ describe('route error recovery', () => {
             }
             observer.next({
               data: {
-                categories: [],
+                publicProductCategories: [],
                 rankedProducts: [],
                 productSearchResults: [],
                 searchMagazineTitles: [],
@@ -247,7 +247,7 @@ describe('route error recovery', () => {
                   productSearchResults: [],
                   searchProductDiscontinuationNotices: [],
                   searchProducts: [],
-                  categories: [],
+                  publicProductCategories: [],
                   rankedProducts: [],
                 },
               });
@@ -260,7 +260,7 @@ describe('route error recovery', () => {
               succeed: () => {
                 observer.next({
                   data: {
-                    categories: [],
+                    publicProductCategories: [],
                     rankedProducts: [],
                     productSearchResults: [
                       {
@@ -477,7 +477,7 @@ it.each(['방법', '구독', '가'.repeat(100), '가'.repeat(101)])(
                       ? [{ node: { id: 'a', product: { name: '노트' }, title: '구독', matchedStep: null } }]
                       : [],
                 },
-                categories: [],
+                publicProductCategories: [],
                 rankedProducts: [],
                 productSearchResults: [],
                 searchProducts: [],

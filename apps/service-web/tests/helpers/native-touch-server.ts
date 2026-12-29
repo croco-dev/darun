@@ -1044,6 +1044,7 @@ createServer((request, response) => {
                   match: null,
                 })),
           categories: [],
+          publicProductCategories: [],
           categoryBySlug:
             [...discoveryCategories, ...directoryCategories].find(category => category.slug === variables?.slug) ??
             null,
