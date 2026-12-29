@@ -171,13 +171,12 @@ export class TranslationJobService {
     const rows: UpsertTranslationParams[] = [];
     if (!snapshot.product) throw new Error('Product bundle source context is missing');
     const productValues = snapshot.product;
-    const featureIds = [
-      ...new Set(snapshot.values.filter(value => value.entityType === 'ProductFeature').map(value => value.entityId)),
-    ];
+    const featureValues = snapshot.values.filter(value => value.entityType === 'ProductFeature');
+    const featureIds = [...new Set(featureValues.map(value => value.entityId))];
     const features = featureIds.map(id => ({
       id,
-      name: snapshot.values.find(value => value.entityId === id && value.field === 'name')!.value,
-      summary: snapshot.values.find(value => value.entityId === id && value.field === 'summary')!.value,
+      name: featureValues.find(value => value.entityId === id && value.field === 'name')!.value,
+      summary: featureValues.find(value => value.entityId === id && value.field === 'summary')!.value,
     }));
     const result = await this.provider.translateProductBundle({
       productId: snapshot.entityId,
