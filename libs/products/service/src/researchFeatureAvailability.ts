@@ -142,8 +142,11 @@ function isNamedCapabilityForecast(statement: string, featureName: string | unde
   const subject = statement.slice(0, forecast.index);
   return (
     !/\b(?:using|enabling|configuring|when|after|once|if|by|with)\b/iu.test(subject) &&
-    ` ${normalizeResearchFeatureName(subject)}`.endsWith(` ${normalizeResearchFeatureName(featureName)}`)
+    endsWithName(subject, featureName)
   );
+}
+function endsWithName(text: string, name: string): boolean {
+  return ` ${normalizeResearchFeatureName(text)}`.endsWith(` ${normalizeResearchFeatureName(name)}`);
 }
 const futureReadiness =
   /\b(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready (?:to (?:use|launch|ship)|for (?:use|launch|release))\b/iu;
@@ -441,9 +444,10 @@ function contrastedRelease(excerpt: string, featureName: string | undefined) {
 
 export function classifyResearchFeatureAvailability(
   excerpt: string,
-  featureName?: string
+  featureName?: string,
+  productNames: readonly string[] = []
 ): ResearchFeatureAvailability['stage'] | undefined {
-  return classifyAvailability(excerpt, featureName, true);
+  return classifyAvailability(excerpt, featureName, productNames, true);
 }
 
 function escapeRegexLiteral(text: string): string {
@@ -453,6 +457,7 @@ function escapeRegexLiteral(text: string): string {
 function classifyAvailability(
   excerpt: string,
   featureName: string | undefined,
+  productNames: readonly string[] = [],
   preserveActiveBeta = false
 ): ResearchFeatureAvailability['stage'] | undefined {
   excerpt = contrastedRelease(excerpt, featureName)?.event ?? excerpt;
@@ -566,7 +571,12 @@ function classifyAvailability(
     );
   const outcome = capabilityOutcome.exec(text);
   const limitedAudience = outcome && restrictedCapabilityAudience.test(text.slice(outcome.index + outcome[0].length));
-  if (limitsRollout(phaseText) || explicitlyLimitedAccess || invitedCapability.test(text) || limitedAudience)
+  if (
+    limitsRollout(phaseText, productNames) ||
+    explicitlyLimitedAccess ||
+    invitedCapability.test(text) ||
+    limitedAudience
+  )
     return 'REVIEW_REQUIRED';
   if (withdrawnAvailability.test(phaseText) && readExcludedScope(phaseText).every(values => values.length === 0))
     return 'REVIEW_REQUIRED';
@@ -619,8 +629,12 @@ function betaInMixedAvailability(excerpt: string, featureName: string | undefine
   return earlierBeta;
 }
 
-function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
-  const conditions = withoutContentSharing(excerpt).replace(availabilityLead, '').replace(standardPlanRestriction, '');
+function limitsRollout(excerpt: string, productNames: readonly string[], hasReleaseProof = false): boolean {
+  const endsWithProduct = (text: string) =>
+    productNames.some(name => normalizeResearchFeatureName(name) && endsWithName(text, name));
+  const conditions = withoutContentSharing(excerpt, endsWithProduct)
+    .replace(availabilityLead, '')
+    .replace(standardPlanRestriction, '');
   const rolloutConditions = hasReleaseProof ? conditions.replace(exclusiveRoleAccess, '') : conditions;
   return (
     restrictedRolloutAudience.test(excerpt) ||
@@ -1711,7 +1725,7 @@ export function assertsUnsupportedReleaseScope(
   const availabilityDate = (statement: string) => {
     const statesAvailability =
       /\b(?:became|(?:has|had) become|(?:was|were) made) available\b|\bavailable (?:since|as of)\b/iu.test(statement);
-    if (statesAvailability || classifyResearchFeatureAvailability(statement) === 'RELEASED')
+    if (statesAvailability || classifyResearchFeatureAvailability(statement, undefined, productNames) === 'RELEASED')
       return readClaimedEventDate(statement);
   };
   const claimedDates = researchAvailabilityStatements(summary).map(availabilityDate);
@@ -2061,7 +2075,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
   }
   return clauses.find(clause => {
     if (announcesKoreanRelease(clause, featureName, [productName])) return true;
-    if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
+    if (classifyResearchFeatureAvailability(clause, featureName, [productName]) !== 'RELEASED') return false;
     const datedClause = normalizeDayFirstDate(beforeCapabilityOutcome(clause.trim()))
       .replace(leadingDate, '')
       .replace(/(?<![\d.])\b100(?:\.0+)?\s*(?:%|percent|per cent)(?= of )/giu, '100 percent');
@@ -2691,7 +2705,7 @@ function sourceContexts(
     const featureParts = parts.map(part => researchFactsForFeature(part, featureName, productNames));
     const stages = featureParts.map(
       part =>
-        classifyResearchFeatureAvailability(part, featureName) ??
+        classifyResearchFeatureAvailability(part, featureName, productNames) ??
         (targetSource && announcesKoreanRelease(part, featureName, productNames) ? 'RELEASED' : undefined)
     );
     const betaFeatures = featureParts.map((part, index) => {
@@ -2761,7 +2775,7 @@ function sourceContexts(
       /^(?:(?:the )?(?:beta (?:testing|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:enrollment|sign[- ]?ups?|registration|(?:an )?(?:invitation|invite)s?)\b)/iu.test(
         part
       ) &&
-      (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
+      (limitsRollout(part, productNames) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
     const isQualifier = (part: string) => {
       const lead = part.replace(availabilityLead, '');
       const statement = lead.replace(purposeLedQualifier, '');
@@ -2838,7 +2852,7 @@ function sourceContexts(
       for (let i = index - 1; i >= 0; i--) {
         const preceding = parts[i]!;
         if (siblingSubject[i] || stages[i] === 'RELEASED' || (stages[i] === 'LIMITED_BETA' && !related[i])) break;
-        if (isAttached(i) && (limitsRollout(preceding) || usageLimit.test(preceding))) {
+        if (isAttached(i) && (limitsRollout(preceding, productNames) || usageLimit.test(preceding))) {
           start = i;
         }
       }
@@ -2851,7 +2865,9 @@ function sourceContexts(
       if (stage === 'REVIEW_REQUIRED' && isFutureResearchDate(sentence)) return [];
       const describesRoleScope =
         isRoleDenialInReleaseScope(sentence) ||
-        (stage === 'REVIEW_REQUIRED' && readRequiredRoles(sentence).length > 0 && !limitsRollout(sentence, true));
+        (stage === 'REVIEW_REQUIRED' &&
+          readRequiredRoles(sentence).length > 0 &&
+          !limitsRollout(sentence, productNames, true));
       if (
         containsQuote &&
         isAttached(index) &&
@@ -2898,7 +2914,8 @@ function sourceContexts(
       });
     }
     if (titledBeta && passage !== source.title && (!betaDatedInBody || !text.includes(betaDatedInBody))) {
-      const describesScope = (part: string) => limitsRollout(part) || eligibility.test(part) || usageLimit.test(part);
+      const describesScope = (part: string) =>
+        limitsRollout(part, productNames) || eligibility.test(part) || usageLimit.test(part);
       const namedStatement = parts.findIndex((part, i) => namesFeature(part, true) && stages[i] === undefined);
       const firstStatement =
         namedStatement >= 0 ? namedStatement : parts.findIndex((part, i) => isAttached(i) && describesScope(part));
@@ -3106,7 +3123,9 @@ function sourceContexts(
             /(?:에서만|전용)[^.!?]{0,30}(?:제공|지원)/u.test(part));
         if (
           attached &&
-          (limitsRollout(part, !!proof) || uncertainScope || (eligibility.test(part) && betaAudience.test(part)))
+          (limitsRollout(part, productNames, !!proof) ||
+            uncertainScope ||
+            (eligibility.test(part) && betaAudience.test(part)))
         ) {
           restrictedAt = i;
         }
@@ -3190,7 +3209,7 @@ export function determineResearchFeatureAvailability(
     if (!source) continue;
     const citedSubject = citedFeatureSubject(anchor, products);
     const { sourceId, productScope, excerpt } = anchor;
-    const citedStage = classifyResearchFeatureAvailability(excerpt, featureName);
+    const citedStage = classifyResearchFeatureAvailability(excerpt, featureName, productNames);
     const siblingSource = isSiblingSource(source.url);
     const citedFormerAccess = researchAvailabilityStatements(excerpt).every(formerAccess);
     if (
@@ -3398,7 +3417,7 @@ export function determineResearchFeatureAvailability(
     const facts = featureFacts(scope.excerpt);
     return (
       scope.scopeOnly ||
-      (hasResearchAvailabilityScope(facts) && !classifyResearchFeatureAvailability(facts, featureName))
+      (hasResearchAvailabilityScope(facts) && !classifyResearchFeatureAvailability(facts, featureName, productNames))
     );
   };
   const isEarlierCondition = (scope: ResearchAvailabilityAnchor, release: AvailabilityEvent) =>

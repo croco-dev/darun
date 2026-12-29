@@ -284,6 +284,14 @@ export const registeredContentPermissions = lines(`
   초대받은 사람만 볼 수 있는 페이지를 쉽고 빠르게 만들 수 있습니다.
   초대받은 사람만 보고 편집할 수 있는 문서를 휴지통에서 복원해 보세요.
   초대받은 사람만 볼 수 있는 채널을 언제든지 공개 채널로 바꿀 수 있습니다.
+  관리자는 초대받은 사람만 페이지를 볼 수 있게 설정할 수 있습니다.
+`);
+
+export const permissionsNamingProduct = rows(`
+  노션 => 노션에서는 초대받은 사용자만 페이지에 액세스할 수 있습니다. => https://notion.example/
+  네이버 카페 => 네이버 카페에서는 초대받은 멤버만 게시글을 볼 수 있습니다. => https://cafe.example/
+  GitHub => GitHub에서는 초대받은 사용자만 프로젝트를 볼 수 있습니다. => https://github.example/
+  Google Docs => Google Docs는 초대받은 사람만 문서를 볼 수 있게 합니다. => https://docs.example/
 `);
 
 export const heldInvitedOffers = lines(`
@@ -354,6 +362,9 @@ export const heldInvitedOffers = lines(`
   초대받은 고객만 볼 수 있는 대시보드를 빠르게 접할 수 있습니다.
   초대받은 고객만 볼 수 있는 대시보드를 시작하세요.
   초대받은 고객만 볼 수 있는 대시보드를 지금 시작해 보세요.
+  Copilot은 초대받은 고객만 문서를 편집할 수 있습니다.
+  AI 팀원은 초대받은 고객만 문서를 편집할 수 있습니다.
+  Linear AI는 초대받은 고객만 문서를 편집할 수 있습니다.
 `);
 
 export const confirmedKoreanReleases = lines(`

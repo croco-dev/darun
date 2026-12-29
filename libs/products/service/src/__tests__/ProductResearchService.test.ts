@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { quotesHaveDistinctConditions, quotesHaveSharedConditions } from '../productResearchQuotedConditions';
 import { ProductResearchReviewService } from '../ProductResearchReviewService';
 import { ProductResearchService, type ProductResearchWebSearch } from '../ProductResearchService';
+import { classifyResearchFeatureAvailability } from '../researchFeatureAvailability';
 import {
   confirmedKoreanReleases,
   heldCsvExportStages,
@@ -21,6 +22,7 @@ import {
   heldReleaseStages,
   homeTitlesNamingProduct,
   homeTitlesWithoutProduct,
+  permissionsNamingProduct,
   registeredContentPermissions,
   registeredFeatures,
   registeredItemDescriptions,
@@ -5366,6 +5368,54 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
 
       it.each(heldInvitedOffers)('제공 대상이나 시험 참여자를 말한 문장은 보류한다 (%s)', original => {
         expect(isHeld(original)).toBe(true);
+      });
+
+      it.each(permissionsNamingProduct)(
+        '조사 대상인 %s에서 콘텐츠를 볼 사람을 정한다고 하면 등록 후보로 둔다 (%s)',
+        (name, original, originalUrl) => {
+          const payload = llmPayload();
+          const introduction = `${name}은 협업 도구입니다.`;
+          const result = ProductResearchService.buildDraftValidator({
+            raw: {
+              ...payload,
+              name,
+              nameAnchors: [{ sourceId: 's1', excerpt: introduction }],
+              summary: '협업 도구',
+              summaryAnchors: [{ sourceId: 's1', excerpt: introduction }],
+              features: [
+                {
+                  ...payload.features[0],
+                  name: '접근 권한',
+                  summary: original,
+                  anchors: [{ sourceId: 'help', excerpt: original, productNames: [name] }],
+                },
+              ],
+            },
+            originalUrl,
+            sources: [
+              source({ url: originalUrl, title: name, snippet: introduction }),
+              source({ id: 'help', url: new URL('/help', originalUrl).href, title: '도움말', snippet: original }),
+            ].map(item => ({ ...item, extraSnippets: [], hostname: new URL(item.url).hostname })),
+            categories: [],
+            model: 'test',
+            promptVersion: 'test',
+          });
+          expectRegistered(result);
+        }
+      );
+
+      it.each(permissionsNamingProduct)(
+        '주제어가 조사 대상 %s의 이름일 때만 공유 권한으로 읽는다 (%s)',
+        (name, original) => {
+          expect(classifyResearchFeatureAvailability(original, undefined, [name.toLowerCase()])).toBeUndefined();
+          expect(classifyResearchFeatureAvailability(original)).toBe('REVIEW_REQUIRED');
+          expect(classifyResearchFeatureAvailability(original, undefined, ['linear'])).toBe('REVIEW_REQUIRED');
+        }
+      );
+
+      it('조사 대상을 소개해도 다루는 콘텐츠를 말하지 않으면 보류한다', () => {
+        const original = '에버노트는 초대받은 사용자만 접근할 수 있습니다.';
+        expect(classifyResearchFeatureAvailability(original, undefined, ['에버노트'])).toBe('REVIEW_REQUIRED');
       });
     });
 

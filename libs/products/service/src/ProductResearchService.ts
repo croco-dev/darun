@@ -1459,7 +1459,11 @@ export class ProductResearchService {
       const availabilityComparisons = (sourceComparisons ?? []).flatMap(comparison =>
         comparison.anchors.flatMap(anchor => {
           if (anchor.productScope !== 'TARGET') return [];
-          const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
+          const stage = classifyResearchFeatureAvailability(
+            anchor.excerpt,
+            featureName,
+            classifyFeatureAnchor.targetNames
+          );
           return stage && stage !== 'RELEASED'
             ? [{ ...anchor, holdOnly: true as const, scopeOnly: true as const }]
             : [];
@@ -1527,12 +1531,14 @@ export class ProductResearchService {
       const hasLocallyNamedHold =
         officialAnchors.some(anchor => {
           if (!normalizeResearchFeatureName(anchor.excerpt).includes(normalizedLabel)) return false;
-          const stage = classifyResearchFeatureAvailability(anchor.excerpt, label) ?? anchor.availabilityHold;
+          const stage =
+            classifyResearchFeatureAvailability(anchor.excerpt, label, classifyFeatureAnchor.targetNames) ??
+            anchor.availabilityHold;
           return stage && stage !== 'RELEASED';
         }) ||
         publisherStatements.some(statement => {
           if (!researchQuoteNamesFeature(statement, label, classifyFeatureAnchor.targetNames)) return false;
-          const stage = classifyResearchFeatureAvailability(statement, label);
+          const stage = classifyResearchFeatureAvailability(statement, label, classifyFeatureAnchor.targetNames);
           return stage && stage !== 'RELEASED';
         });
       if (!hasLocallyNamedHold) return sourceName;
@@ -1591,7 +1597,7 @@ export class ProductResearchService {
         classifyFeatureAnchor.isSiblingSource
       );
       const assertedAvailability = (feature: ProductResearchFeature, name = feature.name) =>
-        classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
+        classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name, classifyFeatureAnchor.targetNames);
       const ambiguous = !availability && candidates.find(candidate => assertedAvailability(candidate.feature));
       const supportedCandidates = candidates.filter(candidate => !candidate.unsupportedScope);
       if (!availability && !ambiguous && supportedCandidates.length > 0) {
@@ -1671,7 +1677,11 @@ export class ProductResearchService {
               [...mergeAnchors('anchors'), ...mergeAnchors('scopeAnchors')].map(anchor => [anchorKey(anchor), anchor])
             ).values(),
           ].filter(anchor => {
-            if (classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) === 'RELEASED') return false;
+            if (
+              classifyResearchFeatureAvailability(anchor.excerpt, evidenceName, classifyFeatureAnchor.targetNames) ===
+              'RELEASED'
+            )
+              return false;
             const source = sourceById.get(anchor.sourceId);
             if (
               releasesForCondition(anchor).every(event =>
