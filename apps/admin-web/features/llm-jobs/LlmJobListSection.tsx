@@ -195,7 +195,7 @@ export function LlmJobListSection() {
   const router = useRouter();
   const pathname = usePathname();
   const retryRequestRef = useRef(0);
-  const descriptionRetryRequestRef = useRef(0);
+  const latestDescriptionRetryRef = useRef(0);
   const activeRetries = useRef(new Set<string>());
   // Kept in the URL so returning from a job's product page or sharing the link shows the same failures.
   const jobTypeParams = useAdminListParams({ filters: JOB_TYPES, filterParam: 'type' });
@@ -333,10 +333,7 @@ export function LlmJobListSection() {
     const key = `${job.jobType}:${job.id}`;
     if (activeRetries.current.has(key)) return;
     const request = retryRequestRef.current;
-    const descriptionRequest = job.jobType === 'description' ? ++descriptionRetryRequestRef.current : undefined;
-    const isCurrent = () =>
-      retryRequestRef.current === request &&
-      (descriptionRequest === undefined || descriptionRetryRequestRef.current === descriptionRequest);
+    const isCurrent = () => retryRequestRef.current === request;
     activeRetries.current.add(key);
     setRetryingKeys(new Set(activeRetries.current));
     try {
@@ -363,6 +360,7 @@ export function LlmJobListSection() {
           });
         }
       } else {
+        const navigation = ++latestDescriptionRetryRef.current;
         const requestId = getProductDescriptionRequestId({
           retryJobId: job.id,
         });
@@ -370,12 +368,14 @@ export function LlmJobListSection() {
           variables: { id: job.id, requestId },
         });
         const retry = response.data?.retryProductDescriptionJob;
-        if (!isCurrent()) return;
         if (retry?.id) acknowledgeProductDescriptionRequest({ retryJobId: job.id }, requestId);
+        if (!isCurrent()) return;
         if (!retry) throw new Error('새 소개 작업을 확인하지 못했습니다.');
-        router.push(
-          `/products/${encodeURIComponent(retry.productSlug)}?descriptionJobId=${encodeURIComponent(retry.id)}`
-        );
+        if (latestDescriptionRetryRef.current === navigation) {
+          router.push(
+            `/products/${encodeURIComponent(retry.productSlug)}?descriptionJobId=${encodeURIComponent(retry.id)}`
+          );
+        }
         notifications.show({
           title: '재시도 요청 성공',
           message: `${job.jobTypeLabel} (${job.id}) 작업이 대기열에 다시 등록되었습니다.`,

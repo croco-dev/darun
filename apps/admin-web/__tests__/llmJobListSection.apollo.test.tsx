@@ -659,6 +659,61 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(fixture.log).toHaveLength(before);
   });
 
+  describe('소개 두 건을 연달아 재시도하면', () => {
+    const savedRequestId = (id: string) => sessionStorage.getItem(`darun:description-request:v1:retry:${id}`);
+    const messages = () => vi.mocked(notifications.show).mock.calls.map(([notice]) => JSON.stringify(notice.message));
+    async function retryBoth() {
+      const fixture = setup();
+      await fixture.lists();
+      await flush(() => fireEvent.click(retryButton('failed-A')));
+      const a = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      await flush(() => fireEvent.click(retryButton('failed-B')));
+      const b = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      expect([a.variables.id, b.variables.id]).toEqual(['failed-A', 'failed-B']);
+      return { fixture, a, b };
+    }
+
+    it.each(['먼저 누른', '나중에 누른'])('%s 작업부터 모두 실패해도 각각 어느 작업인지 알린다', async first => {
+      const { a, b } = await retryBoth();
+      for (const request of first === '먼저 누른' ? [a, b] : [b, a]) await flush(() => request.network());
+
+      await waitFor(() => expect(messages()).toHaveLength(2));
+      expect(messages().filter(message => message.includes('failed-A'))).toHaveLength(1);
+      expect(messages().filter(message => message.includes('failed-B'))).toHaveLength(1);
+      expect(retryButton('failed-A').disabled).toBe(false);
+      expect(retryButton('failed-B').disabled).toBe(false);
+      expect(savedRequestId('failed-A')).toBe(a.variables.requestId);
+      expect(savedRequestId('failed-B')).toBe(b.variables.requestId);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('먼저 누른 작업이 먼저 성공하면 성공을 알리고 요청을 확인 처리하되, 나중에 누른 작업의 상세로만 이동한다', async () => {
+      const { a, b } = await retryBoth();
+      await flush(() => a.resolve(retryResult('next-A', 'service-a')));
+      await waitFor(() => expect(messages()).toHaveLength(1));
+      expect(savedRequestId('failed-A')).toBeNull();
+      expect(savedRequestId('failed-B')).toBe(b.variables.requestId);
+      expect(push).not.toHaveBeenCalled();
+
+      await flush(() => b.resolve(retryResult('next-B', 'service-b')));
+      await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith('/products/service-b?descriptionJobId=next-B'));
+      expect(savedRequestId('failed-B')).toBeNull();
+    });
+
+    it('나중에 누른 작업의 상세로 이동한 뒤에 온 먼저 누른 작업의 성공은 확인 처리만 한다', async () => {
+      const { a, b } = await retryBoth();
+      await flush(() => b.resolve(retryResult('next-B', 'service-b')));
+      await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      const count = messages().length;
+
+      await flush(() => a.resolve(retryResult('next-A', 'service-a')));
+      expect(savedRequestId('failed-A')).toBeNull();
+      expect(messages()).toHaveLength(count);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(window.location.search).toBe('?descriptionJobId=next-B');
+    });
+  });
+
   it('목록과 오류 모달의 같은 작업 재시도를 중복 전송하지 않는다', async () => {
     const fixture = setup();
     await fixture.lists();
