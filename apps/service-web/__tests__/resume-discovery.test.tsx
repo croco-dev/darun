@@ -102,12 +102,37 @@ describe('recently viewed services on the home page', () => {
     expect(productCalls).toEqual(['a', 'b']);
   });
 
-  it('hides the heading and the clear action when no stored service is public any more', async () => {
-    const { view } = await renderHome(['hidden'], publicProduct);
+  it('still clears the whole history when no stored service is public any more', async () => {
+    const category = { slug: 'design', labelKo: '디자인', labelEn: 'Design', checked: 1 };
+    localStorage.setItem('darun.savedCategories.v1', JSON.stringify([category]));
+    const { view } = await renderHome(['hidden', 'gone'], () => null);
 
+    expect(view.querySelector('h2')?.textContent).toBe('최근 본 서비스');
+    expect(view.textContent).toContain(ko.ResumeDiscovery.history.notPublic);
+    expect(view.textContent).not.toMatch(/hidden|gone/);
+    expect([...view.querySelectorAll('a')].map(link => link.textContent)).toEqual(['디자인']);
+    const clear = [...view.querySelectorAll('button')].find(button => button.textContent === '기록 전체 삭제');
+    await act(async () => clear?.click());
     expect(view.textContent).not.toContain('최근 본 서비스');
-    expect(view.textContent).not.toContain('기록 전체 삭제');
-    expect(view.querySelector('section')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('darun.savedCategories.v1') ?? '[]')).toEqual([category]);
+
+    act(() => root?.unmount());
+    view.remove();
+    const { view: republished, productCalls } = await showHome(({ id }) => ({ id, slug: id, name: `Public ${id}` }));
+    expect(productCalls).toEqual([]);
+    expect(republished.textContent).not.toContain('최근 본 서비스');
+  });
+
+  it('waits for the answer before it says that no stored service is public', async () => {
+    const answer = Promise.withResolvers<null>();
+    const { view } = await renderHome(['hidden'], () => answer.promise);
+    expect(view.innerHTML).toBe('');
+
+    await act(async () => {
+      answer.resolve(null);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(view.textContent).toContain(ko.ResumeDiscovery.history.notPublic);
   });
 
   it('removes one record without asking again and names the service in the visible action', async () => {

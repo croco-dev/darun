@@ -640,6 +640,7 @@
       "remove": "Remove",
       "removeLabel": "Remove {name} from history",
       "failed": "Couldn’t load recently viewed services.",
+      "notPublic": "The services in your history aren’t public right now.",
       "retry": "Retry"
     },
     "categories": {

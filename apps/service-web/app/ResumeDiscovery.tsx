@@ -183,6 +183,7 @@ function useRecentlyViewedProducts(ids: string[], locale: string) {
   );
   return {
     products: resolvedRecentProducts(ids, requestedIds, data),
+    answered: data !== undefined,
     error,
     retry: () => void refetch().catch(() => {}),
   };
@@ -224,6 +225,8 @@ function RecentlyViewed({
             </Button>
           }
         />
+      ) : products.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('notPublic')}</p>
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {products.map(product => (
@@ -287,8 +290,8 @@ export function ResumeDiscovery() {
   const history = useDeviceList(historyKey, readIds);
   const categories = useDeviceList(categoryKey, readCategories);
   const recent = useRecentlyViewedProducts(history.items, locale);
-  // Stored ids that no longer resolve leave nothing to resume or clear, so the heading stays hidden with them.
-  const showHistory = recent.products.length > 0 || !!recent.error;
+  // Stored ids that no longer resolve could come back when the services are public again, so they stay clearable.
+  const showHistory = history.items.length > 0 && (recent.answered || !!recent.error);
   const showCategories = categories.items.length > 0;
   const storageFailed = history.failed || categories.failed;
   if (!showHistory && !showCategories && !storageFailed) return null;

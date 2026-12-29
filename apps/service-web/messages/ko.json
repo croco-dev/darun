@@ -640,6 +640,7 @@
       "remove": "삭제",
       "removeLabel": "{name} 기록 삭제",
       "failed": "최근 본 서비스를 불러오지 못했습니다.",
+      "notPublic": "기록에 남은 서비스는 지금 공개되어 있지 않습니다.",
       "retry": "다시 시도"
     },
     "categories": {
