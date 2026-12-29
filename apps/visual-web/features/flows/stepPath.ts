@@ -24,3 +24,10 @@ export function stepPath(steps: readonly FlowDetailStep[], current: number) {
   const targetIndex = targetId ? steps.findIndex(step => step.screenshot.id === targetId) : -1;
   return { originIndex, previous, end, targetIndex };
 }
+
+/** The first steps that a reader reaches by only moving forward, up to `limit`. */
+export function mainPathStart<Step extends FlowDetailStep>(steps: readonly Step[], limit: number): Step[] {
+  let count = Math.min(1, steps.length);
+  while (count < limit && count < stepPath(steps, count - 1).end) count++;
+  return steps.slice(0, count);
+}
