@@ -47,8 +47,7 @@ export class UpdateProductScreenshot {
     if (expectedImageUrl == null && changesCapture) {
       throw productInvalidArgs('캡처 정보를 수정하려면 편집을 시작한 이미지 주소를 보내 주세요.');
     }
-    const normalizedImageAlt =
-      imageAlt === undefined && changesCapture ? undefined : normalizeScreenshotImageAlt(imageAlt);
+    const normalizedImageAlt = imageAlt === undefined ? undefined : normalizeScreenshotImageAlt(imageAlt);
 
     const screenshot = await this.productScreenshotRepository.updateById(
       id,

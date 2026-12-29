@@ -11,7 +11,7 @@ import {
   type ProductTranslationReviewOnAdminQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea, useUnsavedChangesGuard } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
 
 gql`
@@ -49,7 +49,10 @@ const fallbackReasons: Record<string, string> = {
 };
 
 type ReviewField = ProductTranslationReviewOnAdminQuery['adminProductTranslationReview'][number];
-type Draft = Pick<ReviewField, 'field' | 'sourceHash' | 'sourceRevision' | 'revision'> & { value: string };
+type Draft = Pick<ReviewField, 'field' | 'sourceHash' | 'sourceRevision' | 'revision'> & {
+  initialValue: string;
+  value: string;
+};
 
 export function ProductTranslationReview({ productId }: { productId: string }) {
   const [open, setOpen] = useState(false);
@@ -60,6 +63,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   const editorId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const activeField = draft?.field;
+  const leaveGuard = useUnsavedChangesGuard(draft !== undefined && draft.value !== draft.initialValue);
   useEffect(() => {
     if (open && activeField) editor.current?.focus();
   }, [open, activeField]);
@@ -309,13 +313,15 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                         color="secondary"
                         disabled={disabled || Boolean(draft) || !field.source.trim()}
                         onClick={() => {
+                          const initialValue = field.manualValue ?? field.machineValue ?? field.source;
                           setNotification(undefined);
                           setDraft({
                             field: field.field,
                             sourceHash: field.sourceHash,
                             sourceRevision: field.sourceRevision,
                             revision: field.revision,
-                            value: field.manualValue ?? field.machineValue ?? field.source,
+                            initialValue,
+                            value: initialValue,
                           });
                         }}
                       >
@@ -357,6 +363,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           {removing?.manualValue}
         </blockquote>
       </AdminConfirmDialog>
+      {leaveGuard}
     </>
   );
 }

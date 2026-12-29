@@ -224,8 +224,9 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                 disabled={pending}
                 onChange={event => {
                   const value = event.currentTarget.value;
-                  if (value.trim() !== search.trim()) setCursors([]);
                   setSearch(value);
+                  if (value.trim() === search.trim()) return;
+                  setCursors([]);
                   selectTarget(null);
                 }}
               />

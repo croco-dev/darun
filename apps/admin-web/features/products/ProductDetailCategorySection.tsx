@@ -41,6 +41,13 @@ type CategoryDraft = {
   categoryIds: Set<string>;
 };
 
+function rebaseDraft(draft: CategoryDraft, latestIds: string[]): CategoryDraft {
+  const opened = new Set(draft.expectedCategoryIds);
+  const kept = latestIds.filter(id => draft.categoryIds.has(id) || !opened.has(id));
+  const added = [...draft.categoryIds].filter(id => !opened.has(id));
+  return { ...draft, expectedCategoryIds: latestIds, categoryIds: new Set([...kept, ...added]) };
+}
+
 export function ProductDetailCategorySection({ slug }: { readonly slug: string }) {
   const client = useApolloClient();
   const variables = { slug };
@@ -108,7 +115,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
       if (result.error || (draft && latest?.productId !== draft.productId)) {
         throw new Error('Missing current category selection');
       }
-      if (draft && latest) setDraft({ ...draft, expectedCategoryIds: latest.categoryIds });
+      if (draft && latest) setDraft(rebaseDraft(draft, latest.categoryIds));
       setConflict(false);
       setSaveError('');
       currentHeading.current?.focus();

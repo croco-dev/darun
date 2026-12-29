@@ -118,7 +118,7 @@ it.each([
 ])('requires a fresh selection after a conflict when $action', async ({ recovery }) => {
   const slug = 'fixture-product';
   const productId = 'product';
-  const desired = recovery === 'read' ? ['a', 'b', 'c'] : ['a', 'c', 'b'];
+  const desired = ['a', 'b', 'c'];
   const selectionRequest = {
     query: AdminProductCategorySelectionOnProductDetailCategorySectionDocument,
     variables: { slug },
@@ -207,10 +207,8 @@ it.each([
   } else {
     fireEvent.click(screen.getByRole('button', { name: '최신 카테고리 불러오기' }));
     await screen.findByRole('link', { name: '문서' });
-    const documentation = screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' });
-    expect(documentation.checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' }).checked).toBe(true);
-    fireEvent.click(documentation);
   }
   expect(screen.getByText('현재 연결된 카테고리')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '최신 카테고리 불러오기' })).toBeNull();
@@ -218,4 +216,82 @@ it.each([
   await screen.findByText('카테고리를 저장했습니다.');
   expect(screen.getByRole('link', { name: '문서' })).toBeTruthy();
   expect(screen.getByRole('link', { name: '디자인' })).toBeTruthy();
+});
+
+it('충돌 뒤에는 내가 바꾼 분류만 최신 분류에 적용하고, 그사이 또 바뀌면 다시 충돌을 알린다', async () => {
+  const slug = 'fixture-product';
+  const productId = 'product';
+  const selectionRequest = {
+    query: AdminProductCategorySelectionOnProductDetailCategorySectionDocument,
+    variables: { slug },
+  };
+  const names = { a: '협업', b: '문서', c: '디자인', d: '일정', e: '회의' };
+  const selection = (categoryIds: string[]) => ({
+    request: selectionRequest,
+    result: {
+      data: {
+        adminProductCategorySelection: {
+          __typename: 'AdminProductCategorySelection' as const,
+          productId,
+          categoryIds,
+          categories: Object.entries(names).map(([id, labelKo]) => ({
+            __typename: 'Category' as const,
+            id,
+            slug: id,
+            labelKo,
+          })),
+        },
+      },
+    },
+  });
+  const save = (expectedCategoryIds: string[], categoryIds: string[]) => ({
+    request: {
+      query: UpdateProductCategoriesOnProductDetailCategorySectionDocument,
+      variables: { productId, categoryIds, expectedCategoryIds },
+    },
+  });
+  const conflict = {
+    result: {
+      errors: [{ message: '다른 편집에서 저장했습니다.', extensions: { code: 'product/category-selection-conflict' } }],
+    },
+  };
+  render(
+    <MockedProvider
+      mocks={[
+        selection(['a', 'b', 'd']),
+        { ...save(['a', 'b', 'd'], ['a', 'd', 'c']), ...conflict },
+        selection(['b', 'd', 'e']),
+        { ...save(['b', 'd', 'e'], ['d', 'e', 'c']), ...conflict },
+        selection(['b', 'e']),
+        { ...save(['b', 'e'], ['e', 'c']), result: { data: { updateProductCategories: ['e', 'c'] } } },
+        {
+          request: { query: ProductAlternativeManagementDocument, variables: { slug } },
+          result: { data: alternatives('new', '디자인 도구') },
+        },
+      ]}
+    >
+      <ProductDetailCategorySection slug={slug} />
+    </MockedProvider>
+  );
+  const choice = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: '카테고리 저장' }));
+
+  await screen.findByRole('link', { name: '협업' });
+  fireEvent.click(screen.getByRole('button', { name: '카테고리 수정' }));
+  fireEvent.click(choice('문서'));
+  fireEvent.click(choice('디자인'));
+  submit();
+  fireEvent.click(await screen.findByRole('button', { name: '최신 카테고리 불러오기' }));
+  await screen.findByRole('link', { name: '회의' });
+  expect(choice('협업').checked).toBe(false);
+  expect(choice('문서').checked).toBe(false);
+  expect(screen.getByText('일정, 회의, 디자인')).toBeTruthy();
+
+  submit();
+  await screen.findByText(/다른 편집에서 카테고리가 변경됐습니다/);
+  fireEvent.click(screen.getByRole('button', { name: '최신 카테고리 불러오기' }));
+  await waitFor(() => expect(screen.queryByRole('link', { name: '일정' })).toBeNull());
+  expect(screen.getByText('회의, 디자인')).toBeTruthy();
+  submit();
+  await screen.findByText('카테고리를 저장했습니다.');
 });

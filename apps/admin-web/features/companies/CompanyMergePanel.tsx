@@ -153,9 +153,17 @@ export function CompanyMergeHistory({ receipt }: { receipt: CompanyMergeReceiptF
 
 export function CompanyMergePanel({
   sourceId,
+  sourceVersion,
+  disabled,
+  confirmDiscard,
+  onMergingChange,
   onMerged,
 }: {
   sourceId: string;
+  sourceVersion: number;
+  disabled: boolean;
+  confirmDiscard: (discard: () => void) => void;
+  onMergingChange: (merging: boolean) => void;
   onMerged: (receipt: CompanyMergeReceiptFieldsFragment) => void;
 }) {
   const client = useApolloClient();
@@ -163,9 +171,10 @@ export function CompanyMergePanel({
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<SearchCompanyMergeTargetsQuery['searchCompanies']>();
   const [targetId, setTargetId] = useState('');
-  const [confirmation, setConfirmation] = useState<{ preview: Preview; requestId: string }>();
+  const [confirmation, setConfirmation] = useState<{ preview: Preview; requestId: string; sourceVersion: number }>();
   const [pending, setPending] = useState<'search' | 'preview' | 'merge'>();
   const [error, setError] = useState('');
+  const outdated = confirmation !== undefined && confirmation.sourceVersion !== sourceVersion;
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -201,7 +210,7 @@ export function CompanyMergePanel({
         fetchPolicy: 'no-cache',
       });
       if (!data?.adminCompanyMergePreview) throw new Error();
-      setConfirmation({ preview: data.adminCompanyMergePreview, requestId: crypto.randomUUID() });
+      setConfirmation({ preview: data.adminCompanyMergePreview, requestId: crypto.randomUUID(), sourceVersion });
     } catch (cause) {
       setError(
         CombinedGraphQLErrors.is(cause) ? cause.message : '통합할 내용을 불러오지 못했습니다. 다시 시도해 주세요.'
@@ -212,9 +221,10 @@ export function CompanyMergePanel({
   }
 
   async function confirm() {
-    if (pending || !confirmation) return;
+    if (pending || disabled || outdated || !confirmation) return;
     const { preview, requestId } = confirmation;
     setPending('merge');
+    onMergingChange(true);
     setError('');
     try {
       const result = await merge({
@@ -255,6 +265,7 @@ export function CompanyMergePanel({
       }
     } finally {
       setPending(undefined);
+      onMergingChange(false);
     }
   }
 
@@ -320,7 +331,12 @@ export function CompanyMergePanel({
           ) : (
             <p role="status">선택할 수 있는 회사가 없습니다.</p>
           ))}
-        {confirmation && (
+        {outdated && (
+          <p role="status" className="text-sm text-warning">
+            회사 정보가 바뀌었습니다. 통합 미리보기를 다시 확인해 주세요.
+          </p>
+        )}
+        {confirmation && !outdated && (
           <section className="space-y-4 border-t border-border pt-4" aria-label="통합 미리보기">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="min-w-0 space-y-2 rounded-lg border border-border bg-muted/40 p-3.5">
@@ -344,7 +360,13 @@ export function CompanyMergePanel({
               <p className="text-xs text-warning">
                 통합하면 통합할 회사의 서비스가 대표 회사로 옮겨지고, 관리 화면에서 되돌릴 수 없습니다.
               </p>
-              <Button type="button" color="danger" size="sm" disabled={Boolean(pending)} onClick={() => void confirm()}>
+              <Button
+                type="button"
+                color="danger"
+                size="sm"
+                disabled={Boolean(pending) || disabled}
+                onClick={() => confirmDiscard(() => void confirm())}
+              >
                 확인한 내용으로 통합
               </Button>
             </div>

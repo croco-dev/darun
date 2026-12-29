@@ -69,6 +69,7 @@ export function ProductAlternativeManagement({ slug }: { slug: string }) {
         ? error.errors.find(item => item.extensions?.code === 'alternative-product/conflict')
         : undefined;
       setSaveError(conflict?.message ?? '저장하지 못했습니다. 다시 시도해 주세요.');
+      if (conflict) await refreshProductAlternativeManagement(client, slug).catch(() => {});
     } finally {
       saving.current = false;
       setPending(false);
