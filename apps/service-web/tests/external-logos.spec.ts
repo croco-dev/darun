@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -7,11 +7,11 @@ const adminDefaultIcon = readFileSync(resolve(__dirname, '../../admin-web/public
 const externalLogo = 'http://127.0.0.1:16480/logo.png';
 const adminOrigin = 'http://localhost:16482';
 
-async function setAdminSession(context: BrowserContext) {
+async function setAdminSession(page: Page) {
   const now = Math.floor(Date.now() / 1000);
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const token = `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: 'logo-fixture', aud: 'darun-local', iss: 'https://securetoken.google.com/darun-local', iat: now, exp: now + 3600, auth_time: now, roles: ['admin'] })}.`;
-  await context.addCookies(
+  await page.context().addCookies(
     ['idToken', 'refreshToken'].map(name => ({
       name,
       value: name === 'idToken' ? token : 'fixture-refresh',
@@ -19,6 +19,17 @@ async function setAdminSession(context: BrowserContext) {
       path: '/',
     }))
   );
+  // These fixtures have no Firebase user, so the page signs the session out as soon as Firebase reports that.
+  // The admin sends no request without a session, which would race every read against that report.
+  await page.addInitScript(() => {
+    const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie')!;
+    Object.defineProperty(document, 'cookie', {
+      get: () => cookie.get!.call(document) as string,
+      set: (value: string) => {
+        if (!/^(idToken|refreshToken)=/.test(value)) cookie.set!.call(document, value);
+      },
+    });
+  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -71,7 +82,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test('조사 URL 미리보기에서 깨진 로고를 복구한다', async ({ page, context }) => {
+test('조사 URL 미리보기에서 깨진 로고를 복구한다', async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -80,7 +91,7 @@ test('조사 URL 미리보기에서 깨진 로고를 복구한다', async ({ pag
       consoleErrors.push(message.text());
     }
   });
-  await setAdminSession(context);
+  await setAdminSession(page);
   await page.goto(`${adminOrigin}/products/new?researchJobId=logo-job`);
   const input = page.locator('[name="review-logo-url"]');
   await input.fill(externalLogo);
@@ -109,9 +120,9 @@ test('조사 URL 미리보기에서 깨진 로고를 복구한다', async ({ pag
 });
 
 for (const width of [390, 1280]) {
-  test(`관리자 서비스 목록에서 외부 로고를 표시하고 로고 갱신을 반영한다 (${width})`, async ({ page, context }) => {
+  test(`관리자 서비스 목록에서 외부 로고를 표시하고 로고 갱신을 반영한다 (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await setAdminSession(context);
+    await setAdminSession(page);
     const cloudinaryLogo = 'https://res.cloudinary.com/demo/image/upload/logo.png';
     const brokenLogo = 'https://res.cloudinary.com/demo/image/upload/broken-logo.png';
     const isBrokenLogoRequest = (url: URL) =>
@@ -164,8 +175,6 @@ for (const width of [390, 1280]) {
       caret: 'initial',
     });
 
-    // Without a signed-in Firebase user the page clears the session cookies, and the admin sends nothing without a session.
-    await setAdminSession(context);
     await page.route('http://127.0.0.1:16480/graphql', route =>
       route.continue({
         url: 'http://127.0.0.1:16480/graphql?refreshed-logos=1',
