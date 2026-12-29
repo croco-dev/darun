@@ -355,6 +355,10 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
         caption: '',
       })),
     });
+    const inUse = {
+      code: 'product-screenshot/in-use',
+      message: '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 가입 플로',
+    };
     const [before] = await db.select().from(products).where(eq(products.id, product.id));
     await expect(
       update.execute({
@@ -362,10 +366,8 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
         imageAlt: '거절할 alt',
         platform: 'IOS',
       })
-    ).rejects.toMatchObject({ code: 'product-screenshot/in-use' });
-    await expect(remove.execute(screens[0]!.id)).rejects.toMatchObject({
-      code: 'product-screenshot/in-use',
-    });
+    ).rejects.toMatchObject(inUse);
+    await expect(remove.execute(screens[0]!.id)).rejects.toMatchObject(inUse);
     const [after] = await db.select().from(products).where(eq(products.id, product.id));
     expect(after!.contentRevision).toBe(before!.contentRevision);
     expect(await db.select().from(productScreenshots).where(eq(productScreenshots.id, screens[0]!.id))).toMatchObject([

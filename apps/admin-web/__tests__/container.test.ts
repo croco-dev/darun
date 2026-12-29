@@ -100,9 +100,14 @@ describe('admin-web container', () => {
     }
   });
 
-  it('keeps referring feature names in the screenshot deletion error without logging them', async () => {
-    const message = '연결된 기능에서 화면을 먼저 해제해 주세요. 연결된 기능: 미발행 기능';
-    const code = 'product-screenshot/used-by-features';
+  it.each([
+    [
+      'product-screenshot/used-by-features',
+      '연결된 기능에서 화면을 먼저 해제해 주세요. 연결된 기능: 미발행 기능',
+      '미발행 기능',
+    ],
+    ['product-screenshot/in-use', '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 미발행 플로', '미발행 플로'],
+  ])('keeps referring names in the %s error without logging them', async (code, message, name) => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -120,7 +125,7 @@ describe('admin-web container', () => {
         })
       ).rejects.toMatchObject({ message });
       expect(log).toHaveBeenCalledWith(expect.stringContaining(`[code: ${code}]`));
-      expect(log).not.toHaveBeenCalledWith(expect.stringContaining('미발행 기능'));
+      expect(log).not.toHaveBeenCalledWith(expect.stringContaining(name));
     } finally {
       log.mockRestore();
       vi.unstubAllGlobals();

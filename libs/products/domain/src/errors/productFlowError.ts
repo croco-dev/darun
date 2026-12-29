@@ -10,4 +10,8 @@ export enum ProductFlowError {
 export const productFlowNotFound = () => createDomainError(ProductFlowError.NotFound);
 export const productFlowInvalidArgs = (message?: string) => createDomainError(ProductFlowError.InvalidArgs, message);
 export const productFlowWritesDisabled = () => createDomainError(ProductFlowError.WritesDisabled);
-export const productScreenshotInUse = () => createDomainError(ProductFlowError.ScreenshotInUse);
+export const productScreenshotInUse = (flowTitles: readonly string[]) =>
+  createDomainError(
+    ProductFlowError.ScreenshotInUse,
+    `연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: ${flowTitles.join(', ')}`
+  );

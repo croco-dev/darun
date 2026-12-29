@@ -39,9 +39,10 @@ describe('DeleteProductScreenshot', () => {
 
   it('잠금 이후 새로 생긴 참조도 삭제를 거절한다', async () => {
     const { lockedReferences, usecase } = fixture();
-    lockedReferences.mockResolvedValue(['flow-1']);
+    lockedReferences.mockResolvedValue(['가입하기']);
     await expect(usecase.execute(screenshot.id)).rejects.toMatchObject({
       code: 'product-screenshot/in-use',
+      message: '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 가입하기',
     });
   });
 

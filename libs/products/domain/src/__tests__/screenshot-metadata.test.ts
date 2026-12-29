@@ -160,10 +160,10 @@ describe('screenshot metadata normalization', () => {
         platform: 'WEB',
         screenType: 'HOME',
       });
-      const findReferencingFlowIds = vi.fn().mockResolvedValue(['flow-1']);
+      const findReferencingFlowTitles = vi.fn().mockResolvedValue(['가입하기', '결제하기']);
       const persisted = vi.fn();
       repository.updateById.mockImplementation(async (_id, modifier, validateLocked) => {
-        await validateLocked(current, findReferencingFlowIds);
+        await validateLocked(current, findReferencingFlowTitles);
         const next = modifier(current);
         persisted(next);
         return next;
@@ -184,6 +184,7 @@ describe('screenshot metadata normalization', () => {
       } else {
         await expect(result).rejects.toMatchObject({
           code: 'product-screenshot/in-use',
+          message: '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 가입하기, 결제하기',
         });
         expect(persisted).not.toHaveBeenCalled();
       }
