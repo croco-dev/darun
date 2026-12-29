@@ -394,15 +394,27 @@ export class PostgresqlProductContentSync implements ProductContentSync {
             inArray(productContentSyncIntents.status, ['pending', 'failed', 'in_progress'])
           )
         )
-        .returning({ id: productContentSyncIntents.id });
+        .returning({
+          status: productContentSyncIntents.status,
+          attemptCount: productContentSyncIntents.attemptCount,
+          dispatchAfter: productContentSyncIntents.dispatchAfter,
+        });
       if (!reserved) continue;
       try {
         if (await send(intent.id)) queued++;
       } catch {
+        // The queue may have accepted the message, so a worker can finish before this error arrives.
         await this.db
           .update(productContentSyncIntents)
           .set({ error: 'CONTENT_SYNC_QUEUE_FAILED', updatedAt: now })
-          .where(eq(productContentSyncIntents.id, intent.id));
+          .where(
+            and(
+              eq(productContentSyncIntents.id, intent.id),
+              eq(productContentSyncIntents.status, reserved.status),
+              eq(productContentSyncIntents.attemptCount, reserved.attemptCount),
+              eq(productContentSyncIntents.dispatchAfter, reserved.dispatchAfter)
+            )
+          );
       }
     }
     return { recovered: candidates.length + exhausted.length, queued };
