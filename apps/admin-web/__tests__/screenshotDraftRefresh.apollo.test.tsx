@@ -985,6 +985,33 @@ it.each([false, true])(
   }
 );
 
+it('캡처 날짜는 한국 기준 오늘까지만 받고, 이미 저장된 미래 날짜는 다른 칸 저장을 막지 않는다', async () => {
+  const { client, queries, screenshots, writes } = mountSection(['A']);
+  await finishQuery(queries);
+  screenshots[0]!.capturedOn = '2062-12-27';
+  await act(async () => {
+    void client.refetchQueries({ include: [GetProductScreenshotsOnDetailSectionDocument] }).catch(() => undefined);
+  });
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
+  const date = screen.getByLabelText<HTMLInputElement>('캡처 날짜 선택');
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format();
+
+  fireEvent.change(date, { target: { value: '2061-12-27' } });
+  fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
+  expect(date.validity.rangeOverflow).toBe(true);
+  expect(writes).toEqual([]);
+  fireEvent.change(date, { target: { value: today } });
+  expect(date.validity.valid).toBe(true);
+
+  fireEvent.change(date, { target: { value: '2062-12-27' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '2.0' } });
+  fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
+  await finishQuery(queries);
+  expect(writes).toEqual([expect.objectContaining({ appVersion: '2.0' })]);
+  expect(writes[0]).not.toHaveProperty('capturedOn');
+});
+
 it('화면 언어를 이름으로 고쳐 저장하고, 나라 코드를 적으면 저장 전에 알린다', async () => {
   const { queries, writes } = mountSection(['A']);
   await finishQuery(queries);

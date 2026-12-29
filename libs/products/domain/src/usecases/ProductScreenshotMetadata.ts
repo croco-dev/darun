@@ -6,6 +6,7 @@ import {
   type VisualScreenType,
 } from '../entities/VisualClassification';
 import { productInvalidArgs } from '../errors/productError';
+import { seoulToday } from '../services/seoulToday';
 import { VISUAL_QUERY_MAX_LENGTH } from '../visual-search/VisualSearchLimits';
 
 export { VISUAL_QUERY_MAX_LENGTH } from '../visual-search/VisualSearchLimits';
@@ -72,6 +73,8 @@ export function normalizeScreenshotCaptureMetadata({
     ) {
       throw productInvalidArgs('캡처 날짜를 유효한 YYYY-MM-DD 형식으로 입력해 주세요.');
     }
+    const today = seoulToday();
+    if (date > today) throw productInvalidArgs(`캡처 날짜는 한국 기준 오늘(${today})까지 입력할 수 있습니다.`);
   }
   if (version && (version.length > 100 || /\p{Cc}/u.test(version))) {
     throw productInvalidArgs('앱 버전은 제어 문자 없이 100자 이하로 입력해 주세요.');

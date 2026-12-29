@@ -42,6 +42,7 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { kstToday } from '../../../lib/datetime';
 import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { ScreenLocaleField } from '../ScreenLocaleField';
 import { SCREENSHOT_CAPTURE_FIELDS, type ScreenshotCaptureField } from '../screenshotCaptureFields';
@@ -557,6 +558,9 @@ function ScreenshotMetadataEditor({
                 value={draft[field.name]}
                 onChange={event => changeField(event.currentTarget.value)}
                 {...field.input}
+                max={
+                  field.name === 'capturedOn' && draft.capturedOn !== initialDraft.capturedOn ? kstToday() : undefined
+                }
               />
             </AdminField>
           );

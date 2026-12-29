@@ -5,6 +5,7 @@ import { Button } from '@darun/ui';
 import { AdminActions, AdminCheckbox, AdminField, AdminInput, AdminSelect, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useRef, useState } from 'react';
+import { kstToday } from '../../../lib/datetime';
 import { ScreenLocaleField } from '../ScreenLocaleField';
 import { SCREENSHOT_CAPTURE_FIELDS } from '../screenshotCaptureFields';
 import { MAX_SCREENSHOT_BYTES } from './screenshotRedaction';
@@ -147,6 +148,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                     name={field.name}
                     disabled={loading}
                     {...field.input}
+                    max={field.name === 'capturedOn' ? kstToday() : undefined}
                     {...form.getInputProps(field.name)}
                   />
                 </AdminField>

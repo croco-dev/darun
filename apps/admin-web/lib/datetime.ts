@@ -16,6 +16,8 @@ export function parseAsUtc(value: string | Date): dayjs.Dayjs | null {
   return d.isValid() ? d : null;
 }
 
+export const kstToday = () => formatAsKst(new Date(), 'YYYY-MM-DD') ?? undefined;
+
 export function formatAsKst(value: string | Date | null | undefined, format: string): string | null {
   if (!value) return null;
   const d = parseAsUtc(value);

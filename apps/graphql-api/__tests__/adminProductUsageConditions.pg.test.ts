@@ -18,7 +18,7 @@ import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-s
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
 
@@ -308,6 +308,35 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
     const edit = new EditProduct(new PostgresqlProductRepository(db));
     await edit.execute({ id: 'another-product', description: null });
     expect((await sql`select description from products where id = 'another-product'`)[0].description).toBeNull();
+  });
+
+  it('확인 날짜는 한국 기준 오늘까지만 저장하고 어느 조건이 막혔는지 알린다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-29T15:00:00.000Z'));
+      const rejected = await save([condition, { ...condition, checkedOn: '2026-12-31' }]);
+      expect(rejected.errors?.[0]).toMatchObject({
+        message: '사용 조건 2의 확인 날짜는 한국 기준 오늘(2026-12-30)까지 입력할 수 있습니다.',
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
+      expect((await run(query)).data?.conditions).toMatchObject({ items: [], revision: null });
+
+      const today = { ...condition, checkedOn: '2026-12-30' };
+      expect((await save([today])).data?.conditions).toMatchObject({ items: [today] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('이미 저장된 미래의 확인 날짜가 있어도 무료 내보내기 목록을 읽을 수 있다', async () => {
+    const saved = { ...condition, freeExport: true, checkedOn: '2062-12-27' };
+    const conditions = { version: 1, revision: 'saved', editorId: 'fixture-editor', items: [saved] };
+    await sql`update products set published_at = now(), usage_conditions = ${JSON.stringify(conditions)}::text::jsonb where id = ${productId}`;
+    const result = await run('{ productsWithFreeExport { products { slug checkedOn } } }', {}, false);
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      productsWithFreeExport: { products: [{ slug: 'conditions-test', checkedOn: '2062-12-27' }] },
+    });
   });
 
   it('이전 후보는 조건 변경 뒤 거절하고 원본 조건은 후보 저장과 일반 본문 수정에도 보존한다', async () => {
