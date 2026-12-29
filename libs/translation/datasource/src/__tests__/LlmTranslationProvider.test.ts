@@ -493,7 +493,11 @@ describe('Actual LlmTranslationProvider', () => {
     expect(result.translatedText).toBe('Body text `literal-code` See more\n\n    들여쓰기 코드 블록');
   });
 
-  it.each(['single', 'bundle'] as const)('%s 문서의 HTML code/pre literal은 Writer/Reviewer에도 숨긴다', async path => {
+  it.each([
+    ['매거진은 code와 pre를 모두 숨기고', 'magazine'],
+    ['상품 소개는 pre만 숨기고 한글이 든 code를 번역해', 'single'],
+    ['묶음 번역도 pre만 숨기고 한글이 든 code를 번역해', 'bundle'],
+  ] as const)('%s 나머지 바이트를 유지한다', async (_policy, path) => {
     const source =
       '본문 <code>  안내<span>중첩</span>\n\t리터럴 </code>\n\n<pre>  고정값\n<span>하위</span> </pre>\n\n더보기';
     const prompts: string[] = [];
@@ -516,19 +520,19 @@ describe('Actual LlmTranslationProvider', () => {
       path === 'bundle'
         ? (await provider.translateProductBundle({ ...request, description: source })).product
         : await provider.translateSingle({
-            entityType: 'Product',
+            entityType: path === 'magazine' ? 'Magazine' : 'Product',
             entityId: 'p1',
-            field: 'description',
+            field: path === 'magazine' ? 'content' : 'description',
             koreanText: source,
             mode: 'editorial',
           });
     expect(prompts).toHaveLength(2);
     for (const prompt of prompts) {
       expect(prompt).toContain('본문');
-      for (const literal of ['안내', '중첩', '리터럴', '고정값', '하위']) expect(prompt).not.toContain(literal);
+      for (const text of ['안내', '중첩', '리터럴']) expect(prompt.includes(text)).toBe(path !== 'magazine');
+      for (const literal of ['고정값', '하위']) expect(prompt).not.toContain(literal);
     }
-    const expected =
-      'Body <code>  안내<span>중첩</span>\n\t리터럴 </code>\n\n<pre>  고정값\n<span>하위</span> </pre>\n\nMore';
+    const expected = `Body <code>  ${path === 'magazine' ? '안내' : 'Guide'}<span>중첩</span>\n\t리터럴 </code>\n\n<pre>  고정값\n<span>하위</span> </pre>\n\nMore`;
     const hash = `document:v1:${createHash('sha256').update(source).digest('hex')}`;
     if ('description' in result) {
       expect(result.description).toBe(expected);
@@ -566,7 +570,8 @@ describe('Actual LlmTranslationProvider', () => {
     for (const prompt of [writer, reviewer]) {
       expect(prompt).toContain('본문');
       expect(prompt).toContain('안내');
-      for (const literal of ['고정', '하위', '값', '보존전용', '리터럴']) expect(prompt).not.toContain(literal);
+      for (const text of ['고정', '하위', '값']) expect(prompt.includes(text)).toBe(entityType !== 'Magazine');
+      for (const literal of ['보존전용', '리터럴']) expect(prompt).not.toContain(literal);
     }
     expect(reviewer).toContain('Writer article');
     expect(reviewer).toContain('Writer guide');

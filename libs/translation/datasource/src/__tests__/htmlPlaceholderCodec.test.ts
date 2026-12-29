@@ -400,4 +400,80 @@ describe('Document placeholder fidelity', () => {
     expect(encoded.encodedText).not.toMatch(/\d월/);
     expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
   });
+
+  describe('상품 소개에서 서비스 이름을 강조한 code', () => {
+    const koreanCode = { koreanCode: true };
+
+    it.each([
+      [
+        'HTML 문단',
+        '<p>오늘은 메신저, <code>카카오톡</code>을 <code>npm install</code>로 소개합니다.</p>',
+        '<p>Today: <code>KakaoTalk</code> with <code>npm install</code>.</p>',
+      ],
+      [
+        'Markdown 문단',
+        '오늘은 메신저, <code>카카오톡</code>을 `설치 명령`으로 소개합니다.',
+        'Today: <code>KakaoTalk</code> with `설치 명령`.',
+      ],
+      [
+        '서식이 든 이름',
+        '<p>메신저 <code class="name"><b>카카오톡</b> 비즈니스</code></p>',
+        '<p>Messenger <code class="name"><b>KakaoTalk</b> Business</code></p>',
+      ],
+    ])('%s의 한글 이름을 번역하고 태그와 영문 명령은 유지한다', (_kind, source, expected) => {
+      const encoded = encodeHtml(source, koreanCode);
+      expect(encoded.encodedText).toContain('카카오톡');
+      for (const literal of ['npm', '설치 명령']) expect(encoded.encodedText).not.toContain(literal);
+      const translated = decodeHtml(
+        encoded.encodedText
+          .replace('오늘은 메신저, ', 'Today: ')
+          .replace('을 ', ' with ')
+          .replace(/(으)?로 소개합니다/, '')
+          .replace('메신저', 'Messenger')
+          .replace('카카오톡', 'KakaoTalk')
+          .replace('비즈니스', 'Business'),
+        encoded
+      );
+      expect(translated).toBe(expected);
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each([
+      ['pre 안의 글자', '<pre>카카오톡</pre>', '<pre>KakaoTalk</pre>'],
+      ['pre 안의 code 글자', '<pre><code>카카오톡</code></pre>', '<pre><code>KakaoTalk</code></pre>'],
+      ['영문 명령', '<p><code>npm install</code></p>', '<p><code>npm add</code></p>'],
+      [
+        '이름 뒤의 영문 명령',
+        '<p><code>카카오톡</code> <code>npm</code></p>',
+        '<p><code>KakaoTalk</code> <code>pnpm</code></p>',
+      ],
+      [
+        '순서를 바꾼 code',
+        '<p><code>카카오톡</code> <code>npm</code></p>',
+        '<p><code>npm</code> <code>KakaoTalk</code></p>',
+      ],
+      ['빠진 code 태그', '<p><code>카카오톡</code></p>', '<p>KakaoTalk</p>'],
+      ['늘어난 code 태그', '<p><code>카카오톡</code></p>', '<p><code>Kakao</code><code>Talk</code></p>'],
+      ['다른 태그로 바꾼 code', '<p><code>카카오톡</code></p>', '<p><b>KakaoTalk</b></p>'],
+      ['알 수 없는 태그로 바꾼 code', '<p><code>카카오톡</code></p>', '<p><name>KakaoTalk</name></p>'],
+      ['비운 이름', '<p><code>카카오톡</code></p>', '<p><code> </code></p>'],
+    ])('%s 변경은 거절한다', (_kind, source, translated) => {
+      expect(() => assertProductTranslationDocument(source, source)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).toThrow(/structure/);
+    });
+
+    it('code로 감싼 참조 링크의 이름을 번역해도 목적지를 유지한다', () => {
+      const source = '[<code>안내</code>][] <code>[안내]</code>\n\n[<code>안내</code>]: /guide\n[안내]: /other';
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(encoded.encodedText.replace('안내', 'Guide'), encoded);
+      expect(translated).toBe(
+        '[<code>Guide</code>][<code>안내</code>] <code>[안내]</code>\n\n[<code>안내</code>]: /guide\n[안내]: /other'
+      );
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertDocumentStructure(source, translated.replace('/guide', '/x'), koreanCode)).toThrow(
+        /structure/
+      );
+    });
+  });
 });

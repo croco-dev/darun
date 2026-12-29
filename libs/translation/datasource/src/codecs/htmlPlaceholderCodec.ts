@@ -21,6 +21,10 @@ export interface HtmlCodecResult {
   months: Array<{ container: number; month: number }>;
   altSlots: Array<{ start: string; end: string; format: 'html' | 'markdown' }>;
 }
+interface DocumentOptions {
+  /** Product descriptions emphasize service names with `<code>`, so Korean text inside it is translatable. */
+  koreanCode?: boolean;
+}
 interface MarkdownNode {
   type: string;
   children?: MarkdownNode[];
@@ -60,7 +64,7 @@ const ENGLISH_MONTHS = [
   'Dec(?:ember)?',
 ].map((name, index) => new RegExp(`\\b${name}\\b|(?<!\\d)0?${index + 1}월`));
 
-function protectedHtmlRanges(source: string, document: MarkdownNode): Span[] {
+function markdownHtmlFragment(source: string, document: MarkdownNode) {
   const fragments: string[] = [];
   let cursor = 0;
   // Only Markdown HTML nodes can open/close HTML regions; escaped tags and code literals cannot.
@@ -74,6 +78,10 @@ function protectedHtmlRanges(source: string, document: MarkdownNode): Span[] {
   };
   collectHtml(document);
   fragments.push(' '.repeat(source.length - cursor));
+  return parseFragment(fragments.join(''), { sourceCodeLocationInfo: true });
+}
+
+function protectedHtmlRanges(source: string, document: MarkdownNode): Span[] {
   const ranges: Span[] = [];
   const walk = (node: DefaultTreeAdapterMap['node']) => {
     if ('tagName' in node && ['script', 'style', 'pre', 'code'].includes(node.tagName) && node.sourceCodeLocation) {
@@ -83,8 +91,46 @@ function protectedHtmlRanges(source: string, document: MarkdownNode): Span[] {
       });
     } else if ('childNodes' in node) for (const child of node.childNodes) walk(child);
   };
-  walk(parseFragment(fragments.join(''), { sourceCodeLocationInfo: true }));
+  walk(markdownHtmlFragment(source, document));
   return ranges;
+}
+
+function closedCodeElements(source: string) {
+  const elements: Array<{ tags: number[]; korean: boolean }> = [];
+  const walk = (node: DefaultTreeAdapterMap['node']) => {
+    if (!('tagName' in node)) {
+      if ('childNodes' in node) for (const child of node.childNodes) walk(child);
+      return;
+    }
+    if (['script', 'style', 'pre'].includes(node.tagName)) return;
+    const { startTag, endTag } = node.sourceCodeLocation ?? {};
+    if (node.tagName !== 'code' || !startTag || !endTag) {
+      for (const child of node.childNodes) walk(child);
+      return;
+    }
+    const content = source.slice(startTag.endOffset, endTag.startOffset).replace(/<[^>]*>/g, '');
+    elements.push({
+      tags: [startTag.startOffset + 1, endTag.startOffset + 2],
+      // Bracketed text can be a Markdown reference, whose label must stay equal to its definition.
+      korean: /\p{Script=Hangul}/u.test(content) && !content.includes('['),
+    });
+  };
+  walk(markdownHtmlFragment(source, markdown.parse(source) as MarkdownNode));
+  return elements;
+}
+
+/**
+ * Renames `<code>` around Korean text to an ordinary tag of the same length, so parsing no longer protects it
+ * while every offset still matches. The source alone decides which elements qualify: English names have no Korean.
+ */
+function exposeKoreanCode(source: string, document = source): string {
+  const exposed = closedCodeElements(source);
+  const elements = closedCodeElements(document);
+  if (elements.length !== exposed.length) throw new Error('Translation changed code element structure');
+  return elements
+    .filter((_element, index) => exposed[index]?.korean)
+    .flatMap(({ tags }) => tags)
+    .reduce((renamed, start) => `${renamed.slice(0, start)}name${renamed.slice(start + 'code'.length)}`, document);
 }
 
 /** Implicit link/image labels also name their definition. Freeze that name before translating the label. */
@@ -200,8 +246,9 @@ function editableSpans(source: string): EditableSpan[] {
   return spans.sort((a, b) => a.start - b.start);
 }
 
-export function encodeHtml(source: string): HtmlCodecResult {
+export function encodeHtml(source: string, { koreanCode = false }: DocumentOptions = {}): HtmlCodecResult {
   source = explicitLinkReferences(source);
+  const syntax = koreanCode ? exposeKoreanCode(source) : source;
   let nonce: string;
   do {
     nonce = randomBytes(8).toString('hex');
@@ -250,7 +297,7 @@ export function encodeHtml(source: string): HtmlCodecResult {
   };
   let cursor = 0;
   let encodedText = '';
-  for (const span of editableSpans(source)) {
+  for (const span of editableSpans(syntax)) {
     if (span.start < cursor) continue;
     encodedText += protect(source.slice(cursor, span.start));
     const start = span.format ? protect(span.unquoted ? '"' : '', true) : '';
@@ -408,7 +455,11 @@ function htmlDocumentStructure(source: string, preserveText: boolean) {
 }
 
 /** Compare parser structure, not translated words, so newly introduced Markdown cannot alter lists/quotes/links. */
-export function assertDocumentStructure(source: string, translated: string, preserveText = false): void {
+export function assertDocumentStructure(
+  source: string,
+  translated: string,
+  { preserveText = false, koreanCode = false }: DocumentOptions & { preserveText?: boolean } = {}
+): void {
   const structure = (node: MarkdownNode): unknown => {
     const { position: _position, value, children, ...properties } = node;
     if (node.type === 'image' || node.type === 'imageReference') {
@@ -422,8 +473,10 @@ export function assertDocumentStructure(source: string, translated: string, pres
       ...(children ? { children: children.map(structure) } : {}),
     };
   };
-  const documentStructure = (document: string) => {
-    document = explicitLinkReferences(document);
+  const explicitSource = explicitLinkReferences(source);
+  const documentStructure = (input: string) => {
+    const explicit = explicitLinkReferences(input);
+    const document = koreanCode ? exposeKoreanCode(explicitSource, explicit) : explicit;
     // Physical newlines in an HTML attribute can change CommonMark block classification.
     // Compare both documents with only editable alt values masked, preserving all other syntax.
     let cursor = 0;
@@ -442,8 +495,8 @@ export function assertDocumentStructure(source: string, translated: string, pres
 
 export function assertProductTranslationDocument(source: string, translated: string): void {
   // The public product page also interprets the stored description as HTML.
-  if (JSON.stringify(htmlDocumentStructure(source, true)) !== JSON.stringify(htmlDocumentStructure(translated, true))) {
-    throw new Error('Translation changed product HTML structure');
-  }
-  assertDocumentStructure(source, translated, true);
+  const structure = (document: string) =>
+    JSON.stringify(htmlDocumentStructure(exposeKoreanCode(source, document), true));
+  if (structure(source) !== structure(translated)) throw new Error('Translation changed product HTML structure');
+  assertDocumentStructure(source, translated, { preserveText: true, koreanCode: true });
 }

@@ -432,6 +432,48 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     expect(await find('amber harbor')).toEqual([{ entityId: edited!.id, exact: false }, partial]);
   });
 
+  it('번역한 소개의 강조된 서비스 이름을 영어로 교정해 저장하고 영문 명령과 태그 변경은 거절한다', async () => {
+    const { product } = await seedProduct();
+    const source =
+      '<p>오늘은 메신저, <code>카카오톡</code>을 소개합니다. <code>npm install</code></p><pre><code>설치 안내</code></pre>';
+    await db.update(products).set({ description: source, publishedAt: new Date() }).where(eq(products.id, product.id));
+    const corrected =
+      '<p>Today: the messenger <code>KakaoTalk</code>. <code>npm install</code></p><pre><code>설치 안내</code></pre>';
+    const save = (value: string) =>
+      runGraphQL(
+        `mutation ($input: SaveAdminProductTranslationOverrideInput!) {
+          saveAdminProductTranslationOverride(input: $input)
+        }`,
+        {
+          input: {
+            productId: product.id,
+            field: 'description',
+            sourceHash: computeSourceHash(source, 'description'),
+            sourceRevision: '0',
+            value,
+          },
+        },
+        true
+      );
+    for (const invalid of [
+      corrected.replace('npm install', 'npm add'),
+      corrected.replace('설치 안내', 'Install guide'),
+      corrected.replace('<code>KakaoTalk</code>', 'KakaoTalk'),
+      corrected.replace('<code>KakaoTalk</code>', '<code>Kakao</code><code>Talk</code>'),
+    ])
+      expect((await save(invalid)).errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
+    expect((await save(corrected)).errors).toBeUndefined();
+    expect(
+      (
+        await runGraphQL(
+          `query ($slug: String!) { productBySlug(slug: $slug, locale: "en") { description } }`,
+          { slug: product.slug },
+          false
+        )
+      ).data
+    ).toMatchObject({ productBySlug: { description: corrected } });
+  });
+
   it('keeps a manual correction through worker commits and applies source and revision checks on the real GraphQL path', async () => {
     const { product } = await seedProduct();
     const source =
