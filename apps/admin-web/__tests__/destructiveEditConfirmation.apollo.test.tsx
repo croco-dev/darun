@@ -404,6 +404,28 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       }
     });
 
+    it.each([
+      ['API 엔드포인트 URL', 'API 엔드포인트를 입력해 주세요.', 'https://openrouter.ai/api/v1/', 'endpoint'],
+      ['기본 모델', '기본 모델을 입력해 주세요.', 'openai/gpt-4o-mini', 'model'],
+    ])('%s에 공백만 넣으면 다른 설정도 저장하지 않고 그 칸에 알린다', async (label, message, restored, variable) => {
+      const { client, saved } = renderLlmSetting();
+      const field = await screen.findByLabelText(label);
+      fireEvent.change(field, { target: { value: '   ' } });
+      fireEvent.change(screen.getByLabelText('추론 강도'), { target: { value: 'high' } });
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(message));
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(field.getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id);
+      expect(saved).toHaveLength(0);
+
+      fireEvent.change(field, { target: { value: `  ${restored}  ` } });
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
+      await waitFor(() => expect(saved).toEqual([{ [variable]: restored, thinkingLevel: 'high' }]));
+      expect(screen.queryByRole('alert')).toBeNull();
+      client.stop();
+    });
+
     it('엔드포인트를 바꿔도 새 API 키를 입력하면 확인 없이 교체한다', async () => {
       const { client, saved } = renderLlmSetting();
       fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), {

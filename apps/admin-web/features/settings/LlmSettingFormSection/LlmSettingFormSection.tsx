@@ -128,6 +128,19 @@ function formatUpdatedAt(dateStr?: string | null): string | null {
   return formatAsKst(dateStr, 'YYYY-MM-DD HH:mm:ss');
 }
 
+function findEndpointError(endpoint: string): string | null {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return 'API 엔드포인트를 입력해 주세요.';
+  try {
+    const { protocol } = new URL(trimmed);
+    return protocol === 'http:' || protocol === 'https:'
+      ? null
+      : 'API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.';
+  } catch {
+    return '올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.';
+  }
+}
+
 type KeyRemoval = { label: string; masked: string; reason: string };
 
 function findKeyRemovals({
@@ -146,12 +159,11 @@ function findKeyRemovals({
   const removals: KeyRemoval[] = [];
   const apiKeyMasked = currentSetting?.apiKeyMasked;
   if (apiKeyMasked) {
-    const nextEndpoint = endpoint.trim() || currentSetting.endpoint;
     if (clearApiKey) {
       removals.push({ label: 'API 키', masked: apiKeyMasked, reason: '‘등록된 키 삭제’를 선택했습니다.' });
     } else if (
       !apiKey.trim() &&
-      normalizeLlmEndpointBase(nextEndpoint) !== normalizeLlmEndpointBase(currentSetting.endpoint)
+      normalizeLlmEndpointBase(endpoint) !== normalizeLlmEndpointBase(currentSetting.endpoint)
     ) {
       removals.push({
         label: 'API 키',
@@ -192,6 +204,7 @@ function LlmSettingForm({
   const [isModelModalOpened, { open: openModelModal, close: closeModelModal }] = useDisclosure(false);
   const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
   const [endpointError, setEndpointError] = useState<string | null>(null);
+  const [modelError, setModelError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const leaveGuard = useUnsavedChangesGuard(
     endpoint !== defaults.endpoint ||
@@ -209,20 +222,12 @@ function LlmSettingForm({
       return;
     }
 
-    setEndpointError(null);
     setSubmitError(null);
-    if (endpoint.trim()) {
-      try {
-        const url = new URL(endpoint.trim());
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          setEndpointError('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
-          return;
-        }
-      } catch {
-        setEndpointError('올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.');
-        return;
-      }
-    }
+    const nextEndpointError = findEndpointError(endpoint);
+    const nextModelError = model.trim() ? null : '기본 모델을 입력해 주세요.';
+    setEndpointError(nextEndpointError);
+    setModelError(nextModelError);
+    if (nextEndpointError || nextModelError) return;
 
     // A save that would drop a stored key waits until the admin has seen which key goes and why.
     const removals = findKeyRemovals({
@@ -249,9 +254,9 @@ function LlmSettingForm({
       const nextThinkingLevel = thinkingLevel.trim();
       await updateLlmSetting({
         variables: {
-          ...(nextEndpoint && (nextEndpoint !== defaults.endpoint || resolvedApiKey) && { endpoint: nextEndpoint }),
+          ...((nextEndpoint !== defaults.endpoint || resolvedApiKey) && { endpoint: nextEndpoint }),
           ...(resolvedApiKey !== undefined && { apiKey: resolvedApiKey }),
-          ...(nextModel && nextModel !== defaults.model && { model: nextModel }),
+          ...(nextModel !== defaults.model && { model: nextModel }),
           ...(nextThinkingLevel !== defaults.thinkingLevel && { thinkingLevel: nextThinkingLevel }),
           ...(resolvedBraveApiKey !== undefined && { braveApiKey: resolvedBraveApiKey }),
         },
@@ -401,10 +406,7 @@ function LlmSettingForm({
         </p>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="model" className="text-sm font-medium text-foreground">
-          기본 모델
-        </label>
+      <AdminField label="기본 모델" htmlFor="model" error={modelError}>
         <div className="flex gap-2">
           <AdminInput
             id="model"
@@ -453,7 +455,7 @@ function LlmSettingForm({
             );
           })}
         </div>
-      </div>
+      </AdminField>
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="thinkingLevel" className="text-sm font-medium text-foreground">
