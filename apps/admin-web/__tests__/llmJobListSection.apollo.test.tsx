@@ -714,6 +714,45 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     });
   });
 
+  it.each([
+    ['pending', '재시도 요청 성공', '소개 작업 (next-job) · 대기 중', true],
+    ['in_progress', '소개 작업 상태', '소개 작업 (next-job) · 진행 중', true],
+    ['completed', '소개 작업 상태', '소개 작업 (next-job) · 완료', true],
+    ['failed', '후속 소개 작업 실패', '소개 작업 (next-job)이 실패했습니다. 목록에서 후속 작업을 재시도하세요.', false],
+    ['superseded', '소개 작업 상태', '소개 작업 (next-job) · 폐기', false],
+  ])(
+    '응답을 놓친 소개 재시도를 다시 보내 받은 후속 작업이 %s이면 그 상태와 번호를 알린다',
+    async (status, title, message, opensDetail) => {
+      const fixture = setup();
+      await fixture.lists();
+      await flush(() => fireEvent.click(retryButton()));
+      const lost = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      await flush(() => lost.network());
+      await waitFor(() => expect(retryButton().disabled).toBe(false));
+      vi.mocked(notifications.show).mockClear();
+
+      await flush(() => fireEvent.click(retryButton()));
+      const replay = await fixture.take('RetryProductDescriptionJobOnAdmin');
+      expect(replay.variables).toEqual(lost.variables);
+      await flush(() =>
+        replay.resolve({ retryProductDescriptionJob: { ...description('next-job', 'next-address'), status } })
+      );
+
+      await waitFor(() =>
+        expect(notifications.show).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title, message }))
+      );
+      if (opensDetail) {
+        expect(push).toHaveBeenCalledExactlyOnceWith('/products/next-address?descriptionJobId=next-job');
+      } else {
+        expect(push).not.toHaveBeenCalled();
+        await fixture.lists();
+        await flush(() => fireEvent.click(retryButton()));
+        const renewed = await fixture.take('RetryProductDescriptionJobOnAdmin');
+        expect(renewed.variables.requestId).not.toBe(lost.variables.requestId);
+      }
+    }
+  );
+
   it('목록과 오류 모달의 같은 작업 재시도를 중복 전송하지 않는다', async () => {
     const fixture = setup();
     await fixture.lists();

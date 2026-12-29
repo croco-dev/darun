@@ -182,6 +182,24 @@ const DESCRIPTION_LINK_LABELS: Record<string, string | undefined> = {
   completed: '후보 열기',
 };
 
+/** A retry can return a follow-up job that an earlier, unanswered request already started or finished. */
+function notifyFollowUpJob(kind: '번역' | '소개', followUp: { id: string; status: string }) {
+  if (followUp.status === 'failed') {
+    notifications.show({
+      title: `후속 ${kind} 작업 실패`,
+      message: `${kind} 작업 (${followUp.id})이 실패했습니다. 목록에서 후속 작업을 재시도하세요.`,
+      color: 'red',
+    });
+    return;
+  }
+  const isPending = followUp.status === 'pending';
+  notifications.show({
+    title: isPending ? '재시도 요청 성공' : `${kind} 작업 상태`,
+    message: `${kind} 작업 (${followUp.id}) · ${STATUS_BADGES[followUp.status]?.label ?? followUp.status}`,
+    color: isPending ? 'teal' : 'gray',
+  });
+}
+
 function StatusBadge({ status }: { status: string }) {
   const badge = STATUS_BADGES[status];
   return (
@@ -344,21 +362,7 @@ export function LlmJobListSection() {
         if (!isCurrent()) return;
         const retry = response.data?.retryTranslationJob;
         if (!retry) throw new Error('번역 작업을 확인하지 못했습니다.');
-        if (retry.status === 'failed') {
-          notifications.show({
-            title: '후속 번역 작업 실패',
-            message: `번역 작업 (${retry.id})이 실패했습니다. 목록에서 후속 작업을 재시도하세요.`,
-            color: 'red',
-          });
-        } else {
-          const status = STATUS_FILTERS.find(filter => filter.value === retry.status)?.label ?? retry.status;
-          const isPending = retry.status === 'pending';
-          notifications.show({
-            title: isPending ? '재시도 요청 성공' : '번역 작업 상태',
-            message: `번역 작업 (${retry.id}) · ${status}`,
-            color: isPending ? 'teal' : 'gray',
-          });
-        }
+        notifyFollowUpJob('번역', retry);
       } else {
         const navigation = ++latestDescriptionRetryRef.current;
         const requestId = getProductDescriptionRequestId({
@@ -371,16 +375,12 @@ export function LlmJobListSection() {
         if (retry?.id) acknowledgeProductDescriptionRequest({ retryJobId: job.id }, requestId);
         if (!isCurrent()) return;
         if (!retry) throw new Error('새 소개 작업을 확인하지 못했습니다.');
-        if (latestDescriptionRetryRef.current === navigation) {
+        if (latestDescriptionRetryRef.current === navigation && DESCRIPTION_LINK_LABELS[retry.status]) {
           router.push(
             `/products/${encodeURIComponent(retry.productSlug)}?descriptionJobId=${encodeURIComponent(retry.id)}`
           );
         }
-        notifications.show({
-          title: '재시도 요청 성공',
-          message: `${job.jobTypeLabel} (${job.id}) 작업이 대기열에 다시 등록되었습니다.`,
-          color: 'teal',
-        });
+        notifyFollowUpJob('소개', retry);
       }
       await refreshAfterRetry.current();
       if (!isCurrent()) return;
