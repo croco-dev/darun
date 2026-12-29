@@ -346,6 +346,30 @@ it.each([
   expect(editor.getText()).toBe(text);
 });
 
+it.each([
+  ['https://namu.wiki/w/iOS앱', ''],
+  ['https://example.com/v2안내', ''],
+  ['https://example.com/v2안내에서', ''],
+  ['https://example.com/search?q=iOS앱', ''],
+  ['https://example.com/#v2안내', ''],
+  ['https://example.한국', ''],
+  ['https://example.한국/help', '에서는'],
+  ['https://www.notion.so/', '에서는'],
+  ['https://www.notion.so/', '에는'],
+  ['https://www.notion.so/', '으로는'],
+  ['https://www.notion.so/', '에서도'],
+  ['https://www.notion.so/help', '에서부터'],
+  ['https://www.notion.so/help', '까지만'],
+  ['https://www.notion.so/help', '입니다'],
+  ['https://notion.so', '입니다'],
+  ['https://notion.so', '에서는'],
+])('직접 입력한 %s 뒤의 「%s」만 링크에서 빼고 주소에 든 한글은 남긴다', (address, attached) => {
+  const { editor } = setup('<p></p>', 1);
+  type(editor, `${address}${attached} 참고`);
+  expect(readLinks(editor)).toEqual([[address, address]]);
+  expect(editor.getText()).toBe(`${address}${attached} 참고`);
+});
+
 it('조사를 붙인 주소에서 줄을 바꿔도 조사는 링크에서 뺀다', () => {
   const { editor } = setup('<p></p>', 1);
   type(editor, 'https://www.notion.so/help에서');
