@@ -151,10 +151,37 @@ function publisherHost(url: URL): string {
   return url.hostname.replace(/^www\./u, '');
 }
 
+function isLocalePath(url: URL): boolean {
+  const segments = url.pathname.split('/').filter(Boolean);
+  return segments.length === 1 && localePathSegment.test(decodePathSegment(segments[0]!));
+}
+
+function isHomePath(url: URL): boolean {
+  return url.pathname === '/' || isLocalePath(url);
+}
+
+// 「/hr」이 「Suite HR」의 주소이듯 이름에 그대로 들어 있는 경로는 언어 표시가 아니라 제품 경로다.
+function requestedProductPath(inputUrl: URL, displayName: string): { name: string; explicit: boolean } {
+  const path = productPath(inputUrl);
+  const isLocale = localePathSegment.test(path.name.replace(/ /gu, '-')) && !containsName(displayName, path.name);
+  return isLocale && publisherHost(inputUrl) !== 'github.com' ? { ...path, name: '' } : path;
+}
+
+const publicSuffixLabel = /^(?:ac|co|com|edu|go|gov|ne|net|or|org|pe|re)$/u;
+
+function hostLabelsOf(url: URL): string[] {
+  const labels = url.hostname.split('.');
+  const registered = publisherHost(url).split('.');
+  const [suffix, country] = registered.slice(-2);
+  const hasPublicSuffix =
+    registered.length > 2 && country?.length === 2 && suffix !== undefined && publicSuffixLabel.test(suffix);
+  return labels.slice(0, hasPublicSuffix ? -2 : -1);
+}
+
 function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl: URL, citedName: string): boolean {
   if (!inputName || publisherHost(inputUrl) !== publisherHost(sourceUrl)) return false;
   const { name: sourceName, explicit } = productPath(sourceUrl);
-  const rootedInput = inputUrl.pathname === '/';
+  const rootedInput = isHomePath(inputUrl) && inputName !== productPath(inputUrl).name;
   const candidates =
     sourceName || !rootedInput ? [sourceName] : sourceUrl.pathname.split('/').filter(Boolean).map(pathProductName);
   return candidates.some(
@@ -269,8 +296,9 @@ export function createFeatureProductScope(
   identityAnchors: ReadonlyArray<{ url: string; title: string; excerpt: string; passages: readonly string[] }>
 ) {
   const displayName = productWords(name);
-  const { name: pathName, explicit } = productPath(inputUrl);
-  const hostLabels = inputUrl.hostname.split('.').slice(0, -1);
+  const { name: pathName, explicit } = requestedProductPath(inputUrl, displayName);
+  const isHomeInput = !pathName && isHomePath(inputUrl);
+  const hostLabels = hostLabelsOf(inputUrl);
   const vendorLabels = hostLabels.filter(
     label => !/^(?:www|docs|help|support|app|apps|product|products|co)$/u.test(label)
   );
@@ -336,20 +364,28 @@ export function createFeatureProductScope(
     hostLabels.length > 1 &&
     vendorLabels.includes(firstHostLabel) &&
     containsName(displayName, firstHostLabel);
-  const localizedRootName = inputUrl.pathname === '/' && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
+  const localizedRootName = isHomeInput && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
   const compactDisplayName = displayName.replace(/ /gu, '');
   const marketingHostname =
-    inputUrl.pathname === '/' &&
+    isHomeInput &&
     compactDisplayName.length >= 3 &&
     ['use', 'get', 'try'].some(prefix => hostProductName.replace(/ /gu, '') === prefix + compactDisplayName);
+  const homeTitleNamesTarget = (title: string) =>
+    mentionsName(title, displayName) &&
+    (localizedRootName || containsName(displayName, hostProductName) || !mentionsName(title, hostProductName));
   const confirmedRootName = identitySources.some(
     source =>
-      identifiesPublisher(source) &&
-      (isGitHubRepository
-        ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
-        : source.url.pathname === inputUrl.pathname ||
-          (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
-          (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname)))
+      (isHomeInput &&
+        !isGitHub &&
+        isHomePath(source.url) &&
+        hasProductIdentityExcerpt(source) &&
+        homeTitleNamesTarget(source.title)) ||
+      (identifiesPublisher(source) &&
+        (isGitHubRepository
+          ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
+          : source.url.pathname === inputUrl.pathname ||
+            (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
+            (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname))))
   );
   const requiresRootBinding =
     !pathName &&

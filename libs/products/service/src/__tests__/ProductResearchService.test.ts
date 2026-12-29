@@ -7423,6 +7423,161 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     expect(withWww.identity.name.evidenceType).toBe('INPUT_HOST');
   });
 
+  describe('조사 대상의 이름', () => {
+    type FeatureQuote = { excerpt: string; productName: string; url: string };
+    const productScopes = (input: {
+      name: string;
+      originalUrl: string;
+      title: string;
+      identity: string;
+      identityUrl?: string;
+      quotes: FeatureQuote[];
+    }) => {
+      const payload = llmPayload();
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          name: input.name,
+          nameAnchors: [{ sourceId: 's1', excerpt: input.identity }],
+          summary: null,
+          summaryAnchors: [],
+          features: input.quotes.map(({ excerpt, productName }, index) => ({
+            ...payload.features[0],
+            name: `기능 ${index}`,
+            summary: '기능을 설명합니다.',
+            anchors: [{ sourceId: `quote-${index}`, excerpt, productNames: [productName] }],
+          })),
+        },
+        originalUrl: input.originalUrl,
+        sources: [
+          source({ url: input.identityUrl ?? input.originalUrl, title: input.title, snippet: input.identity }),
+          ...input.quotes.map(({ excerpt, url }, index) => source({ id: `quote-${index}`, url, snippet: excerpt })),
+        ].map(item => ({ ...item, extraSnippets: [], hostname: new URL(item.url).hostname })),
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+      return draft.features.map(feature => feature.anchors.map(anchor => anchor.productScope));
+    };
+
+    it.each([
+      ['쏘카', 'https://www.socar.kr/', '차가 필요할 땐, 쏘카 | 카셰어링', 'https://www.socar.kr/'],
+      ['당근', 'https://www.daangn.com/kr/', '당신 근처의 당근', 'https://www.daangn.com/kr/'],
+      ['당근', 'https://www.daangn.com/', '당신 근처의 당근', 'https://www.daangn.com/kr'],
+      ['잔디', 'https://www.jandi.com/', '협업툴 잔디(JANDI) - 업무용 메신저', 'https://www.jandi.com/'],
+      ['홈택스', 'https://hometax.go.kr/', '국세청 홈택스', 'https://hometax.go.kr/'],
+      ['채널톡', 'https://channel.io/ko', '올인원 AI 메신저 채널톡', 'https://channel.io/ko'],
+    ])('소개 문구가 앞에 온 홈 제목에서도 %s의 이름을 알아본다 (%s)', (name, originalUrl, title, identityUrl) => {
+      const help = new URL('/help/intro', originalUrl).href;
+      expect(
+        productScopes({
+          name,
+          originalUrl,
+          title,
+          identityUrl,
+          identity: `${name}은 생활을 돕는 서비스입니다.`,
+          quotes: [{ excerpt: `${name}는 부름 서비스를 제공합니다.`, productName: name, url: help }],
+        })
+      ).toEqual([['TARGET']]);
+    });
+
+    it.each([
+      ['https://hometax.go.kr/', 'go', 'hometax'],
+      ['https://www.daangn.com/kr/', 'kr', 'daangn'],
+      ['https://channel.io/ko', 'ko', 'channel'],
+      ['https://shop.example.com.au/', 'com', 'example'],
+      ['https://go.com/', 'com', 'go'],
+    ])('%s에서 %s를 제품 이름으로 쓰지 않는다', (originalUrl, notName, hostName) => {
+      const quote = (productName: string) => ({
+        excerpt: `${productName} provides notifications.`,
+        productName,
+        url: new URL('/help/intro', originalUrl).href,
+      });
+      expect(
+        productScopes({
+          name: '알 수 없는 이름',
+          originalUrl,
+          title: '안내',
+          identity: '여러 안내를 모았습니다.',
+          quotes: [quote(notName), quote(hostName)],
+        })
+      ).toEqual([['UNCONFIRMED'], ['TARGET']]);
+    });
+
+    it('이름과 같은 두 글자 경로는 요청한 제품으로 본다', () => {
+      expect(
+        productScopes({
+          name: 'HR',
+          originalUrl: 'https://suite.example/hr',
+          title: 'HR by Suite',
+          identity: 'HR is a people management app.',
+          quotes: [
+            { excerpt: 'HR tracks leave.', productName: 'HR', url: 'https://suite.example/hr/leave' },
+            { excerpt: 'Suite sends invoices.', productName: 'Suite', url: 'https://suite.example/invoices' },
+          ],
+        })
+      ).toEqual([['TARGET'], ['UNCONFIRMED']]);
+    });
+
+    it.each(['https://www.socar.kr/', 'https://www.socar.kr/ko'])(
+      '이름을 확인해도 같은 사이트의 다른 제품 기능은 확인이 필요하다 (%s)',
+      originalUrl => {
+        expect(
+          productScopes({
+            name: '쏘카',
+            originalUrl,
+            title: '차가 필요할 땐, 쏘카',
+            identity: '쏘카는 카셰어링 서비스입니다.',
+            quotes: [
+              {
+                excerpt: '쏘카는 주차권을 판매합니다.',
+                productName: '쏘카',
+                url: 'https://www.socar.kr/products/modu-parking',
+              },
+              {
+                excerpt: '모두의주차장은 주차권을 판매합니다.',
+                productName: '모두의주차장',
+                url: 'https://www.socar.kr/help/parking',
+              },
+              {
+                excerpt: '쏘카와 모두의주차장을 연결합니다.',
+                productName: '쏘카',
+                url: 'https://www.socar.kr/products/modu-parking',
+              },
+            ],
+          })
+        ).toEqual([['UNCONFIRMED'], ['UNCONFIRMED'], ['UNCONFIRMED']]);
+      }
+    );
+
+    it.each([
+      ['Calendar', 'https://suite.example/', 'Suite: Mail, Calendar and Docs', 'https://suite.example/'],
+      ['쏘카', 'https://www.socar.kr/', '차가 필요할 땐, 쏘카', 'https://www.socar.kr/news/launch'],
+      ['쏘카', 'https://www.socar.kr/', '카셰어링 안내', 'https://www.socar.kr/'],
+      ['쏘카', 'https://www.socar.kr/', '차가 필요할 땐, 쏘카', 'https://blog.example/'],
+    ])(
+      '홈 제목이 대상으로 소개하지 않은 이름은 확인하지 않는다 (%s, %s, %s, %s)',
+      (name, originalUrl, title, identityUrl) => {
+        expect(
+          productScopes({
+            name,
+            originalUrl,
+            title,
+            identityUrl,
+            identity: `${name}는 유용한 서비스입니다.`,
+            quotes: [
+              {
+                excerpt: `${name}는 알림을 제공합니다.`,
+                productName: name,
+                url: new URL('/help/alerts', originalUrl).href,
+              },
+            ],
+          })
+        ).toEqual([['UNCONFIRMED']]);
+      }
+    );
+  });
+
   describe('회사·대안 후보의 웹사이트', () => {
     const anchors = [{ sourceId: 's1', excerpt: 'Linear는 이슈' }];
     const build = (website: unknown, candidateAnchors = anchors) =>
