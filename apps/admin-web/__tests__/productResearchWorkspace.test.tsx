@@ -1160,6 +1160,58 @@ it('다른 탭의 같은 필드 변경을 덮어쓰지 않고 선택한 편집�
   );
 });
 
+it('조사를 요청해 결과를 받고 다시 열기만 하면 다른 편집본이 있다고 알리지 않는다', async () => {
+  const request = newScenario();
+  const workspace = (scenario: Scenario) => (
+    <ApolloProvider client={makeClient(scenario)}>
+      <ProductResearchSection />
+    </ApolloProvider>
+  );
+  const view = render(workspace(request));
+  requestWorkspace();
+  await waitFor(() => expect(navigated()).toEqual(['/products/new?researchJobId=job-1']));
+  testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+  const opened = newScenario();
+  opened.jobResponses = [pendingJob];
+  view.rerender(workspace(opened));
+  await waitFor(() => expect(opened.jobQueries).toHaveLength(1));
+  expect(screen.queryByText(/저장된 다른 편집본/)).toBeNull();
+  view.unmount();
+
+  for (const response of [pendingJob, completedJob, completedJob, completedJob]) {
+    const reopened = newScenario();
+    reopened.jobResponses = [response];
+    const { unmount } = render(workspace(reopened));
+    await screen.findByText(new RegExp(`상태: ${response.status}`));
+    if (response.result) await screen.findByDisplayValue('Linear');
+    act(() => fireEvent.focus(window));
+    expect(screen.queryByText(/저장된 다른 편집본/)).toBeNull();
+    unmount();
+  }
+});
+
+it('고치지 않고 다시 연 화면에서 이름을 고치면 원래 편집본을 복원할 수 있다', async () => {
+  testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+  const open = () => {
+    const scenario = newScenario();
+    scenario.jobResponses = [completedJob];
+    return render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+  };
+  const first = open();
+  await screen.findByDisplayValue('Linear');
+  first.unmount();
+  open();
+  fireEvent.change(await screen.findByDisplayValue('Linear'), { target: { value: '고친 이름' } });
+  fireEvent.click(screen.getByText('저장된 다른 편집본 (1개)'));
+  fireEvent.click(screen.getByRole('button', { name: 'Linear 편집본 복원' }));
+  await screen.findByDisplayValue('Linear');
+  expect(await screen.findByRole('button', { name: '고친 이름 편집본 복원' })).toBeTruthy();
+});
+
 it('초안 저장 실패를 알리고 입력을 유지한 채 같은 화면에서 다시 저장한다', async () => {
   const original = seedResearchWorkspace();
   localStorage.setItem(

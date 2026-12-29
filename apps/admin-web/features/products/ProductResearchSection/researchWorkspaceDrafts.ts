@@ -6,6 +6,7 @@ import {
 
 const DRAFT_PREFIX = 'darun:admin:product-research-drafts:v2:';
 const ACTIVE_PREFIX = `${DRAFT_PREFIX}active:`;
+const SHARED_PREFIX = `${DRAFT_PREFIX}shared:`;
 const LAST_ACTIVE_KEY = `${DRAFT_PREFIX}last-active`;
 
 export interface ResearchWorkspaceDraft {
@@ -55,6 +56,36 @@ export function listWorkspaceDrafts(storage: Storage, jobId?: string | null): Re
   return drafts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }
 
+export type ResearchWorkspaceContent = Pick<
+  ResearchWorkspacePersistedState,
+  'jobId' | 'officialUrl' | 'review' | 'logoFileName' | 'uploadedLogoUrl'
+>;
+
+function contentKey({ jobId, officialUrl, review, logoFileName, uploadedLogoUrl }: ResearchWorkspaceContent): string {
+  return JSON.stringify([jobId, officialUrl, review, logoFileName, uploadedLogoUrl]);
+}
+
+// 결과가 채워지기 전에 저장된 초안은 복원해도 조사 제안이 그대로 다시 채워진다.
+function isAwaitingResult({ jobId, review, logoFileName, uploadedLogoUrl }: ResearchWorkspaceContent): boolean {
+  const { officialUrl: _researchedUrl, ...reviewed } = review;
+  return (
+    jobId !== null && !logoFileName && !uploadedLogoUrl && Object.values(reviewed).every(value => value.length === 0)
+  );
+}
+
+export function selectOtherDrafts(
+  drafts: readonly ResearchWorkspaceDraft[],
+  current: ResearchWorkspaceContent
+): ResearchWorkspaceDraft[] {
+  const shown = new Set([contentKey(current)]);
+  return drafts.filter(({ workspace }) => {
+    const key = contentKey(workspace);
+    if (shown.has(key) || isAwaitingResult(workspace)) return false;
+    shown.add(key);
+    return true;
+  });
+}
+
 export function readWorkspaceDraft(
   storage: Storage,
   session: Storage,
@@ -66,7 +97,8 @@ export function readWorkspaceDraft(
   const active = drafts.find(draft =>
     targetJobId ? draft.id === activeId : draftKey(draft.workspace.jobId, draft.id) === activeId
   );
-  if (active) return active.workspace;
+  const shared = active && session.getItem(`${SHARED_PREFIX}${scope(active.workspace.jobId)}`) === active.id;
+  if (active && !shared) return active.workspace;
 
   // v1은 읽기만 한다. 이전 탭이 같은 키를 계속 써도 새 편집본은 영향을 받지 않는다.
   const latest = parseWorkspaceState(storage.getItem(RESEARCH_WORKSPACE_STORAGE_KEY));
@@ -74,7 +106,7 @@ export function readWorkspaceDraft(
     !targetJobId || latest?.jobId === targetJobId
       ? latest
       : parseWorkspaceState(storage.getItem(`${RESEARCH_WORKSPACE_STORAGE_KEY}:${targetJobId}`));
-  const fallback = drafts[0]?.workspace ?? legacy;
+  const fallback = (active ?? drafts[0])?.workspace ?? legacy;
   if (!fallback) return null;
   // 편집값은 다른 탭에서도 복원할 수 있지만 재전송 키는 현재 세션의 활성 편집본에서만 복원한다.
   const workspace = { ...fallback };
@@ -88,15 +120,25 @@ export function saveWorkspaceDraft(
   id: string,
   workspace: ResearchWorkspacePersistedState
 ): void {
-  const draft: ResearchWorkspaceDraft = {
-    version: 2,
-    id,
-    updatedAt: new Date().toISOString(),
-    workspace,
-  };
-  storage.setItem(draftKey(workspace.jobId, id), JSON.stringify(draft));
-  session.setItem(`${ACTIVE_PREFIX}${scope(workspace.jobId)}`, id);
-  session.setItem(LAST_ACTIVE_KEY, draftKey(workspace.jobId, id));
+  const key = draftKey(workspace.jobId, id);
+  const same =
+    storage.getItem(key) === null && !workspace.pendingResearch ? findSameDraft(storage, workspace) : undefined;
+  if (same) {
+    session.setItem(`${SHARED_PREFIX}${scope(workspace.jobId)}`, same.id);
+  } else {
+    const draft: ResearchWorkspaceDraft = { version: 2, id, updatedAt: new Date().toISOString(), workspace };
+    storage.setItem(key, JSON.stringify(draft));
+  }
+  const activeId = same?.id ?? id;
+  session.setItem(`${ACTIVE_PREFIX}${scope(workspace.jobId)}`, activeId);
+  session.setItem(LAST_ACTIVE_KEY, draftKey(workspace.jobId, activeId));
+}
+
+function findSameDraft(storage: Storage, workspace: ResearchWorkspacePersistedState) {
+  const key = contentKey(workspace);
+  return listWorkspaceDrafts(storage, workspace.jobId).find(
+    draft => draft.workspace.materializedSlug === workspace.materializedSlug && contentKey(draft.workspace) === key
+  );
 }
 
 export function clearWorkspacePendingResearch(storage: Storage, id: string, jobId: string | null, requestId: string) {

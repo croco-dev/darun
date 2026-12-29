@@ -117,4 +117,46 @@ describe('research workspace draft persistence', () => {
     expect(readWorkspaceDraft(localStorage, sessionStore(), 'job-good')?.review.name).toBe('복구할 이름');
     expect(readWorkspaceDraft(localStorage, sessionStore(), 'job-wrong')).toBeNull();
   });
+
+  it('고치지 않은 작업을 다시 열어도 같은 내용의 편집본을 더 저장하지 않는다', () => {
+    const session = sessionStore();
+    saveWorkspaceDraft(localStorage, session, 'first', workspace('job-1', '조사한 이름'));
+    for (let visit = 1; visit <= 10; visit += 1) {
+      const reopened = readWorkspaceDraft(localStorage, visit % 2 ? session : sessionStore(), 'job-1')!;
+      saveWorkspaceDraft(localStorage, session, `visit-${visit}`, { ...reopened, requestId: `request-${visit}` });
+    }
+    expect(listWorkspaceDrafts(localStorage, 'job-1').map(draft => draft.id)).toEqual(['first']);
+
+    saveWorkspaceDraft(localStorage, session, 'edited', workspace('job-1', '고친 이름'));
+    expect(listWorkspaceDrafts(localStorage, 'job-1')).toHaveLength(2);
+    expect(readWorkspaceDraft(localStorage, session, 'job-1')?.review.name).toBe('고친 이름');
+  });
+
+  it('이미 있는 편집본과 내용이 같아져도 자기 편집본에 저장한다', () => {
+    const a = sessionStore();
+    const b = sessionStore();
+    saveWorkspaceDraft(localStorage, a, 'draft-a', workspace('job-1', '원래 이름'));
+    saveWorkspaceDraft(localStorage, b, 'draft-b', workspace('job-1', 'B 이름'));
+    saveWorkspaceDraft(localStorage, b, 'draft-b', workspace('job-1', '원래 이름'));
+    saveWorkspaceDraft(localStorage, a, 'draft-a', workspace('job-1', 'A 이름'));
+    expect(readWorkspaceDraft(localStorage, b, 'job-1')?.review.name).toBe('원래 이름');
+  });
+
+  it('다른 탭의 편집본을 고치지 않고 연 탭은 그 탭이 나중에 보낸 재조사 키를 이어받지 않는다', () => {
+    const owner = sessionStore();
+    const reader = sessionStore();
+    const saved = workspace('job-1', '조사한 이름');
+    saveWorkspaceDraft(localStorage, owner, 'owner', saved);
+    saveWorkspaceDraft(localStorage, reader, 'reader', saved);
+    const pendingResearch = {
+      kind: 'retry' as const,
+      requestId: '3eb21f99-1766-43ba-8c75-6b6b7e0bb557',
+      officialUrl: 'https://linear.app/',
+      jobId: 'job-1',
+    };
+    saveWorkspaceDraft(localStorage, owner, 'owner', { ...saved, pendingResearch });
+    expect(readWorkspaceDraft(localStorage, reader, 'job-1')).toEqual(saved);
+    expect(readWorkspaceDraft(localStorage, reader)).toEqual(saved);
+    expect(readWorkspaceDraft(localStorage, owner, 'job-1')?.pendingResearch).toEqual(pendingResearch);
+  });
 });

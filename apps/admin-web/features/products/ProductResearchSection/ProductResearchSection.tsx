@@ -51,6 +51,7 @@ import {
   listWorkspaceDrafts,
   readWorkspaceDraft,
   saveWorkspaceDraft,
+  selectOtherDrafts,
   type ResearchWorkspaceDraft,
 } from './researchWorkspaceDrafts';
 import {
@@ -650,6 +651,21 @@ export const ProductResearchSection = () => {
     });
   }, [hydrated, activeDraft, jobId, researchJobIdParam, restoreRequest, materializedSlug, loadJob, pollJob]);
 
+  const workspaceContent = useMemo(
+    () => ({
+      officialUrl,
+      jobId,
+      review,
+      logoFileName: logoSelection && logoSelection.kind !== 'url' ? logoSelection.fileName : null,
+      uploadedLogoUrl,
+    }),
+    [officialUrl, jobId, review, logoSelection, uploadedLogoUrl]
+  );
+  const visibleOtherDrafts = useMemo(
+    () => selectOtherDrafts(otherDrafts, workspaceContent),
+    [otherDrafts, workspaceContent]
+  );
+
   const saveDraft = useCallback(
     (pending: PendingResearchRequest | undefined, latestRequestId = requestId) => {
       if (
@@ -665,12 +681,8 @@ export const ProductResearchSection = () => {
           version: 1,
           requestId: latestRequestId,
           pendingResearch: pending,
-          officialUrl,
-          jobId,
-          review,
+          ...workspaceContent,
           prefilledJobId: prefilledJobRef.current,
-          logoFileName: logoSelection && logoSelection.kind !== 'url' ? logoSelection.fileName : null,
-          uploadedLogoUrl,
           materializedSlug,
         });
         setDraftStorageError(false);
@@ -680,19 +692,7 @@ export const ProductResearchSection = () => {
         return false;
       }
     },
-    [
-      hydrated,
-      activeDraft,
-      researchJobIdParam,
-      restoreRequest,
-      requestId,
-      officialUrl,
-      jobId,
-      review,
-      logoSelection,
-      uploadedLogoUrl,
-      materializedSlug,
-    ]
+    [hydrated, activeDraft, researchJobIdParam, restoreRequest, requestId, workspaceContent, materializedSlug]
   );
 
   useEffect(() => {
@@ -1198,16 +1198,16 @@ export const ProductResearchSection = () => {
             </Button>
           </div>
         )}
-        {otherDrafts.length > 0 && (
+        {visibleOtherDrafts.length > 0 && (
           <details className="min-w-0 rounded-lg border border-dark-200 p-3">
             <summary className="cursor-pointer text-sm font-semibold">
-              저장된 다른 편집본 ({otherDrafts.length}개)
+              저장된 다른 편집본 ({visibleOtherDrafts.length}개)
             </summary>
             <p className="mt-2 text-xs text-dark-500" role="status">
               다른 탭의 변경은 현재 입력에 덮어쓰지 않습니다. 복원하면 현재 초안도 별도로 남습니다.
             </p>
             <ul className="mt-3 flex max-h-64 flex-col gap-3 overflow-auto">
-              {otherDrafts.map(draft => (
+              {visibleOtherDrafts.map(draft => (
                 <li key={draft.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0 flex-1 break-words text-sm">
                     <p>{draft.workspace.review.name || '이름 없는 초안'}</p>
@@ -1225,7 +1225,9 @@ export const ProductResearchSection = () => {
                     color="secondary"
                     disabled={draftStorageError || isRequesting || isRetrying || isMaterializing}
                     aria-label={`${draft.workspace.review.name || '이름 없는 초안'} 편집본 복원`}
-                    onClick={() => setRestoreRequest({ ...draft })}
+                    onClick={() => {
+                      if (saveDraft(pendingResearchRef.current)) setRestoreRequest({ ...draft });
+                    }}
                   >
                     이 편집본 복원
                   </Button>
