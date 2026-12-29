@@ -180,6 +180,25 @@ suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
     });
   });
 
+  it('홈에서 뺀 자료는 이전 편집본을 저장해도 돌아오지 않고, 새로 추가할 때만 다시 보인다', async () => {
+    const edited = { ...service, reference: 'product-wiki', reasonKo: '이전에 연 화면에서 고친 이유' };
+    await save(service);
+    await save(service, otherGoal);
+    await data(removeResource, { goal, kind: 'SERVICE', reference: 'product-wiki' }, true);
+
+    const result = await execute(saveResource, { input: { goal, ...edited } }, true);
+    expect(result.errors).toMatchObject([{ extensions: { code: 'CONFLICT' } }]);
+    expect(await read()).toEqual({ publicHomeGoalResources: [] });
+    expect(await data(readAdmin, { goal }, true)).toEqual({ adminHomeGoalResources: [] });
+    expect(await read(otherGoal)).toMatchObject({ publicHomeGoalResources: [{ reason: service.reasonKo }] });
+
+    await save({ ...service, reasonKo: edited.reasonKo });
+    expect(await read()).toMatchObject({ publicHomeGoalResources: [{ reason: edited.reasonKo }] });
+    await data(saveResource, { input: { goal, ...edited, reasonKo: '등록된 자료에서 고친 이유' } }, true);
+    expect(await read()).toMatchObject({ publicHomeGoalResources: [{ reason: '등록된 자료에서 고친 이유' }] });
+    expect(await read(otherGoal)).toMatchObject({ publicHomeGoalResources: [{ reason: service.reasonKo }] });
+  });
+
   it('비관리자 편집과 비공개 자료·잘못된 이유를 거절한다', async () => {
     const unauthorized = { extensions: { code: 'UNAUTHORIZED' } };
     expect((await execute(readAdmin, { goal })).errors).toMatchObject([unauthorized]);
