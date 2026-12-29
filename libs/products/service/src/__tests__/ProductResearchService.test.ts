@@ -7677,6 +7677,14 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       ['https://suite.example/tool', ['/', '/tool/pricing', '/pricing', '/ko/tool', '/help/tool']],
       ['https://suite.example/products/mail', ['/', '/products', '/products/mail/pricing', '/mail', '/pricing']],
       ['https://github.com/suite/app', ['/suite/app/releases', '/suite/app/blob/main/README.md']],
+      [
+        'https://play.google.com/store/apps/details?id=com.suite.app',
+        ['/store/apps/details?hl=ko&id=com.suite.app', '/store/apps/dev?id=123'],
+      ],
+      [
+        'https://chromewebstore.google.com/detail/suite/ddkjiahejlhfcafbddmgiahcphecmpfh',
+        ['/detail/ddkjiahejlhfcafbddmgiahcphecmpfh', '/detail/suite-app/ddkjiahejlhfcafbddmgiahcphecmpfh/reviews'],
+      ],
     ])('%s의 같은 제품 페이지에는 붙이지 않는다', (originalUrl, pages) => {
       expect(warningsOf(originalUrl, pages)).not.toContain('AMBIGUOUS_PRODUCT');
     });
@@ -7691,6 +7699,11 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       ['https://suite.example/products/mail', '/products/calendar'],
       ['https://suite.example/apps/mail', '/apps/calendar'],
       ['https://github.com/suite/app', '/suite/other'],
+      ['https://play.google.com/store/apps/details?id=com.suite.app', '/store/apps/details?id=com.other.app'],
+      [
+        'https://chromewebstore.google.com/detail/suite/ddkjiahejlhfcafbddmgiahcphecmpfh',
+        '/detail/suite/abcdefghijklmnopabcdefghijklmnop',
+      ],
     ])('%s의 자료에 %s가 섞이면 붙인다', (originalUrl, page) => {
       expect(warningsOf(originalUrl, ['/pricing', page])).toContain('AMBIGUOUS_PRODUCT');
     });
@@ -7996,6 +8009,47 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
           ],
         })
       ).toEqual([['TARGET'], ['UNCONFIRMED']]);
+    });
+
+    describe.each([
+      {
+        store: 'Google Play',
+        app: 'https://play.google.com/store/apps/details?id=viva.republica.toss',
+        sameApp: 'https://play.google.com/store/apps/details?hl=ko&id=viva.republica.toss',
+        otherApp: 'https://play.google.com/store/apps/details?id=com.kakaobank.channel',
+        noApp: 'https://play.google.com/store/apps/details',
+      },
+      {
+        store: 'Chrome 웹 스토어',
+        app: 'https://chromewebstore.google.com/detail/toss/ddkjiahejlhfcafbddmgiahcphecmpfh',
+        sameApp: 'https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh/reviews',
+        otherApp: 'https://chromewebstore.google.com/detail/toss/abcdefghijklmnopabcdefghijklmnop',
+        noApp: 'https://chromewebstore.google.com/category/extensions',
+      },
+    ])('$store의 앱', ({ app, sameApp, otherApp, noApp }) => {
+      const scopeOfPages = (name: string, identityUrl: string, pages: string[]) =>
+        productScopes({
+          name,
+          originalUrl: app,
+          title: name,
+          identityUrl,
+          identity: `${name}는 유용한 앱입니다.`,
+          quotes: pages.map(url => ({ excerpt: `${name}는 송금을 제공합니다.`, productName: name, url })),
+        });
+
+      it.each(['토스', 'Google'])('같은 앱 ID의 페이지만 %s의 기능 근거로 쓴다', name => {
+        expect(scopeOfPages(name, app, [app, sameApp, otherApp, noApp])).toEqual([
+          ['TARGET'],
+          ['TARGET'],
+          ['UNCONFIRMED'],
+          ['UNCONFIRMED'],
+        ]);
+      });
+
+      it('다른 앱의 페이지로는 조사 대상의 이름을 확정하지 않는다', () => {
+        expect(scopeOfPages('토스', otherApp, [app])).toEqual([['UNCONFIRMED']]);
+        expect(scopeOfPages('토스', sameApp, [app])).toEqual([['TARGET']]);
+      });
     });
 
     it.each(['https://www.socar.kr/', 'https://www.socar.kr/ko'])(

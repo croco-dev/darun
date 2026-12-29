@@ -1,4 +1,4 @@
-import { isSameHostOrSubdomain, type ResearchAnchor } from '@darun/products-domain';
+import { isSameHostOrSubdomain, storeAppId, type ResearchAnchor } from '@darun/products-domain';
 import { comparisonExcerptClaim } from './productResearchQuotedConditions';
 
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
@@ -228,8 +228,15 @@ function productPathSegments(url: URL): string[] {
   return segments.length > 0 && localePathSegment.test(segments[0]!) ? segments.slice(1) : segments;
 }
 
+function isOtherStoreApp(inputUrl: URL, sourceUrl: URL): boolean {
+  const requested = storeAppId(inputUrl);
+  const cited = storeAppId(sourceUrl);
+  return !!requested && !!cited && requested !== cited && publisherHost(inputUrl) === publisherHost(sourceUrl);
+}
+
 /** 입력한 사이트의 페이지가 조사 대상이 아닌 다른 제품의 경로인지 읽는다. 요금·도움말 같은 공용 페이지는 아니다. */
 export function isOtherProductPath(inputUrl: URL, sourceUrl: URL, targetNames: readonly string[]): boolean {
+  if (storeAppId(inputUrl)) return isOtherStoreApp(inputUrl, sourceUrl);
   const requested = productPathSegments(inputUrl);
   const cited = productPathSegments(sourceUrl);
   const namesOther = (segment: string | undefined) =>
@@ -252,6 +259,7 @@ function namesProductPath(segments: string[]): boolean {
 function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
   const inputHost = publisherHost(inputUrl);
   if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';
+  if (isOtherStoreApp(inputUrl, citedUrl)) return 'SIBLING';
   const path = productPath(citedUrl);
   if (path.explicit && path.name && !targetNames.has(path.name)) return 'SIBLING';
   return 'TARGET_SITE';
@@ -386,8 +394,12 @@ export function createFeatureProductScope(
     !source.context.some(sentence => isDirectIdentity(sentence) && separateOffering.test(sentence));
   const identifiesPublisher = (source: (typeof identitySources)[number]) =>
     hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
-  const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;
-  const isInRequestedPath = (url: URL) => isRequestedPath(url) || url.pathname.startsWith(`${requestedPath}/`);
+  // 스토어는 앱마다 경로가 같거나 앱 이름에 따라 달라져 앱 ID로만 같은 앱인지 안다.
+  const requestedAppId = storeAppId(inputUrl);
+  const isRequestedPath = (url: URL) =>
+    requestedAppId ? storeAppId(url) === requestedAppId : url.pathname.replace(/\/+$/u, '') === requestedPath;
+  const isInRequestedPath = (url: URL) =>
+    isRequestedPath(url) || (!requestedAppId && url.pathname.startsWith(`${requestedPath}/`));
   const isBrandedAlias = brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`);
   const sourceNamedAlias =
     !!pathName &&
@@ -431,7 +443,7 @@ export function createFeatureProductScope(
       (identifiesPublisher(source) &&
         (isGitHubRepository
           ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
-          : source.url.pathname === inputUrl.pathname ||
+          : isRequestedPath(source.url) ||
             (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
             (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname))))
   );
@@ -498,13 +510,14 @@ export function createFeatureProductScope(
   const sitePublisherIsNamed =
     ownSiteIdentity || (explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias)));
   const needsPublisherPath =
-    !sitePublisherIsNamed &&
-    !localizedHostPage &&
-    (pathSegments.length > 1 ||
-      (!!pathName &&
-        pathName !== hostProductName &&
-        (displayName === pathName ||
-          identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
+    !!requestedAppId ||
+    (!sitePublisherIsNamed &&
+      !localizedHostPage &&
+      (pathSegments.length > 1 ||
+        (!!pathName &&
+          pathName !== hostProductName &&
+          (displayName === pathName ||
+            identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source))))));
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) =>
     isGitHubRepository ? inRequestedRepository(url) : !needsPublisherPath || isInRequestedPath(url);
