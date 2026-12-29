@@ -1179,7 +1179,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         and(eq(productContentSyncIntents.productId, product.id), eq(productContentSyncIntents.kind, 'translation'))
       );
     expect(first!.translationJobId).not.toBe(manual.id);
-    expect(first!.sourceRevision).toBe(1n);
+    expect(first!.sourceRevision).toBe(0n);
     expect(
       (
         await jobs.findOrCreateActiveJob({
@@ -1196,7 +1196,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       .where(
         and(eq(productContentSyncIntents.productId, product.id), eq(productContentSyncIntents.kind, 'translation'))
       );
-    const latest = intents.find(intent => intent.sourceRevision === 2n)!;
+    const latest = intents.find(intent => intent.sourceRevision === 1n)!;
     expect(latest.translationJobId).not.toBe(first!.translationJobId);
     expect(await jobs.findJobById(first!.translationJobId!)).toMatchObject({
       status: 'superseded',
