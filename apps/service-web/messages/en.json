@@ -254,7 +254,9 @@
       "retry": "Retry image",
       "retrying": "Retrying image…",
       "zoom": "Expand image",
-      "unzoom": "Close expanded image"
+      "unzoom": "Close expanded image",
+      "magnify": "Enlarge further",
+      "fit": "Fit to screen"
     },
     "company": {
       "title": "Company Information",

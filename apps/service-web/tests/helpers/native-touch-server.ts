@@ -330,7 +330,20 @@ const productWithDesignatedLink = {
   ],
 };
 
+const galleryProduct = {
+  ...nativeTouchProduct,
+  id: 'gallery-fixture',
+  slug: 'gallery-fixture',
+  screenshots: ['wide', 'tall'].map(shape => ({
+    __typename: 'Screenshot',
+    id: `gallery-${shape}`,
+    imageUrl: `/images/gallery-${shape}.png`,
+    imageAlt: `Gallery ${shape}`,
+  })),
+};
+
 function getFixtureProduct(slug?: string) {
+  if (slug === galleryProduct.slug) return galleryProduct;
   if (slug === homeRecentProduct.slug) return homeRecentProduct;
   if (slug === compareProduct.slug) return compareProduct;
   if (slug === 'stalled-compare') return { ...compareProduct, slug };

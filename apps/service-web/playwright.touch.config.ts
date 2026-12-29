@@ -5,6 +5,7 @@ export default defineConfig({
   testDir: './tests',
   testMatch: [
     'native-touch-scroll.spec.ts',
+    'product-photo-zoom.spec.ts',
     'product-section-retry.spec.ts',
     'compare-table.spec.ts',
     'discontinuation-notice.spec.ts',

@@ -3,10 +3,11 @@
 import { Button, cn, EmptyState, focusRingClassName, Maximize2 } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
-import Image from 'next/image';
+import Image, { getImageProps } from 'next/image';
 import { useId, useRef, useState } from 'react';
 import Zoom from 'react-medium-image-zoom';
 import { ProductSectionContent } from '../ProductSectionContent';
+import { PhotoZoomContent } from './PhotoZoomContent';
 import { useProductPhotos } from './useProductPhotos';
 
 import 'react-medium-image-zoom/dist/styles.css';
@@ -14,6 +15,18 @@ import 'react-medium-image-zoom/dist/styles.css';
 type ProductPhotosViewProps = {
   photos: ReturnType<typeof useProductPhotos>['photos'];
 };
+
+// The list asks for a small file, so the enlarged photo has its own, sized for the window and for twice a phone's width.
+function getZoomImage(src: string) {
+  const { props } = getImageProps({
+    src,
+    alt: '',
+    width: 2560,
+    height: 1600,
+    sizes: '(max-width: 767px) 200vw, 100vw',
+  });
+  return { src: props.src, srcSet: props.srcSet, sizes: props.sizes };
+}
 
 const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: string } }) => {
   const t = useTranslations('ProductDetail.photo');
@@ -35,7 +48,12 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
           aria-hidden={isRetrying || undefined}
           className={cn('relative mx-auto w-fit max-w-full', isRetrying && 'opacity-0')}
         >
-          <Zoom a11yNameButtonZoom={t('zoom')} a11yNameButtonUnzoom={t('unzoom')}>
+          <Zoom
+            a11yNameButtonZoom={t('zoom')}
+            a11yNameButtonUnzoom={t('unzoom')}
+            zoomImg={getZoomImage(photo.imageUrl)}
+            ZoomContent={PhotoZoomContent}
+          >
             <Image
               src={photo.imageUrl}
               alt={photo.imageAlt}
