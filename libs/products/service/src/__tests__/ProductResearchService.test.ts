@@ -5180,6 +5180,70 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       }
     );
 
+    describe('한국어 출시 소식', () => {
+      const koreanBeta = '2026년 1월 5일, Linear의 AI 요약은 비공개 베타로 제공됩니다.';
+      const afterBeta = (original: string, quote: { external?: boolean } = {}) =>
+        draft([{ original: koreanBeta }, { original, ...quote }], false, 'AI 요약');
+
+      it.each([
+        '2026년 3월 2일, Linear의 AI 요약이 출시되었습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 출시됐습니다.',
+        '2026년 3월 2일, Linear AI 요약 기능이 출시됐어요.',
+        '2026년 3월 2일 Linear의 AI 요약이 정식 오픈했습니다.',
+        '2026년 3월 2일, Linear가 AI 요약을 정식으로 오픈했습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 정식 출시했어요.',
+        '2026년 3월 2일, Linear의 AI 요약이 정식 출시되었어요.',
+        'Linear의 AI 요약이 2026년 3월 2일 출시되었습니다.',
+        '2026년 3월 2일, 모든 사용자가 Linear의 AI 요약을 사용할 수 있습니다.',
+        '2026년 3월 2일, 이제 누구나 Linear의 AI 요약을 이용할 수 있어요.',
+        '2026년 3월 2일, Linear의 AI 요약을 모든 사용자가 사용할 수 있습니다.',
+      ])('베타 뒤에 나온 공식 출시 문장으로 보류를 푼다 (%s)', original => {
+        const result = afterBeta(original);
+        expect(result.heldFeatures ?? []).toEqual([]);
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+      });
+
+      it.each([
+        '2025년 12월 1일, Linear의 AI 요약이 출시되었습니다.',
+        '2025년 12월 1일, 모든 사용자가 Linear의 AI 요약을 사용할 수 있습니다.',
+        '2099년 3월 2일, Linear의 AI 요약이 출시되었습니다.',
+        '2026년 3월 2일, Linear의 PDF 요약이 출시되었습니다.',
+        '2026년 3월 2일, Linear의 AI 요약 템플릿이 출시되었습니다.',
+        '2026년 3월 2일, 모든 사용자가 Linear의 PDF 요약을 사용할 수 있습니다.',
+        '2026년 3월 2일, Notion의 AI 요약이 출시되었습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 추가되었습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 출시되지 않았습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 일부 사용자에게만 출시되었습니다.',
+        '2026년 3월 2일, 모든 사용자가 Linear의 AI 요약을 사용할 수 없습니다.',
+        '2026년 3월 2일, 모든 사용자가 Linear의 AI 요약을 신청할 수 있습니다.',
+        'Linear의 AI 요약이 출시되었습니다.',
+        '모든 사용자가 Linear의 AI 요약을 사용할 수 있습니다.',
+      ])('출시를 확인할 수 없는 문장은 보류를 풀지 않는다 (%s)', original => {
+        const result = afterBeta(original);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures).toHaveLength(1);
+      });
+
+      it('외부 기사만 있는 출시는 보류를 풀지 않는다', () => {
+        const result = afterBeta('2026년 3월 2일, Linear의 AI 요약이 출시되었습니다.', { external: true });
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures).toHaveLength(1);
+      });
+
+      it.each([
+        'Linear의 AI 요약이 출시되었습니다.',
+        'Linear에 AI 요약이 새로 출시되었습니다.',
+        '모든 사용자가 Linear의 AI 요약을 사용할 수 있습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 출시되었습니다.',
+        '2026년 3월 2일, Linear의 AI 요약이 출시되었습니다. 긴 문서를 요약합니다.',
+        '2026년 3월 2일, 모든 사용자가 Linear의 AI 요약을 사용할 수 있습니다. 긴 문서를 요약합니다.',
+      ])('보류할 근거가 없으면 출시 문장만으로 등록할 수 있다 (%s)', original => {
+        const result = draft([{ original, summary: '긴 문서를 짧게 요약합니다.' }], false, 'AI 요약');
+        expect(result.features).toHaveLength(1);
+        expect(result.heldFeatures ?? []).toEqual([]);
+      });
+    });
+
     it('separates ordinary capabilities from rollout restrictions', () => {
       const calendarFeature = 'Linear shows upcoming releases on a calendar.';
       const filterFeature = 'Linear lets workspace admins filter beta versions in search.';

@@ -1964,8 +1964,9 @@ export function researchEvidencePrecedes(earlier: string | EventChronology, late
 const releaseStateAuxiliary = '(?:is|are|was|were|has been|have been) (?:now )?';
 const passiveReleaseVerb = '(?:officially )?(?:released|launched)';
 const passivePublisherRelease = new RegExp(`^${releaseStateAuxiliary}${passiveReleaseVerb} by `, 'u');
+const koreanReleaseEnding = '(?:했|됐|되었)(?:습니다|다|어요)';
 const formalReleasePredicate = new RegExp(
-  String.raw`^(?:${releaseStateAuxiliary}(?:generally available|${passiveReleaseVerb})|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:(?:has|have) )?(?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
+  String.raw`^(?:${releaseStateAuxiliary}(?:generally available|${passiveReleaseVerb})|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:(?:has|have) )?(?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)${koreanReleaseEnding}|정식(?:으로)? (?:제공|오픈)${koreanReleaseEnding})`,
   'u'
 );
 const releaseObject = new RegExp(
@@ -2019,6 +2020,24 @@ function formalReleaseTail(predicate: string): string | undefined {
   }
 }
 
+const koreanEveryone =
+  /(?:^| )(?:이제 )?(?:(?:모든|전체) (?:고객|사용자|워크스페이스)(?:이|가|은|는)|누구나|누구든지)(?= )/u;
+const koreanOpenAccess = /^(?:이제 )?(?:사용|이용)할 수 있(?:습니다|다|어요)$/u;
+
+// 날짜가 없으면 베타보다 나중인지 알 수 없으므로 출시 소식으로 읽지 않는다.
+function announcesKoreanRelease(statement: string, featureName: string, productNames: readonly string[]): boolean {
+  const date = datedEvent(statement);
+  if (!date || date[0] > Date.now()) return false;
+  const text = normalizeSentence(statement).replace(/(?:^| )20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)?(?= )/u, '');
+  const predicateOf = (sentence: string) => {
+    const subject = afterProduct(sentence.trim(), productNames.map(normalizeResearchFeatureName).filter(Boolean));
+    return subject && featurePredicate(subject, normalizeResearchFeatureName(featureName));
+  };
+  const release = predicateOf(text);
+  if (release && formalReleasePredicate.exec(release)?.[0] === release) return true;
+  return koreanEveryone.test(text) && koreanOpenAccess.test(predicateOf(text.replace(koreanEveryone, '')) ?? '');
+}
+
 function findFeatureReleaseForProduct(excerpt: string, featureName: string, productName: string): string | undefined {
   const product = normalizeResearchFeatureName(productName);
   const feature = normalizeResearchFeatureName(featureName);
@@ -2041,6 +2060,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
     }
   }
   return clauses.find(clause => {
+    if (announcesKoreanRelease(clause, featureName, [productName])) return true;
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
     const datedClause = normalizeDayFirstDate(beforeCapabilityOutcome(clause.trim()))
       .replace(leadingDate, '')
@@ -2669,7 +2689,11 @@ function sourceContexts(
     const quote = (start: number, end: number) =>
       text.slice(segments[start]!.index, segments[end]?.index ?? text.length).trim();
     const featureParts = parts.map(part => researchFactsForFeature(part, featureName, productNames));
-    const stages = featureParts.map(part => classifyResearchFeatureAvailability(part, featureName));
+    const stages = featureParts.map(
+      part =>
+        classifyResearchFeatureAvailability(part, featureName) ??
+        (targetSource && announcesKoreanRelease(part, featureName, productNames) ? 'RELEASED' : undefined)
+    );
     const betaFeatures = featureParts.map((part, index) => {
       if (stages[index] !== 'LIMITED_BETA') return;
       const statement = normalizeDayFirstDate(part).replace(leadingDate, '');
