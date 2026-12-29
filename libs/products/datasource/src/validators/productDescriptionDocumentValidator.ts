@@ -18,6 +18,9 @@ import {
 } from '@darun/products-domain';
 
 const HTML_TAG_PATTERN = /<[a-zA-Z][^<>]*>/;
+const FOREIGN_SCRIPT_PATTERN =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}][\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]*/gu;
+const ATTACHED_LATIN_WORD_PATTERN = /\p{Script=Hangul}\p{Script=Latin}{2,}/gu;
 
 function containsMarkdownFormat(text: string): boolean {
   if (text.includes('**') || text.includes('__') || text.includes('`')) {
@@ -150,13 +153,43 @@ export function validateProductDescriptionDocument(
     )
   );
 
-  return {
+  const document: ProductDescriptionDocument = {
     intro,
     sections: validatedSections,
     recommendedIf: validatedRecommendedIf,
     limitations: [],
     closing,
   };
+  assertNoUnsupportedLanguageFragments(document, evidence);
+  return document;
+}
+
+function assertNoUnsupportedLanguageFragments(
+  document: ProductDescriptionDocument,
+  evidence: ProductDescriptionEvidence
+): void {
+  const evidenceText = JSON.stringify([evidence.productName, evidence.items]).normalize('NFC');
+  const blocks = [
+    document.intro,
+    ...document.sections.flatMap(section => section.paragraphs),
+    ...document.recommendedIf,
+    document.closing,
+  ];
+  const texts = [
+    ...document.sections.map(section => section.title),
+    ...blocks.flatMap(block => [block.text, ...(block.bullets ?? []), ...(block.link ? [block.link.label] : [])]),
+  ];
+  for (const text of texts.map(value => value.normalize('NFC'))) {
+    const foreign = text.match(FOREIGN_SCRIPT_PATTERN) ?? [];
+    // Acronyms such as 생성형AI are ordinary Korean spelling, so only words with lowercase letters count.
+    const attached = (text.match(ATTACHED_LATIN_WORD_PATTERN) ?? []).filter(word => word !== word.toUpperCase());
+    const unsupported = [...foreign, ...attached].find(fragment => !evidenceText.includes(fragment));
+    if (unsupported) {
+      throw new Error(
+        `근거에 없는 한자·가나 또는 한국어에 바로 붙은 영어 낱말은 쓸 수 없습니다: "${unsupported}". 한국어로 다시 쓰십시오.`
+      );
+    }
+  }
 }
 
 function validateEvidenceBackedText(

@@ -65,9 +65,9 @@ export class LlmTranslationProvider implements TranslationProvider {
     return content;
   }
 
-  private decode(source: string, candidate: string, encoded: HtmlCodecResult) {
+  private decode(source: string, candidate: string, encoded: HtmlCodecResult, koreanCode: boolean) {
     const translated = decodeHtml(candidate, encoded);
-    assertDocumentStructure(source, translated);
+    assertDocumentStructure(source, translated, { koreanCode });
     return translated;
   }
 
@@ -84,7 +84,8 @@ export class LlmTranslationProvider implements TranslationProvider {
     // parsing would hide indented or literal code-looking Korean as one immutable
     // placeholder. Document fields keep placeholder encoding and structure checks.
     const document = request.isHtml === true || request.field === 'description' || request.field === 'content';
-    const encoded = document ? encodeHtml(request.koreanText) : null;
+    const koreanCode = request.entityType === 'Product' && request.field === 'description';
+    const encoded = document ? encodeHtml(request.koreanText, { koreanCode }) : null;
     const sourceText = encoded?.encodedText ?? request.koreanText;
     let candidate = await this.completion(
       model,
@@ -102,7 +103,7 @@ export class LlmTranslationProvider implements TranslationProvider {
     const accept = (answer: string) =>
       acceptAnswer(() =>
         encoded
-          ? this.decode(request.koreanText, answer, encoded)
+          ? this.decode(request.koreanText, answer, encoded, koreanCode)
           : validateTranslationText(request.koreanText, answer, request.field)
       );
     accept(candidate);
@@ -128,7 +129,7 @@ export class LlmTranslationProvider implements TranslationProvider {
     // Only the description is a document field. Bundle name/summary and Feature
     // name/summary are plain text whose indented or literal code-looking Korean
     // must reach the Writer instead of hiding behind document placeholders.
-    const description = encodeHtml(request.description);
+    const description = encodeHtml(request.description, { koreanCode: true });
     const encodedRequest = {
       name: request.name,
       summary: request.summary,
@@ -153,12 +154,14 @@ export class LlmTranslationProvider implements TranslationProvider {
       const decoded = {
         name: validated.product.name,
         summary: validated.product.summary,
-        description: this.decode(request.description, validated.product.description, description),
+        description: this.decode(request.description, validated.product.description, description, true),
         features: validated.features.map(feature => ({ id: feature.id, name: feature.name, summary: feature.summary })),
       };
       const result = validateProductBundleTranslation(request, decoded);
       // Empty optional documents normalize to '', including whitespace shaped like indented code.
-      assertDocumentStructure(request.description.trim() ? request.description : '', result.product.description);
+      assertDocumentStructure(request.description.trim() ? request.description : '', result.product.description, {
+        koreanCode: true,
+      });
       return result;
     };
     acceptAnswer(() => decodeBundle(writer));
