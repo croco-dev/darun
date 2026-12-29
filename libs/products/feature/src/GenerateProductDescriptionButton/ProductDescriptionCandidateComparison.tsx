@@ -94,7 +94,7 @@ function ComparisonTable({ table }: { table: DescriptionTable }) {
                     key={cellIndex}
                     colSpan={colSpan}
                     rowSpan={rowSpan}
-                    className="border border-dark-200 px-2 py-1 text-left align-top"
+                    className="border border-border px-2 py-1 text-left align-top"
                   >
                     {!content.length && !media.length && <span className="sr-only">빈칸</span>}
                     <ComparisonContent content={content} />

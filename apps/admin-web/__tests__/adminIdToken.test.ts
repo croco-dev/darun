@@ -2,8 +2,8 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { parseErrorInfo } from '@darun/ui-admin';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const show = vi.hoisted(() => vi.fn());
-vi.mock('@mantine/notifications', () => ({ notifications: { show } }));
+const { show, hide } = vi.hoisted(() => ({ show: vi.fn(), hide: vi.fn() }));
+vi.mock('@mantine/notifications', () => ({ notifications: { show, hide } }));
 
 import { createAdminIdTokenResolver } from '../features/auth/adminIdToken';
 
@@ -14,7 +14,10 @@ function resolver(getIdToken: () => Promise<string | null | undefined>) {
   return createAdminIdTokenResolver({ getIdToken });
 }
 
-beforeEach(() => show.mockReset());
+beforeEach(() => {
+  show.mockReset();
+  hide.mockReset();
+});
 
 describe('관리자 요청에 쓸 토큰', () => {
   it('쿠키의 토큰이 만료돼도 갱신한 토큰으로 저장한다', async () => {
@@ -39,6 +42,19 @@ describe('관리자 요청에 쓸 토큰', () => {
     expect(show).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ message: '로그인이 끝났습니다. 다시 로그인해 주세요.' })
     );
+  });
+
+  it('다시 로그인해 저장하면 로그인이 끝났다는 알림을 닫는다', async () => {
+    let idToken: string | null = null;
+    const resolve = resolver(async () => idToken);
+    await expect(resolve('expired', mutation)).rejects.toThrow('로그인이 끝났습니다.');
+    const [{ id }] = show.mock.calls[0];
+    expect(hide).not.toHaveBeenCalled();
+
+    idToken = 'signed-in-again';
+    await expect(resolve('expired', mutation)).resolves.toBe('signed-in-again');
+    await resolve('expired', mutation);
+    expect(hide).toHaveBeenCalledExactlyOnceWith(id);
   });
 
   it('스스로 다시 조회하는 화면은 알림을 되풀이해 띄우지 않는다', async () => {

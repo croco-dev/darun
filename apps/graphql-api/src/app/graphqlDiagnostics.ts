@@ -3,6 +3,7 @@ import {
   ProductDescriptionError,
   ProductError,
   ProductFeatureErrorCode,
+  ProductFlowError,
 } from '@darun/products-domain';
 import { createSentryApolloLogPlugin } from '@darun/utils-sentry';
 
@@ -17,6 +18,7 @@ export const createGraphQLDiagnostics = () =>
       ProductError.CategorySelectionConflict,
       ProductError.ScreenshotUsedByFeatures,
       ProductError.ScreenshotUsedByComparisons,
+      ProductFlowError.ScreenshotInUse,
       ProductError.ScreenshotOrderChanged,
       ProductError.ScreenshotTextChanged,
       ProductFeatureErrorCode.NameTooLong,
