@@ -2,6 +2,7 @@ import {
   isPublicProductId,
   isRegisteredName,
   productContentFieldRevision,
+  publicProductName,
   withoutSpaces,
 } from '@darun/products-datasource';
 import { containsPattern, Drizzle, DrizzleToken } from '@darun/provider-database';
@@ -13,9 +14,11 @@ import {
   type UpsertTranslationParams,
   TranslationRepositoryToken,
   productTranslationFields,
+  selectTranslation,
 } from '@darun/translation-domain';
 import DataLoader from 'dataloader';
-import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { unionAll } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
 import { translationOverrides } from '../entities/TranslationOverrideSchema';
 import { translations } from '../entities/TranslationSchema';
@@ -24,6 +27,14 @@ type TranslationKey = Parameters<TranslationRepository['findOne']>[0];
 
 const translationKey = ({ entityType, entityId, locale, field }: TranslationKey) =>
   JSON.stringify([entityType, entityId, locale, field]);
+
+const isCurrentOverride = and(
+  isNotNull(translationOverrides.value),
+  eq(
+    translationOverrides.sourceRevision,
+    productContentFieldRevision(translationOverrides.entityId, translationOverrides.field)
+  )
+);
 
 @Service(TranslationRepositoryToken)
 export class PostgresqlTranslationRepository implements TranslationRepository {
@@ -120,32 +131,71 @@ export class PostgresqlTranslationRepository implements TranslationRepository {
         and(
           eq(translationOverrides.entityType, 'Product'),
           eq(translationOverrides.locale, 'en'),
-          isNotNull(translationOverrides.value),
+          isCurrentOverride,
           isPublicProductId(translationOverrides.entityId),
-          eq(
-            translationOverrides.sourceRevision,
-            productContentFieldRevision(translationOverrides.entityId, translationOverrides.field)
-          ),
           or(...selection)
         )
       );
   }
 
+  /** Only the name the English page shows counts, so a match on a replaced or outdated translation is dropped. */
   async findProductsByName({ name, locale, limit }: ProductNameLookup): Promise<ProductNameMatch[]> {
     const spaceless = name.replace(/\s+/g, '');
     const nameIn = (table: typeof translations | typeof translationOverrides) =>
-      sql`select ${table.entityId}, ${table.value} from ${table}
-        where ${table.entityType} = 'Product' and ${table.locale} = ${locale} and ${table.field} = 'name'`;
-    const entityId = sql<string>`names.entity_id`;
-    const value = sql`names.value`;
-    const exact = sql<boolean>`bool_or(${isRegisteredName(value, spaceless, withoutSpaces)})`;
-    return this.db
-      .select({ entityId, exact })
-      .from(sql`(${nameIn(translations)} union all ${nameIn(translationOverrides)}) as names(entity_id, value)`)
-      .where(and(sql`${withoutSpaces(value)} ilike ${containsPattern(spaceless)}`, isPublicProductId(entityId)))
-      .groupBy(entityId)
-      .orderBy(desc(exact), entityId)
-      .limit(limit);
+      and(eq(table.entityType, 'Product'), eq(table.locale, locale), eq(table.field, 'name'));
+    const names = this.db.$with('names').as(
+      unionAll(
+        this.db
+          .select({
+            entityId: translations.entityId,
+            origin: sql<'machine' | 'manual'>`'machine'`.as('origin'),
+            value: translations.value,
+            sourceHash: translations.sourceHash,
+          })
+          .from(translations)
+          .where(nameIn(translations)),
+        this.db
+          .select({
+            entityId: translationOverrides.entityId,
+            origin: sql<'machine' | 'manual'>`'manual'`.as('origin'),
+            value: sql<string>`${translationOverrides.value}`.as('value'),
+            sourceHash: translationOverrides.sourceHash,
+          })
+          .from(translationOverrides)
+          .where(and(nameIn(translationOverrides), isCurrentOverride))
+      )
+    );
+    const isMatch = sql<boolean>`${withoutSpaces(names.value)} ilike ${containsPattern(spaceless)}`;
+    const rows = await this.db
+      .with(names)
+      .select({
+        entityId: names.entityId,
+        source: publicProductName(names.entityId),
+        origin: names.origin,
+        value: names.value,
+        sourceHash: names.sourceHash,
+        matches: isMatch,
+        exact: isRegisteredName(names.value, spaceless, withoutSpaces),
+      })
+      .from(names)
+      .where(
+        and(
+          inArray(names.entityId, this.db.select({ entityId: names.entityId }).from(names).where(isMatch)),
+          isPublicProductId(names.entityId)
+        )
+      )
+      .orderBy(names.entityId);
+    const byOrigin = (origin: 'machine' | 'manual') =>
+      new Map(rows.filter(row => row.origin === origin).map(row => [row.entityId, row]));
+    const machines = byOrigin('machine');
+    const manuals = byOrigin('manual');
+    const shown = rows.filter(
+      ({ entityId, source, origin, matches }) =>
+        matches && origin === selectTranslation(source, 'name', machines.get(entityId), manuals.get(entityId)).origin
+    );
+    return [...shown.filter(row => row.exact), ...shown.filter(row => !row.exact)]
+      .slice(0, limit)
+      .map(({ entityId, exact }) => ({ entityId, exact }));
   }
 
   async upsert(params: UpsertTranslationParams): Promise<TranslationRow> {
