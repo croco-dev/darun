@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import type { Metadata } from 'next';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
@@ -76,7 +77,7 @@ describe('공유 미리보기', () => {
           data: {
             product1: { id: '1', name },
             product2: { id: '2', name },
-            productBySlug: { name, alternativeDetails: [{}] },
+            productBySlug: { name, alternativeDetails: [{ product: { id: '3', name } }] },
           },
         }),
       } as unknown as ReturnType<typeof getClient>);
@@ -92,6 +93,54 @@ describe('공유 미리보기', () => {
       }
     }
   );
+
+  describe('대안 화면', () => {
+    const readMetadata = async (locale: string, alternatives: string[] | Error, view?: string) => {
+      const query = vi.fn(async ({ variables }: { variables: { migrationView: boolean } }) => {
+        if (variables.migrationView) return { data: { productBySlug: { name: 'Notion (노션)' } } };
+        if (alternatives instanceof Error) throw alternatives;
+        const alternativeDetails = alternatives.map(name => ({ product: { id: name, name } }));
+        return { data: { productBySlug: { name: 'Notion (노션)', alternativeDetails } } };
+      });
+      vi.mocked(getClient).mockReturnValue({ query } as unknown as ReturnType<typeof getClient>);
+      const metadata = await alternativesPage.generateMetadata({
+        params: Promise.resolve({ locale, slug: `notion-${crypto.randomUUID()}` }),
+        searchParams: Promise.resolve({ view }),
+      });
+      for (const preview of [metadata.openGraph, metadata.twitter]) {
+        expect(preview?.title).toBe(metadata.title);
+        expect(preview?.description).toBe(metadata.description);
+      }
+      return metadata;
+    };
+    const failure = new CombinedGraphQLErrors({
+      errors: [{ message: 'alternatives failed', path: ['productBySlug', 'alternativeDetails'] }],
+    });
+
+    it.each([
+      ['ko', ['Craft', 'Obsidian', 'Coda', 'Evernote'], 'Notion (노션) 대안: Craft, Obsidian, Coda.'],
+      ['ko', ['Craft'], 'Notion (노션) 대안: Craft.'],
+      ['en', ['Craft', 'Obsidian', 'Coda', 'Evernote'], 'Notion (노션) alternatives: Craft, Obsidian, Coda.'],
+      ['en', ['Craft'], 'Notion (노션) alternatives: Craft.'],
+    ])('%s 공유 정보에 대안 %j의 앞쪽 이름이 화면 순서대로 나온다', async (locale, names, opening) => {
+      const { title, description } = await readMetadata(locale, names);
+      expect(title).toMatch(locale === 'ko' ? /^Notion \(노션\) 대안 - / : /^Notion \(노션\) Alternatives - /);
+      expect(description?.startsWith(`${opening} `)).toBe(true);
+      expect(description).not.toContain('Evernote');
+    });
+
+    it.each([
+      ['대안 조회가 실패하면', failure, undefined],
+      ['옮겨 갈 대안 화면이면', ['Craft'], 'migration'],
+      ['대안이 없으면', [], undefined],
+    ])('%s 이름 없는 설명을 쓴다', async (_state, alternatives, view) => {
+      const ko = await readMetadata('ko', alternatives, view);
+      expect(ko.title).toMatch(/^Notion \(노션\) 대안 - /);
+      expect(ko.description).toMatch(/^Notion \(노션\) 대안을 찾아보세요\. /);
+      const en = await readMetadata('en', alternatives, view);
+      expect(en.description).toBe('Explore alternative and similar services to Notion (노션) on Darun.');
+    });
+  });
 
   it.each(['ko', 'en'] as const)('%s 기본 공유 이미지를 사이트가 직접 제공한다', locale => {
     const [{ url, width, height }] = defaultShareImages(locale);

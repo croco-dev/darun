@@ -8,7 +8,7 @@ import { cache } from 'react';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { JsonLd } from '../../../../../lib/seo/json-ld';
 import { defaultShareImages, getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
-import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
+import { absolutePublicUrl, buildAlternates, normalizeLocale, type PublicLocale } from '../../../../../lib/seo/url';
 import { getClient } from '../../../../getServerClient';
 
 const productQuery = gql`
@@ -25,6 +25,7 @@ const productQuery = gql`
         difference
         product {
           id
+          name
         }
       }
     }
@@ -37,7 +38,7 @@ type ProductQueryData = {
     summary?: string;
     logoUrl?: string;
     tags: { name: string }[];
-    alternativeDetails?: { product: { id: string }; reason: string | null; difference: string | null }[];
+    alternativeDetails?: { product: { id: string; name: string }; reason: string | null; difference: string | null }[];
   };
 };
 
@@ -68,6 +69,19 @@ const getProduct = cache(async (slug: string, locale: string, migrationView: boo
   }
 });
 
+const DESCRIBED_ALTERNATIVE_COUNT = 3;
+
+// A Korean particle depends on how the name before it is read, so none follows a service name.
+function describeAlternatives(locale: PublicLocale, name: string, leadingNames: string | undefined): string {
+  if (locale === 'en') {
+    return leadingNames
+      ? `${name} alternatives: ${leadingNames}. Compare similar services on Darun.`
+      : `Explore alternative and similar services to ${name} on Darun.`;
+  }
+  const opening = leadingNames ? `${name} 대안: ${leadingNames}.` : `${name} 대안을 찾아보세요.`;
+  return `${opening} 다른(darun)에서 비슷한 서비스들을 비교하고 정보를 찾아볼 수 있습니다.`;
+}
+
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
@@ -83,12 +97,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const empty = data.productBySlug.alternativeDetails?.length === 0;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
-  const pageTitle =
-    currentLocale === 'en' ? `${name} Alternatives - ${titleSuffix}` : `${name}의 다른 서비스 - ${titleSuffix}`;
-  const description =
-    currentLocale === 'en'
-      ? `Explore alternative and similar services to ${name} on Darun.`
-      : `${name}의 다른 서비스를 찾아보세요. 다른(darun)에서 비슷한 서비스들을 비교하고 정보를 찾아볼 수 있습니다.`;
+  const pageTitle = currentLocale === 'en' ? `${name} Alternatives - ${titleSuffix}` : `${name} 대안 - ${titleSuffix}`;
+  const leadingNames = data.productBySlug.alternativeDetails
+    ?.slice(0, DESCRIBED_ALTERNATIVE_COUNT)
+    .map(({ product }) => product.name)
+    .join(', ');
+  const description = describeAlternatives(currentLocale, name, leadingNames);
 
   const alternates = buildAlternates({
     locale: currentLocale,
