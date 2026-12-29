@@ -49,3 +49,31 @@ export function writeCompareList(list: readonly string[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   window.dispatchEvent(new Event(UPDATED_EVENT));
 }
+
+// The list is shared by every tab but this mark stays in one, so a comparison opened in a new tab never empties the
+// selection another tab still shows.
+const OPENING_KEY = 'compare-opening';
+const describeOpening = (pathname: string, selection: readonly string[]) => JSON.stringify([pathname, ...selection]);
+
+/** Marks the selection that the comparison opening at `pathname` in this tab uses up. */
+export function markOpeningComparison(pathname: string, selection: readonly string[]) {
+  try {
+    sessionStorage.setItem(OPENING_KEY, describeOpening(pathname, selection));
+  } catch {
+    // The comparison still opens; the selection only stays in the tray.
+    return;
+  }
+}
+
+/** Empties the selection this tab opened the comparison with, unless it changed in the meantime. */
+export function clearOpenedSelection(pathname: string) {
+  try {
+    const opening = sessionStorage.getItem(OPENING_KEY);
+    if (opening === null) return;
+    sessionStorage.removeItem(OPENING_KEY);
+    if (opening === describeOpening(pathname, getCompareListSnapshot())) writeCompareList([]);
+  } catch {
+    // The selection stays in the tray, where it can still be removed.
+    return;
+  }
+}

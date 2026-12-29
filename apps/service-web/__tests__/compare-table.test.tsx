@@ -100,6 +100,7 @@ vi.mock('@darun/ui-layout', () => ({
 }));
 vi.mock('@darun/products-shell', async () => ({
   compareProductHref: (locale: string, first: string, second: string) => `/${locale}/compare/${first}/${second}`,
+  ComparisonOpened: () => <i data-comparison-opened="" />,
   getLocalizedTag: (tag: string) => tag,
   hasFeaturesToCompare: (await import('../../../libs/products/shell/src/utils/compareProductHref'))
     .hasFeaturesToCompare,
@@ -206,6 +207,14 @@ it('compares registered features without a criterion and offers each column its 
   delete alternatives[product2.slug];
 });
 
+it('uses up the compare selection only on a page that shows both services', async () => {
+  const markup = await prerenderAll(
+    await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+  );
+
+  expect(markup).toContain('data-comparison-opened');
+});
+
 it('leads a comparison with one unknown service to the known service’s alternatives', async () => {
   unknownSecond.current = true;
   try {
@@ -217,6 +226,7 @@ it('leads a comparison with one unknown service to the known service’s alterna
     expect(markup).toMatch(/<a[^>]*href="\/ko\/products\/studio\/alternatives"[^>]*>Studio 대안 보기<\/a>/);
     expect(markup).toMatch(/<a[^>]*href="https:\/\/forms.example\/submit"[^>]*>등록 제보하기<\/a>/);
     expect(markup).not.toContain('<table');
+    expect(markup).not.toContain('data-comparison-opened');
   } finally {
     unknownSecond.current = false;
   }

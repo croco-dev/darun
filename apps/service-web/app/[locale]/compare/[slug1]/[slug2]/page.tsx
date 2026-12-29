@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { compareProductHref, getLocalizedTag } from '@darun/products-shell';
+import { compareProductHref, ComparisonOpened, getLocalizedTag } from '@darun/products-shell';
 import {
   ArrowLeftRight,
   Breadcrumb,
@@ -421,6 +421,7 @@ export default async function ComparePage({ params }: Props) {
             </tbody>
           </table>
           <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} fallbackId={comparisonHeadingId} />
+          <ComparisonOpened />
           <Suspense fallback={null}>
             <ColumnStatus
               columns={bothColumns}

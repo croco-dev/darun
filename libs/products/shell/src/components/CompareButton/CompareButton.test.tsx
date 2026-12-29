@@ -41,7 +41,11 @@ vi.mock('@apollo/client/react', () => ({
   }),
 }));
 vi.mock('@darun/utils-router', () => ({
-  Link: ({ prefetch: _prefetch, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
+  Link: ({
+    prefetch: _prefetch,
+    onNavigate: _onNavigate,
+    ...props
+  }: React.ComponentProps<'a'> & { prefetch?: boolean; onNavigate?: () => void }) => <a {...props} />,
   usePathname: () => mockPathname.current,
 }));
 
@@ -248,7 +252,7 @@ describe('compare tray', () => {
     expect(container.querySelectorAll('[data-testid="compare-tray-empty-slot"]')).toHaveLength(1);
   });
 
-  it('opens the comparison from the tray and starts the next one empty', () => {
+  it('opens the comparison from the tray and keeps the selection until the comparison is on screen', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(['paper', 'notes']));
     render(<CompareTray />);
     const compare = tray()!.querySelector('a')!;
@@ -256,8 +260,8 @@ describe('compare tray', () => {
 
     click(compare);
 
-    expect(stored()).toEqual([]);
-    expect(tray()).toBeNull();
+    expect(stored()).toEqual(['paper', 'notes']);
+    expect(tray()).not.toBeNull();
     expect(mockTrack).toHaveBeenCalledWith('compare_cta_clicked', {
       productSlug: 'paper',
       action: 'navigate',
