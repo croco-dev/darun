@@ -504,7 +504,7 @@ test('a slow company lookup does not block the product and still supplies the st
   const structuredData = page.locator('#product-structured-data');
   const data = JSON.parse((await structuredData.textContent()) ?? '{}');
   const author = { '@type': 'Organization', name: 'Delayed Company' };
-  expect(data.author).toEqual(author);
+  expect(data).not.toHaveProperty('author');
   expect(data.mainEntity.author).toEqual(author);
 });
 
