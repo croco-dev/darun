@@ -341,3 +341,58 @@ test('the mobile switch sheet covers the back-to-top button until it closes', as
   await page.keyboard.press('Escape');
   await expect.poll(topmostIsButton).toBe(true);
 });
+
+const readSelection = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('compare-products') ?? 'null') as string[] | null);
+
+const fillSelection = (page: Page, slugs: string[]) =>
+  page.evaluate(list => {
+    localStorage.setItem('compare-products', JSON.stringify(list));
+    window.dispatchEvent(new Event('storage'));
+  }, slugs);
+
+test('the compare tray keeps both services for a new tab and starts empty after this tab opens the comparison', async ({
+  page,
+}) => {
+  await page.context().route('**/*', route => {
+    const url = new URL(route.request().url());
+    return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+  });
+  await page.goto('/ko/products/figma-e2e');
+  await fillSelection(page, ['linked-editor', 'linked-workspace']);
+  const compare = page.getByRole('complementary', { name: '비교할 서비스' }).getByRole('link', { name: '비교하기' });
+
+  const newTabOpened = page.context().waitForEvent('page');
+  await compare.click({ modifiers: ['ControlOrMeta'] });
+  const newTab = await newTabOpened;
+  await newTab.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+  await expect(newTab.getByTestId('compare-column')).toHaveCount(2);
+  expect(await readSelection(page)).toEqual(['linked-editor', 'linked-workspace']);
+  await newTab.close();
+
+  await compare.click();
+  await page.waitForURL('**/ko/compare/linked-editor/linked-workspace');
+  await expect(page.getByTestId('compare-column')).toHaveCount(2);
+  expect(await readSelection(page)).toEqual([]);
+});
+
+for (const [added, remaining] of [
+  ['manual-alternative-fixture', []],
+  ['linked-editor', ['linked-editor']],
+] as const) {
+  test(`comparing an alternative leaves ${remaining.length} of the added services when ${added} is in the tray`, async ({
+    page,
+  }) => {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+    });
+    await page.goto('/ko/products/manual-alternative-fixture/alternatives');
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+    await fillSelection(page, [added]);
+    await page.getByTestId('compare-with-link').first().click();
+    await page.waitForURL('**/ko/compare/manual-alternative-fixture/*');
+    await expect(page.getByTestId('compare-column')).toHaveCount(2);
+    expect(await readSelection(page)).toEqual(remaining);
+  });
+}

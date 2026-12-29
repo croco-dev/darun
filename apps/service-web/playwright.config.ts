@@ -11,6 +11,7 @@ export default defineConfig({
     'home-product-count.spec.ts',
     'action-discovery.spec.ts',
     'compare-table.spec.ts',
+    'product-photo-zoom.spec.ts',
     'product-section-retry.spec.ts',
     'discontinuation-notice.spec.ts',
     'early-press.spec.ts',

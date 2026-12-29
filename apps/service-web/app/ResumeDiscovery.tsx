@@ -22,12 +22,22 @@ const historyLimit = 10;
 type Category = { slug: string; labelKo: string; labelEn: string; checked: number };
 type RecentProduct = { id: string; slug: string; name: string };
 
+// History is collected on its own, so an unreadable value counts as none and the next service replaces it.
 function readIds() {
-  const value: unknown = JSON.parse(localStorage.getItem(historyKey) ?? '[]');
-  if (!Array.isArray(value)) throw new Error('Invalid history');
+  const value = parseHistory(localStorage.getItem(historyKey));
+  if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((id): id is string => typeof id === 'string' && !!id))].slice(0, historyLimit);
 }
 
+function parseHistory(stored: string | null): unknown {
+  try {
+    return JSON.parse(stored ?? '[]');
+  } catch {
+    return [];
+  }
+}
+
+// The visitor chose these, so an unreadable value is never replaced: reading it fails and so does any change.
 function readCategories() {
   const value: unknown = JSON.parse(localStorage.getItem(categoryKey) ?? '[]');
   if (!Array.isArray(value)) throw new Error('Invalid categories');
@@ -173,6 +183,7 @@ function useRecentlyViewedProducts(ids: string[], locale: string) {
   );
   return {
     products: resolvedRecentProducts(ids, requestedIds, data),
+    answered: data !== undefined,
     error,
     retry: () => void refetch().catch(() => {}),
   };
@@ -214,6 +225,8 @@ function RecentlyViewed({
             </Button>
           }
         />
+      ) : products.length === 0 ? (
+        <EmptyState size="inline" title={t('notPublic')} />
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {products.map(product => (
@@ -250,7 +263,8 @@ function useDeviceList<T>(key: string, read: () => T[]) {
         setItems(read());
         setFailed(false);
       } catch {
-        setFailed(true);
+        // Nothing the visitor asked for has failed yet; a change that fails reports it.
+        return;
       }
     }
     refresh();
@@ -276,8 +290,8 @@ export function ResumeDiscovery() {
   const history = useDeviceList(historyKey, readIds);
   const categories = useDeviceList(categoryKey, readCategories);
   const recent = useRecentlyViewedProducts(history.items, locale);
-  // Stored ids that no longer resolve leave nothing to resume or clear, so the heading stays hidden with them.
-  const showHistory = recent.products.length > 0 || !!recent.error;
+  // Stored ids that no longer resolve could come back when the services are public again, so they stay clearable.
+  const showHistory = history.items.length > 0 && (recent.answered || !!recent.error);
   const showCategories = categories.items.length > 0;
   const storageFailed = history.failed || categories.failed;
   if (!showHistory && !showCategories && !storageFailed) return null;

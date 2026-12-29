@@ -18,7 +18,7 @@ import { Link, usePathname } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { compareProductHref } from '../../utils/compareProductHref';
-import { MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
+import { markOpeningComparison, MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
 
 const emptySlotClassName =
   'flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-strong px-2 text-sm font-medium';
@@ -56,7 +56,8 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
     }
   };
 
-  const openComparison = () => {
+  const comparisonPath = second && compareProductHref(locale, first, second);
+  const trackComparison = () =>
     track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
       productSlug: first,
       action: 'navigate',
@@ -64,9 +65,6 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
       compareCount: MAX_COMPARE_ITEMS,
       targetSlug: second,
     });
-    // Opening the comparison uses up the selection, so the next comparison starts from an empty tray.
-    write([]);
-  };
 
   return (
     <div
@@ -107,11 +105,13 @@ function CompareTrayBar({ compareList, compareHash }: { compareList: readonly st
               </li>
             )}
           </ul>
-          {first && second && (
+          {comparisonPath && (
             <Link
-              href={`${compareProductHref(locale, first, second)}${compareHash ?? ''}`}
+              href={`${comparisonPath}${compareHash ?? ''}`}
               prefetch={false}
-              onClick={openComparison}
+              onClick={trackComparison}
+              // Opening the comparison uses up the selection, so the next comparison starts from an empty tray.
+              onNavigate={() => markOpeningComparison(comparisonPath, compareList)}
               className={buttonVariants({ className: 'h-11 w-full shrink-0 px-4 sm:w-auto' })}
             >
               {t('compare')}
@@ -137,10 +137,10 @@ function CompareTraySlot({ slug, onRemove }: { slug: string; onRemove: () => voi
     variables: { slug, locale },
     fetchPolicy: 'cache-first',
   });
-  // A service that is no longer public still shows its address name so it can be removed.
-  const product = data?.productBySlug ?? lastProduct;
-  if (product && (product.name !== lastProduct?.name || product.logoUrl !== lastProduct.logoUrl)) {
-    setLastProduct({ name: product.name, logoUrl: product.logoUrl });
+  // A service that is no longer public answers null and shows only its address name, so it can still be removed.
+  const product = data ? data.productBySlug : lastProduct;
+  if (product?.name !== lastProduct?.name || product?.logoUrl !== lastProduct?.logoUrl) {
+    setLastProduct(product ? { name: product.name, logoUrl: product.logoUrl } : null);
   }
   const name = product?.name ?? slug;
 

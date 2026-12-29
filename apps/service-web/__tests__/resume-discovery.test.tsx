@@ -5,12 +5,12 @@ import { ApolloProvider } from '@apollo/client/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ResumeDiscovery, useSavedCategory } from '../app/ResumeDiscovery';
+import { RecordView, ResumeDiscovery, useSavedCategory } from '../app/ResumeDiscovery';
 import ko from '../messages/ko.json';
 
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
@@ -24,13 +24,26 @@ let root: Root | undefined;
 let container: HTMLElement | undefined;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => root?.unmount());
   container?.remove();
   localStorage.clear();
 });
 
+function blockStorage() {
+  const refuse = () => {
+    throw new DOMException('Storage is blocked', 'SecurityError');
+  };
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse);
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse);
+}
+
 async function renderHome(history: string[], product: (args: { id: string }) => unknown) {
   localStorage.setItem('darun.recentProducts.v1', JSON.stringify(history));
+  return showHome(product);
+}
+
+async function showHome(product: (args: { id: string }) => unknown) {
   const requests: string[] = [];
   const productCalls: string[] = [];
   const client = new ApolloClient({
@@ -89,12 +102,37 @@ describe('recently viewed services on the home page', () => {
     expect(productCalls).toEqual(['a', 'b']);
   });
 
-  it('hides the heading and the clear action when no stored service is public any more', async () => {
-    const { view } = await renderHome(['hidden'], publicProduct);
+  it('still clears the whole history when no stored service is public any more', async () => {
+    const category = { slug: 'design', labelKo: '디자인', labelEn: 'Design', checked: 1 };
+    localStorage.setItem('darun.savedCategories.v1', JSON.stringify([category]));
+    const { view } = await renderHome(['hidden', 'gone'], () => null);
 
+    expect(view.querySelector('h2')?.textContent).toBe('최근 본 서비스');
+    expect(view.textContent).toContain(ko.ResumeDiscovery.history.notPublic);
+    expect(view.textContent).not.toMatch(/hidden|gone/);
+    expect([...view.querySelectorAll('a')].map(link => link.textContent)).toEqual(['디자인']);
+    const clear = [...view.querySelectorAll('button')].find(button => button.textContent === '기록 전체 삭제');
+    await act(async () => clear?.click());
     expect(view.textContent).not.toContain('최근 본 서비스');
-    expect(view.textContent).not.toContain('기록 전체 삭제');
-    expect(view.querySelector('section')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('darun.savedCategories.v1') ?? '[]')).toEqual([category]);
+
+    act(() => root?.unmount());
+    view.remove();
+    const { view: republished, productCalls } = await showHome(({ id }) => ({ id, slug: id, name: `Public ${id}` }));
+    expect(productCalls).toEqual([]);
+    expect(republished.textContent).not.toContain('최근 본 서비스');
+  });
+
+  it('waits for the answer before it says that no stored service is public', async () => {
+    const answer = Promise.withResolvers<null>();
+    const { view } = await renderHome(['hidden'], () => answer.promise);
+    expect(view.innerHTML).toBe('');
+
+    await act(async () => {
+      answer.resolve(null);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(view.textContent).toContain(ko.ResumeDiscovery.history.notPublic);
   });
 
   it('removes one record without asking again and names the service in the visible action', async () => {
@@ -131,6 +169,68 @@ describe('recently viewed services on the home page', () => {
     expect(view.querySelector('h2')?.textContent).toBe('최근 본 서비스');
     expect(view.textContent).toContain('최근 본 서비스를 불러오지 못했습니다.');
     expect([...view.querySelectorAll('button')].map(button => button.textContent)).toContain('다시 시도');
+  });
+});
+
+describe('device records that cannot be read', () => {
+  it('shows no records section on the home page when the browser blocks storage', async () => {
+    blockStorage();
+    const { view } = await showHome(publicProduct);
+
+    expect(view.innerHTML).toBe('');
+  });
+
+  it.each([
+    ['darun.recentProducts.v1', '{broken'],
+    ['darun.recentProducts.v1', '{"id":"a"}'],
+    ['darun.savedCategories.v1', '{broken'],
+  ])('shows no records section on the home page when %s holds %s', async (key, value) => {
+    localStorage.setItem(key, value);
+    const { view } = await showHome(publicProduct);
+
+    expect(view.innerHTML).toBe('');
+    expect(localStorage.getItem(key)).toBe(value);
+  });
+
+  it.each(['{broken', '{"id":"a"}'])('starts the history again from the next service when it holds %s', async value => {
+    localStorage.setItem('darun.recentProducts.v1', value);
+    container = document.body.appendChild(document.createElement('main'));
+    root = createRoot(container);
+    await act(async () => root!.render(<RecordView id="b" />));
+
+    expect(JSON.parse(localStorage.getItem('darun.recentProducts.v1') ?? '')).toEqual(['b']);
+  });
+
+  it('says so where the visitor clears the history and the browser refuses', async () => {
+    const { view } = await renderHome(['a'], publicProduct);
+    blockStorage();
+    const clear = [...view.querySelectorAll('button')].find(button => button.textContent === '기록 전체 삭제');
+    await act(async () => clear?.click());
+
+    expect(view.textContent).toContain(ko.ResumeDiscovery.storageFailed);
+    expect(view.textContent).toContain('Public a');
+  });
+
+  it.each([
+    ['the browser blocks storage', blockStorage],
+    ['the saved list cannot be read', () => localStorage.setItem('darun.savedCategories.v1', '{broken')],
+  ])('reports a category that could not be saved only after the press when %s', async (_when, breakStorage) => {
+    breakStorage();
+    container = document.body.appendChild(document.createElement('main'));
+    root = createRoot(container);
+    await act(async () =>
+      root!.render(
+        <NextIntlClientProvider locale="ko" messages={ko} timeZone="Asia/Seoul">
+          <SavedCategoryControls />
+        </NextIntlClientProvider>
+      )
+    );
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => container!.querySelector('button')!.click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(ko.ResumeDiscovery.savedCategory.failed);
+
+    vi.restoreAllMocks();
+    expect(localStorage.getItem('darun.savedCategories.v1') ?? '').not.toContain('design');
   });
 });
 

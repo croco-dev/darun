@@ -1,5 +1,5 @@
 export { ProductCard, ProductCardSkeleton } from './ProductCard';
-export { CompareButton, CompareTray, CompareWithLink } from './CompareButton';
+export { CompareButton, CompareTray, CompareWithLink, ComparisonOpened } from './CompareButton';
 export { ProductInformation } from './ProductInformation';
 export { ProductPhotos } from './ProductPhotos';
 export { ProductDescription, ProductDescriptionContent } from './ProductDescription';

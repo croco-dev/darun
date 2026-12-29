@@ -80,7 +80,8 @@
     "loadingMore": "Loading services",
     "browseRanking": "View popular ranking",
     "freeExportFailed": "Couldn’t load the services that support exports.",
-    "criteria": "Feature criteria"
+    "criteria": "Feature criteria",
+    "criteriaFailed": "Could not load the other feature criteria."
   },
   "HomeGoals": {
     "title": "Explore by goal",
@@ -253,7 +254,9 @@
       "retry": "Retry image",
       "retrying": "Retrying image…",
       "zoom": "Expand image",
-      "unzoom": "Close expanded image"
+      "unzoom": "Close expanded image",
+      "magnify": "Enlarge further",
+      "fit": "Fit to screen"
     },
     "company": {
       "title": "Company Information",
@@ -576,6 +579,7 @@
       "empty": "Nothing listed",
       "noFeatures": "No features listed",
       "noOwnFeatures": "No unique features listed",
+      "noOtherFeatures": "No other features listed",
       "available": "Available",
       "unconfirmed": "Unconfirmed",
       "expand": "Show more",
@@ -639,6 +643,7 @@
       "remove": "Remove",
       "removeLabel": "Remove {name} from history",
       "failed": "Couldn’t load recently viewed services.",
+      "notPublic": "The services in your history aren’t public right now.",
       "retry": "Retry"
     },
     "categories": {

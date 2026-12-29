@@ -7,10 +7,12 @@ import ko from '../messages/ko.json';
 
 const text = ko.Shortlist;
 let failing = false;
+let added = true;
 const requests: string[] = [];
 
 beforeEach(() => {
   failing = false;
+  added = true;
   requests.length = 0;
   window.location.hash = '#fixture';
   vi.stubGlobal(
@@ -21,7 +23,7 @@ beforeEach(() => {
       if (failing) throw new TypeError('network is down');
       const data =
         operationName === 'AddShortlistItem'
-          ? { addShortlistItem: true }
+          ? { addShortlistItem: added }
           : {
               shortlist: {
                 __typename: 'Shortlist',
@@ -73,4 +75,39 @@ it('URL.parse가 없는 브라우저에서도 서비스 주소로 후보를 더�
 
   await screen.findByText(text.added);
   expect(requests).toContain('AddShortlistItem');
+});
+
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const notion = 'https://www.darun.io/ko/products/notion';
+const slack = 'https://www.darun.io/ko/products/slack';
+
+async function submitCandidate(address: string, reason: string) {
+  fireEvent.change(field(text.product), { target: { value: address } });
+  fireEvent.change(field(text.reason), { target: { value: reason } });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: text.add })));
+}
+
+it('팀원이 먼저 더한 후보이면 목록을 다시 읽고 작성한 주소와 이유를 남기며, 다른 후보를 더하면 비운다', async () => {
+  await openList();
+  added = false;
+  await submitCandidate(notion, '댓글 권한이 필요하다');
+
+  await screen.findByText(text.duplicate);
+  expect(requests).toEqual(['TeamShortlist', 'AddShortlistItem', 'TeamShortlist']);
+  expect([field(text.product).value, field(text.reason).value]).toEqual([notion, '댓글 권한이 필요하다']);
+
+  added = true;
+  await submitCandidate(slack, '댓글 권한이 필요하다');
+
+  await screen.findByText(text.added);
+  expect([field(text.product).value, field(text.reason).value]).toEqual(['', '']);
+});
+
+it('후보를 더하다 연결이 끊기면 작성한 주소와 이유를 남긴다', async () => {
+  await openList();
+  failing = true;
+  await submitCandidate(notion, '문서 공유');
+
+  await screen.findByText(text.addError);
+  expect([field(text.product).value, field(text.reason).value]).toEqual([notion, '문서 공유']);
 });

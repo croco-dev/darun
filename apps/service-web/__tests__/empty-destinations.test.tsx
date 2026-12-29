@@ -475,11 +475,11 @@ describe('feature discovery chips', () => {
 });
 
 describe('free plan export view', () => {
-  const renderFreeExport = async (locale: 'ko' | 'en' = 'ko') =>
+  const renderFreeExport = async (locale: 'ko' | 'en' = 'ko', after?: string) =>
     renderToStaticMarkup(
       await FeatureDiscoveryPage({
         params: Promise.resolve({ locale }),
-        searchParams: Promise.resolve({ usage: 'free-export' }),
+        searchParams: Promise.resolve({ usage: 'free-export', after }),
       })
     );
 
@@ -514,5 +514,45 @@ describe('free plan export view', () => {
 
     expect(html).toContain('내보내기 지원 목록을 불러오지 못했습니다.');
     expect(html).toMatch(/<button[^>]*>다시 시도<\/button>/);
+  });
+
+  it.each([
+    ['ko', '다른 기능 기준을 불러오지 못했습니다.', '다시 시도', '버전 기록', '출처 보기'],
+    ['en', 'Could not load the other feature criteria.', 'Try again', 'Version history', 'View source'],
+  ] as const)(
+    'keeps the %s export list and offers to read the missing criteria again',
+    async (locale, failed, retry, label, source) => {
+      const pagesRead: (string | null | undefined)[] = [];
+      const productsWithFreeExport = ({ after }: { after?: string | null }) => {
+        pagesRead.push(after);
+        return { products: freeExportProduct, nextAfter: null };
+      };
+      serve({
+        productsWithFreeExport,
+        publicFeatureCriteria: () => {
+          throw new Error('criteria unavailable');
+        },
+      });
+      const html = await renderFreeExport(locale, '1');
+
+      expect(html).toContain(failed);
+      expect(html.match(new RegExp(`<button[^>]*>${retry}</button>`, 'g'))).toHaveLength(1);
+      expect(html).toContain('href="/products/paper"');
+      expect(html).toMatch(new RegExp(`<a[^>]*href="https://example.com"[^>]*>${source}</a>`));
+
+      serve({ productsWithFreeExport, publicFeatureCriteria: criterion });
+      const recovered = await renderFreeExport(locale, '1');
+
+      expect(recovered).not.toContain(failed);
+      expect(recovered).toContain(label);
+      expect(recovered).toMatch(/<a[^>]*aria-current="page"[^>]*usage=free-export"/);
+      expect(pagesRead).toEqual(['1', '1']);
+    }
+  );
+
+  it('does not treat a directory without criteria as a failure', async () => {
+    serve({ publicFeatureCriteria: [], productsWithFreeExport: { products: freeExportProduct, nextAfter: null } });
+
+    expect(await renderFreeExport()).not.toContain('role="alert"');
   });
 });

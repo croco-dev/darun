@@ -16,8 +16,14 @@ function readEntry<Page>(): ExpandedList<Page> | undefined {
   return (window.history.state as Record<string, ExpandedList<Page>> | null)?.[historyField];
 }
 
+// Browsers refuse a state that is too large or updated too often. The list on screen stays as it is; only going back to
+// it shows fewer pages.
 function writeEntry<Page>(entry: ExpandedList<Page>) {
-  window.history.replaceState({ ...window.history.state, [historyField]: entry }, '');
+  try {
+    window.history.replaceState({ ...window.history.state, [historyField]: entry }, '');
+  } catch {
+    return;
+  }
 }
 
 /**
@@ -38,12 +44,15 @@ export function useExpandedList<Page>({
 }) {
   const returning = useRef<{ rowCount: number; scrollY: number }>(undefined);
   const first = useRef({ list, cursor: firstCursor, restore });
+  // Kept apart from the history entry, so a page the entry missed is written with the next one instead of leaving a gap.
+  const addedPages = useRef<Page[]>([]);
 
   // The router writes the new entry before layout effects run; during render the previous entry is still current.
   useLayoutEffect(() => {
     const entry = readEntry<Page>();
     if (entry?.list !== first.current.list || entry.firstCursor !== first.current.cursor) return;
     returning.current = { rowCount: entry.rowCount, scrollY: entry.scrollY };
+    addedPages.current = entry.pages;
     first.current.restore(entry.pages);
   }, []);
 
@@ -65,12 +74,11 @@ export function useExpandedList<Page>({
   return (page: Page, shownCount: number) => {
     const { cursor } = first.current;
     if (!cursor) return;
-    const entry = readEntry<Page>();
-    const pages = entry?.list === list && entry.firstCursor === cursor ? entry.pages : [];
+    addedPages.current = [...addedPages.current, page];
     writeEntry({
       list,
       firstCursor: cursor,
-      pages: [...pages, page],
+      pages: addedPages.current,
       rowCount: shownCount,
       scrollY: window.scrollY,
     });

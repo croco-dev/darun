@@ -80,7 +80,8 @@
     "loadingMore": "서비스 불러오는 중",
     "browseRanking": "인기 랭킹 보기",
     "freeExportFailed": "내보내기 지원 목록을 불러오지 못했습니다.",
-    "criteria": "기능 기준"
+    "criteria": "기능 기준",
+    "criteriaFailed": "다른 기능 기준을 불러오지 못했습니다."
   },
   "HomeGoals": {
     "title": "목적별로 찾아보기",
@@ -253,7 +254,9 @@
       "retry": "이미지 다시 불러오기",
       "retrying": "이미지를 다시 불러오는 중입니다.",
       "zoom": "크게 보기",
-      "unzoom": "크게 보기 닫기"
+      "unzoom": "크게 보기 닫기",
+      "magnify": "더 크게 보기",
+      "fit": "화면에 맞춰 보기"
     },
     "company": {
       "title": "운영사 정보",
@@ -576,6 +579,7 @@
       "empty": "등록된 정보 없음",
       "noFeatures": "등록된 기능 없음",
       "noOwnFeatures": "이쪽에만 등록된 기능 없음",
+      "noOtherFeatures": "그 밖에 등록된 기능 없음",
       "available": "있음",
       "unconfirmed": "미확인",
       "expand": "펼치기",
@@ -639,6 +643,7 @@
       "remove": "삭제",
       "removeLabel": "{name} 기록 삭제",
       "failed": "최근 본 서비스를 불러오지 못했습니다.",
+      "notPublic": "기록에 남은 서비스는 지금 공개되어 있지 않습니다.",
       "retry": "다시 시도"
     },
     "categories": {

@@ -56,7 +56,10 @@ export function DisclosureMenu({
   return (
     <div
       ref={rootRef}
-      className={cn('relative', className)}
+      // WebKit focuses the closest focusable ancestor of a pressed button or link. The menu takes that focus itself, so
+      // a press inside does not read as focus leaving and close it before the click arrives.
+      tabIndex={-1}
+      className={cn('relative focus:outline-none', className)}
       onKeyDown={event => {
         if (event.key === 'Escape' && open) {
           event.stopPropagation();

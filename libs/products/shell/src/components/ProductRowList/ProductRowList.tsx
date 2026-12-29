@@ -3,7 +3,7 @@
 import type { ProductAttributionSource } from '@darun/analytics-client';
 import { Chip, LogoImage, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import type { ReactNode } from 'react';
 import { RankBadge } from '../../uis';
 import { getLocalizedTag } from '../../utils/localization';
@@ -59,7 +59,6 @@ export function ProductRow({
   onClick?: () => void;
   itemRef?: (item: HTMLLIElement | null) => void;
 }) {
-  const t = useTranslations('ProductDetail');
   const locale = useLocale();
   const category = product.tags?.[0]?.name;
 
@@ -74,7 +73,8 @@ export function ProductRow({
           src={product.logoUrl ?? undefined}
           fallbackSrc="/images/default-product-icon.svg"
           fallbackLabel={product.name}
-          alt={t('productItem.logoAlt', { name: product.name })}
+          alt=""
+          aria-hidden="true"
           width={40}
           height={40}
           className="h-full w-full object-contain"
