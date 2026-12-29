@@ -211,8 +211,10 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
     expect(button().textContent).toBe('저장');
     expect(button().disabled).toBe(false);
     expect(host.querySelector('[role=alert]')).toBeNull();
+    // Only a refused save asks for login by itself; a status that was read in the background waits for a click.
+    expect(host.querySelector('dialog')?.open ?? false).toBe(phase === 'mutation');
     const requestsBeforeLogin = requests.length;
-    await openLogin();
+    if (phase === 'status') await openLogin();
     expect(loginDialogText()).toContain('저장하려면 로그인해 주세요');
     expect(loginDialogText()).toContain('Google로 로그인');
     expect(requests).toHaveLength(requestsBeforeLogin);
@@ -228,6 +230,32 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
     expect(button().getAttribute('aria-pressed')).toBe('true');
     expect(button().textContent).toBe('저장됨');
     expect(host.querySelector('dialog')?.open).toBe(false);
+  });
+
+  it('saves again after the login that a refused save opened, and does not reopen it on its own', async () => {
+    window.history.replaceState(null, '', '/flows?platform=IOS');
+    props = { ...props, kind, appearance: 'card' } as typeof props;
+    await render();
+    await signIn('account-A');
+    await act(async () => requests[0].respond(false));
+    await act(async () => button().click());
+    await act(async () => requests[1].reject('UNAUTHENTICATED', 'Unauthorized'));
+    expect(host.querySelector('dialog')?.open).toBe(true);
+    expect(host.textContent).not.toContain('저장하지 못했어요');
+
+    await signIn('account-A');
+    expect(host.querySelector('dialog')?.open).toBe(false);
+    await act(async () => requests[2].respond(false));
+    await act(async () => button().click());
+    expect(requests[3].variables).toEqual({ input: { id: props.id, saved: true } });
+    await act(async () => requests[3].respond(true));
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+
+    props = { ...props, id: 'another' };
+    await render();
+    await act(async () => requests[4].reject('UNAUTHENTICATED', 'Unauthorized'));
+    expect(host.querySelector('dialog')?.open).toBe(false);
+    window.history.replaceState(null, '', '/');
   });
 
   it('keeps signed-out token events in the login state without querying', async () => {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client/core';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { MyVisualSavedFlowsDocument, MyVisualSavedScreenshotsDocument } from '@darun/provider-graphql';
 import { ToastProvider } from '@darun/ui';
 import { act, createElement, useRef, useState, useSyncExternalStore } from 'react';
@@ -429,6 +430,65 @@ describe('saved account state', () => {
     await signIn(null);
     expect(current().status).toBe('login-required');
     expect(localStorage.length).toBe(0);
+  });
+
+  it('reads the refused lists again when the same account signs in again', async () => {
+    let expired = true;
+    const requested: { operation: string | undefined; after: unknown }[] = [];
+    activeClient = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            requested.push({ operation: operation.operationName, after: operation.variables['after'] });
+            const kind = operation.operationName === 'MyVisualSavedFlows' ? 'flows' : 'screenshots';
+            observer.next(
+              expired
+                ? { errors: [{ message: '세션을 다시 확인해 주세요.', extensions: { code: 'UNAUTHENTICATED' } }] }
+                : connection(kind, false, 3)
+            );
+            observer.complete();
+          })
+      ),
+    });
+    mocks.params = new URLSearchParams({ after: 'boundary', trail: '' });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('A');
+    await vi.waitFor(() => expect(host.textContent).toContain('Google로 로그인'));
+
+    expired = false;
+    requested.length = 0;
+    await signIn('A');
+    await vi.waitFor(() => expect(host.querySelector('[role="tab"]')?.textContent).toContain('(3)'));
+    expect(host.textContent).not.toContain('Google로 로그인');
+    expect(requested).toEqual([
+      { operation: 'MyVisualSavedScreenshots', after: 'boundary' },
+      { operation: 'MyVisualSavedFlows', after: undefined },
+    ]);
+
+    requested.length = 0;
+    await signIn('A');
+    expect(requested).toEqual([]);
+    (activeClient as ApolloClient).stop();
+  });
+
+  it('reads each list once when another account signs in after a refusal', async () => {
+    mocks.query.mockRejectedValue(
+      new CombinedGraphQLErrors({ errors: [{ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } }] })
+    );
+    const current = await mount(() => useSavesPage());
+    await signIn('A');
+    expect(current().status).toBe('login-required');
+    mocks.query.mockReset();
+    mocks.query.mockImplementation(async ({ query }) =>
+      connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots')
+    );
+    await signIn('B');
+    expect(current().status).toBe('loaded');
+    expect(mocks.query).toHaveBeenCalledTimes(2);
   });
 
   it('ignores old account results after another account signs in', async () => {

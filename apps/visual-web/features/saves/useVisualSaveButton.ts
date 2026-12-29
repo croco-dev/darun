@@ -1,6 +1,5 @@
 'use client';
 
-import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient } from '@apollo/client/react';
 import {
   SetVisualFlowSaveDocument,
@@ -9,6 +8,7 @@ import {
   VisualScreenshotSaveStatusDocument,
 } from '@darun/provider-graphql';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isUnauthorized } from './isUnauthorized';
 import { useVisualAccount } from './useVisualAccount';
 
 export type VisualSaveButtonState = {
@@ -22,10 +22,6 @@ export type VisualSaveButtonState = {
   retry: () => void;
 };
 
-function isUnauthorized(error: unknown): boolean {
-  return CombinedGraphQLErrors.is(error) && error.errors.some(error => error.extensions?.code === 'UNAUTHENTICATED');
-}
-
 /**
  * M3 저장 버튼 상태. 로그인 필수 — 미인증 시 needsLogin: true.
  * 저장 대상 화면+플로 둘 다 지원(kind별 mutation 분기).
@@ -34,8 +30,10 @@ export function useVisualSaveButton(params: {
   kind: 'screenshot' | 'flow';
   id: string;
   enabled: boolean;
+  /** Runs when a save is refused, not when a status read in the background is. */
+  onSaveUnauthorized?: () => void;
 }): VisualSaveButtonState {
-  const { kind, id, enabled } = params;
+  const { kind, id, enabled, onSaveUnauthorized } = params;
   const apolloClient = useApolloClient();
   const generation = useRef(0);
   const toggling = useRef(false);
@@ -155,6 +153,7 @@ export function useVisualSaveButton(params: {
           if (generation.current !== requestGeneration) return;
           if (isUnauthorized(e)) {
             setNeedsLogin(true);
+            onSaveUnauthorized?.();
             return;
           }
           console.error('Failed to toggle visual save', e);
@@ -166,7 +165,7 @@ export function useVisualSaveButton(params: {
           setIsToggling(false);
         });
     },
-    [apolloClient, kind, id, enabled, account, status]
+    [apolloClient, kind, id, enabled, account, status, onSaveUnauthorized]
   );
 
   const toggle = useCallback(() => {
