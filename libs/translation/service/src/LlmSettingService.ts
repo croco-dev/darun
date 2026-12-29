@@ -2,8 +2,10 @@ import { type LlmSetting, type LlmSettingRepository, LlmSettingRepositoryToken }
 import {
   DEFAULT_LLM_ENDPOINT,
   DEFAULT_LLM_MODEL,
+  LLM_THINKING_LEVEL_REJECTION_MESSAGE,
   LlmEndpointKeyError,
   LlmConfigReadFailedError,
+  isLlmThinkingLevel,
   normalizeLlmEndpointBase,
   resolveLlmEndpointKey,
   type LlmConfig,
@@ -17,6 +19,15 @@ class LlmSettingSaveFailedError extends Error {
   constructor() {
     super('LLM 설정을 저장하지 못했습니다.');
     this.name = 'LlmSettingSaveFailedError';
+  }
+}
+
+class LlmThinkingLevelNotSupportedError extends Error {
+  readonly code = 'LLM_THINKING_LEVEL_NOT_SUPPORTED';
+
+  constructor() {
+    super(LLM_THINKING_LEVEL_REJECTION_MESSAGE);
+    this.name = 'LlmThinkingLevelNotSupportedError';
   }
 }
 
@@ -92,6 +103,11 @@ export class LlmSettingService implements LlmConfigProvider {
     thinkingLevel?: string | null;
     braveApiKey?: string | null;
   }): Promise<LlmSetting> {
+    const requestedThinkingLevel = input.thinkingLevel?.trim() || null;
+    if (requestedThinkingLevel && !isLlmThinkingLevel(requestedThinkingLevel)) {
+      throw new LlmThinkingLevelNotSupportedError();
+    }
+
     try {
       return await this.llmSettingRepository.updateSetting(existing => {
         const current = existing ?? this.defaultSetting();
@@ -99,11 +115,7 @@ export class LlmSettingService implements LlmConfigProvider {
         const endpointChanged = normalizeLlmEndpointBase(newEndpoint) !== normalizeLlmEndpointBase(current.endpoint);
         const newModel = input.model?.trim() || current.model;
         const newThinkingLevel =
-          input.thinkingLevel !== undefined
-            ? input.thinkingLevel === '' || input.thinkingLevel === null
-              ? null
-              : input.thinkingLevel.trim()
-            : (current.thinkingLevel ?? null);
+          input.thinkingLevel !== undefined ? requestedThinkingLevel : (current.thinkingLevel ?? null);
         const newBraveApiKey =
           input.braveApiKey !== undefined
             ? input.braveApiKey === '' || input.braveApiKey === null

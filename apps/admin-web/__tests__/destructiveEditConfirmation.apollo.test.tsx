@@ -268,6 +268,36 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       client.stop();
     });
 
+    it.each(['High', 'turbo'])(
+      '지원하지 않는 추론 강도 %s는 저장하지 않고 쓸 수 있는 값을 그 칸에 알린다',
+      async level => {
+        const { client, saved } = renderLlmSetting();
+        const field = await screen.findByLabelText('추론 강도');
+        fireEvent.change(field, { target: { value: level } });
+        fireEvent.change(screen.getByLabelText('기본 모델'), { target: { value: 'openai/gpt-4o-mini' } });
+        fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+        await waitFor(() =>
+          expect(screen.getByRole('alert').textContent).toContain('none, minimal, low, medium, high, xhigh, max')
+        );
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        expect(saved).toHaveLength(0);
+        client.stop();
+      }
+    );
+
+    it.each(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])(
+      '추론 강도 %s는 버튼으로 골라 저장할 수 있다',
+      async level => {
+        const { client, saved } = renderLlmSetting();
+        await screen.findByLabelText('추론 강도');
+        fireEvent.click(screen.getByRole('button', { name: level }));
+        fireEvent.click(screen.getByRole('button', { name: '저장' }));
+        await waitFor(() => expect(saved).toEqual([{ thinkingLevel: level }]));
+        client.stop();
+      }
+    );
+
     it('화면을 연 뒤 캐시의 설정이 바뀌어도 직접 바꾸지 않은 항목은 보내지 않는다', async () => {
       const { client, saved } = renderLlmSetting();
       const thinkingLevel = await screen.findByLabelText('추론 강도');

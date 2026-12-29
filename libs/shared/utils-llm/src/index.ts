@@ -1,7 +1,12 @@
 export { LlmClient, LlmCompletionError } from './libs/LlmClient';
 export type { LlmChatMessage } from './libs/LlmClient';
 export type { LlmModel } from './libs/LlmModel';
-export { DEFAULT_LLM_MODEL, DEFAULT_LLM_ENDPOINT } from './libs/LlmModel';
+export {
+  DEFAULT_LLM_MODEL,
+  DEFAULT_LLM_ENDPOINT,
+  LLM_THINKING_LEVEL_REJECTION_MESSAGE,
+  isLlmThinkingLevel,
+} from './libs/LlmModel';
 export type { LlmConfig, LlmConfigProvider } from './libs/LlmConfig';
 export {
   LlmConfigReadFailedError,

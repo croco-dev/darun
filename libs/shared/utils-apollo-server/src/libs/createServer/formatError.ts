@@ -60,6 +60,7 @@ export function formatServerError(
     original instanceof Error &&
     'code' in original &&
     (original.code === 'LLM_API_KEY_NOT_ALLOWED' ||
+      original.code === 'LLM_THINKING_LEVEL_NOT_SUPPORTED' ||
       original.code === 'LLM_SETTING_SAVE_FAILED' ||
       original.code === 'LLM_CONFIG_READ_FAILED')
       ? original

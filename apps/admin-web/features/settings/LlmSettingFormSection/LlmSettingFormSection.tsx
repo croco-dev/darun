@@ -19,7 +19,14 @@ import {
   AdminSectionHeader,
   useUnsavedChangesGuard,
 } from '@darun/ui-admin';
-import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL, normalizeLlmEndpointBase } from '@darun/utils-llm/model';
+import {
+  DEFAULT_LLM_ENDPOINT,
+  DEFAULT_LLM_MODEL,
+  LLM_THINKING_LEVELS,
+  LLM_THINKING_LEVEL_REJECTION_MESSAGE,
+  isLlmThinkingLevel,
+  normalizeLlmEndpointBase,
+} from '@darun/utils-llm/model';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -205,6 +212,7 @@ function LlmSettingForm({
   const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
   const [endpointError, setEndpointError] = useState<string | null>(null);
   const [modelError, setModelError] = useState<string | null>(null);
+  const [thinkingLevelError, setThinkingLevelError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const leaveGuard = useUnsavedChangesGuard(
     endpoint !== defaults.endpoint ||
@@ -225,9 +233,12 @@ function LlmSettingForm({
     setSubmitError(null);
     const nextEndpointError = findEndpointError(endpoint);
     const nextModelError = model.trim() ? null : '기본 모델을 입력해 주세요.';
+    const nextThinkingLevelError =
+      !thinkingLevel.trim() || isLlmThinkingLevel(thinkingLevel.trim()) ? null : LLM_THINKING_LEVEL_REJECTION_MESSAGE;
     setEndpointError(nextEndpointError);
     setModelError(nextModelError);
-    if (nextEndpointError || nextModelError) return;
+    setThinkingLevelError(nextThinkingLevelError);
+    if (nextEndpointError || nextModelError || nextThinkingLevelError) return;
 
     // A save that would drop a stored key waits until the admin has seen which key goes and why.
     const removals = findKeyRemovals({
@@ -457,10 +468,12 @@ function LlmSettingForm({
         </div>
       </AdminField>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="thinkingLevel" className="text-sm font-medium text-foreground">
-          추론 강도
-        </label>
+      <AdminField
+        label="추론 강도"
+        htmlFor="thinkingLevel"
+        help="추론 지원 모델(Gemini, OpenAI o-series, Claude 등)에 전달하는 reasoning effort 값입니다."
+        error={thinkingLevelError}
+      >
         <AdminInput
           id="thinkingLevel"
           type="text"
@@ -468,37 +481,27 @@ function LlmSettingForm({
           disabled={isUpdating}
           onChange={e => setThinkingLevel(e.target.value)}
           placeholder="비워두면 모델 기본값"
-          aria-describedby="thinkingLevel-help"
         />
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {[
-            { label: '기본값', value: '' },
-            { label: 'none', value: 'none' },
-            { label: 'minimal', value: 'minimal' },
-            { label: 'low', value: 'low' },
-            { label: 'medium', value: 'medium' },
-            { label: 'high', value: 'high' },
-            { label: 'max', value: 'max' },
-          ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              disabled={isUpdating}
-              onClick={() => setThinkingLevel(opt.value)}
-              className={`rounded-md border px-2.5 py-1 text-xs font-mono transition disabled:opacity-50 select-none motion-reduce:transition-none ${
-                thinkingLevel === opt.value
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-muted/60 text-foreground hover:border-border-strong hover:bg-muted'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {[{ label: '기본값', value: '' }, ...LLM_THINKING_LEVELS.map(level => ({ label: level, value: level }))].map(
+            opt => (
+              <button
+                key={opt.label}
+                type="button"
+                disabled={isUpdating}
+                onClick={() => setThinkingLevel(opt.value)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-mono transition disabled:opacity-50 select-none motion-reduce:transition-none ${
+                  thinkingLevel === opt.value
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-muted/60 text-foreground hover:border-border-strong hover:bg-muted'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          )}
         </div>
-        <p id="thinkingLevel-help" className="text-xs text-muted-foreground">
-          추론 지원 모델(Gemini, OpenAI o-series, Claude 등)에 전달하는 reasoning effort 값입니다.
-        </p>
-      </div>
+      </AdminField>
 
       <AdminActions
         sticky
