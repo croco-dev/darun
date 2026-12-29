@@ -5178,7 +5178,6 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       '선택된 워크스페이스에만 문서를 조회하는 AI 요약이 제공됩니다.',
       '초대받은 사용자만 문서를 편집하는 AI 기능을 사용할 수 있습니다.',
       '초대받은 사용자만 문서를 편집하는 AI 요약을 쓸 수 있습니다.',
-      '일부 사용자에게만 문서를 공유할 수 있는 기능입니다.',
       '초대받은 사용자만 볼 수 있는 페이지에서 AI 요약을 제공합니다.',
     ])('제한된 사용자에게만 주는 기능은 콘텐츠의 공유 권한으로 읽지 않고 보류한다 (%s)', original => {
       const result = draft([{ original }], false, 'AI 요약');
@@ -5195,7 +5194,6 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       'Linear의 AI 요약은 아직 완료되지 않은 작업이라 일부만 보입니다.',
       'Linear의 AI 요약은 아직 정식 버전이 없는 실험 기능입니다.',
       'Linear는 아직 검증되지 않은 AI 요약을 소개합니다.',
-      'Linear는 다음 주 회의를 요약하는 AI 기능을 제공합니다.',
       'Linear는 5월 31일까지 AI 요약을 제공합니다.',
     ])('기능 자체의 단계를 말한 문장은 다루는 항목의 상태로 읽지 않고 보류한다 (%s)', original => {
       const result = draft([{ original }], false, 'AI 요약');
@@ -5221,6 +5219,105 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       'Linear video calls that are not yet live appear in the roadmap.',
     ])('항목의 상태가 아니라 기능의 출시를 말한 영어 문장은 보류한다 (%s)', original => {
       const result = draft([{ original }], false, '오프라인 노트');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures).toHaveLength(1);
+    });
+
+    it.each([
+      '받은편지함은 아직 읽지 않은 메시지만 모아 보는 기능입니다.',
+      'Linear는 아직 읽지 않은 메시지를 모아 보는 서비스를 제공합니다.',
+      'Linear는 아직 답장하지 않은 고객 문의를 찾아 주는 앱입니다.',
+      'Linear에서 아직 처리되지 않은 요청만 골라 볼 수 있습니다.',
+      'Linear는 아직 팀원이 확인하지 않은 문서를 표시하는 기능을 제공합니다.',
+      'Linear는 아직 마감일이 없는 작업을 모아 두는 기능입니다.',
+      'Linear는 아직 사용하지 않은 쿠폰을 놓치지 않게 알려 줍니다.',
+      'Linear는 아직 답변이 없는 질문을 모아 보는 화면을 제공합니다.',
+      'Linear는 아직 받지 않은 택배를 알려 주는 서비스를 제공합니다.',
+      'Linear는 아직 분류되지 않은 지출을 정리하는 기능입니다.',
+      'Linear는 아직 먹지 않은 약을 알려 줍니다.',
+      'Linear는 다음 달 구독료를 계산해 주는 서비스를 제공합니다.',
+      'Linear에서는 초대받은 팀원만 댓글을 달 수 있습니다.',
+      'Linear는 초대받은 사람만 볼 수 있는 캘린더로 일정을 관리하는 서비스를 제공합니다.',
+      'Linear는 초대받은 멤버만 참여할 수 있는 회의를 여는 서비스입니다.',
+      'Linear는 초대받은 친구만 볼 수 있는 비공개 스토리를 올리는 기능을 제공합니다.',
+      'Linear는 다음 달 카드값을 미리 계산해 주는 서비스를 제공합니다.',
+      'Linear는 다음 달 카드값을 미리 보여 주는 기능입니다.',
+      'Linear에서 다음 달 예산을 미리 정할 수 있습니다.',
+      'Linear는 다음 주 일정을 한눈에 보여 주는 위젯을 제공합니다.',
+      'Linear는 다음 주 회의를 요약하는 AI 기능을 제공합니다.',
+      'Linear는 5월 31일까지 종합소득세 신고를 돕는 서비스를 제공합니다.',
+      'Linear는 5월 31일까지 부가세 납부를 지원하는 기능입니다.',
+      'Linear는 초대받은 사람만 볼 수 있는 보드를 만들어 업무를 관리할 수 있습니다.',
+      'Linear는 초대받은 사람만 볼 수 있는 보드를 만드는 기능입니다.',
+      'Linear는 초대받은 팀원만 편집할 수 있는 문서를 만드는 서비스를 제공합니다.',
+      'Linear에서는 초대받은 사람만 들어올 수 있는 채널에서 업무를 논의할 수 있습니다.',
+      'Linear의 비공개 보드는 초대받은 사람만 볼 수 있는 보드입니다.',
+      'Linear에서는 초대받은 사람만 문서를 편집할 수 있게 설정할 수 있습니다.',
+      'Linear는 초대받은 사람만 문서를 볼 수 있도록 하는 기능을 제공합니다.',
+      'Linear는 선택된 사용자에게만 문서를 공유할 수 있는 기능입니다.',
+      'Linear에서는 일부 사용자에게만 편집 권한을 줄 수 있습니다.',
+      'When you update a task, Linear will add a comment to the issue.',
+      'When you update the status of an issue, Linear will add a comment to the thread.',
+      'When someone posts an update, Linear will add a comment to the project.',
+      'When someone requests a review, Linear will add a comment to the issue.',
+      'If a task is due tomorrow, Linear will add a reminder to your calendar.',
+      'Whenever you upload a new version, Linear will add a link to the page.',
+      'Linear shows which issues are not yet assigned.',
+      'Linear is an inbox for messages you have not yet answered.',
+      'Linear lets you find documents that have not yet been approved.',
+      'All your notes will be available offline.',
+    ])('다루는 항목의 상태·기록·공유 권한을 설명한 기능은 끝맺음이 달라도 등록 후보로 둔다 (%s)', original => {
+      for (const summary of ['기능을 설명합니다.', original]) {
+        const result = draft([{ original, summary }], false, '주요 기능');
+        expect(result.heldFeatures ?? []).toEqual([]);
+        expect(result.features).toHaveLength(1);
+      }
+    });
+
+    it.each([
+      'Linear의 AI 요약은 아직 완료되지 않은 기능입니다.',
+      'Linear의 AI 요약은 아직 정리되지 않은 문제가 많은 단계입니다.',
+      'Linear의 AI 요약은 아직 읽지 않은 메시지를 지원하지 않습니다.',
+      'Linear의 AI 요약은 아직 처리되지 않은 요청을 다루지 못하는 초기 버전입니다.',
+      'Linear는 아직 사용할 수 없는 AI 요약을 소개합니다.',
+      'Linear는 다음 달 AI 요약을 제공합니다.',
+      'Linear는 다음 달 일정을 정리하는 AI 기능을 출시합니다.',
+      'Linear는 다음 주 회의를 요약하는 AI 기능을 공개합니다.',
+      'Linear는 다음 달부터 카드값을 미리 계산해 주는 서비스를 제공합니다.',
+      'Linear는 5월 31일까지 신청하면 AI 요약을 제공합니다.',
+      'Linear는 아직 사용하지 않는 AI 요약을 소개합니다.',
+      'Linear의 AI 요약은 아직 처리되지 않은 언어가 많은 상태입니다.',
+      'Linear는 아직 완성되지 않은 AI 문서 기능을 제공합니다.',
+      'Linear는 다음 달 일정 관리 서비스를 제공합니다.',
+      'Linear는 7월 25일까지 사전 예약을 한 고객에게 AI 요약을 제공합니다.',
+      '초대받은 사람만 댓글을 요약하는 AI 기능을 쓸 수 있습니다.',
+      '초대받은 고객만 문서를 볼 수 있는 앱을 이용할 수 있습니다.',
+      'Linear는 6월 1일까지 AI 요약 신청을 받고 기능을 제공합니다.',
+      '초대받은 사용자만 접근할 수 있는 문서에서 AI 요약을 지원합니다.',
+      'Linear는 5월 31일까지 신청한 팀에 AI 요약을 제공합니다.',
+      'Linear는 5월 31일까지 신청을 완료하면 AI 기능을 제공합니다.',
+      'Linear는 5월 31일까지 신청을 받아 AI 요약을 제공합니다.',
+      'Linear는 5월 31일까지 접수한 고객에게 서비스를 제공합니다.',
+      '초대받은 사용자만 문서를 요약하는 기능을 이용할 수 있습니다.',
+      '초대받은 사람만 볼 수 있는 페이지에서 AI 기능을 사용할 수 있습니다.',
+      '초대받은 고객만 볼 수 있는 문서를 요약하는 AI 기능을 제공합니다.',
+      '초대받은 팀만 문서를 편집하는 서비스를 이용할 수 있습니다.',
+      'Linear는 초대받은 사용자에게만 문서를 편집하는 기능을 제공합니다.',
+      'Linear는 일부 사용자에게만 문서를 공유할 수 있는 기능을 제공합니다.',
+      'Linear는 선정된 고객에게만 문서를 공유하는 서비스를 제공합니다.',
+      '일부 관리자에게만 문서를 공개하는 설정을 지원합니다.',
+      'When you update to version 5, Linear will add a page to your notes.',
+      'When you update your app, Linear will add a calendar to your workspace.',
+      'When you update Linear, it will add a page to your workspace.',
+      'Once the new version arrives, Linear will add a page to your notes.',
+      'With the next update, Linear will add a page to your notes.',
+      'If enough people request it, Linear will add a calendar to your workspace.',
+      'If you sign up for the beta, Linear will add a page to your workspace.',
+      'Linear documents are not yet approved for offline use.',
+      'Linear tasks are not yet completed by the assistant.',
+      'All your notes will be available offline in the next version.',
+    ])('기능의 출시 전 단계·예고·이용 제한을 말한 문장은 끝맺음이 달라도 보류한다 (%s)', original => {
+      const result = draft([{ original }], false, '주요 기능');
       expect(result.features).toEqual([]);
       expect(result.heldFeatures).toHaveLength(1);
     });
