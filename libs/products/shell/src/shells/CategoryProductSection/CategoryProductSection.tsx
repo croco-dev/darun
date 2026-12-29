@@ -276,20 +276,21 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
                   }
                 }}
               >
-                {collection.kind === 'category' &&
-                  collection.publishedWindow !== undefined &&
-                  product.publishedAt &&
-                  Date.parse(product.publishedAt) > collection.publishedWindow.since &&
-                  Date.parse(product.publishedAt) <= collection.publishedWindow.openedAt && (
-                    <span className="text-sm font-semibold text-primary">{t('newlyPublished')}</span>
-                  )}
                 <ProductCard
                   product={product}
                   href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=${source}`}
                   source={source}
                   showCategory={false}
                   compareSource={source}
-                />
+                >
+                  {collection.kind === 'category' &&
+                    collection.publishedWindow !== undefined &&
+                    product.publishedAt &&
+                    Date.parse(product.publishedAt) > collection.publishedWindow.since &&
+                    Date.parse(product.publishedAt) <= collection.publishedWindow.openedAt && (
+                      <p className="mt-2 text-sm font-semibold text-primary">{t('newlyPublished')}</p>
+                    )}
+                </ProductCard>
               </div>
             ))}
           </div>

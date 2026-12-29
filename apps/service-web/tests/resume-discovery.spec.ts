@@ -114,3 +114,41 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
   await expect(page.getByText(/이 기기에서 저장한 조건/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('keeps the rows of a saved category apart when a card is newly published', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    const category = { slug: 'directory-10', labelKo: '분류 10', labelEn: 'Category 10' };
+    localStorage.setItem(
+      'darun.savedCategories.v1',
+      JSON.stringify([{ ...category, checked: Date.parse('2024-12-31T23:59:59Z') }])
+    );
+  });
+  await page.goto('/ko/categories/directory-10');
+  const list = page.getByRole('group', { name: '분류 10' });
+  await expect(list.getByRole('link', { name: /Directory service 0 .*새로 공개/ })).toBeVisible();
+  await expect(list.getByText('새로 공개', { exact: true })).toHaveCount(1);
+  for (const [width, columns, gap] of [
+    [390, 2, 12],
+    [768, 3, 16],
+    [1280, 4, 20],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cards = await list
+      .getByRole('link')
+      .evaluateAll(links =>
+        links.map(link => link.parentElement!.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom }))
+      );
+    expect(cards).toHaveLength(10);
+    const rows = Array.from({ length: Math.ceil(cards.length / columns) }, (_, row) =>
+      cards.slice(row * columns, (row + 1) * columns)
+    );
+    await page.screenshot({ path: info.outputPath(`newly-published-${width}.png`), caret: 'initial' });
+    for (const [index, row] of rows.entries()) {
+      for (const card of row) {
+        expect(card.top).toBeCloseTo(row[0].top, 0);
+        expect(card.bottom).toBeCloseTo(row[0].bottom, 0);
+        if (index > 0) expect(card.top - rows[index - 1][0].bottom).toBeCloseTo(gap, 0);
+      }
+    }
+  }
+});

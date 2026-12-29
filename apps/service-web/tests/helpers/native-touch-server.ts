@@ -270,6 +270,21 @@ const homeCategoryProducts = {
   edges: [{ __typename: 'ProductEdge', node: nativeTouchProduct }],
   pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
 };
+// Enough services for several rows, with one published after the others.
+const directoryProducts = {
+  ...homeCategoryProducts,
+  totalCount: 10,
+  edges: Array.from({ length: 10 }, (_, index) => ({
+    __typename: 'ProductEdge',
+    node: {
+      ...nativeTouchProduct,
+      id: `directory-service-${index}`,
+      slug: `directory-service-${index}`,
+      name: `Directory service ${index}`,
+      publishedAt: index === 0 ? '2025-01-01T00:00:00.000Z' : '2024-01-01T00:00:00.000Z',
+    },
+  })),
+};
 const delayedCompany = {
   id: 'delayed-company',
   name: 'Delayed Company',
@@ -1018,7 +1033,9 @@ createServer((request, response) => {
           productsByCategory:
             variables?.slug === 'empty-tools'
               ? { ...homeCategoryProducts, totalCount: 0, edges: [] }
-              : homeCategoryProducts,
+              : variables?.slug === 'directory-10'
+                ? directoryProducts
+                : homeCategoryProducts,
           rankedProducts: [
             'TrendingProductsOnTrendingProductSection',
             'CompactTrendingPreviewForSearchProductList',
