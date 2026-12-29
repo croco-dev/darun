@@ -9,15 +9,22 @@ const koreanAfterHost = /(?<=[a-z0-9])[가-힣]+$/i;
 const placeParticle = '(?:에게서|에게|에서|에|으로|로)(?:부터|까지)?';
 const particle = [
   `(?:${placeParticle}|와|과|부터|까지|보다|처럼)(?:는|도|만|의)?`,
-  '만(?:은|이|을|의)?',
   '은|는|이|가|을|를|의|도',
+  '나|이나|랑|이랑|하고|마다|밖에|라도|이라도',
   '이다|이고|이며|입니다',
 ].join('|');
-const particleAfterPath = new RegExp(`(?<=[a-z0-9/])(?:${particle})$`, 'i');
+const onlyParticle = '만(?:은|이|을|의)?';
 
-function readAttachedKorean(address: string) {
-  const hasPath = /[/?#]/.test(address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''));
-  return (hasPath ? particleAfterPath : koreanAfterHost).exec(address)?.[0];
+// After a later slash the same letters are a page name ("/w/에도"), and "만" after a digit is a number ("100만").
+const hostSlash = '^[^/?#]+/';
+const particleAfterPath = new RegExp(
+  `(?:(?<=[a-z0-9]|${hostSlash})(?:${particle})|(?<=[a-z]|${hostSlash})${onlyParticle})$`,
+  'i'
+);
+
+function readAttachedKorean(link: string) {
+  const address = link.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  return (/[/?#]/.test(address) ? particleAfterPath : koreanAfterHost).exec(address)?.[0];
 }
 
 function isAppendedWhileTyping(transaction: Transaction) {

@@ -43,7 +43,7 @@
 | service 웹 매거진 목록(`app/[locale]/magazines/page.tsx`) | 새 코드일 때만 안내와 같은 조건의 첫 화면 링크를 보인다 | 해당 없음 |
 | service 웹 서비스 상세의 관련 글(`ProductMagazineSection.tsx`) | 코드를 구분하지 않고 더보기 실패로 보인다 | 해당 없음 |
 | service 웹 sitemap·Markdown 목록 | 코드를 구분하지 않고 전체를 실패로 처리한다 | 해당 없음 |
-| service 웹 RSS | 커서를 보내지 않는다 | 해당 없음 |
+| service 웹 RSS·홈의 최근 글(`app/[locale]/HomeSections.tsx`) | 커서를 보내지 않는다 | 해당 없음 |
 | admin 웹 매거진 편집(`MagazineEditSection.tsx`) | 해당 없음 | 발행 버튼을 끄고 이유를 보인다. 서버가 거절하면 「발행하지 못했습니다」를 보인다 |
 
 이 저장소 밖에서 두 API를 부르는 곳이 있는지는 확인하지 않았다. 있다면 커서 거절을 `magazine/invalid-args`로 구분하는 호출자는

@@ -195,7 +195,7 @@ export function MenuBar({
     editor.view.dispatch(tr.setMeta(imageEditKey, { position: null, choosing: true }));
     notifications.show({
       message:
-        '설명을 넣을 이미지가 본문에 없어 적용하지 않았습니다. 입력한 내용은 남아 있으니 본문에서 이미지를 선택한 뒤 적용해 주세요.',
+        '본문이 바뀌어 설명을 넣을 이미지를 확인하지 못했습니다. 입력한 내용은 남아 있으니 본문에서 이미지를 선택한 뒤 적용해 주세요.',
       color: 'red',
     });
   }
