@@ -1,7 +1,7 @@
 import { gql } from '@apollo/client';
 import { skipToken, useMutation, useQuery } from '@apollo/client/react';
 import { PRODUCT_RESEARCH_SUPPLEMENT_QUESTION_LIMIT } from '@darun/products-domain/research';
-import { AdminField, AdminTextarea } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminField, AdminTextarea } from '@darun/ui-admin';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ResearchSourceLink } from './ResearchFieldEvidence';
 import { newRequestId } from './researchWorkspaceState';
@@ -103,15 +103,21 @@ const actionClass = 'self-start rounded border border-dark-200 px-3 py-1.5 font-
 export function ProductResearchSupplements({
   parentJobId,
   supplements,
+  question,
+  onQuestionChange,
+  onQuestionSent,
   disabled,
   onAcceptance,
 }: {
   parentJobId: string;
+  question: string;
+  onQuestionChange: (question: string) => void;
+  onQuestionSent: (parentJobId: string, question: string) => void;
   supplements: ReturnType<typeof useProductResearchSupplements>;
   disabled: boolean;
   onAcceptance: (parentJobId: string, working: boolean) => void;
 }) {
-  const [question, setQuestion] = useState('');
+  const [replacement, setReplacement] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingRequest = useRef<{ requestId: string; question: string } | null>(null);
@@ -149,8 +155,13 @@ export function ProductResearchSupplements({
       pendingRequest.current = input;
       await request({ variables: { input: { parentJobId, ...input } } });
       pendingRequest.current = null;
-      setQuestion('');
+      onQuestionSent(parentJobId, trimmedQuestion);
     });
+  }
+
+  function reuseQuestion(failedQuestion: string) {
+    if (trimmedQuestion && trimmedQuestion !== failedQuestion) setReplacement(failedQuestion);
+    else onQuestionChange(failedQuestion);
   }
 
   return (
@@ -170,7 +181,7 @@ export function ProductResearchSupplements({
           <AdminTextarea
             name="supplement-question"
             value={question}
-            onChange={event => setQuestion(event.target.value)}
+            onChange={event => onQuestionChange(event.target.value)}
             rows={2}
             disabled={working || disabled}
           />
@@ -204,7 +215,7 @@ export function ProductResearchSupplements({
                   type="button"
                   className={actionClass}
                   disabled={working || disabled}
-                  onClick={() => setQuestion(item.question)}
+                  onClick={() => reuseQuestion(item.question)}
                 >
                   질문 다시 입력
                 </button>
@@ -260,6 +271,19 @@ export function ProductResearchSupplements({
           </div>
         </details>
       ))}
+      <AdminConfirmDialog
+        opened={replacement !== null}
+        title="쓰던 질문을 바꿀까요?"
+        confirmLabel="질문 바꾸기"
+        cancelLabel="계속 수정"
+        onConfirm={() => {
+          if (replacement !== null) onQuestionChange(replacement);
+          setReplacement(null);
+        }}
+        onCancel={() => setReplacement(null)}
+      >
+        <p>입력란에 쓰던 질문이 사라지고 실패한 조사의 질문으로 바뀝니다.</p>
+      </AdminConfirmDialog>
     </section>
   );
 }

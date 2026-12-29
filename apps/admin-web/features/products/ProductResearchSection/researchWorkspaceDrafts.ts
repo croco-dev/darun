@@ -58,18 +58,24 @@ export function listWorkspaceDrafts(storage: Storage, jobId?: string | null): Re
 
 export type ResearchWorkspaceContent = Pick<
   ResearchWorkspacePersistedState,
-  'jobId' | 'officialUrl' | 'review' | 'logoFileName' | 'uploadedLogoUrl'
+  'jobId' | 'officialUrl' | 'review' | 'logoFileName' | 'uploadedLogoUrl' | 'supplementQuestion'
 >;
 
-function contentKey({ jobId, officialUrl, review, logoFileName, uploadedLogoUrl }: ResearchWorkspaceContent): string {
-  return JSON.stringify([jobId, officialUrl, review, logoFileName, uploadedLogoUrl]);
+function contentKey(content: ResearchWorkspaceContent): string {
+  const { jobId, officialUrl, review, logoFileName, uploadedLogoUrl, supplementQuestion } = content;
+  return JSON.stringify([jobId, officialUrl, review, logoFileName, uploadedLogoUrl, supplementQuestion]);
 }
 
 // 결과가 채워지기 전에 저장된 초안은 복원해도 조사 제안이 그대로 다시 채워진다.
-function isAwaitingResult({ jobId, review, logoFileName, uploadedLogoUrl }: ResearchWorkspaceContent): boolean {
+function isAwaitingResult(content: ResearchWorkspaceContent): boolean {
+  const { jobId, review, logoFileName, uploadedLogoUrl, supplementQuestion } = content;
   const { officialUrl: _researchedUrl, ...reviewed } = review;
   return (
-    jobId !== null && !logoFileName && !uploadedLogoUrl && Object.values(reviewed).every(value => value.length === 0)
+    jobId !== null &&
+    !logoFileName &&
+    !uploadedLogoUrl &&
+    !supplementQuestion &&
+    Object.values(reviewed).every(value => value.length === 0)
   );
 }
 
@@ -149,4 +155,12 @@ export function clearWorkspacePendingResearch(storage: Storage, id: string, jobI
   if (draft.workspace.pendingResearch?.requestId !== requestId) return;
   delete draft.workspace.pendingResearch;
   storage.setItem(key, JSON.stringify(draft));
+}
+
+export function clearSentSupplementQuestion(storage: Storage, jobId: string, question: string) {
+  for (const draft of listWorkspaceDrafts(storage, jobId)) {
+    if (draft.workspace.supplementQuestion?.trim() !== question) continue;
+    const { supplementQuestion: _sent, ...workspace } = draft.workspace;
+    storage.setItem(draftKey(jobId, draft.id), JSON.stringify({ ...draft, workspace }));
+  }
 }

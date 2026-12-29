@@ -124,6 +124,7 @@ type Scenario = {
   retryInputs: unknown[];
   supplementRecords?: Array<Record<string, unknown>>;
   supplementLookupGate?: Promise<void>;
+  supplementRequests?: Array<{ parentJobId: string; question: string; settle: (error?: Error) => void }>;
   supplementAcceptanceGate?: Promise<void>;
 };
 
@@ -235,6 +236,18 @@ function makeClient(scenario: Scenario) {
               },
             });
             observer.complete();
+          });
+          return;
+        } else if (name === 'RequestProductResearchSupplementWorkspace' && scenario.supplementRequests) {
+          const { parentJobId, question } = operation.variables.input;
+          scenario.supplementRequests.push({
+            parentJobId,
+            question,
+            settle: error => {
+              if (error) return observer.error(error);
+              observer.next({ data: { requestProductResearchSupplement: { id: 'supplement-new' } } });
+              observer.complete();
+            },
           });
           return;
         } else if (name === 'SetProductResearchSupplementAcceptanceWorkspace') {
@@ -1370,6 +1383,113 @@ describe('admin research workspace flow', () => {
     await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
     expect(scenario.materializeVars[0]).toMatchObject({
       input: { name: '편집 중인 이름', researchJobId: 'job-1', supplementIds: ['mobile-evidence'] },
+    });
+  });
+
+  describe('보충 질문', () => {
+    const failedSupplement = {
+      id: 'failed-supplement',
+      question: '실패한 질문',
+      status: 'failed',
+      accepted: false,
+      answer: null,
+      unresolvedReason: null,
+      errorMessage: '검색하지 못했습니다.',
+      sources: [],
+      anchors: [],
+    };
+    const openJob = (jobId: string) => {
+      testGlobal().researchSearchParams = { researchJobId: jobId };
+      const scenario: Scenario = {
+        ...newScenario(),
+        jobResponses: [{ ...completedJob, id: jobId }],
+        supplementRecords: [failedSupplement],
+        supplementRequests: [],
+      };
+      const client = makeClient(scenario);
+      const workspace = (
+        <ApolloProvider client={client}>
+          <ProductResearchSection />
+        </ApolloProvider>
+      );
+      return { workspace, requests: scenario.supplementRequests!, scenario };
+    };
+    const question = () => screen.findByRole<HTMLTextAreaElement>('textbox', { name: '보충 질문' });
+    const write = async (value: string) => fireEvent.change(await question(), { target: { value } });
+    const reuseFailedQuestion = async () => {
+      (await screen.findByText('실패한 질문')).closest('details')!.open = true;
+      fireEvent.click(screen.getByRole('button', { name: '질문 다시 입력' }));
+    };
+
+    it('쓰던 질문이 있으면 실패한 질문으로 바꾸기 전에 확인한다', async () => {
+      render(openJob('job-1').workspace);
+      await reuseFailedQuestion();
+      expect((await question()).value).toBe('실패한 질문');
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      await write('쓰던 질문');
+      await reuseFailedQuestion();
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '계속 수정' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect((await question()).value).toBe('쓰던 질문');
+
+      await reuseFailedQuestion();
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '질문 바꾸기' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect((await question()).value).toBe('실패한 질문');
+    });
+
+    it('조사마다 쓰던 질문을 따로 남기고 다시 열면 이어서 쓴다', async () => {
+      const first = render(openJob('job-1').workspace);
+      await write('첫 조사 질문');
+      first.unmount();
+      const second = render(openJob('job-2').workspace);
+      expect((await question()).value).toBe('');
+      await write('둘째 조사 질문');
+      second.unmount();
+      render(openJob('job-1').workspace);
+      expect((await question()).value).toBe('첫 조사 질문');
+    });
+
+    it('보내지 못한 질문은 다시 열어도 남고 보낸 질문은 비운다', async () => {
+      const failed = openJob('job-1');
+      const first = render(failed.workspace);
+      await write('보낼 질문');
+      fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+      await waitFor(() => expect(failed.requests).toHaveLength(1));
+      await act(async () => failed.requests[0].settle(new Error('연결 실패')));
+      await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+      first.unmount();
+
+      const sent = openJob('job-1');
+      const second = render(sent.workspace);
+      expect((await question()).value).toBe('보낼 질문');
+      fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+      await waitFor(() => expect(sent.requests).toHaveLength(1));
+      await act(async () => sent.requests[0].settle());
+      await waitFor(async () => expect((await question()).value).toBe(''));
+      expect(screen.queryByText(/저장된 다른 편집본/)).toBeNull();
+      second.unmount();
+      render(openJob('job-1').workspace);
+      expect((await question()).value).toBe('');
+    });
+
+    it('보낸 뒤 다른 조사를 열어도 그 조사의 질문은 두고 보낸 질문만 비운다', async () => {
+      const first = openJob('job-1');
+      first.scenario.jobResponses = [completedJob, { ...completedJob, id: 'job-2' }];
+      const view = render(first.workspace);
+      await write('같은 질문');
+      fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+      await waitFor(() => expect(first.requests).toHaveLength(1));
+      testGlobal().researchSearchParams = { researchJobId: 'job-2' };
+      view.rerender(React.cloneElement(first.workspace, {}, <ProductResearchSection />));
+      await screen.findByText(/작업 ID: job-2 · 상태: completed/);
+      await write('같은 질문');
+      await act(async () => first.requests[0].settle());
+      expect((await question()).value).toBe('같은 질문');
+      view.unmount();
+      render(openJob('job-1').workspace);
+      expect((await question()).value).toBe('');
     });
   });
 

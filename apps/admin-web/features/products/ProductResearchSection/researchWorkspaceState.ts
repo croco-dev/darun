@@ -43,6 +43,7 @@ export type ResearchWorkspacePersistedState = {
   logoFileName: string | null;
   uploadedLogoUrl: string | null;
   materializedSlug: string | null;
+  supplementQuestion?: string;
 };
 
 export const RESEARCH_WORKSPACE_STORAGE_KEY = 'darun:admin:product-research-workspace:v1';
@@ -228,6 +229,9 @@ export function parseWorkspaceState(raw: string | null): ResearchWorkspacePersis
             ? parsed.review.logoUrl
             : null,
       materializedSlug: typeof parsed.materializedSlug === 'string' ? parsed.materializedSlug : null,
+      ...(typeof parsed.supplementQuestion === 'string' && parsed.supplementQuestion
+        ? { supplementQuestion: parsed.supplementQuestion }
+        : {}),
     };
   } catch {
     return null;

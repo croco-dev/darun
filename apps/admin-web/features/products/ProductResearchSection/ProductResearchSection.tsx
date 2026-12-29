@@ -47,6 +47,7 @@ import {
   type ResearchSource,
 } from './ResearchFieldEvidence';
 import {
+  clearSentSupplementQuestion,
   clearWorkspacePendingResearch,
   listWorkspaceDrafts,
   readWorkspaceDraft,
@@ -364,6 +365,7 @@ export const ProductResearchSection = () => {
   const [uploadedLogoUrl, setUploadedLogoUrl] = useState<string | null>(null);
   const [isMaterializing, setIsMaterializing] = useState(false);
   const materializePendingRef = useRef(false);
+  const [supplementQuestion, setSupplementQuestion] = useState('');
   const supplementAcceptanceRef = useRef(new Set<string>());
   const [acceptingSupplementOn, setAcceptingSupplementOn] = useState<ReadonlySet<string>>(() => new Set());
   const onSupplementAcceptance = useCallback((jobId: string, working: boolean) => {
@@ -614,6 +616,7 @@ export const ProductResearchSection = () => {
     setOfficialUrl(stored?.officialUrl ?? '');
     setReview(stored?.review ?? createInitialWorkspaceReview());
     setTagsInput(null);
+    setSupplementQuestion(stored?.supplementQuestion ?? '');
     setUploadedLogoUrl(stored?.uploadedLogoUrl ?? null);
     if (stored?.review.logoUrl.trim()) {
       setLogoSelection({ kind: 'url', logoUrl: stored.review.logoUrl });
@@ -658,8 +661,9 @@ export const ProductResearchSection = () => {
       review,
       logoFileName: logoSelection && logoSelection.kind !== 'url' ? logoSelection.fileName : null,
       uploadedLogoUrl,
+      ...(supplementQuestion ? { supplementQuestion } : {}),
     }),
-    [officialUrl, jobId, review, logoSelection, uploadedLogoUrl]
+    [officialUrl, jobId, review, logoSelection, uploadedLogoUrl, supplementQuestion]
   );
   const visibleOtherDrafts = useMemo(
     () => selectOtherDrafts(otherDrafts, workspaceContent),
@@ -699,15 +703,16 @@ export const ProductResearchSection = () => {
     saveDraft(pendingResearchRef.current);
   }, [saveDraft, saveAttempt]);
 
-  useEffect(() => {
+  const refreshDrafts = useCallback(() => {
     if (!activeDraft) return;
-    const refreshDrafts = () => {
-      try {
-        setOtherDrafts(listWorkspaceDrafts(window.localStorage, jobId).filter(draft => draft.id !== activeDraft.id));
-      } catch {
-        setDraftStorageError(true);
-      }
-    };
+    try {
+      setOtherDrafts(listWorkspaceDrafts(window.localStorage, jobId).filter(draft => draft.id !== activeDraft.id));
+    } catch {
+      setDraftStorageError(true);
+    }
+  }, [activeDraft, jobId]);
+
+  useEffect(() => {
     refreshDrafts();
     window.addEventListener('storage', refreshDrafts);
     window.addEventListener('focus', refreshDrafts);
@@ -715,7 +720,7 @@ export const ProductResearchSection = () => {
       window.removeEventListener('storage', refreshDrafts);
       window.removeEventListener('focus', refreshDrafts);
     };
-  }, [activeDraft, jobId]);
+  }, [refreshDrafts]);
 
   useEffect(() => {
     return () => {
@@ -812,6 +817,18 @@ export const ProductResearchSection = () => {
     }
   }
 
+  function handleSupplementQuestionSent(parentJobId: string, question: string) {
+    try {
+      // 응답 전에 다른 조사를 열었거나 화면을 떠났어도 보낸 질문이 원래 조사에 다시 나오지 않게 한다.
+      clearSentSupplementQuestion(window.localStorage, parentJobId, question);
+    } catch {
+      setDraftStorageError(true);
+    }
+    if (jobIdRef.current !== parentJobId) return;
+    setSupplementQuestion(previous => (previous.trim() === question ? '' : previous));
+    refreshDrafts();
+  }
+
   const resetWorkspaceForJob = useCallback(
     (nextJobId: string, requestedUrl: string, nextResearchedUrl: string) => {
       stopPolling();
@@ -821,6 +838,7 @@ export const ProductResearchSection = () => {
       setOfficialUrl(requestedUrl);
       setReview({ ...createInitialWorkspaceReview(nextResearchedUrl) });
       setTagsInput(null);
+      setSupplementQuestion('');
       setLogoSelection(null);
       setUploadedLogoUrl(null);
       setMaterializedSlug(null);
@@ -1212,6 +1230,9 @@ export const ProductResearchSection = () => {
                   <div className="min-w-0 flex-1 break-words text-sm">
                     <p>{draft.workspace.review.name || '이름 없는 초안'}</p>
                     <p className="text-xs text-dark-500">{draft.workspace.review.summary}</p>
+                    {draft.workspace.supplementQuestion && (
+                      <p className="text-xs text-dark-500">보충 질문 · {draft.workspace.supplementQuestion}</p>
+                    )}
                     <p className="text-xs text-dark-500">
                       {new Date(draft.updatedAt).toLocaleString('ko-KR', {
                         timeZone: 'Asia/Seoul',
@@ -1362,6 +1383,9 @@ export const ProductResearchSection = () => {
                 key={job.id}
                 parentJobId={job.id}
                 supplements={supplements}
+                question={supplementQuestion}
+                onQuestionChange={setSupplementQuestion}
+                onQuestionSent={handleSupplementQuestionSent}
                 disabled={isMaterializing || acceptingSupplementOn.has(job.id)}
                 onAcceptance={onSupplementAcceptance}
               />
