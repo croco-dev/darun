@@ -1,7 +1,7 @@
 // 기능이 다루는 대상을 꾸미는 말이 출시 예고나 이용 제한의 표현과 겹치는 경우를 읽는다.
 // 여기서 알아보지 못한 문장은 등록 전에 확인하도록 보류된 채로 둔다.
 
-const koreanContent = String.raw`(?:페이지|보드|문서|파일|폴더|채널|프로젝트|공간|스페이스|링크|회의|회의실|방|대화방|대화|메시지|게시물|게시글|글|캘린더|일정|앨범|사진|노트|메모|영상|동영상|콘텐츠|자료|데이터|정보|목록|스토리|방송|댓글)`;
+const koreanContent = String.raw`(?:페이지|보드|문서|파일|폴더|채널|프로젝트|공간|스페이스|링크|회의|회의실|방|대화방|대화|메시지|게시물|게시글|글|캘린더|일정|앨범|사진|노트|메모|영상|동영상|콘텐츠|자료|데이터|정보|목록|스토리|방송|댓글|워크스페이스|팀스페이스|그룹|대시보드|화이트보드)`;
 const koreanObject = String.raw`${koreanContent}(?:을|를|이|가|은|는|에|에서|로|으로|와|과|도)(?!\p{L})`;
 const offering = '기능|서비스|제품|버전|옵션|요금제|플랜|앱|단계|상태';
 const copula = '(?:입니다|이에요|예요|이며|이고|이다|이라|인데)';
@@ -109,33 +109,51 @@ function withoutItemTiming(statement: string): string {
   return english.replace(scheduledItem, '$1').replace(ownContentAccess, '$1$2 are $3');
 }
 
-const invitedAudience = String.raw`초대받은\s+(?:\p{L}+\s+){0,2}?\p{L}+만(?:이)?`;
-const selectedAudience = String.raw`(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)(?:들)?(?:에게|에)만`;
-const contentAccess =
-  '(?:볼|보|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|편집|수정|작성|달|남길|공유|공개)';
 const contentMaking = '(?:만들|만드|생성|개설|작성|운영|공유|관리|추가|열|여는|올리|저장|게시|발행|보내)';
 const sharingFeature = '(?:기능|설정|옵션)';
 const use = '(?:사용|이용|쓰|쓸|써)';
 const offer = '(?:제공|지원|공개|출시)';
-const allowed = String.raw`\p{L}*\s*수\s*있(?:습니다|어요|다|고|으며|게|도록)`;
-const allowingFeature = String.raw`\p{L}*\s*수\s*있는\s+${sharingFeature}`;
 // 권한을 정한 콘텐츠가 아니라 기능을 주거나 쓴다는 말이 이어지면 그 기능의 이용 제한이다.
 const usesFeature = String.raw`[^.!?]*(?<!${koreanContent})(?:을|를)\s+(?:\p{L}+\s+)?${use}`;
 const offersFeature = String.raw`[^.!?]*(?:(?<!${koreanContent})(?:을|를)\s+(?:\p{L}+\s+)?${offer}|(?<!${koreanContent})(?:이|가)\s+(?:${offer}|열))`;
 const offersOtherFeature = String.raw`[^.!?]*(?<!${koreanContent}|${sharingFeature})(?:을|를)\s+(?:\p{L}+\s+)?${offer}`;
-const featureModifier = '(?:AI|베타|실험|시범|신규|새|새로운)';
-const plainModifier = String.raw`(?:(?!${featureModifier}\s|\p{L}+(?:을|를|은|는|이|가|에|에서|로)\s)\p{L}+\s+)?`;
-const invitedAccess = String.raw`${plainModifier}${koreanObject}\s+(?:\p{L}+\s+)?${contentAccess}(?:${allowed}|\p{L}*(?:합니다|해요|도록|거나)|${allowingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원)))(?!${usesFeature}|${offersOtherFeature})`;
-const sharedContent = String.raw`${contentAccess}\p{L}*(?:\s*수\s*있)?는\s+(?:\p{L}+\s+){0,2}?(?:${koreanContent}(?:${copula}|\s+${sharingFeature}|(?:을|를)\s+(?:\p{L}+\s+){0,2}?${contentMaking})|${koreanObject}(?!${usesFeature}|${offersFeature}))`;
-const grantedAccess = String.raw`(?:${koreanObject}\s+(?:공개|공유|보여\s*줄)|(?:\p{L}+\s+){0,2}?권한(?:을|를)\s+(?:줄|부여|설정))(?:${allowed}|하(?:거나|도록)|${allowingFeature}${copula})(?!${usesFeature}|${offersFeature})`;
+
+const releaseStage = '(?:AI|알파|베타|프리뷰|미리보기|테스트|시험|시범|실험|얼리)';
+const unconfirmedModifier = `(?:${releaseStage}|신규|새|새로운)`;
+const audienceName = String.raw`(?:(?!${releaseStage}\s)\p{L}+\s+){0,2}?(?!\p{L}*테스터)\p{L}+`;
+const contentAccess =
+  '(?:볼|보|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|편집|수정|작성|달|남길|공유|공개)';
+const shownState =
+  '(?:(?:표시|노출|공개|공유)(?:됩니다|돼|되(?:어|며|고|게|도록))|보(?:입니다|여|이(?:며|고|게|도록)))';
+// states는 권한을 말하고 끝나거나 다음 절로 이어지는 서술이고, modifies는 뒤의 명사를 꾸미는 서술이다.
+const permissions = [
+  {
+    audience: String.raw`초대받은\s+${audienceName}(?<!에게)만(?:이)?`,
+    states: String.raw`${contentAccess}(?:\p{L}*\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만)|\s*가능(?:합니다|해|하(?:다|고|며|게|도록|지만))|\p{L}*(?:합니다|해요|도록|거나))`,
+    modifies: String.raw`${contentAccess}(?:\p{L}*(?:\s*수\s*있)?는|\s*가능한)`,
+  },
+  {
+    audience: String.raw`초대받은\s+${audienceName}에게만`,
+    states: String.raw`(?:${shownState}|(?:공개|공유)할\s*수\s*있(?:습니다|어|다|고|으며|게|도록|지만))`,
+    modifies: '(?:(?:표시|노출|공개|공유)되는|보이는)',
+  },
+];
+const withoutParticle = String.raw`(?:(?!\p{L}+(?:을|를|은|는|이|가|에|에서|로)\s)\p{L}+\s+)?`;
+const contentObject = String.raw`(?!${unconfirmedModifier}\s)${withoutParticle}${koreanObject}`;
 // 「비공개 페이지는 초대받은 사람만 볼 수 있습니다」처럼 권한을 정한 콘텐츠가 앞에 온 문장이다.
-const contentTopic = String.raw`(?<=(?<!\p{L}|${featureModifier}\s+(?:\p{L}+\s+){0,2})${koreanContent}(?:은|는|이|가|을|를|도|에는)\s+(?:(?!\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+){0,2})`;
-const viewing = '(?:볼|열|읽|열람|조회|확인|액세스|접근|접속|들어|입장|참여|참석|편집|수정)';
-const topicAccess = String.raw`${contentTopic}${invitedAudience}\s+(?:(?!\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+)?${viewing}${allowed}(?!${usesFeature}|${offersOtherFeature})`;
-const contentSharing = new RegExp(
-  String.raw`(?<!\p{L})(?:${topicAccess}|${invitedAudience}\s+(?:${invitedAccess}|${sharedContent})|${selectedAudience}\s+${grantedAccess})`,
-  'gu'
-);
+const contentTopic = String.raw`(?<=(?<!\p{L}|${unconfirmedModifier}\s+(?:\p{L}+\s+){0,2})${koreanContent}(?:은|는|이|가|을|를|도|에는)\s+(?:(?!\p{L}+(?:을|를|은|는|이|가)\s)\p{L}+\s+){0,2})`;
+const sharingOrders = permissions.flatMap(({ audience, states, modifies }) => {
+  const statement = String.raw`(?:${states}|${modifies}\s+${sharingFeature}(?:${copula}|(?:을|를)\s+(?:제공|지원)))(?!${usesFeature}|${offersOtherFeature})`;
+  const sharedContent = String.raw`(?:(?!${releaseStage}\s)\p{L}+\s+){0,2}?(?:${koreanContent}(?:${copula}|\s+${sharingFeature}|(?:을|를)\s+(?:\p{L}+\s+){0,2}?${contentMaking})|${koreanObject}(?!${usesFeature}|${offersFeature}))`;
+  return [
+    String.raw`(?:${contentTopic}${audience}\s+${withoutParticle}|${audience}\s+${contentObject}\s+(?:\p{L}+\s+)?)${statement}`,
+    String.raw`${audience}\s+${modifies}\s+${sharedContent}`,
+  ];
+});
+const selectedAudience = String.raw`(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)(?:들)?(?:에게|에)만`;
+const grantable = String.raw`\p{L}*\s*수\s*있(?:습니다|어요|다|고|으며|게|도록|는\s+${sharingFeature}${copula})`;
+const grantedAccess = String.raw`${selectedAudience}\s+(?:${koreanObject}\s+(?:공개|공유|보여\s*줄)|(?:\p{L}+\s+){0,2}?권한(?:을|를)\s+(?:줄|부여|설정))(?:${grantable}|하(?:거나|도록))(?!${usesFeature}|${offersFeature})`;
+const contentSharing = new RegExp(String.raw`(?<!\p{L})(?:${[...sharingOrders, grantedAccess].join('|')})`, 'gu');
 
 /** 「초대받은 사람만 볼 수 있는 보드」처럼 공유한 콘텐츠의 권한을 말하는 표현을 지운 문장을 돌려준다. */
 export function withoutContentSharing(statement: string): string {

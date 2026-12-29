@@ -18,12 +18,13 @@ const koreanSupportDenial =
   /지원하지|(?:(?:지원|제공|포함|허용|가능|작동|동작)[이은도]? ?|(?:사용|이용)[이은도] ?)(?:(?:하|되)지(?:는|도)? (?:않|못)|안 [되돼됩])|(?:사용|이용|지원|제공)할 수 없|미지원|안 (?:됩니다|돼요|된다)|불가능?(?:합니다|하다|해요|함)/u;
 // 「내보낼 수 없는 웹 앱입니다」처럼 제품 자체를 꾸미는 부정은 그 제품의 미지원을 말한다.
 // 「읽지 않은 메시지」「놓치지 않는 일정」「다른 사람이 볼 수 없는 메모」는 기능이 다루는 것을 꾸민다.
-const productNegation = String.raw`(?:(?<!${itemProgress}(?=지 \p{L}+ ${trackedItem}))(?<!놓치|잊|잃어버리|끊기|멈추|유출되|노출되)지 (?:않는|않은|못하는)|(?<!(?:다른 \p{L}+|타인이|남이|외부에서|아무도) (?:\p{L}+ )?\p{L}+ )수 없는|안 되는)`;
+const productEnding =
+  '(?:서비스|앱|제품|도구|프로그램|플랫폼|버전)(?:입니다|이에요|예요|이며|이고|이다|(?:을|를) 제공)';
+const itemNegation = String.raw`(?<=${itemProgress})지 \p{L}+ ${trackedItem}(?!\p{L}* ${productEnding})`;
+const productNegation = String.raw`(?:(?!${itemNegation})(?<!놓치|잊|잃어버리|끊기|멈추|유출되|노출되)지 (?:않는|않은|못하는)|(?<!(?:다른 \p{L}+|타인이|남이|외부에서|아무도) (?:\p{L}+ )?\p{L}+ )수 없는|안 되는)`;
 const productModifiers = String.raw`(?:(?!\p{L}*(?:도|는|을|를|가|에게|에서) )[\p{L}\p{N}]+ ){0,2}`;
-const productNoun = '(?:서비스|앱|제품|도구|프로그램|플랫폼|버전)';
-const productCopula = '(?:입니다|이에요|예요|이며|이고|이다)';
 const koreanProductDenial = new RegExp(
-  String.raw`${productNegation} (?:${productModifiers}${productNoun}(?:${productCopula}|(?:을|를) 제공)|기능${productCopula})`,
+  String.raw`${productNegation} (?:${productModifiers}${productEnding}|기능(?:입니다|이에요|예요|이며|이고|이다))`,
   'u'
 );
 // 「로그인하지 않은 사람」처럼 뒤의 명사나 서술을 꾸미는 부정은 기능의 지원을 부정하지 않는다.

@@ -5353,6 +5353,94 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       expect(result.heldFeatures).toHaveLength(1);
     });
 
+    describe('초대받은 사람만 쓰는 대상', () => {
+      const withParticle = (noun: string, afterConsonant: string, afterVowel: string) =>
+        noun + ((noun.charCodeAt(noun.length - 1) - 0xac00) % 28 > 0 ? afterConsonant : afterVowel);
+      const topic = (noun: string) => withParticle(noun, '은', '는');
+      const object = (noun: string) => withParticle(noun, '을', '를');
+      const at = (noun: string) => `${noun}에`;
+      const subject = (noun: string) => withParticle(noun, '이', '가');
+      const permissions = [
+        { audience: '사람만', attach: object, states: '볼 수 있습니다', because: '볼 수 있어', modifies: '볼 수 있는' },
+        { audience: '멤버만', attach: object, states: '열 수 있어요', because: '열 수 있어서', modifies: '열 수 있는' },
+        {
+          audience: '팀원만',
+          attach: at,
+          states: '접근할 수 있습니다',
+          because: '접근할 수 있어',
+          modifies: '접근할 수 있는',
+        },
+        {
+          audience: '사용자만',
+          attach: at,
+          states: '접근 가능합니다',
+          because: '접근 가능해',
+          modifies: '접근 가능한',
+        },
+        {
+          audience: '고객만',
+          attach: at,
+          states: '참여할 수 있습니다',
+          because: '참여할 수 있어',
+          modifies: '참여할 수 있는',
+        },
+        { audience: '사람에게만', attach: subject, states: '표시됩니다', because: '표시되어', modifies: '표시되는' },
+        { audience: '사람에게만', attach: subject, states: '보입니다', because: '보여서', modifies: '보이는' },
+        { audience: '멤버에게만', attach: subject, states: '공개됩니다', because: '공개되어', modifies: '공개되는' },
+      ];
+      type Permission = (typeof permissions)[number];
+      const orders: [string, (noun: string, permission: Permission) => string][] = [
+        ['대상이 앞에 온다', (noun, { audience, states }) => `${topic(noun)} 초대받은 ${audience} ${states}.`],
+        [
+          '이유로 이어진다',
+          (noun, { audience, because }) =>
+            `${topic(noun)} 초대받은 ${audience} ${because} 민감한 대화를 나누기 좋습니다.`,
+        ],
+        ['사람이 앞에 온다', (noun, { audience, attach, states }) => `초대받은 ${audience} ${attach(noun)} ${states}.`],
+        [
+          '대상을 꾸민다',
+          (noun, { audience, modifies }) =>
+            `Linear에서는 초대받은 ${audience} ${modifies} ${object(noun)} 만들 수 있습니다.`,
+        ],
+      ];
+      const contents = ['페이지', '채널', '워크스페이스', '팀스페이스', '그룹', '대시보드', '화이트보드'];
+      const features = ['이 기능', 'AI 요약', '문서 요약', '페이지 분석', '에버노트', 'AI 문서'];
+      const previews = ['알파', '프리뷰', '미리보기', '테스트', '시험', '얼리 액세스', '베타'].map(
+        stage => `${stage} 채널`
+      );
+      const isHeld = (original: string) => draft([{ original }], false, '주요 기능').features.length === 0;
+      const sentences = (nouns: string[], write: (noun: string, permission: Permission) => string) =>
+        nouns.flatMap(noun => permissions.map(permission => write(noun, permission)));
+
+      it.each(orders)('콘텐츠의 공유 권한은 등록 후보로 둔다 (%s)', (_, write) => {
+        const privateContents = contents.map(content => `비공개 ${content}`);
+        expect(sentences([...contents, ...privateContents], write).filter(isHeld)).toEqual([]);
+      });
+
+      it.each(orders)('기능과 출시 전 콘텐츠는 보류한다 (%s)', (_, write) => {
+        expect(sentences([...features, ...previews], write).filter(original => !isHeld(original))).toEqual([]);
+      });
+
+      it.each(['사용 가능합니다', '이용 가능해요', '사용할 수 있습니다', '이용할 수 있어 편리합니다'])(
+        '콘텐츠라도 초대받은 사람만 %s라고 하면 보류한다',
+        states => {
+          const originals = [...contents, ...features].flatMap(noun => [
+            `${topic(noun)} 초대받은 사람만 ${states}.`,
+            `초대받은 관리자만 ${object(noun)} ${states}.`,
+          ]);
+          expect(originals.filter(original => !isHeld(original))).toEqual([]);
+        }
+      );
+
+      it.each([
+        '초대받은 고객에게만 문서를 편집할 수 있는 기능을 제공합니다.',
+        '초대받은 베타 사용자만 페이지를 볼 수 있습니다.',
+        '초대받은 테스터만 페이지에 접근 가능합니다.',
+      ])('제공 대상이나 시험 참여자를 말한 문장은 보류한다 (%s)', original => {
+        expect(isHeld(original)).toBe(true);
+      });
+    });
+
     it.each(['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const)(
       '모델이 %s로 표시한 발췌는 기능을 설명한 문장이어도 보류한다',
       availabilityHold => {
@@ -8127,6 +8215,9 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       ['노션', '노션은 오프라인 모드 지원 안 되는 앱입니다.', undefined],
       ['노션', '노션은 CSV 내보내기가 안 됩니다.', undefined],
       ['노션', '노션은 오프라인에서 열리지 않는 웹 서비스입니다.', undefined],
+      ['노션', '노션은 오프라인에서 저장되지 않는 메모 앱입니다.', undefined],
+      ['노션', '노션은 오프라인에서 저장되지 않는 메모 앱을 제공합니다.', undefined],
+      ['노션', '노션은 자동으로 정리되지 않는 이메일 서비스입니다.', undefined],
       ['노션', '노션은 오프라인에서 편집할 수 없는 웹 앱입니다.', undefined],
       ['노션', '노션은 오프라인에서 편집할 수 없는 협업용 웹 앱을 제공합니다.', undefined],
       ['노션', '노션은 파일을 내보내지 못하는 무료 버전입니다.', undefined],

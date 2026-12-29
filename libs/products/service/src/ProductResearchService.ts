@@ -234,6 +234,7 @@ const deviceKinds = [
   /\b(?:watch|watches)\b|워치/iu,
   /\b(?:web|browsers?)\b|웹|브라우저/iu,
 ];
+const everyDeviceMinKinds = 3;
 const limitedDevices = /\b(?:not|only|except|excluding|without|cannot)\b|n[’']t\b|제외|않|없|만(?!\p{L})/iu;
 const soldItem =
   '(?:구독|뉴스레터|멤버십|콘텐츠|강의|강좌|게시물|게시글|이벤트|상품|티켓|이용권|구독자|회원|고객|멤버)(?:을|를)';
@@ -696,7 +697,7 @@ function claimsOnlyEveryDevice(text: string): boolean {
 
 function supportsEveryDevice(excerpt: string): boolean {
   if (limitedDevices.test(excerpt)) return false;
-  return ownDevices.test(excerpt) || deviceKinds.filter(kind => kind.test(excerpt)).length >= 3;
+  return ownDevices.test(excerpt) || deviceKinds.filter(kind => kind.test(excerpt)).length >= everyDeviceMinKinds;
 }
 
 function mentionsFeatureScope(excerpt: string): boolean {
