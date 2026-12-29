@@ -78,8 +78,8 @@ gql`
 `;
 
 gql`
-  query SearchProductNamesForKeyboardCorrection($candidate: String!) {
-    searchProducts(query: $candidate) {
+  query SearchProductNamesForKeyboardCorrection($candidate: String!, $locale: String!) {
+    searchProducts(query: $candidate, locale: $locale) {
       id
       name
     }
@@ -441,8 +441,7 @@ function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
   const t = useTranslations('Search');
   const normalizedCandidate = candidate.toLowerCase();
   const { data, dataState, error, loading } = useQuery(SearchProductNamesForKeyboardCorrectionDocument, {
-    // The default locale returns the original names used by the search index.
-    variables: { candidate: normalizedCandidate },
+    variables: { candidate: normalizedCandidate, locale },
     fetchPolicy: 'no-cache',
     context: { queryDeduplication: false },
   });

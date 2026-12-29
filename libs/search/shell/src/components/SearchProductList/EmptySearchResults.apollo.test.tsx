@@ -7,12 +7,14 @@ import { SearchProductList } from './SearchProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const page = vi.hoisted(() => ({ locale: 'ko' }));
+
 vi.mock('@darun/analytics-client', () => ({
   AnalyticsEvents: {},
   track: vi.fn(),
 }));
 vi.mock('next-intl', () => ({
-  useLocale: () => 'ko',
+  useLocale: () => page.locale,
   useTranslations: () => (key: string, values?: { query: string }) => (values ? `${key} ${values.query}` : key),
 }));
 vi.mock('@darun/utils-router', () => ({
@@ -73,11 +75,13 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   const requests: {
     name: string;
     query?: string;
+    locale?: string;
     resolve: (data: Record<string, unknown>) => void;
     reject: (graphql: boolean) => void;
   }[] = [];
 
   beforeEach(() => {
+    page.locale = 'ko';
     requests.length = 0;
     notices = [];
     container = document.createElement('div');
@@ -100,6 +104,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
             requests.push({
               name: operation.operationName ?? '',
               query: operation.variables.query ?? operation.variables.candidate ?? operation.variables.url,
+              locale: operation.variables.locale,
               resolve: data => {
                 observer.next({ data });
                 observer.complete();
@@ -539,6 +544,21 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
       expect(correctionLink()).toBeUndefined();
     }
   );
+
+  it.each([
+    ['display name', 'Figma', '/en/search/product?query=Figma'],
+    ['part of a name', 'Figma Slides', undefined],
+    ['failed lookup', undefined, undefined],
+  ])('checks a correction on the English page against the names shown there: %s', async (_case, name, href) => {
+    page.locale = 'en';
+    await render(0, '랴흠');
+    const candidate = requests.find(request => request.name === 'SearchProductNamesForKeyboardCorrection')!;
+    expect(candidate.locale).toBe('en');
+    await act(async () =>
+      name ? candidate.resolve({ searchProducts: [{ ...product, name }] }) : candidate.reject(true)
+    );
+    expect(correctionLink()?.getAttribute('href')).toBe(href);
+  });
 
   it.each(['no match', 'fuzzy match', 'lookup failure'])('keeps the original empty results after %s', async outcome => {
     await render(0, 'shtus');
