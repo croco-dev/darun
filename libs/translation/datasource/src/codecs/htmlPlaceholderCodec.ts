@@ -107,7 +107,21 @@ function protectedHtmlRanges(source: string, document: MarkdownNode): Span[] {
   return ranges;
 }
 
+function referenceRanges(document: MarkdownNode): Span[] {
+  const start = document.position?.start.offset;
+  const end = document.position?.end.offset;
+  if (
+    (document.type === 'linkReference' || document.type === 'imageReference') &&
+    start !== undefined &&
+    end !== undefined
+  )
+    return [{ start, end }];
+  return (document.children ?? []).flatMap(referenceRanges);
+}
+
 function closedCodeElements(source: string) {
+  const document = markdown.parse(source) as MarkdownNode;
+  const references = referenceRanges(document);
   const elements: Array<{ tags: number[]; korean: boolean }> = [];
   const walk = (node: DefaultTreeAdapterMap['node']) => {
     if (!('tagName' in node)) {
@@ -123,11 +137,13 @@ function closedCodeElements(source: string) {
     const content = source.slice(startTag.endOffset, endTag.startOffset).replace(/<[^>]*>/g, '');
     elements.push({
       tags: [startTag.startOffset + 1, endTag.startOffset + 2],
-      // Bracketed text can be a Markdown reference, whose label must stay equal to its definition.
-      korean: /\p{Script=Hangul}/u.test(content) && !content.includes('['),
+      // A Markdown reference label must stay equal to its definition.
+      korean:
+        /\p{Script=Hangul}/u.test(content) &&
+        !references.some(({ start, end }) => start >= startTag.endOffset && end <= endTag.startOffset),
     });
   };
-  walk(markdownHtmlFragment(source, markdown.parse(source) as MarkdownNode));
+  walk(markdownHtmlFragment(source, document));
   return elements;
 }
 

@@ -608,6 +608,43 @@ describe('Document placeholder fidelity', () => {
       expect(() => assertProductTranslationDocument(source, translated)).toThrow(/structure/);
     });
 
+    it.each([
+      ['<p><code>[카카오] 톡채널</code></p>', '<p><code>[Kakao] Talk Channel</code></p>'],
+      ['메신저 <code>[카카오] 톡채널</code>', 'Messenger <code>[Kakao] Talk Channel</code>'],
+      [
+        '[안내][] <code>[카카오] 톡채널</code>\n\n[안내]: /guide',
+        '[Guide][안내] <code>[Kakao] Talk Channel</code>\n\n[안내]: /guide',
+      ],
+    ])('참조 링크가 아닌 대괄호가 든 이름도 번역하고 교정할 수 있다: %s', (source, expected) => {
+      const encoded = encodeHtml(source, koreanCode);
+      expect(encoded.encodedText).toContain('톡채널');
+      const translated = decodeHtml(
+        encoded.encodedText
+          .replace('메신저', 'Messenger')
+          .replace('안내', 'Guide')
+          .replace('카카오', 'Kakao')
+          .replace('톡채널', 'Talk Channel'),
+        encoded
+      );
+      expect(translated).toBe(expected);
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each(['[카카오]', '[카카오][]', '[이름][카카오]', '![카카오]'])(
+      'code 안의 실제 참조 %s는 목적지를 잃지 않게 그대로 보호한다',
+      reference => {
+        const source = `메신저 <code>${reference} 톡채널</code>\n\n[카카오]: /kakao`;
+        const encoded = encodeHtml(source, koreanCode);
+        expect(encoded.encodedText).not.toContain('톡채널');
+        expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+        expect(() => assertProductTranslationDocument(source, source)).not.toThrow();
+        expect(() => assertProductTranslationDocument(source, source.replace('톡채널', 'Channel'))).toThrow(
+          /structure/
+        );
+      }
+    );
+
     it('code로 감싼 참조 링크의 이름을 번역해도 목적지를 유지한다', () => {
       const source = '[<code>안내</code>][] <code>[안내]</code>\n\n[<code>안내</code>]: /guide\n[안내]: /other';
       const encoded = encodeHtml(source, koreanCode);
