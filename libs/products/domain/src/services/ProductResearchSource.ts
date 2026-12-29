@@ -4,8 +4,11 @@ import { truncateText } from './truncateText';
 
 const MAX_SOURCE_SNIPPET_CHARS = 700;
 const MAX_EXTRA_SNIPPETS_PER_SOURCE = 3;
-// 보충 조사는 결과를 다섯 건까지 받고, 결과마다 설명 하나와 추가 발췌 다섯 개가 온다.
-const MAX_SUPPLEMENT_PASSAGES = 5 * (1 + 5);
+// 검색 건수는 ProductResearchService의 SUPPLEMENT_SEARCH_COUNTS가, 추가 발췌 수는 BraveSearchClient의 MAX_EXTRA_SNIPPETS가 정한다.
+const MAX_SUPPLEMENT_RESULTS = 5;
+const MAX_PROVIDER_EXTRA_SNIPPETS = 5;
+const DESCRIPTIONS_PER_RESULT = 1;
+const MAX_SUPPLEMENT_PASSAGES = MAX_SUPPLEMENT_RESULTS * (DESCRIPTIONS_PER_RESULT + MAX_PROVIDER_EXTRA_SNIPPETS);
 
 export const RESEARCH_LIMITS = {
   maxSearchQueries: 5,
