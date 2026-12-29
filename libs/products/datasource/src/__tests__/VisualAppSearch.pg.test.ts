@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { PostgresqlProductRepository } from '../repositories/PostgresqlProductRepository';
+import { PostgresqlProductScreenshotRepository } from '../repositories/PostgresqlProductScreenshotRepository';
 
 const url = process.env.VISUAL_APP_SEARCH_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -26,6 +27,8 @@ const fixtures = [
   { id: '526-k', name: '바다 (Bada)', slug: 'ocean', previousNames: ['푸른 물결 (Blue Wave)'] },
   { id: '526-l', name: '바다 지도 (Bada Map)', slug: 'bada-map' },
   { id: '526-m', name: '바다지도', slug: 'sea-chart' },
+  { id: '526-n', name: '노을 지도', slug: 'sunset-map' },
+  { id: '526-o', name: '구름맵', slug: 'cloud-map' },
 ];
 const ids = fixtures.map(row => row.id);
 
@@ -94,6 +97,26 @@ suite('Visual 앱 이름·slug 검색 (격리 PostgreSQL 필요)', () => {
     const result = await repo.findVisualApps({ query, limit: 24 });
     expect(result.products.map(product => product.id)).toEqual(['526-a']);
     expect(result.total).toBe(1);
+  });
+
+  it.each([
+    ['구름 맵', ['526-o']],
+    ['구름맵', ['526-o']],
+    ['노을지도', ['526-n']],
+    ['노을 지도', ['526-n']],
+    ['지도 노을', ['526-n']],
+    ['화면없음', []],
+    ['화면 없음', []],
+    ['노을 맵', []],
+  ])('띄어쓰기가 달라도 앱 탭과 화면 탭에서 같은 앱을 찾는다: %s', async (query, expected) => {
+    const apps = await repo.findVisualApps({ query, limit: 24 });
+    expect(apps.products.map(product => product.id)).toEqual(expected);
+    expect(apps.total).toBe(expected.length);
+    const filter = { query };
+    const screenshots = new PostgresqlProductScreenshotRepository(db);
+    const found = await screenshots.findManyVisualPublishedByFilterAndAfterIdAndLimit(filter, 24);
+    expect(found.map(screenshot => screenshot.id)).toEqual(expected.map(id => `${id}-shot`));
+    expect(await screenshots.countVisualPublishedByFilter(filter)).toBe(expected.length);
   });
 
   it.each(['%', '_', '\\', '%_\\'])('%s를 이름과 slug에서 리터럴로 검색한다', async query => {

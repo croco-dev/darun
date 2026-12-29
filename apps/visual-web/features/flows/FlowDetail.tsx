@@ -32,7 +32,7 @@ import { VISUAL_PLATFORM_LABELS, VISUAL_FLOW_TYPE_LABELS } from './flowClassific
 import { flowComparisonHref } from './flowComparisonHref';
 import { FlowEmbedShare } from './FlowEmbedShare';
 import { stepPath } from './stepPath';
-import { stepSearch } from './stepSearch';
+import { readStepNumber, stepSearch } from './stepSearch';
 import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDetail';
 
 const STEP_QUERY_KEY = 'step';
@@ -74,12 +74,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   // UI와 URL은 1부터 시작하는 단계 번호를 사용한다. GraphQL steps의 position은 0부터 시작한다.
   const stepCount = detail?.steps.length ?? 0;
   const stepParamRaw = searchParams.get(STEP_QUERY_KEY);
-  const stepParam = stepParamRaw !== null && /^\d+$/.test(stepParamRaw.trim()) ? Number(stepParamRaw.trim()) : null;
-  // URL의 step 값은 1 이상 stepCount 이하로 정규화한다. 벗어난 값은 첫 단계로 돌아간다.
-  const currentStepNumber =
-    stepParam !== null && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= stepCount ? stepParam : 1;
-
-  const activeStepNumber = currentStepNumber;
+  const activeStepNumber = readStepNumber(stepParamRaw, stepCount);
   const { originIndex, previous, end, targetIndex } = stepPath(detail?.steps ?? [], activeStepNumber - 1);
 
   const current = detail?.steps[activeStepNumber - 1];

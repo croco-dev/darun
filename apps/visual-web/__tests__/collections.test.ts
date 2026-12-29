@@ -297,9 +297,9 @@ it.each(['missing', 'rejected'] as const)('preserves readable v1 data when the l
 
   expect((await store.savedIn('screenshot', 's1')).map(c => c.id)).toEqual(['c1']);
   await expect(store.createCollection('New')).resolves.toBeNull();
-  await expect(store.deleteCollection('c1')).resolves.toBe('failed');
+  await expect(store.deleteCollection('c1')).resolves.toEqual({ status: 'failed' });
   await expect(store.addToCollection('c1', shot({ id: 's2' }))).resolves.toBe('failed');
-  await expect(store.removeFromCollection('c1', 'screenshot', 's1')).resolves.toBe(false);
+  await expect(store.removeFromCollection('c1', 'screenshot', 's1')).resolves.toEqual({ status: 'failed' });
   expect(backing[KEY]).toBe(seed);
   expect((await store.savedIn('screenshot', 's1')).map(c => c.id)).toEqual(['c1']);
 });
@@ -375,7 +375,9 @@ it('다른 탭에서 항목을 지운 뒤 메모를 저장해도 항목이 되�
   const secondTab = await freshStore();
   await secondTab.savedIn('screenshot', 's1');
 
-  await expect(firstTab.removeFromCollection(first.id, 'screenshot', 's1')).resolves.toBe(true);
+  await expect(firstTab.removeFromCollection(first.id, 'screenshot', 's1')).resolves.toMatchObject({
+    status: 'removed',
+  });
   await expect(
     secondTab.updateCollectionMemo(first.id, 'screenshot', 's1', { expectedMemo: '', memo: '지워진 항목' })
   ).resolves.toEqual({ status: 'item-removed' });
@@ -408,4 +410,26 @@ it('직접 추가하는 메모도 공백과 길이를 정리해 중복 저장을
   await expect(reloaded.savedIn('screenshot', item.id)).resolves.toEqual([
     { ...collection, items: [shot(), { ...item, memo: text }] },
   ]);
+});
+
+it('항목을 뺄 때 저장소에 있던 메모와 위치를 돌려주고, 이미 없는 항목은 뺐다고 하지 않는다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const collection = await firstTab.createCollection('오류 사례', shot());
+  if (!collection) throw new Error('Failed to seed a collection');
+  const secondTab = await freshStore();
+  const latest = shot({ id: 's2', href: '/screenshots/s2', memo: '다른 탭에서 쓴 메모' });
+  await firstTab.addToCollection(collection.id, latest);
+
+  await expect(secondTab.removeFromCollection(collection.id, 'screenshot', 's2')).resolves.toEqual({
+    status: 'removed',
+    item: latest,
+    position: 1,
+  });
+  await expect(firstTab.removeFromCollection(collection.id, 'screenshot', 's2')).resolves.toEqual({
+    status: 'already-removed',
+  });
+  await expect(firstTab.removeFromCollection('missing', 'screenshot', 's1')).resolves.toEqual({
+    status: 'already-removed',
+  });
 });

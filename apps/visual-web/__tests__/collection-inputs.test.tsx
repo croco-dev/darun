@@ -7,6 +7,7 @@ import { savedIn, type NamedCollection } from '../features/collections/collectio
 import { SaveButton } from '../features/collections/SaveButton';
 import { RECORD_KEY } from './fixtures/collectionPersistence';
 
+vi.mock('../features/collections/useSavedItemUnavailable', () => ({ useSavedItemUnavailable: () => false }));
 vi.mock('../features/collections/collectionPersistence', () => import('./fixtures/collectionPersistence'));
 
 const KEY = 'darun-visual-collections-v1';
@@ -433,6 +434,44 @@ it('메모 칸은 이 창에서 담은 모든 컬렉션의 메모가 되고, 몇
   expect(screen.getByText('이 창에서 담은 컬렉션 2곳에 함께 저장돼요.')).toBeTruthy();
 });
 
+it('이미 담겨 있던 컬렉션의 메모는 이 창에서 바뀌지 않는다고 입력 전에 알린다', async () => {
+  const saved = { ...item, memo: '기존 메모' };
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [
+        { id: 'first', name: '결제 사례', createdAt: 1, items: [saved] },
+        { id: 'second', name: '온보딩 사례', createdAt: 2, items: [] },
+      ],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<SaveButton item={item} />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+  const description = () =>
+    (memo.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map(id => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+  expect(description()).toContain('이미 담겨 있던 컬렉션의 메모는 여기에서 보이지 않고 바뀌지도 않아요.');
+  expect(screen.getByRole('link', { name: '컬렉션 보기' }).getAttribute('href')).toBe('/collections');
+
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
+  fireEvent.change(memo, { target: { value: '새 메모' } });
+  await act(async () => fireEvent.blur(memo));
+  expect(persisted().map(collection => collection.items)).toEqual([[saved], [{ ...item, memo: '새 메모' }]]);
+  expect(description()).toContain('이 창에서 담은 컬렉션 1곳에 함께 저장돼요.');
+  expect(description()).toContain('이미 담겨 있던 컬렉션의 메모는');
+
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+  expect(description()).not.toContain('이미 담겨 있던 컬렉션의 메모는');
+});
+
 it('메모를 적고 Escape로 닫아도 담아 둔 항목에 메모를 저장한다', async () => {
   render(
     <ToastProvider>
@@ -536,5 +575,71 @@ describe('담기 창에서 체크를 푼 항목', () => {
     await toggle();
     expect(screen.getByRole('alert').textContent).toBe('컬렉션이 삭제되어 항목을 되돌리지 못했습니다.');
     expect(persisted()).toEqual([]);
+  });
+});
+
+describe.each(['Collections', 'SaveButton'] as const)('다른 탭의 변경을 아직 모르는 %s에서 항목 빼기', surface => {
+  const other = { ...item, id: 'other', title: '다른 화면' };
+  const store = (items: (typeof item & { memo?: string })[]) =>
+    localStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items }],
+        legacyKeys: [],
+      })
+    );
+
+  async function open() {
+    store([{ ...item, memo: '예전 메모' }]);
+    await act(async () => {
+      render(<ToastProvider>{surface === 'Collections' ? <Collections /> : <SaveButton item={item} />}</ToastProvider>);
+      window.dispatchEvent(new Event('focus'));
+    });
+    if (surface === 'SaveButton') fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  }
+  const remove = () =>
+    act(async () => {
+      fireEvent.click(
+        surface === 'Collections'
+          ? screen.getByRole('button', { name: '결제 확인 항목을 컬렉션에서 제거' })
+          : screen.getByRole('checkbox', { name: /결제 사례/ })
+      );
+    });
+  const undo = () =>
+    act(async () => {
+      fireEvent.click(
+        surface === 'Collections'
+          ? screen.getByRole('button', { name: '되돌리기' })
+          : screen.getByRole('checkbox', { name: /결제 사례/ })
+      );
+    });
+
+  it('되돌리면 빼기 직전의 메모와 위치가 돌아온다', async () => {
+    await open();
+    const latest = [other, { ...item, memo: '다른 탭의 새 메모' }];
+    store(latest);
+    await remove();
+    expect(persisted()[0].items).toEqual([other]);
+    await undo();
+    expect(persisted()[0].items).toEqual(latest);
+  });
+
+  it('이미 빠진 항목에는 되돌리기를 권하지 않는다', async () => {
+    await open();
+    store([other]);
+    await remove();
+    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull();
+    expect(screen.queryByText(/메모도 함께 지웠어요/)).toBeNull();
+    expect(persisted()[0].items).toEqual([other]);
+  });
+
+  it('다른 탭이 먼저 다시 담은 항목을 덮어쓰지 않는다', async () => {
+    await open();
+    await remove();
+    const readded = [{ ...item, memo: '다시 담으며 쓴 메모' }, other];
+    store(readded);
+    await undo();
+    expect(persisted()[0].items).toEqual(readded);
   });
 });

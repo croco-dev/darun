@@ -1,4 +1,5 @@
 import { VisualFlowOnDetailDocument } from '@darun/provider-graphql';
+import { mainPathStart } from '../../../../features/flows/stepPath';
 import { container } from '../../../serverContainer';
 
 const PREVIEW_STEP_COUNT = 3;
@@ -83,7 +84,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return respond(message, `<h1>${message}</h1>`, 404);
   }
 
-  const steps = flow.steps.slice(0, PREVIEW_STEP_COUNT);
+  const steps = mainPathStart(flow.steps, PREVIEW_STEP_COUNT);
   const requestedStep = new URL(request.url).searchParams.get('step');
   const requestedNumber = Number(requestedStep);
   const stepNumber =

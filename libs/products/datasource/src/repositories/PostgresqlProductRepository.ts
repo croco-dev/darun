@@ -66,6 +66,8 @@ import { productPublishReviewToken } from './productPublishReviewToken';
 import { lockCategoryMembership, lockCompanyMembership, lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 import { isRegisteredName, withoutSpaces } from './registeredName';
+import { searchWords } from './searchWords';
+import { appNameContains } from './visualAppName';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
 function matchesCategoryIds(currentIds: ReadonlySet<string>, ids: readonly string[]) {
@@ -678,10 +680,9 @@ export class PostgresqlProductRepository implements ProductRepository {
     query?: string;
     productSlug?: string;
   }) {
-    const pattern = query ? containsPattern(query) : undefined;
     const filter = and(
       visualAppEligibility,
-      pattern ? or(ilike(products.name, pattern), ilike(products.slug, pattern)) : undefined,
+      ...searchWords(query ?? '').map(appNameContains),
       productSlug ? eq(products.slug, productSlug) : undefined
     );
     const [rows, totals] = await Promise.all([

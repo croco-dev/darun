@@ -1,11 +1,13 @@
 'use client';
 
-import { gql } from '@apollo/client';
+import { gql, NetworkStatus } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { VisualScreenshotComparisonsDocument, type VisualScreenshotComparisonsQuery } from '@darun/provider-graphql';
 import { cn, focusRingClassName } from '@darun/ui';
 import { useState } from 'react';
+import { DetailListError } from '../detail/DetailListError';
 import { SegmentedFilter } from '../explorer/FilterControls';
+import { isScreenshotComparisonsSchemaMissing } from './screenshotDetailSchemaCompatibility';
 import { ScreenshotImage } from './ScreenshotImage';
 
 gql`
@@ -93,19 +95,30 @@ function ComparisonPanel({ group, screenshotId }: { group: Comparison; screensho
 }
 
 export function ScreenshotComparisons({ screenshotId }: { screenshotId: string }) {
-  const { data } = useQuery(VisualScreenshotComparisonsDocument, {
+  const { data, error, networkStatus, refetch } = useQuery(VisualScreenshotComparisonsDocument, {
     variables: { screenshotId },
     fetchPolicy: 'no-cache',
+    notifyOnNetworkStatusChange: true,
   });
   const groups = data?.visualScreenshotComparisons;
-  if (!groups?.length) return null;
+  const retrying = networkStatus === NetworkStatus.refetch;
+  const failed = retrying || (error !== undefined && !isScreenshotComparisonsSchemaMissing(error));
+  if (!failed && !groups?.length) return null;
 
   return (
     <section aria-labelledby="screenshot-comparison-heading" className="flex min-w-0 flex-col gap-3">
       <h2 id="screenshot-comparison-heading" className="text-lg font-bold tracking-tight text-foreground">
         관련 화면 비교
       </h2>
-      {groups.map(group => (
+      {failed && (
+        <DetailListError
+          message="관련 화면 비교를 불러오지 못했어요."
+          retryLabel="관련 화면 비교 다시 시도"
+          retrying={retrying}
+          onRetry={() => void refetch().catch(() => {})}
+        />
+      )}
+      {groups?.map(group => (
         <ComparisonPanel key={group.id} group={group} screenshotId={screenshotId} />
       ))}
     </section>

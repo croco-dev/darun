@@ -160,6 +160,74 @@ describe('Visual Google login', () => {
     expect(navigate.mock.calls).toEqual([['/saves']]);
   });
 
+  describe('in a browser built into an app', () => {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko)';
+    const useBrowser = (userAgent: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+    const setClipboard = (writeText: ((text: string) => Promise<void>) | undefined) =>
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: writeText && { writeText } });
+
+    beforeEach(() => window.history.replaceState(null, '', '/screenshots/A?product=memo'));
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(navigator, 'clipboard');
+      window.history.replaceState(null, '', '/');
+    });
+
+    it.each([
+      `${IPHONE} Mobile/22A3354 KAKAOTALK 11.0.0`,
+      `${ANDROID} Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36;KAKAOTALK 2411000`,
+      `${IPHONE} Mobile/22A3354 Safari Line/14.18.0`,
+      `${IPHONE} Mobile/22A3354 [FBAN/MessengerForiOS;FBAV/480.0]`,
+      `${ANDROID} Chrome/130.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/480.0;]`,
+    ])('explains how to continue in the default browser and copies the current address: %s', async userAgent => {
+      useBrowser(userAgent);
+      const writeText = vi.fn(async (_text: string) => {});
+      setClipboard(writeText);
+      await render(detailPath);
+      await fixture.emit();
+      expect(host.textContent).toContain('메신저 안에서 연 화면에서는 Google 로그인이 막혀 있어요.');
+      expect(host.textContent).toContain('다른 브라우저로 열기');
+      expect(host.textContent).not.toContain('Google로 로그인');
+
+      expect(button().textContent).toBe('링크 복사');
+      await act(async () => button().click());
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(window.location.href);
+      expect(writeText.mock.calls[0][0]).toContain('/screenshots/A?product=memo');
+      expect(host.querySelector('[role="status"]')?.textContent).toContain('링크를 복사했어요.');
+      expect(fixture.popups).toHaveLength(0);
+    });
+
+    it.each(['missing', 'refused'] as const)(
+      'shows the address to copy by hand when the clipboard is %s',
+      async state => {
+        useBrowser(`${IPHONE} Mobile/22A3354 KAKAOTALK 11.0.0`);
+        setClipboard(state === 'missing' ? undefined : async () => Promise.reject(new Error('denied')));
+        await render(detailPath);
+        await fixture.emit();
+        await act(async () => button().click());
+        expect(host.querySelector('[role="status"]')?.textContent).toContain(window.location.href);
+        expect(host.querySelector('[role="status"]')?.textContent).not.toContain('링크를 복사했어요.');
+      }
+    );
+
+    it.each([
+      `${IPHONE} Version/18.0 Mobile/15E148 Safari/604.1`,
+      `${IPHONE} CriOS/130.0.0.0 Mobile/15E148 Safari/604.1`,
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+      `${ANDROID} Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 UnknownApp/1.0`,
+    ])('keeps the Google login: %s', async userAgent => {
+      useBrowser(userAgent);
+      await render(detailPath);
+      await fixture.emit();
+      expect(button().textContent).toBe('Google로 로그인');
+      await act(async () => button().click());
+      expect(fixture.popups).toHaveLength(1);
+      await act(async () => fixture.popups[0].fail('auth/popup-closed-by-user'));
+    });
+  });
+
   it('discards a legacy popup destination when the initial token arrives', async () => {
     fixture.cookies.set('redirectUrl', '/screenshots/cancelled');
     await render();

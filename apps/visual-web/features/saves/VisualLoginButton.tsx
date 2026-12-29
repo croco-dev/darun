@@ -4,6 +4,7 @@ import { useAuthService, useAuthState } from '@darun/provider-auth/client';
 import { Button } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
 import { useCallback, useSyncExternalStore } from 'react';
+import { MessengerLoginNotice, useIsMessengerBrowser } from './MessengerLoginNotice';
 
 type AuthService = ReturnType<typeof useAuthService>;
 type LoginState = 'idle' | 'pending' | 'cancelled' | 'blocked' | 'failed';
@@ -40,7 +41,8 @@ function waitForSignedInUser(authService: AuthService, userId: string) {
   }).finally(() => unsubscribe?.());
 }
 
-export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: string }) {
+/** `redirectTo` is where the login leads; null stays on the page, which then reads its own data again. */
+export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: string | null }) {
   const authService = useAuthService();
   const navigate = useNavigate();
   const { isError, isLoading, retry } = useAuthState();
@@ -62,6 +64,7 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
     () => 'idle'
   );
   const isPending = loginState === 'pending';
+  const isMessengerBrowser = useIsMessengerBrowser();
 
   const login = async () => {
     if (isLoading || isError || loginStates.get(authService) === 'pending') return;
@@ -70,7 +73,7 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
     let result: LoginState = 'idle';
     try {
       const userId = await authService.signInWithGoogle({ selectAccount: true });
-      if (await waitForSignedInUser(authService, userId)) {
+      if ((await waitForSignedInUser(authService, userId)) && redirectTo !== null) {
         navigate(redirectTo);
       }
     } catch (error: unknown) {
@@ -84,6 +87,8 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
       setLoginState(authService, result);
     }
   };
+
+  if (isMessengerBrowser) return <MessengerLoginNotice />;
 
   if (isError) {
     return (

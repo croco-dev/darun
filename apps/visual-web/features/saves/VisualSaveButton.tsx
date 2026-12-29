@@ -2,7 +2,8 @@
 
 import { Bookmark, Button, cn, focusRingClassName, useToast, withObjectParticle } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOnceVisible } from '../perf/useOnceVisible';
 import { LoginPromptDialog } from './LoginPromptDialog';
 import { useVisualSaveButton } from './useVisualSaveButton';
 
@@ -25,15 +26,22 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
   const isCard = appearance === 'card';
   const visibilityRef = useRef<HTMLSpanElement>(null);
   const visible = useOnceVisible(visibilityRef, isCard);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [redirectTo, setRedirectTo] = useState('/');
+  const openLogin = useCallback(() => {
+    setRedirectTo(currentLocation());
+    setLoginOpen(true);
+  }, []);
   const { saved, status, retryStatus, isToggling, needsLogin, toggleError, toggle, retry } = useVisualSaveButton({
     kind,
     id,
     enabled: enabled && visible,
+    onSaveUnauthorized: openLogin,
   });
   const { addToast } = useToast();
   const navigate = useNavigate();
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [redirectTo, setRedirectTo] = useState('/');
+  // A login that later expires must not bring the closed prompt back on its own.
+  if (loginOpen && !needsLogin) setLoginOpen(false);
 
   const kindLabel = kind === 'screenshot' ? '화면' : '플로우';
   const targetLabel = name ? `‘${name}’ ${kindLabel}` : kindLabel;
@@ -41,8 +49,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
   const pendingToast = useRef<boolean | null>(null);
   const onClick = () => {
     if (needsLogin) {
-      setRedirectTo(currentLocation());
-      setLoginOpen(true);
+      openLogin();
       return;
     }
     if (isCard && status === 'error') {
@@ -96,7 +103,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
   const pressed = !needsLogin && ready ? saved : undefined;
 
   const loginDialog = (
-    <LoginPromptDialog open={loginOpen && needsLogin} onClose={() => setLoginOpen(false)} redirectTo={redirectTo} />
+    <LoginPromptDialog open={loginOpen} onClose={() => setLoginOpen(false)} redirectTo={redirectTo} />
   );
 
   if (isCard) {
@@ -161,24 +168,4 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
       {loginDialog}
     </div>
   );
-}
-
-function useOnceVisible(ref: RefObject<HTMLElement | null>, watch: boolean) {
-  const [visible, setVisible] = useState(() => !watch || typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    const element = ref.current;
-    if (visible || !element) return;
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px' }
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref, visible]);
-  return visible;
 }

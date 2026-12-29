@@ -1,18 +1,22 @@
 'use client';
 
+import { NetworkStatus } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { VisualScreenshotPatternExamplesDocument } from '@darun/provider-graphql';
+import { DetailListError } from '../detail/DetailListError';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { isScreenshotPatternExamplesSchemaMissing } from './screenshotDetailSchemaCompatibility';
 import { VISUAL_PLATFORM_LABELS, VISUAL_SCREEN_TYPE_LABELS } from './visualClassifications';
 
 export function ScreenshotPatternExamples({ screenshotId }: Readonly<{ screenshotId: string }>) {
-  const { data, error } = useQuery(VisualScreenshotPatternExamplesDocument, {
+  const { data, error, networkStatus, refetch } = useQuery(VisualScreenshotPatternExamplesDocument, {
     variables: { screenshotId },
     fetchPolicy: 'no-cache',
+    notifyOnNetworkStatusChange: true,
   });
   const examples = data?.visualScreenshotPatternExamples;
-  const failed = error && !isScreenshotPatternExamplesSchemaMissing(error);
+  const retrying = networkStatus === NetworkStatus.refetch;
+  const failed = retrying || (error !== undefined && !isScreenshotPatternExamplesSchemaMissing(error));
   if (!failed && !examples?.screenshots.length) return null;
 
   return (
@@ -28,9 +32,12 @@ export function ScreenshotPatternExamples({ screenshotId }: Readonly<{ screensho
         )}
       </div>
       {failed && (
-        <p role="alert" className="text-sm text-muted-foreground">
-          다른 앱 화면을 불러오지 못했어요.
-        </p>
+        <DetailListError
+          message="다른 앱 화면을 불러오지 못했어요."
+          retryLabel="다른 앱 화면 다시 시도"
+          retrying={retrying}
+          onRetry={() => void refetch().catch(() => {})}
+        />
       )}
       {examples?.screenshots.length ? (
         <GalleryGrid>

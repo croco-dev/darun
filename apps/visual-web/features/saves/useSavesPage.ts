@@ -17,6 +17,7 @@ import type { ExplorerPagination } from '../explorer/useExplorerQuery';
 import { resolveVisualFlowType, resolveVisualPlatform } from '../explorer/visualTaxonomy';
 import type { FlowCard } from '../flows/useFlowExplorer';
 import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
+import { isUnauthorized } from './isUnauthorized';
 import { VISUAL_SAVES_PAGE_SIZE } from './saveDocuments';
 import { useVisualAccount } from './useVisualAccount';
 
@@ -98,18 +99,6 @@ function confirmedTotalCount(status: SavesTabStatus, totalCount: number, showCou
   return showCounts && status === 'loaded' ? totalCount : null;
 }
 
-function isUnauthorized(error: unknown): boolean {
-  if (error === null || typeof error !== 'object') {
-    return false;
-  }
-  const errors = (error as { graphQLErrors?: Array<{ extensions?: { code?: string } }> }).graphQLErrors;
-  if (errors?.some(e => e.extensions?.code === 'UNAUTHENTICATED')) {
-    return true;
-  }
-  const message = error instanceof Error ? error.message : '';
-  return message.includes('UNAUTHENTICATED') || message.includes('Unauthorized');
-}
-
 export function isSavesTabValue(value: string | null): value is SavesTab {
   return value === 'screenshots' || value === 'flows';
 }
@@ -126,7 +115,13 @@ export function readSavesTabParam(searchParams: URLSearchParams): SavesTab {
  */
 export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageState {
   const apolloClient = useApolloClient();
-  const user = useVisualAccount();
+  const user = useVisualAccount(accountId => {
+    // Another account loads its own lists below; the same one keeps its ID, so only the refused lists are read again.
+    if (accountId !== account) return;
+    for (const target of ['screenshots', 'flows'] as const) {
+      if (statuses[target] === 'login-required') void loadPage(target, loadedAfter.current[target] ?? null);
+    }
+  });
   const account = user == null ? user : user.id;
   const generations = useRef<Record<SavesTab, number>>({
     screenshots: 0,
@@ -137,7 +132,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     screenshots: undefined,
     flows: undefined,
   });
-  const firstAccount = useRef<string | null | undefined>(undefined);
+  const cursorAccount = useRef<string | undefined>(undefined);
   const discardedAfter = useRef<string | null>(null);
   const [dataAccount, setDataAccount] = useState<string | null | undefined>(undefined);
   const searchParams = useSearchParams();
@@ -242,12 +237,14 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   pageTab.current = tab;
   useEffect(() => {
     if (!account) return;
-    // Save cursors belong to one account, so only the first account seen keeps the page in the URL.
-    if (firstAccount.current === undefined) firstAccount.current = account;
-    const keepsPage = firstAccount.current === account;
-    const currentAfter = keepsPage ? pageAfter.current : null;
-    if (!keepsPage && pageAfter.current !== null) {
+    // Save cursors belong to one account, so the page in the URL is kept only for the account that opened it.
+    if (cursorAccount.current !== undefined && cursorAccount.current !== account) {
       discardedAfter.current = pageAfter.current;
+    }
+    cursorAccount.current = account;
+    const isDiscarded = pageAfter.current !== null && pageAfter.current === discardedAfter.current;
+    const currentAfter = isDiscarded ? null : pageAfter.current;
+    if (isDiscarded) {
       navigate(pageTab.current === 'screenshots' ? '/saves' : `/saves?tab=${pageTab.current}`, {
         replace: true,
         preventScrollReset: true,

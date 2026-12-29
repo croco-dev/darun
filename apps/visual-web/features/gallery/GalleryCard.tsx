@@ -18,7 +18,8 @@ export type GalleryCardLink = {
 };
 
 type GalleryCardProps = {
-  href: string | GalleryCardLink;
+  /** Without an address the card shows the same content but opens nothing. */
+  href: string | GalleryCardLink | null;
   imageUrl: string;
   imageAlt: string;
   title: string;
@@ -55,12 +56,16 @@ export function GalleryCard({
       {thumbnail ?? <ScreenshotImage src={imageUrl} alt={imageAlt} cardSizes={sizes} fitWide={fitWide} />}
       <div className="flex min-w-0 items-start gap-1 pt-2.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Link
-            {...link}
-            className="truncate rounded text-sm font-semibold text-foreground after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-offset-2"
-          >
-            {title}
-          </Link>
+          {link ? (
+            <Link
+              {...link}
+              className="truncate rounded text-sm font-semibold text-foreground after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-offset-2"
+            >
+              {title}
+            </Link>
+          ) : (
+            <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+          )}
           {meta && (
             <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">{meta}</div>
           )}

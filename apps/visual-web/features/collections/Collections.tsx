@@ -1,11 +1,12 @@
 'use client';
 
-import { Button, cn, Dialog, EmptyState, useToast } from '@darun/ui';
+import { Button, cn, Dialog, EmptyState, LogoImage, useToast } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
+import { useOnceVisible } from '../perf/useOnceVisible';
 import {
   COLLECTION_MEMO_MAX_LENGTH,
   NamedCollection,
@@ -18,6 +19,7 @@ import {
   updateCollectionMemo,
   useCollections,
 } from './collectionStore';
+import { useSavedItemUnavailable } from './useSavedItemUnavailable';
 
 const KIND_LABEL: Record<SavedItemKind, string> = {
   screenshot: '화면',
@@ -66,17 +68,17 @@ function captureRemovalFocus(
 function SavedCard({
   collectionId,
   item,
-  position,
   onRemoved,
   onEditMemo,
 }: Readonly<{
   collectionId: string;
-  position: number;
   onRemoved: OnRemoved;
   onEditMemo: OnEditMemo;
   item: SavedItem;
 }>) {
   const [removing, setRemoving] = useState(false);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const unavailable = useSavedItemUnavailable(item, useOnceVisible(footerRef, true));
   const { addToast } = useToast();
   const remove = async (trigger: HTMLButtonElement) => {
     if (removing) return;
@@ -85,13 +87,14 @@ function SavedCard({
     const focus = card ? captureRemovalFocus(trigger, card, '[data-remove-item]', heading) : undefined;
     setRemoving(true);
     try {
-      if (await removeFromCollection(collectionId, item.kind, item.id)) {
-        onRemoved('', focus);
+      const removed = await removeFromCollection(collectionId, item.kind, item.id);
+      if (removed.status !== 'failed') onRemoved('', focus);
+      if (removed.status === 'removed') {
         addToast(`${item.title} 항목을 컬렉션에서 뺐어요.`, 'success', {
           action: {
             label: '되돌리기',
             onClick: () => {
-              void addToCollection(collectionId, item, position).then(result => {
+              void addToCollection(collectionId, removed.item, removed.position).then(result => {
                 if (result === 'saved' || result === 'already-saved') return;
                 addToast(
                   result === 'collection-removed'
@@ -110,7 +113,7 @@ function SavedCard({
   };
   return (
     <GalleryCard
-      href={item.href}
+      href={unavailable ? null : item.href}
       imageUrl={item.imageUrl}
       imageAlt={item.title}
       title={item.title}
@@ -122,16 +125,26 @@ function SavedCard({
       thumbnail={
         item.kind === 'app' ? (
           <div className={cn(SCREEN_THUMB_FRAME_CLASS_NAME, 'flex items-center justify-center')}>
-            <img
+            <LogoImage
               src={item.imageUrl}
+              fallbackSrc="/images/default-product-icon.svg"
+              fallbackLabel={item.productName}
               alt=""
+              aria-hidden
+              width={64}
+              height={64}
               className="h-16 w-16 rounded-2xl border border-border bg-background object-cover"
             />
           </div>
         ) : undefined
       }
       footer={
-        <div className="flex w-full min-w-0 flex-col gap-1">
+        <div ref={footerRef} className="flex w-full min-w-0 flex-col gap-1">
+          {unavailable && (
+            <p className="text-xs break-words [word-break:keep-all] text-muted-foreground">
+              삭제되었거나 비공개로 바뀌어 지금은 볼 수 없어요.
+            </p>
+          )}
           {item.memo ? (
             <p
               data-sentry-block
@@ -181,21 +194,21 @@ function CollectionSection({
   onRemoved: OnRemoved;
   onEditMemo: OnEditMemo;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirmation, setConfirmation] = useState<{ items: readonly SavedItem[]; changed: boolean } | null>(null);
   const [removing, setRemoving] = useState(false);
   const focusConfirmation = useRef(false);
-  const remove = async (trigger: HTMLButtonElement, onlyIfEmpty: boolean) => {
+  const remove = async (trigger: HTMLButtonElement, expectedItems: readonly SavedItem[]) => {
     if (removing) return;
     const section = trigger.closest('section');
     const focus = section ? captureRemovalFocus(trigger, section, 'h2') : undefined;
     setRemoving(true);
     try {
-      const result = await deleteCollection(collection.id, { onlyIfEmpty });
-      if (result === 'confirmation-required') {
+      const result = await deleteCollection(collection.id, { expectedItems });
+      if (result.status === 'confirmation-required') {
         focusConfirmation.current = document.activeElement === trigger;
-        setConfirming(true);
+        setConfirmation({ items: result.items, changed: confirmation !== null });
       }
-      if (result === 'deleted') onRemoved(`${collection.name} 컬렉션을 삭제했습니다.`, focus);
+      if (result.status === 'deleted') onRemoved(`${collection.name} 컬렉션을 삭제했습니다.`, focus);
     } finally {
       setRemoving(false);
     }
@@ -211,17 +224,18 @@ function CollectionSection({
           {collection.name}{' '}
           <span className="text-sm font-medium text-muted-foreground tabular-nums">{collection.items.length}</span>
         </h2>
-        {confirming ? (
+        {confirmation ? (
           <div
-            ref={confirmation => {
-              if (confirmation && focusConfirmation.current) {
+            ref={element => {
+              if (element && focusConfirmation.current) {
                 focusConfirmation.current = false;
-                confirmation.querySelector<HTMLButtonElement>('[data-cancel-delete]')?.focus();
+                element.querySelector<HTMLButtonElement>('[data-cancel-delete]')?.focus();
               }
             }}
             className="flex min-h-11 flex-wrap items-center gap-1.5"
           >
             <span className="text-xs text-muted-foreground">
+              {confirmation.changed ? <span role="alert">확인하는 사이 컬렉션 내용이 바뀌었습니다. </span> : null}
               {collection.items.length > 0 ? `${collection.items.length}개 항목도 함께 삭제됩니다. ` : ''}
               삭제할까요?
             </span>
@@ -231,7 +245,7 @@ function CollectionSection({
               color="danger"
               size="sm"
               aria-disabled={removing}
-              onClick={event => void remove(event.currentTarget, false)}
+              onClick={event => void remove(event.currentTarget, confirmation.items)}
               className="min-h-11"
             >
               삭제 확인
@@ -242,7 +256,7 @@ function CollectionSection({
               size="sm"
               data-cancel-delete
               disabled={removing}
-              onClick={() => setConfirming(false)}
+              onClick={() => setConfirmation(null)}
               className="min-h-11 px-3 text-xs"
             >
               취소
@@ -255,8 +269,8 @@ function CollectionSection({
             size="sm"
             aria-disabled={removing}
             onClick={event => {
-              if (collection.items.length === 0) void remove(event.currentTarget, true);
-              else setConfirming(true);
+              if (collection.items.length === 0) void remove(event.currentTarget, []);
+              else setConfirmation({ items: collection.items, changed: false });
             }}
             className="min-h-11 px-2.5 text-xs"
           >
@@ -273,7 +287,6 @@ function CollectionSection({
               key={`${item.kind}:${item.id}`}
               collectionId={collection.id}
               item={item}
-              position={collection.items.indexOf(item)}
               onRemoved={onRemoved}
               onEditMemo={onEditMemo}
             />

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client/core';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { MyVisualSavedFlowsDocument, MyVisualSavedScreenshotsDocument } from '@darun/provider-graphql';
 import { ToastProvider } from '@darun/ui';
 import { act, createElement, useRef, useState, useSyncExternalStore } from 'react';
@@ -30,11 +31,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@apollo/client/react', () => ({
   useApolloClient: () => activeClient,
   useLazyQuery: () => [mocks.search],
+  useQuery: () => ({}),
 }));
 const client = { query: mocks.query, mutate: mocks.mutate };
 let activeClient: ApolloClient | typeof client = client;
 const authService = {
   signOut: vi.fn<() => Promise<void>>(),
+  signInWithGoogle: vi.fn<() => Promise<string>>(),
   onIdTokenChanged: (callback: (user: { id: string } | null) => void, onError?: () => void) => {
     mocks.observers.add(callback);
     if (onError) mocks.authErrors.add(onError);
@@ -212,6 +215,35 @@ describe('saved list tabs', () => {
     expect(host.textContent).toContain('이 페이지에는 저장한 항목이 없어요.');
     const first = Array.from(host.querySelectorAll('a')).find(link => link.textContent === '첫 페이지로');
     expect(first?.getAttribute('href')).toBe('/saves');
+  });
+
+  it.each([
+    [{ screenType: null, platform: null }, '토스'],
+    [{ screenType: 'SEARCH', platform: null }, '토스·검색'],
+    [{ screenType: null, platform: 'IOS' }, '토스·iOS'],
+  ])('shows only what is known about a saved screen: %o', async (classification, expected) => {
+    mocks.query.mockImplementation(async ({ query }) => {
+      if (query === MyVisualSavedFlowsDocument) return connection('flows');
+      const saved = connection('screenshots', false, 1);
+      const node = {
+        id: 'screen',
+        title: '송금 화면',
+        imageUrl: '/fixture.svg',
+        product: { id: 'toss', name: '토스' },
+        ...classification,
+      };
+      return {
+        data: { myVisualSavedScreenshots: { ...saved.data.myVisualSavedScreenshots, edges: [{ node }] } },
+      };
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('A');
+
+    const link = host.querySelector('a[href="/screenshots/screen"]')!;
+    expect(link.nextElementSibling?.textContent).toBe(expected);
   });
 
   it('leaves the browser back shortcut alone on a tab', async () => {
@@ -399,6 +431,85 @@ describe('saved account state', () => {
     await signIn(null);
     expect(current().status).toBe('login-required');
     expect(localStorage.length).toBe(0);
+  });
+
+  it('reads the refused lists again when the same account signs in again, and stays on the page it had open', async () => {
+    let expired = true;
+    const requested: { operation: string | undefined; after: unknown }[] = [];
+    activeClient = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            requested.push({ operation: operation.operationName, after: operation.variables['after'] });
+            const kind = operation.operationName === 'MyVisualSavedFlows' ? 'flows' : 'screenshots';
+            observer.next(
+              expired
+                ? { errors: [{ message: '세션을 다시 확인해 주세요.', extensions: { code: 'UNAUTHENTICATED' } }] }
+                : connection(kind, false, 3)
+            );
+            observer.complete();
+          })
+      ),
+    });
+    mocks.params = new URLSearchParams({ tab: 'flows', after: 'boundary', trail: '' });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('A');
+    await vi.waitFor(() => expect(host.textContent).toContain('Google로 로그인'));
+
+    expired = false;
+    requested.length = 0;
+    authService.signInWithGoogle.mockResolvedValue('A');
+    await act(async () => host.querySelector('button')!.click());
+    await signIn('A');
+    await vi.waitFor(() => expect(host.querySelector('[role="tab"]')?.textContent).toContain('(3)'));
+    expect(host.textContent).not.toContain('Google로 로그인');
+    expect(requested).toEqual([
+      { operation: 'MyVisualSavedScreenshots', after: undefined },
+      { operation: 'MyVisualSavedFlows', after: 'boundary' },
+    ]);
+    expect(mocks.params.toString()).toBe('tab=flows&after=boundary&trail=');
+
+    requested.length = 0;
+    await signIn('A');
+    expect(requested).toEqual([]);
+    (activeClient as ApolloClient).stop();
+  });
+
+  it('starts from the first page when the account seen first comes back after another account paged on', async () => {
+    mocks.query.mockResolvedValue(connection('screenshots', true, 30));
+    mocks.params = new URLSearchParams();
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('Z');
+    await signIn(null);
+    await signIn('A');
+    await act(async () => navigate('/saves?after=owned-by-A&trail='));
+    mocks.query.mockClear();
+    await signIn('Z');
+    expect(mocks.query.mock.calls.map(([{ variables }]) => variables['after'])).toEqual([undefined, undefined]);
+    expect(mocks.params.get('after')).toBeNull();
+  });
+
+  it('reads each list once when another account signs in after a refusal', async () => {
+    mocks.query.mockRejectedValue(
+      new CombinedGraphQLErrors({ errors: [{ message: 'Unauthorized', extensions: { code: 'UNAUTHENTICATED' } }] })
+    );
+    const current = await mount(() => useSavesPage());
+    await signIn('A');
+    expect(current().status).toBe('login-required');
+    mocks.query.mockReset();
+    mocks.query.mockImplementation(async ({ query }) =>
+      connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots')
+    );
+    await signIn('B');
+    expect(current().status).toBe('loaded');
+    expect(mocks.query).toHaveBeenCalledTimes(2);
   });
 
   it('ignores old account results after another account signs in', async () => {
@@ -949,7 +1060,7 @@ it('preserves partially readable collections rather than persisting a filtered s
     href: '/screenshots/s',
     productName: 'App',
   });
-  expect(await store.deleteCollection('c')).toBe('failed');
+  expect(await store.deleteCollection('c')).toEqual({ status: 'failed' });
   expect(localStorage.getItem('darun-visual-collections-v1')).toBe(raw);
 });
 
@@ -1206,9 +1317,9 @@ describe('browser collection write boundaries', () => {
     async raw => {
       localStorage.setItem(KEY, raw);
       expect(await store.createCollection('New')).toBeNull();
-      expect(await store.deleteCollection('c')).toBe('failed');
+      expect(await store.deleteCollection('c')).toEqual({ status: 'failed' });
       await store.addToCollection('c', item);
-      expect(await store.removeFromCollection('c', 'screenshot', 's')).toBe(false);
+      expect(await store.removeFromCollection('c', 'screenshot', 's')).toEqual({ status: 'failed' });
       expect(localStorage.getItem(KEY)).toBe(raw);
     }
   );
@@ -1221,7 +1332,7 @@ describe('browser collection write boundaries', () => {
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
-    expect(await store.deleteCollection(collection!.id)).toBe('failed');
+    expect(await store.deleteCollection(collection!.id)).toEqual({ status: 'failed' });
     expect(localStorage.getItem(RECORD_KEY)).toBe(raw);
     set.mockRestore();
   });
@@ -1264,6 +1375,44 @@ describe('browser collection write boundaries', () => {
     await act(async () => confirm.click());
     expect(JSON.parse(localStorage.getItem(RECORD_KEY)!).collections).toEqual([]);
     expect(host.querySelector('[role=status]')?.textContent).toContain('Initially empty 컬렉션을 삭제했습니다.');
+  });
+
+  describe('when another tab changes a collection while its deletion is being confirmed', () => {
+    const second = { ...item, id: 'second', title: 'Second', href: '/screenshots/second' };
+    const button = (text: string) =>
+      [...host.querySelectorAll('button')].find(candidate => candidate.textContent === text)!;
+    const stored = () => JSON.parse(localStorage.getItem(RECORD_KEY)!);
+    const storeItems = (items: store.SavedItem[]) => {
+      const record = stored();
+      localStorage.setItem(
+        RECORD_KEY,
+        JSON.stringify({ ...record, collections: [{ ...record.collections[0], items }] })
+      );
+    };
+
+    const changes: [string, store.SavedItem[], string][] = [
+      ['an added item', [item, second], '2개 항목도 함께 삭제됩니다.'],
+      ['a replaced item', [second], '1개 항목도 함께 삭제됩니다.'],
+      ['an edited memo', [{ ...item, memo: 'Other tab memo' }], '1개 항목도 함께 삭제됩니다.'],
+    ];
+    describe.each(['before', 'after'] as const)('%s the change is shown', timing => {
+      it.each(changes)('keeps %s and asks again', async (_change, items, question) => {
+        await renderCollections([{ id: 'c', name: 'Collection', createdAt: 1, items: [item] }]);
+        await act(async () => button('컬렉션 삭제').click());
+        storeItems(items);
+        if (timing === 'after') await act(async () => window.dispatchEvent(new Event('focus')));
+        button('삭제 확인').focus();
+        await act(async () => button('삭제 확인').click());
+
+        expect(stored().collections[0].items).toEqual(items);
+        expect(host.textContent).toContain('확인하는 사이 컬렉션 내용이 바뀌었습니다.');
+        expect(host.textContent).toContain(question);
+        expect(document.activeElement?.textContent).toBe('취소');
+
+        await act(async () => button('삭제 확인').click());
+        expect(stored().collections).toEqual([]);
+      });
+    });
   });
 
   it('keeps the focus that the user moved while an item removal waits', async () => {

@@ -4,18 +4,42 @@ import { ApolloClient, ApolloLink, HttpLink, InMemoryCache, Observable } from '@
 import { ApolloProvider } from '@apollo/client/react';
 import { VisualFlowOnDetailDocument } from '@darun/provider-graphql';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { type ReactNode, useMemo, useSyncExternalStore } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FlowComparisonPage from '../app/flows/compare/page';
 import { flowSchemaCompatibility } from '../features/flows/flowSchemaCompatibility';
 import type { InitialFlowDetail } from '../features/flows/useFlowDetail';
 
 const clients: ApolloClient[] = [];
 const visibleFlows = new Map<string, ReturnType<typeof flow>>();
+const address = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+vi.mock('@darun/utils-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/utils-router')>()),
+  useSearchParams: () => {
+    const search = useSyncExternalStore(
+      onChange => {
+        address.listeners.add(onChange);
+        return () => address.listeners.delete(onChange);
+      },
+      () => window.location.search
+    );
+    return useMemo(() => new URLSearchParams(search), [search]);
+  },
+}));
 vi.mock('../app/VisualLayout', () => ({ VisualLayout: ({ children }: { children: ReactNode }) => children }));
 
+const replaceState = window.history.replaceState.bind(window.history);
+beforeEach(() => {
+  // The router re-renders readers of the address after a native replaceState.
+  vi.spyOn(window.history, 'replaceState').mockImplementation((...args) => {
+    replaceState(...args);
+    address.listeners.forEach(notify => notify());
+  });
+});
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  replaceState(null, '', '/');
   clients.splice(0).forEach(client => client.stop());
   visibleFlows.clear();
 });
@@ -66,7 +90,19 @@ function createClient() {
           if (operation.operationName === 'VisualFlowOnDetail') {
             observer.next({ data: { visualFlow: visibleFlows.get(operation.variables['id']) ?? null } });
           } else if (operation.operationName === 'VisualFlowsOnExplorer') {
-            observer.next({ errors: [{ message: 'pagination/invalid-cursor' }] });
+            observer.next(
+              operation.variables['after'] === 'expired'
+                ? { errors: [{ message: 'pagination/invalid-cursor' }] }
+                : {
+                    data: {
+                      visualFlows: {
+                        edges: [...visibleFlows.values()].map(node => ({ cursor: node.id, node })),
+                        pageInfo: { hasNextPage: true, endCursor: 'next-page' },
+                        totalCount: 30,
+                      },
+                    },
+                  }
+            );
           } else {
             observer.error(new Error(`예상하지 않은 요청: ${operation.operationName}`));
           }
@@ -214,4 +250,64 @@ it('브라우저가 이전 문서를 복원하면 공개 조회를 다시 실행
   fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
   expect(await screen.findByText('선택한 플로우를 볼 수 없습니다.')).toBeDefined();
   expect(screen.queryByText('사진 탭 열기')).toBeNull();
+});
+
+describe('비교하던 단계의 주소', () => {
+  async function openAddress(search: string) {
+    replaceState(null, '', `/flows/compare${search}`);
+    const page = await FlowComparisonPage({
+      searchParams: Promise.resolve(Object.fromEntries(new URLSearchParams(search))),
+    });
+    return render(<ApolloProvider client={createClient()}>{page}</ApolloProvider>);
+  }
+  const panel = async (name: RegExp) => within(await screen.findByRole('region', { name }));
+
+  it('양쪽 단계를 방문 기록 없이 주소에 남기고 같은 주소를 열면 복원한다', async () => {
+    respondWith(notebook, album);
+    const view = await openAddress('?left=notebook&right=album');
+    const entries = window.history.length;
+    const leftNext = (await panel(/메모장/)).getByRole('button', { name: '다음 단계' });
+    fireEvent.click(leftNext);
+    fireEvent.click(leftNext);
+    fireEvent.click((await panel(/사진첩/)).getByRole('button', { name: '다음 단계' }));
+    expect(window.location.search).toBe('?left=notebook&right=album&leftStep=3&rightStep=2');
+    expect(window.history.length).toBe(entries);
+
+    view.unmount();
+    await openAddress(window.location.search);
+    expect((await panel(/메모장/)).getByText('3 / 3')).toBeDefined();
+    const right = await panel(/사진첩/);
+    expect(right.getByText('2 / 5')).toBeDefined();
+    fireEvent.click(right.getByRole('button', { name: '이전 단계' }));
+    expect(window.location.search).toBe('?left=notebook&right=album&leftStep=3');
+  });
+
+  it.each(['0', '4', '-1', '1.5', 'abc', ''])('없는 단계 번호 "%s"는 첫 단계로 연다', async step => {
+    respondWith(notebook, album);
+    await openAddress(`?left=notebook&right=album&leftStep=${step}&rightStep=2`);
+    expect((await panel(/메모장/)).getByText('1 / 3')).toBeDefined();
+    expect((await panel(/사진첩/)).getByText('2 / 5')).toBeDefined();
+  });
+
+  it('상대를 다시 고르면 기준 단계는 유지하고 이전 상대의 단계는 버린다', async () => {
+    respondWith(notebook);
+    await openAddress('?left=notebook&right=album&leftStep=2&rightStep=4');
+    expect((await screen.findByRole('link', { name: '다른 플로우 선택' })).getAttribute('href')).toBe(
+      '/flows/compare?left=notebook&leftStep=2'
+    );
+    cleanup();
+    respondWith(notebook, album);
+    await openAddress('?left=notebook&leftStep=2');
+    expect((await screen.findByRole('link', { name: /사진첩/ })).getAttribute('href')).toBe(
+      '/flows/compare?left=notebook&right=album&leftStep=2'
+    );
+    expect(screen.getByRole('link', { name: '다음 후보 보기' }).getAttribute('href')).toBe(
+      '/flows/compare?left=notebook&after=next-page&leftStep=2'
+    );
+    cleanup();
+    await openAddress('?left=notebook&after=expired&leftStep=2');
+    expect((await screen.findByRole('link', { name: '후보 처음으로' })).getAttribute('href')).toBe(
+      '/flows/compare?left=notebook&leftStep=2'
+    );
+  });
 });

@@ -1,23 +1,32 @@
 'use client';
 
 import { Button, ChevronLeft, ChevronRight, cn, EmptyState, focusRingClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
-import { useId, useRef, useState } from 'react';
+import { Link, useSearchParams } from '@darun/utils-router';
+import { useId, useRef } from 'react';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
+import { COMPARISON_STEP_KEYS, type ComparisonSide } from './flowComparisonHref';
 import { stepPath } from './stepPath';
-import { stepSearch } from './stepSearch';
+import { readStepNumber, stepSearch } from './stepSearch';
 import type { InitialFlowDetail } from './useFlowDetail';
 
-type Props = Pick<InitialFlowDetail, 'id' | 'title' | 'steps'> & { appName: string };
+type Props = Pick<InitialFlowDetail, 'id' | 'title' | 'steps'> & { appName: string; side: ComparisonSide };
 
-export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
+export function FlowComparisonPanel({ id, title, appName, steps, side }: Props) {
   const headingId = useId();
   const counter = useRef<HTMLSpanElement>(null);
+  const stepKey = COMPARISON_STEP_KEYS[side];
+  const stepIndex = readStepNumber(useSearchParams().get(stepKey), steps.length) - 1;
+  const setStepIndex = (index: number) => {
+    // The other panel may have changed the address since this one rendered.
+    const params = new URLSearchParams(window.location.search);
+    if (index > 0) params.set(stepKey, String(index + 1));
+    else params.delete(stepKey);
+    window.history.replaceState(null, '', `/flows/compare?${params}`);
+  };
   const followPath = (index: number) => {
     setStepIndex(index);
     counter.current?.focus();
   };
-  const [stepIndex, setStepIndex] = useState(0);
   const step = steps[stepIndex];
   const { previous, end, targetIndex, originIndex } = stepPath(steps, stepIndex);
   const detailHref = `/flows/${encodeURIComponent(id)}`;

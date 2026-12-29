@@ -521,18 +521,21 @@ describe('ProductQueryResolver', () => {
       expect(mockedMethods(blankRepository).findPublishedByName).not.toHaveBeenCalled();
     });
 
-    it('suggests visual apps by name when the search index has no hits', async () => {
-      const repository = createProductRepository({
-        findVisualApps: vi.fn().mockResolvedValue({ products: [figma], total: 1 }),
-      });
-      const resolver = createProductQueryResolver({
-        productRepository: repository,
-        searchProductUseCase: searchProductUseCase([]),
-      });
-      const suggestions = await resolver.visualAppSuggestions('figma', 5);
-      expect(suggestions.map(app => app.slug)).toEqual(['figma']);
-      expect(mockedMethods(repository).findVisualApps).toHaveBeenCalledExactlyOnceWith({ limit: 5, query: 'figma' });
-    });
+    it.each(['figma', '카카오 맵'])(
+      'suggests visual apps by name when the search index has no hits: %s',
+      async query => {
+        const repository = createProductRepository({
+          findVisualApps: vi.fn().mockResolvedValue({ products: [figma], total: 1 }),
+        });
+        const resolver = createProductQueryResolver({
+          productRepository: repository,
+          searchProductUseCase: searchProductUseCase([]),
+        });
+        const suggestions = await resolver.visualAppSuggestions(query, 5);
+        expect(suggestions.map(app => app.slug)).toEqual(['figma']);
+        expect(mockedMethods(repository).findVisualApps).toHaveBeenCalledExactlyOnceWith({ limit: 5, query });
+      }
+    );
   });
 
   describe('features', () => {

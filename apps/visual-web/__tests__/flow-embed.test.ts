@@ -59,6 +59,27 @@ describe('public flow embed', () => {
     expect(html).not.toContain('step=3');
   });
 
+  it.each([
+    { from: 0, to: 2, shown: ['1', '2'] },
+    { from: 0, to: 1, shown: ['1', '2', '3'] },
+    { from: 1, to: 3, shown: ['1', '2', '3'] },
+  ])('follows only the default path when step $from branches to $to', async ({ from, to, shown }) => {
+    const steps = flow.steps.map((step, index) => ({
+      ...step,
+      screenshot: { ...step.screenshot, id: `s${index}` },
+      branchTargetScreenshotId: index === from ? `s${to}` : null,
+    }));
+    query.mockResolvedValue({ data: { visualFlow: { ...flow, steps } } });
+
+    const html = await (await fetchCard()).text();
+    expect([...html.matchAll(/href="\?step=(\d)"/g)].map(([, number]) => number)).toEqual(shown);
+
+    const last = shown.length;
+    const outside = await (await fetchCard(`?step=${last + 1}`)).text();
+    expect(outside).toContain('<a href="?step=1" aria-current="step">1단계</a>');
+    expect(await (await fetchCard(`?step=${last}`)).text()).toContain(`href="/flows/public-flow?step=${last}"`);
+  });
+
   it('removes content when the same public lookup stops returning it', async () => {
     expect(await (await fetchCard('?step=2')).text()).toContain('공개 설명 2');
 
