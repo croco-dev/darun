@@ -11,7 +11,6 @@ import type { FlowCard } from '../flows/useFlowExplorer';
 import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
 import {
-  UNCLASSIFIED_LABEL,
   VISUAL_PLATFORM_LABELS as SCREENSHOT_PLATFORM_LABELS,
   VISUAL_SCREEN_TYPE_LABELS,
   isVisualPlatformValue,
@@ -26,11 +25,18 @@ const TABS: Array<{ value: SavesTab; label: string }> = [
   { value: 'flows', label: '플로우' },
 ];
 
+function knownClassification({ screenType, platform }: ScreenshotCard) {
+  if (screenType && isVisualScreenTypeValue(screenType)) return VISUAL_SCREEN_TYPE_LABELS[screenType];
+  if (platform && isVisualPlatformValue(platform)) return SCREENSHOT_PLATFORM_LABELS[platform];
+  return null;
+}
+
 function SavedScreenshotCardGrid({ cards }: { cards: ScreenshotCard[] }) {
   return (
     <GalleryGrid>
       {cards.map(card => {
         const title = card.title || card.imageAlt || `${card.product.name} 화면`;
+        const classification = knownClassification(card);
         return (
           <GalleryCard
             key={card.id}
@@ -41,14 +47,12 @@ function SavedScreenshotCardGrid({ cards }: { cards: ScreenshotCard[] }) {
             meta={
               <>
                 <span className="truncate">{card.product.name}</span>
-                <MetaSeparator />
-                <span className="shrink-0">
-                  {card.screenType && isVisualScreenTypeValue(card.screenType)
-                    ? VISUAL_SCREEN_TYPE_LABELS[card.screenType]
-                    : card.platform && isVisualPlatformValue(card.platform)
-                      ? SCREENSHOT_PLATFORM_LABELS[card.platform]
-                      : UNCLASSIFIED_LABEL}
-                </span>
+                {classification && (
+                  <>
+                    <MetaSeparator />
+                    <span className="shrink-0">{classification}</span>
+                  </>
+                )}
               </>
             }
           />

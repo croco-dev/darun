@@ -214,6 +214,35 @@ describe('saved list tabs', () => {
     expect(first?.getAttribute('href')).toBe('/saves');
   });
 
+  it.each([
+    [{ screenType: null, platform: null }, '토스'],
+    [{ screenType: 'SEARCH', platform: null }, '토스·검색'],
+    [{ screenType: null, platform: 'IOS' }, '토스·iOS'],
+  ])('shows only what is known about a saved screen: %o', async (classification, expected) => {
+    mocks.query.mockImplementation(async ({ query }) => {
+      if (query === MyVisualSavedFlowsDocument) return connection('flows');
+      const saved = connection('screenshots', false, 1);
+      const node = {
+        id: 'screen',
+        title: '송금 화면',
+        imageUrl: '/fixture.svg',
+        product: { id: 'toss', name: '토스' },
+        ...classification,
+      };
+      return {
+        data: { myVisualSavedScreenshots: { ...saved.data.myVisualSavedScreenshots, edges: [{ node }] } },
+      };
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn('A');
+
+    const link = host.querySelector('a[href="/screenshots/screen"]')!;
+    expect(link.nextElementSibling?.textContent).toBe(expected);
+  });
+
   it('leaves the browser back shortcut alone on a tab', async () => {
     mocks.query.mockImplementation(async ({ query }) =>
       connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots')
