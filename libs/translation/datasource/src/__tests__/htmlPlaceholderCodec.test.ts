@@ -388,6 +388,10 @@ describe('Document placeholder fidelity', () => {
     ['8 ~ 9월', 'August to September'],
     ['8·9월', 'August and September'],
     ['10-12월에 5명', '{5} people from October to December'],
+    ['3～4월', 'March–April'],
+    ['3∼4월', 'March to April'],
+    ['7ㆍ8월', 'July and August'],
+    ['7・8월', 'July and August'],
     ['7·8·9월', 'July, August, and September'],
   ])('같은 달을 한 번만 쓰거나 약어로 쓴 번역도 받는다: %s', (source, translated) => {
     const encoded = encodeHtml(source);
@@ -440,6 +444,8 @@ describe('Document placeholder fidelity', () => {
     ['달 기간의 뒤쪽 달을 뺌', '1월~6월', 'From January'],
     ['한 번만 월을 쓴 기간의 앞쪽 달을 바꿈', '8~9월', 'July–September'],
     ['한 번만 월을 쓴 기간의 뒤쪽 달을 뺌', '8·9월', 'August'],
+    ['전각 물결표로 쓴 기간의 앞쪽 달을 바꿈', '3～4월', 'February–April'],
+    ['아래아로 나열한 달의 앞쪽을 날짜로 바꿈', '7ㆍ8월', 'August 7'],
   ])('%s은 거절한다', (_kind, source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();

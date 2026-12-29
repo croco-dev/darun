@@ -37,7 +37,8 @@ const markdown = unified().use(remarkParse);
 
 const FIXED_TEXT = /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
 // A range or list can name `월` only once, as in `8~9월`.
-const MONTH = /(?<!\d)(?<!\d[.,:/%~-])((?:(?:1[0-2]|0?[1-9])(?: ?~ ?|[·–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
+const MONTH =
+  /(?<!\d)(?<!\d[.,:/%~～∼-])((?:(?:1[0-2]|0?[1-9])(?: ?[~～∼] ?|[·ㆍ・–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
 const AMOUNT = /[$€£¥₩]?\d+(?:[.,:/%-]\d+)*%?/;
 const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[A-Za-z\d]+)*/;
 // A multi-word name or a number with its unit is one token, so reordering cannot split it.
