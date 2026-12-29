@@ -2,6 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { markUpPlainProductDescription } from '@darun/products-domain/info';
 import {
   AdminProductContentDraftStateDocument,
   DiscardProductContentDraftDocument,
@@ -263,7 +264,7 @@ export function ProductContentDraftEditor({
             <legend className="mb-1 text-sm font-medium">서비스 본문</legend>
             <Editor
               descriptionSections
-              value={input.description ?? ''}
+              value={markUpPlainProductDescription(input.description ?? '')}
               disabled={pending}
               editable={!pending}
               onChange={description => setInput(values => ({ ...values, description }))}
