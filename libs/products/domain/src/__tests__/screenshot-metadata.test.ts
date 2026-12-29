@@ -110,6 +110,43 @@ describe('screenshot metadata normalization', () => {
     expect(findReferencingFlowIds).toHaveBeenCalledTimes(expected.platform === 'WEB' ? 0 : 1);
   });
 
+  it('대체 텍스트를 생략하면 잠긴 행의 문구를 유지하고, 비운 문구는 거절한다', async () => {
+    const repository = createMockRepository();
+    const current = new ProductScreenshot({
+      id: 'screen-1',
+      productId: 'product-1',
+      imageUrl: 'https://example.com/keep.png',
+      imageAlt: '다른 탭에서 고친 문구',
+      title: '기존 제목',
+      platform: 'WEB',
+    });
+    repository.updateById.mockImplementation(async (_id, modifier, validateLocked) => {
+      await validateLocked(current, async () => []);
+      return modifier(current);
+    });
+    const useCase = new UpdateProductScreenshot(repository as unknown as ProductScreenshotRepository);
+    const expectedImageUrl = current.imageUrl;
+
+    await expect(useCase.execute({ id: current.id, expectedImageUrl, title: '새 제목' })).resolves.toMatchObject({
+      title: '새 제목',
+      imageAlt: current.imageAlt,
+    });
+    await expect(useCase.execute({ id: current.id, expectedImageUrl, platform: 'IOS' })).resolves.toMatchObject({
+      platform: 'IOS',
+      imageAlt: current.imageAlt,
+    });
+    await expect(
+      useCase.execute({ id: current.id, expectedImageUrl: 'https://example.com/previous.png', title: '새 제목' })
+    ).rejects.toMatchObject({ code: 'product-screenshot/image-changed' });
+    repository.updateById.mockClear();
+    for (const imageAlt of [null, '   ']) {
+      await expect(useCase.execute({ id: current.id, title: '새 제목', imageAlt })).rejects.toMatchObject({
+        code: 'product/invalid-args',
+      });
+    }
+    expect(repository.updateById).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, 'WEB', null, 'IOS'])(
     '참조 중인 화면의 platform=%j는 실제 변경일 때만 거절한다',
     async platform => {
