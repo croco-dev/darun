@@ -70,12 +70,13 @@ type NoticeDraft = { name: string; endedOn: string; officialUrl: string; success
 type NoticeAction =
   | {
       kind: 'publish';
-      version: string;
+      seen: DiscontinuationNoticeAdminFieldsFragment;
+      withdrawn: boolean;
       opened: NoticeDraft;
       draft: NoticeDraft;
       conflicts: (keyof NoticeDraft)[];
     }
-  | { kind: 'withdraw'; version: string };
+  | { kind: 'withdraw'; seen: DiscontinuationNoticeAdminFieldsFragment };
 
 const fieldLabels = [
   ['name', '공개 이름'],
@@ -90,6 +91,11 @@ const noticeValues = ({ productName, notice }: DiscontinuationNoticeAdminFieldsF
   officialUrl: notice?.officialUrl ?? '',
   successorSlug: notice?.successorSlug ?? '',
 });
+
+const isWithdrawnSince = (
+  { published, notice }: DiscontinuationNoticeAdminFieldsFragment,
+  latest: DiscontinuationNoticeAdminFieldsFragment
+) => !latest.published && latest.notice !== null && (published || notice === null);
 
 const isEdited = (opened: NoticeDraft, draft: NoticeDraft) =>
   draft.name !== opened.name ||
@@ -116,6 +122,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState('');
   const pending = publishing || withdrawing;
+  const withdrawn = action?.kind === 'publish' && action.withdrawn;
   const undecided = action?.kind === 'publish' && action.conflicts.length > 0;
   const { confirmDiscard, discardGuard } = useDiscardConfirmation(
     action?.kind === 'publish' && isEdited(action.opened, action.draft)
@@ -130,18 +137,22 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
 
   function startPublish(state: DiscontinuationNoticeAdminFieldsFragment) {
     const opened = noticeValues(state);
-    start({ kind: 'publish', version: state.version, opened, draft: opened, conflicts: [] });
+    start({ kind: 'publish', seen: state, withdrawn: false, opened, draft: opened, conflicts: [] });
   }
 
   function close() {
     if (!pending) confirmDiscard(() => start(null));
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!withdrawn) void save();
+  }
+
+  async function save() {
     if (!action || !state || pending || stale || undecided) return;
     setError('');
-    const variables = { productId: state.productId, expectedVersion: action.version };
+    const variables = { productId: state.productId, expectedVersion: action.seen.version };
     try {
       const saved =
         action.kind === 'publish'
@@ -186,7 +197,8 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
             ? {
                 ...current,
                 ...rebaseFields({ opened: current.opened, draft: current.draft, latest: latestValues }),
-                version: latest.version,
+                seen: latest,
+                withdrawn: isWithdrawnSince(current.seen, latest) || (current.withdrawn && !latest.published),
                 opened: latestValues,
               }
             : current
@@ -232,7 +244,7 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
               variant="text"
               color="danger"
               size="sm"
-              onClick={() => start({ kind: 'withdraw', version: state.version })}
+              onClick={() => start({ kind: 'withdraw', seen: state })}
             >
               종료 안내 철회
             </Button>
@@ -318,7 +330,14 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
                 {error}
               </p>
             )}
-            {message && <p role="status">{message}</p>}
+            {withdrawn ? (
+              <p role="alert" className="text-destructive">
+                다른 관리자가 종료 안내를 철회했습니다. 작성하던 내용은 남아 있습니다. 그래도 공개하려면 ‘다시 공개’를
+                눌러 주세요.
+              </p>
+            ) : (
+              message && <p role="status">{message}</p>
+            )}
             {stale && (
               <Button
                 type="button"
@@ -335,15 +354,32 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
               <Button type="button" variant="contained" color="secondary" size="sm" disabled={pending} onClick={close}>
                 취소
               </Button>
-              <Button
-                type="submit"
-                variant="contained"
-                color={action.kind === 'withdraw' ? 'danger' : 'primary'}
-                size="sm"
-                disabled={pending || stale || undecided}
-              >
-                {action.kind === 'withdraw' ? '안내 철회' : '안내 공개'}
-              </Button>
+              {withdrawn ? (
+                <Button
+                  key="republish"
+                  type="button"
+                  variant="contained"
+                  color="primary"
+                  size="sm"
+                  disabled={pending || stale || undecided}
+                  onClick={event => {
+                    if (event.currentTarget.form?.reportValidity()) void save();
+                  }}
+                >
+                  다시 공개
+                </Button>
+              ) : (
+                <Button
+                  key="submit"
+                  type="submit"
+                  variant="contained"
+                  color={action.kind === 'withdraw' ? 'danger' : 'primary'}
+                  size="sm"
+                  disabled={pending || stale || undecided}
+                >
+                  {action.kind === 'withdraw' ? '안내 철회' : '안내 공개'}
+                </Button>
+              )}
             </AdminActions>
           </form>
         )}
