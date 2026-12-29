@@ -978,7 +978,7 @@ it('preserves partially readable collections rather than persisting a filtered s
     href: '/screenshots/s',
     productName: 'App',
   });
-  expect(await store.deleteCollection('c')).toBe('failed');
+  expect(await store.deleteCollection('c')).toEqual({ status: 'failed' });
   expect(localStorage.getItem('darun-visual-collections-v1')).toBe(raw);
 });
 
@@ -1235,7 +1235,7 @@ describe('browser collection write boundaries', () => {
     async raw => {
       localStorage.setItem(KEY, raw);
       expect(await store.createCollection('New')).toBeNull();
-      expect(await store.deleteCollection('c')).toBe('failed');
+      expect(await store.deleteCollection('c')).toEqual({ status: 'failed' });
       await store.addToCollection('c', item);
       expect(await store.removeFromCollection('c', 'screenshot', 's')).toEqual({ status: 'failed' });
       expect(localStorage.getItem(KEY)).toBe(raw);
@@ -1250,7 +1250,7 @@ describe('browser collection write boundaries', () => {
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
-    expect(await store.deleteCollection(collection!.id)).toBe('failed');
+    expect(await store.deleteCollection(collection!.id)).toEqual({ status: 'failed' });
     expect(localStorage.getItem(RECORD_KEY)).toBe(raw);
     set.mockRestore();
   });
@@ -1293,6 +1293,44 @@ describe('browser collection write boundaries', () => {
     await act(async () => confirm.click());
     expect(JSON.parse(localStorage.getItem(RECORD_KEY)!).collections).toEqual([]);
     expect(host.querySelector('[role=status]')?.textContent).toContain('Initially empty 컬렉션을 삭제했습니다.');
+  });
+
+  describe('when another tab changes a collection while its deletion is being confirmed', () => {
+    const second = { ...item, id: 'second', title: 'Second', href: '/screenshots/second' };
+    const button = (text: string) =>
+      [...host.querySelectorAll('button')].find(candidate => candidate.textContent === text)!;
+    const stored = () => JSON.parse(localStorage.getItem(RECORD_KEY)!);
+    const storeItems = (items: store.SavedItem[]) => {
+      const record = stored();
+      localStorage.setItem(
+        RECORD_KEY,
+        JSON.stringify({ ...record, collections: [{ ...record.collections[0], items }] })
+      );
+    };
+
+    const changes: [string, store.SavedItem[], string][] = [
+      ['an added item', [item, second], '2개 항목도 함께 삭제됩니다.'],
+      ['a replaced item', [second], '1개 항목도 함께 삭제됩니다.'],
+      ['an edited memo', [{ ...item, memo: 'Other tab memo' }], '1개 항목도 함께 삭제됩니다.'],
+    ];
+    describe.each(['before', 'after'] as const)('%s the change is shown', timing => {
+      it.each(changes)('keeps %s and asks again', async (_change, items, question) => {
+        await renderCollections([{ id: 'c', name: 'Collection', createdAt: 1, items: [item] }]);
+        await act(async () => button('컬렉션 삭제').click());
+        storeItems(items);
+        if (timing === 'after') await act(async () => window.dispatchEvent(new Event('focus')));
+        button('삭제 확인').focus();
+        await act(async () => button('삭제 확인').click());
+
+        expect(stored().collections[0].items).toEqual(items);
+        expect(host.textContent).toContain('확인하는 사이 컬렉션 내용이 바뀌었습니다.');
+        expect(host.textContent).toContain(question);
+        expect(document.activeElement?.textContent).toBe('취소');
+
+        await act(async () => button('삭제 확인').click());
+        expect(stored().collections).toEqual([]);
+      });
+    });
   });
 
   it('keeps the focus that the user moved while an item removal waits', async () => {

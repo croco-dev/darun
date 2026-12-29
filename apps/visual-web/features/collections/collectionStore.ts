@@ -461,17 +461,34 @@ export async function createCollection(name: string, initialItem?: SavedItem): P
   });
 }
 
-export function deleteCollection(id: string, { onlyIfEmpty = false } = {}) {
-  return withCollectionWrite<'deleted' | 'confirmation-required' | 'failed'>('failed', async current => {
-    if (onlyIfEmpty && current.collections.some(c => c.id === id && c.items.length > 0)) {
+type DeleteCollectionResult =
+  | { status: 'deleted' }
+  | { status: 'confirmation-required'; items: readonly SavedItem[] }
+  | { status: 'failed' };
+
+function hasSameContents(items: readonly SavedItem[], expected: readonly SavedItem[]) {
+  return (
+    items.length === expected.length &&
+    items.every((item, index) => {
+      const other = expected[index];
+      return item.kind === other.kind && item.id === other.id && (item.memo ?? '') === (other.memo ?? '');
+    })
+  );
+}
+
+/** `expectedItems` is what the reader agreed to delete. A collection that holds anything else is kept. */
+export function deleteCollection(id: string, { expectedItems }: { expectedItems?: readonly SavedItem[] } = {}) {
+  return withCollectionWrite<DeleteCollectionResult>({ status: 'failed' }, async current => {
+    const items = current.collections.find(c => c.id === id)?.items;
+    if (items && expectedItems && !hasSameContents(items, expectedItems)) {
       setSnapshot(current);
-      return 'confirmation-required';
+      return { status: 'confirmation-required', items };
     }
     await persist(
       current,
       current.collections.filter(c => c.id !== id)
     );
-    return 'deleted';
+    return { status: 'deleted' };
   });
 }
 
