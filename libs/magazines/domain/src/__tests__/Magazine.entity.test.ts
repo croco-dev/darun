@@ -41,7 +41,7 @@ describe('Magazine', () => {
   describe('publish', () => {
     it('publish 호출 시 publishedAt이 현재 날짜로 설정된다', () => {
       const before = new Date();
-      const magazine = createTestMagazine();
+      const magazine = createTestMagazine({ content: '<p>본문</p>' });
       magazine.publish();
       const after = new Date();
 

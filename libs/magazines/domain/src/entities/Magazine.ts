@@ -1,3 +1,5 @@
+import { magazineInvalidArgs } from '../errors/magazineError';
+import { isEmptyMagazineBody } from '../fields/magazineBody';
 import type { MagazineUsageRecord } from '../fields/magazineUsageRecord';
 import { magazineSlugFromTitle } from '../slug/isValidMagazineSlug';
 
@@ -76,7 +78,9 @@ export class Magazine {
   }
 
   public publish() {
-    this.publishedAt ??= new Date();
+    if (this.publishedAt) return;
+    if (isEmptyMagazineBody(this.content)) throw magazineInvalidArgs('본문이 없는 글은 발행할 수 없습니다.');
+    this.publishedAt = new Date();
   }
 
   update({

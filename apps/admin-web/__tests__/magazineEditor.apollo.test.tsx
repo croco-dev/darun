@@ -285,6 +285,52 @@ describe('magazine draft editor with real Apollo operations', () => {
     });
   });
 
+  it.each([null, '', '<p></p><p><br></p>'])('본문이 비어 있으면(%j) 발행하지 않고 이유를 알린다', async content => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: { ...draft, content } }));
+    const publish = () => screen.getByRole<HTMLButtonElement>('button', { name: '발행' });
+    expect(publish().disabled).toBe(true);
+    expect(screen.getByText(/본문이 비어 있어 발행할 수 없습니다/)).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('textbox', { name: '본문' }), { target: { value: '<p>쓴 글</p>' } });
+    expect(screen.queryByText(/본문이 비어 있어 발행할 수 없습니다/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    const save = await fixture.take('EditMagazineOnAdminEditor');
+    await flush(() => save.resolve({ editMagazine: { magazine: { ...draft, revision: 1, content: '<p>쓴 글</p>' } } }));
+    expect(publish().disabled).toBe(false);
+  });
+
+  it.each([
+    [{ summary: '', backgroundImageUrl: '' }, '한 줄 요약, 배경 이미지'],
+    [{ summary: ' ' }, '한 줄 요약'],
+    [{ backgroundImageUrl: '' }, '배경 이미지'],
+  ])('발행 확인 창에서 빠진 항목(%j)을 알리고 확인하면 발행한다', async (missing, label) => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: { ...draft, ...missing } }));
+    fireEvent.click(screen.getByRole('button', { name: '발행' }));
+    expect(within(screen.getByRole('dialog')).getByText(`비어 있는 항목: ${label}`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '매거진 발행' }));
+    await fixture.take('PublishMagazineOnAdminEditor');
+  });
+
+  it('모두 채운 글의 발행 확인 창에는 빠진 항목을 보이지 않고 발행한 글의 본문은 비워 저장할 수 있다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    fireEvent.click(screen.getByRole('button', { name: '발행' }));
+    expect(screen.queryByText(/비어 있는 항목/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '매거진 발행' }));
+    const publish = await fixture.take('PublishMagazineOnAdminEditor');
+    await flush(() =>
+      publish.resolve({ publishMagazine: { magazine: { ...draft, revision: 1, publishedAt: '2026-12-30T00:00:00Z' } } })
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '본문' }), { target: { value: '' } });
+    expect(screen.queryByText(/본문이 비어 있어 발행할 수 없습니다/)).toBeNull();
+    expect(screen.getByRole('button', { name: '저장' })).toHaveProperty('disabled', false);
+  });
+
   it('발행 글의 변경 이유를 본문과 함께 한 번만 전송한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');

@@ -1,3 +1,4 @@
+export { isEmptyMagazineBody } from '@darun/magazines-domain/src/fields/magazineBody';
 export { getMagazineLengthErrors } from '@darun/magazines-domain/src/fields/magazineFieldLengths';
 export { ArticleCard } from './ArticleCard';
 export { WriteMagazine } from './WriteMagazine';

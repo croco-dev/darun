@@ -9,6 +9,7 @@ describe('Magazine 최초 발행 시각', () => {
     vi.setSystemTime(first);
     const entity = new Magazine({
       title: '소식',
+      content: '<p>본문</p>',
       authorId: 'author',
       backgroundImageUrl: 'https://example.com/bg.png',
     });
@@ -29,5 +30,34 @@ describe('Magazine 최초 발행 시각', () => {
     });
     entity.publish();
     expect(entity.publishedAt).toEqual(first);
+  });
+});
+
+describe('본문이 없는 글의 발행', () => {
+  const magazine = (content?: string) =>
+    new Magazine({ title: '소식', content, authorId: 'author', backgroundImageUrl: '' });
+
+  it.each([
+    undefined,
+    '',
+    '  ',
+    '<p></p>',
+    '<p><br></p><p>&nbsp;</p>',
+    '<h2>\u00a0</h2><!-- 메모 --><p>&#160;\u200b</p>',
+  ])('글·이미지·표가 없는 본문(%j)은 발행하지 않는다', content => {
+    const entity = magazine(content);
+    expect(() => entity.publish()).toThrow(expect.objectContaining({ code: 'magazine/invalid-args' }));
+    expect(entity.publishedAt).toBeUndefined();
+  });
+
+  it.each([
+    '직접 쓴 글',
+    '<p>글</p>',
+    '<p></p><img src="https://example.com/a.png">',
+    '<table><tbody><tr><td></td></tr></tbody></table>',
+  ])('글·이미지·표가 하나라도 있으면(%s) 발행한다', content => {
+    const entity = magazine(content);
+    entity.publish();
+    expect(entity.publishedAt).toBeInstanceOf(Date);
   });
 });

@@ -1153,8 +1153,8 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     });
     vi.setSystemTime(new Date('2026-10-11T15:10:00Z'));
     queries = [];
-    await client`insert into magazines (id,slug,title,author_id,background_image_url)
-      values ('notice','notice','Original','user-a','')`;
+    await client`insert into magazines (id,slug,title,content,author_id,background_image_url)
+      values ('notice','notice','Original','original','user-a','')`;
     const edit = (expectedRevision: number, content?: string, changeReason?: string) =>
       executeListOperation(
         `mutation($input: EditMagazineInput!) {
