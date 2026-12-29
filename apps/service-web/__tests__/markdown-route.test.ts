@@ -230,10 +230,15 @@ describe('상품 문서 미들웨어', () => {
 
 describe('공개 Markdown route의 실행 스키마 계약', () => {
   let magazineListState: 'ready' | 'empty' | 'error' | 'many' | 'middle-error';
+  type CategoryPage = { slugs: string[]; next: string | null };
+  let categoryPages: Record<string, CategoryPage>;
+  let categoryReads: string[];
   let rankingState: 'ready' | 'empty' | 'error';
   beforeEach(() => {
     magazineListState = 'ready';
     rankingState = 'ready';
+    categoryPages = { first: { slugs: ['alpha'], next: null } };
+    categoryReads = [];
     failRelations = false;
     companyName = 'Alpha Labs';
     fieldReads.length = 0;
@@ -250,9 +255,14 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
             categories: ({ first }: { first: number }) =>
               [{ ...publicCategories[0], id: 'unused', slug: 'unused' }, ...publicCategories].slice(0, first),
             categoryBySlug: ({ slug }: { slug: string }) => publicCategories.find(category => category.slug === slug),
-            productsByCategory: {
-              edges: [{ node: product('alpha') }],
-              pageInfo: { hasNextPage: false, endCursor: null },
+            productsByCategory: ({ after }: { after?: string }) => {
+              const cursor = after ?? 'first';
+              categoryReads.push(cursor);
+              const { slugs, next } = categoryPages[cursor];
+              return {
+                edges: slugs.map(slug => ({ node: product(slug) })),
+                pageInfo: { hasNextPage: next !== null, endCursor: next },
+              };
             },
             rankedProducts: () => [{ ...product('alpha'), voteCount: 3 }],
             recentlyVotedProducts: () => {
@@ -812,6 +822,64 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(rendered).toContain(`<a href="${SUBMIT_FORM_URL}">${escapeHtml(About.contact.link)}</a>`);
     expect(rendered).not.toMatch(/[{}]|&lt;/);
   });
+
+  it('카테고리 문서는 여러 페이지의 상품을 마지막까지 싣는다', async () => {
+    categoryPages = {
+      first: { slugs: ['one'], next: 'A' },
+      A: { slugs: ['two'], next: 'B' },
+      B: { slugs: ['three'], next: null },
+    };
+    const response = await GET(...request(['ko', 'categories', 'category-1']));
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    for (const slug of ['one', 'two', 'three']) expect(body).toContain(`/ko/products/${slug})`);
+    expect(categoryReads).toEqual(['first', 'A', 'B']);
+  });
+
+  it('카테고리의 마지막 페이지가 비어 있어도 앞에서 읽은 상품을 싣는다', async () => {
+    categoryPages = { first: { slugs: ['one'], next: 'A' }, A: { slugs: [], next: null } };
+    const response = await GET(...request(['ko', 'categories', 'category-1']));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('/ko/products/one)');
+  });
+
+  it.each([
+    [
+      '커서가 A→B→A로 되돌아오면',
+      {
+        first: { slugs: ['one'], next: 'A' },
+        A: { slugs: ['two'], next: 'B' },
+        B: { slugs: ['three'], next: 'A' },
+      },
+      ['first', 'A', 'B'],
+    ],
+    [
+      '빈 페이지 뒤에 다음 페이지가 있다고 하면',
+      {
+        first: { slugs: ['one'], next: 'A' },
+        A: { slugs: [], next: 'B' },
+        B: { slugs: ['three'], next: null },
+      },
+      ['first', 'A'],
+    ],
+  ] satisfies [string, Record<string, CategoryPage>, string[]][])(
+    '카테고리 상품의 %s 더 조회하지 않고 오류를 알린다',
+    async (_state, pages, reads) => {
+      categoryPages = pages;
+      const client = getClient();
+      const readQuery = client.query.bind(client);
+      const cursors: unknown[] = [];
+      // A repeated page can come from the client cache, so an endless read never reaches the resolver.
+      vi.spyOn(client, 'query').mockImplementation(options => {
+        if (options.variables && 'after' in options.variables) cursors.push(options.variables.after ?? 'first');
+        return cursors.length > 10 ? Promise.reject(new Error('too many category pages')) : readQuery(options);
+      });
+      const response = await GET(...request(['ko', 'categories', 'category-1']));
+      expect(response.status).toBe(500);
+      expect(await response.text()).not.toContain('/ko/products/one)');
+      expect(cursors).toEqual(reads);
+    }
+  );
 
   it.each(['ko', 'en'])('%s 홈 문서는 카테고리 화면에 나오는 카테고리를 모두 싣는다', async locale => {
     const response = await GET(...request([locale], true));

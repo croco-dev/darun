@@ -11,8 +11,8 @@ import {
 import { sortCategories } from '../../../../app/[locale]/categories/sortCategories';
 import { getClient } from '../../../../app/getServerClient';
 import { ABOUT_SECTION_IDS } from '../../../../lib/about';
+import { collectPages } from '../../../../lib/collect-pages';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
-import { collectMagazinePages } from '../../../../lib/magazines/collect-pages';
 import { appendVary } from '../../../../lib/seo/accept';
 import {
   buildAboutMarkdown,
@@ -487,24 +487,14 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
           }),
           'categoryBySlug'
         ),
-        (async () => {
-          type Item = { name: string; slug: string; summary?: string | null };
-          const products: Item[] = [];
-          let after: string | undefined;
-          for (;;) {
-            const result = await client.query({
-              query: PRODUCTS_BY_CATEGORY_QUERY,
-              variables: { slug, locale, after },
-            });
-            const connection = result.data?.productsByCategory;
-            if (!connection) throw new Error('Missing category product page');
-            products.push(...connection.edges.map(edge => edge.node));
-            if (!connection.pageInfo.hasNextPage) return products;
-            const next = connection.pageInfo.endCursor;
-            if (!next || next === after) throw new Error('Invalid category product cursor');
-            after = next;
-          }
-        })(),
+        collectPages(async after => {
+          const { data } = await client.query({
+            query: PRODUCTS_BY_CATEGORY_QUERY,
+            variables: { slug, locale, after },
+          });
+          if (!data?.productsByCategory) throw new Error('Missing category product page');
+          return data.productsByCategory;
+        }),
       ]);
 
       if (!category) {
@@ -564,7 +554,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
     }
 
     if (isMagazineIndex) {
-      const articles = await collectMagazinePages(async after => {
+      const articles = await collectPages(async after => {
         const { data } = await client.query({
           query: MAGAZINE_INDEX_QUERY,
           variables: { first: 100, after },
