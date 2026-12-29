@@ -10,6 +10,7 @@ import {
   isAnchorExcerptPresent,
   isSameHostOrSubdomain,
   normalizeOfficialUrl,
+  storeAppId,
   normalizeResearchSourceUrl,
   normalizeResearchSources,
   productIdempotencyKeyConflict,
@@ -210,7 +211,7 @@ function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: 
   }
   if (!hasCompanyEvidence) return;
   const searchHost = hostnameWithoutWww(inputUrl.hostname);
-  return [`site:${searchHost}`, 'help documentation features', searchableProductName(inputUrl)]
+  return [`site:${searchHost}`, 'help documentation features', storeAppId(inputUrl) ?? searchableProductName(inputUrl)]
     .filter(Boolean)
     .join(' ');
 }
@@ -2723,13 +2724,15 @@ export class ProductResearchService {
 
   static buildQueries(hostname: string, officialUrl: string): string[] {
     const host = hostnameWithoutWww(hostname);
-    const product = searchableProductName(new URL(officialUrl));
+    const appId = storeAppId(new URL(officialUrl));
+    const product = appId ?? searchableProductName(new URL(officialUrl));
+    const publisher = appId ? `${host} ${appId}` : host;
     return [
-      `${host} 공식 사이트`,
+      `${publisher} 공식 사이트`,
       `site:${host} ${product || host}`,
       `${officialUrl} 서비스 소개 기능`,
       `${product ? `${host} ${product}` : host} pricing features`,
-      `${host} 회사 소개`,
+      `${publisher} 회사 소개`,
     ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
 

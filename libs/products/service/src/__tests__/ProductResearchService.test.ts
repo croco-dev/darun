@@ -8640,6 +8640,23 @@ describe('ProductResearchService.executeResearch', () => {
     ]);
   });
 
+  it.each([
+    ['https://play.google.com/store/apps/details?id=viva.republica.toss', 'play.google.com', 'viva.republica.toss'],
+    [
+      'https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh',
+      'chromewebstore.google.com',
+      'ddkjiahejlhfcafbddmgiahcphecmpfh',
+    ],
+  ])('%s의 모든 검색어가 스토어가 아니라 그 앱을 가리킨다', (url, host, appId) => {
+    expect(ProductResearchService.buildQueries(host, url)).toEqual([
+      `${host} ${appId} 공식 사이트`,
+      `site:${host} ${appId}`,
+      `${url} 서비스 소개 기능`,
+      `${host} ${appId} pricing features`,
+      `${host} ${appId} 회사 소개`,
+    ]);
+  });
+
   it('회사 사이트 안의 제품은 도움말 검색도 그 제품으로 좁히고 다섯 번만 검색한다', async () => {
     const officialUrl = 'https://www.kakaocorp.com/page/service/service/KakaoTalk';
     const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
