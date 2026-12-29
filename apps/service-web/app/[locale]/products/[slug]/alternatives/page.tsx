@@ -14,10 +14,12 @@ import { getClient } from '../../../../getServerClient';
 const productQuery = gql`
   query ProductBySlugOnProductAlternativePageMetadata($slug: String!, $locale: String!, $migrationView: Boolean!) {
     productBySlug(slug: $slug, locale: $locale) {
+      id
       name
       summary
       logoUrl
       tags {
+        id
         name
       }
       alternativeDetails @skip(if: $migrationView) {

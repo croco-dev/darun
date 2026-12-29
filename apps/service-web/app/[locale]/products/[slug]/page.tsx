@@ -33,7 +33,9 @@ const productQuery = gql`
 const productStructuredDetailsQuery = gql`
   query ProductStructuredDetailsOnProductDetailPage($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
+      id
       ownedCompany {
+        id
         name
       }
       links {
