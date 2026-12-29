@@ -14,12 +14,17 @@ const contrastingAttribution =
   /\b(?:whereas|unlike|except|difference between|only product)\b|제외|(?<!\p{L})달리(?!\p{L})/u;
 const englishDenial = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b/u;
 const koreanSupportDenial =
-  /지원하지|(?:제공|포함|허용|가능)(?:하|되)지(?:는|도)? (?:않|못)|(?:사용|이용|지원|제공)할 수 없|미지원|불가능?(?:합니다|하다|해요|함)/u;
+  /지원하지|(?:(?:지원|제공|포함|허용|가능|작동|동작)[이은도]? ?|(?:사용|이용)[이은도] ?)(?:(?:하|되)지(?:는|도)? (?:않|못)|안 [되돼됩])|(?:사용|이용|지원|제공)할 수 없|미지원|안 (?:됩니다|돼요|된다)|불가능?(?:합니다|하다|해요|함)/u;
+// 「내보낼 수 없는 앱입니다」처럼 제품 자체를 꾸미는 부정은 그 제품의 미지원을 말한다.
+const koreanProductDenial =
+  /(?:수 없는|지 (?:않는|못하는)|안 되는) (?:서비스|앱|제품|도구|프로그램|플랫폼|버전|기능)(?:입니다|이에요|예요|이며|이고|이다)/u;
 // 「로그인하지 않은 사람」처럼 뒤의 명사나 서술을 꾸미는 부정은 기능의 지원을 부정하지 않는다.
 const koreanPredicateDenial =
   /않(?!(?:은|는|을|던|았던|도록|게|아도|고도|으면|더라도|는지|은지)(?!\p{L})|고(?!\p{L}).* 수 있)|수 없(?!(?:는|을|던|었던|도록|게|어도|으면|더라도|는지|이)(?!\p{L}))/u;
 const negativeAttribution = new RegExp(
-  [englishDenial, koreanSupportDenial, koreanPredicateDenial].map(pattern => pattern.source).join('|'),
+  [englishDenial, koreanSupportDenial, koreanProductDenial, koreanPredicateDenial]
+    .map(pattern => pattern.source)
+    .join('|'),
   'u'
 );
 const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
