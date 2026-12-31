@@ -107,6 +107,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
     }))
   );
   const [preview, setPreview] = useState(false);
+  const [savedTitle, setSavedTitle] = useState(guide?.title ?? '');
   const [savedKey, setSavedKey] = useState(() =>
     draftKey(guide?.title ?? '', guide?.slug ?? '', guide?.introduction ?? '', guide?.items ?? [])
   );
@@ -177,6 +178,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
       });
       if (!result.data) throw new Error('Missing guide revision');
       setRevision(result.data.saveVisualGuide);
+      setSavedTitle(title);
       setSavedKey(draftKey(title, slug, introduction, items));
       if (publish) {
         setPublished(true);
@@ -187,6 +189,9 @@ function GuideForm({ guide }: { guide?: Guide }) {
         // The saved guide opens in a new form, so anything typed here while it loads would be lost.
         setOpeningSaved(true);
         router.replace(`/visual-guides/${slug}`);
+      } else if (title !== savedTitle) {
+        // The page header above the form is rendered on the server.
+        router.refresh();
       }
     } catch (cause) {
       reportWriteError(cause, '자료집을 저장하지 못했습니다. 입력한 내용은 유지됩니다.');

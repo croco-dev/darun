@@ -226,7 +226,7 @@ export function MigrationAlternatives({ slug }: { slug: string }) {
                       <h3 className="font-semibold text-foreground">
                         <Link
                           className={`${focusRingClassName} rounded-md hover:underline`}
-                          href={`/${locale}/products/${encodeURIComponent(route.product.slug)}`}
+                          href={`/${locale}/products/${encodeURIComponent(route.product.slug)}?from=related`}
                         >
                           {route.product.name}
                         </Link>

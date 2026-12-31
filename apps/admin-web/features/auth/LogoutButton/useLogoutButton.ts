@@ -1,7 +1,7 @@
 import { useAuthService } from '@darun/provider-auth/client';
 import { useNavigate } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
-import { useState } from 'react';
+import { type MouseEvent, useState } from 'react';
 
 export type LogoutButtonProps = {
   variant?: 'sidebar' | 'contained';
@@ -13,8 +13,8 @@ export function useLogoutButton(props: LogoutButtonProps = {}) {
   const navigate = useNavigate();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const logout = async () => {
-    if (isLoggingOut) return;
+  const logout = async (event: MouseEvent) => {
+    if (event.defaultPrevented || isLoggingOut) return;
     setIsLoggingOut(true);
     try {
       await authService.signOut();

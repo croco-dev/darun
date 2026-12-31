@@ -94,7 +94,7 @@ describe('검색 완료 분석', () => {
               return;
             }
             if (operation.operationName !== 'SearchProductsOnSearchProductList') {
-              observer.next({ data: { categories: [] } });
+              observer.next({ data: { publicProductCategories: [] } });
               observer.complete();
               return;
             }

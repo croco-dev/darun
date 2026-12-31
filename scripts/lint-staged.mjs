@@ -27,8 +27,7 @@ const linkEntries = (source, target) => {
   }
 };
 
-const createIndexSnapshot = cwd => {
-  const snapshot = mkdtempSync(path.join(tmpdir(), 'darun-staged-'));
+const copyIndex = (cwd, snapshot) => {
   // checkout-index honors GIT_INDEX_FILE, so partial and path-limited commits lint their exact input.
   git(['checkout-index', '--all', `--prefix=${snapshot}${path.sep}`]);
   const packageDirectories = git(['ls-files', '-z', '--', 'package.json', '*/package.json'])
@@ -39,7 +38,6 @@ const createIndexSnapshot = cwd => {
     const modules = path.join(cwd, directory, 'node_modules');
     if (existsSync(modules)) linkEntries(modules, path.join(snapshot, directory, 'node_modules'));
   }
-  return snapshot;
 };
 
 const run = (command, args, options) => {
@@ -64,7 +62,8 @@ try {
   process.chdir(cwd);
   const files = stagedSources();
   if (files.length > 0) {
-    snapshot = createIndexSnapshot(cwd);
+    snapshot = mkdtempSync(path.join(tmpdir(), 'darun-staged-'));
+    copyIndex(cwd, snapshot);
     if (!checkSnapshot(cwd, snapshot, files)) {
       console.error(
         'Staged content failed oxlint or oxfmt. Run `pnpm format`, review the changes, and stage only the intended hunks before committing again.'

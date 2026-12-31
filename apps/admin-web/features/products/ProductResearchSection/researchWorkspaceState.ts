@@ -1,4 +1,9 @@
-import { normalizeReviewedResearchUrl } from '@darun/products-domain/research';
+import {
+  PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
+  PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
+  PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION,
+  normalizeReviewedResearchUrl,
+} from '@darun/products-domain/research';
 
 export type ResearchWorkspaceFeatureDraft = {
   name: string;
@@ -38,6 +43,9 @@ export type ResearchWorkspacePersistedState = {
   logoFileName: string | null;
   uploadedLogoUrl: string | null;
   materializedSlug: string | null;
+  supplementQuestion?: string;
+  /** Same-question supplements that existed when the question was sent. Only a later one proves it was received. */
+  supplementSentAfter?: string[];
 };
 
 export const RESEARCH_WORKSPACE_STORAGE_KEY = 'darun:admin:product-research-workspace:v1';
@@ -70,6 +78,20 @@ export function needsFeatureProductReview(anchors: ReadonlyArray<{ productScope?
   return (
     anchors.some(anchor => anchor.productScope === 'UNCONFIRMED') &&
     !anchors.some(anchor => anchor.productScope === 'TARGET')
+  );
+}
+
+export function expectsFeatureSourceComparisons(promptVersion: string | undefined): boolean {
+  return (
+    promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION ||
+    promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION
+  );
+}
+
+export function expectsFeatureConditions(promptVersion: string | undefined): boolean {
+  return (
+    expectsFeatureSourceComparisons(promptVersion) ||
+    promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION
   );
 }
 
@@ -209,6 +231,12 @@ export function parseWorkspaceState(raw: string | null): ResearchWorkspacePersis
             ? parsed.review.logoUrl
             : null,
       materializedSlug: typeof parsed.materializedSlug === 'string' ? parsed.materializedSlug : null,
+      ...(typeof parsed.supplementQuestion === 'string' && parsed.supplementQuestion
+        ? { supplementQuestion: parsed.supplementQuestion }
+        : {}),
+      ...(Array.isArray(parsed.supplementSentAfter)
+        ? { supplementSentAfter: parsed.supplementSentAfter.filter((id): id is string => typeof id === 'string') }
+        : {}),
     };
   } catch {
     return null;

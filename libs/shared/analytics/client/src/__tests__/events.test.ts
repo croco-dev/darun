@@ -22,6 +22,22 @@ describe('normalizeProductAttributionSource', () => {
     expect(normalizeProductAttributionSource('recent')).toBe('recent');
   });
 
+  it.each([
+    'ranking',
+    'compare',
+    'feature-discovery',
+    'companion',
+    'company',
+    'magazine',
+    'releases',
+    'work-examples',
+    'goal',
+    'resume',
+    'discontinuation-notice',
+  ])('%s 화면에서 연 상품을 외부에서 바로 연 상품과 구분한다', source => {
+    expect(normalizeProductAttributionSource(source)).toBe(source);
+  });
+
   it('should return "direct" for null, undefined, or empty string', () => {
     expect(normalizeProductAttributionSource(null)).toBe('direct');
     expect(normalizeProductAttributionSource(undefined)).toBe('direct');

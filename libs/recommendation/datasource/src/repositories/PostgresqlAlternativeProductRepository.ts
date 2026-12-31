@@ -161,7 +161,22 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
         throw alternativeProductConflict('수동 대안에서 연결을 해제한 뒤 자동 대안에서 제외해 주세요.');
       }
       const inserted = await tx.insert(alternativeProductExclusions).values(exclusion).onConflictDoNothing();
-      if (inserted.count > 0) await recordEdit?.();
+      if (inserted.count > 0) {
+        await recordEdit?.();
+        return;
+      }
+      const [saved] = await tx
+        .select({ note: alternativeProductExclusions.note })
+        .from(alternativeProductExclusions)
+        .where(
+          and(
+            eq(alternativeProductExclusions.productId, productId),
+            eq(alternativeProductExclusions.alternativeProductId, alternativeProductId)
+          )
+        );
+      if (saved && saved.note !== exclusion.note) {
+        throw alternativeProductConflict(`이미 다른 사유로 제외한 서비스입니다. 저장된 사유: ${saved.note ?? '없음'}`);
+      }
     });
   }
 

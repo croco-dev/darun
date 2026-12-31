@@ -37,7 +37,6 @@ function canonical(source: ProductContentSource): string {
       description: source.product.description,
       previousNames: [...source.product.previousNames].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       categoryIds: [...source.product.categoryIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-      publishedAt: source.product.publishedAt,
     },
     features: sorted(source.features).map(({ id, name, summary }) => ({
       id,
@@ -106,7 +105,10 @@ export async function beginProductContentWrite(
   return async (presentationEdited = false) => {
     const after = await readProductDescriptionEvidenceSources(tx, productId);
     const contentChanged = canonical(before) !== canonical(after);
-    const visibilityChanged = before.product.visibilityPaused !== after.product.visibilityPaused;
+    // Publishing leaves the content revision alone, so a review of the same content stays current.
+    const visibilityChanged =
+      before.product.visibilityPaused !== after.product.visibilityPaused ||
+      before.product.publishedAt?.getTime() !== after.product.publishedAt?.getTime();
     const presentationChanged = presentationEdited || visibilityChanged || presentation(before) !== presentation(after);
     if (!contentChanged && !presentationChanged) return;
     const [row] = await tx

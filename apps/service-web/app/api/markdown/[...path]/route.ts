@@ -11,8 +11,10 @@ import {
 import { sortCategories } from '../../../../app/[locale]/categories/sortCategories';
 import { getClient } from '../../../../app/getServerClient';
 import { ABOUT_SECTION_IDS } from '../../../../lib/about';
+import { collectPages } from '../../../../lib/collect-pages';
+import { isShowableSlug } from '../../../../lib/compare/isShowableSlug';
+import { readComparisonColumn } from '../../../../lib/compare/readComparisonColumn';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
-import { collectMagazinePages } from '../../../../lib/magazines/collect-pages';
 import { appendVary } from '../../../../lib/seo/accept';
 import {
   buildAboutMarkdown,
@@ -27,6 +29,7 @@ import {
   buildProductMarkdown,
   buildRankingMarkdown,
   buildRecentRankingMarkdown,
+  buildMissingPartnerCompareMarkdown,
   buildSameServiceCompareMarkdown,
 } from '../../../../lib/seo/markdown-builder';
 import {
@@ -487,24 +490,14 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
           }),
           'categoryBySlug'
         ),
-        (async () => {
-          type Item = { name: string; slug: string; summary?: string | null };
-          const products: Item[] = [];
-          let after: string | undefined;
-          for (;;) {
-            const result = await client.query({
-              query: PRODUCTS_BY_CATEGORY_QUERY,
-              variables: { slug, locale, after },
-            });
-            const connection = result.data?.productsByCategory;
-            if (!connection) throw new Error('Missing category product page');
-            products.push(...connection.edges.map(edge => edge.node));
-            if (!connection.pageInfo.hasNextPage) return products;
-            const next = connection.pageInfo.endCursor;
-            if (!next || next === after) throw new Error('Invalid category product cursor');
-            after = next;
-          }
-        })(),
+        collectPages(async after => {
+          const { data } = await client.query({
+            query: PRODUCTS_BY_CATEGORY_QUERY,
+            variables: { slug, locale, after },
+          });
+          if (!data?.productsByCategory) throw new Error('Missing category product page');
+          return data.productsByCategory;
+        }),
       ]);
 
       if (!category) {
@@ -533,7 +526,20 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const [prod1, prod2] = await Promise.all([readProduct(slug1), readProduct(slug2)]);
 
       if (!prod1 || !prod2) {
-        return createResponse(buildNotFoundMarkdown({ locale }), 404);
+        const known = prod1 ?? prod2;
+        const missingSlug = prod1 ? slug2 : slug1;
+        if (!known || !isShowableSlug(missingSlug)) return createResponse(buildNotFoundMarkdown({ locale }), 404);
+        const t = await getTranslations({ locale, namespace: 'Compare' });
+        return createResponse(
+          buildMissingPartnerCompareMarkdown({
+            locale,
+            product: known,
+            title: t('missing.title'),
+            description: t('missing.description', { slug: missingSlug }),
+            alternatives: t('missing.alternatives', { name: known.name }),
+          }),
+          404
+        );
       }
 
       // A previous address leads to the same service, so the services are told apart by id rather than by slug.
@@ -553,18 +559,28 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         );
       }
 
-      const [firstFeatures, secondFeatures] = await readComparisonFeatures(client, slug1, slug2, locale);
+      const [[firstFeatures, secondFeatures], columns, t] = await Promise.all([
+        readComparisonFeatures(client, slug1, slug2, locale),
+        Promise.all([
+          readComparisonColumn(client, prod1.slug, locale),
+          readComparisonColumn(client, prod2.slug, locale),
+        ]),
+        getTranslations({ locale, namespace: 'Compare' }),
+      ]);
       const body = buildCompareMarkdown({
         locale,
         product1: { ...prod1, featureComparison: firstFeatures },
         product2: { ...prod2, featureComparison: secondFeatures },
+        columns,
+        formatLabel: key => t(`table.${key}`),
+        formatShared: name => t('table.sharedFeature', { name }),
       });
       // Strategy A: compare pages have NO_INDEX_ROBOTS
       return createResponse(body, 200, { noindex: true });
     }
 
     if (isMagazineIndex) {
-      const articles = await collectMagazinePages(async after => {
+      const articles = await collectPages(async after => {
         const { data } = await client.query({
           query: MAGAZINE_INDEX_QUERY,
           variables: { first: 100, after },

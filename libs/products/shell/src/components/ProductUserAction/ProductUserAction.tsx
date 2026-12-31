@@ -9,6 +9,13 @@ import { ProductLinkActions } from '../ProductLinks';
 import { VoteCountRetry } from '../ProductVoteCount';
 import { useProductUserAction } from './useProductUserAction';
 
+// The source describes how this visitor arrived, so it must not follow the link to the next one.
+function getShareableUrl() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('from');
+  return url.href;
+}
+
 export const ProductUserAction = bind(
   useProductUserAction,
   ({
@@ -57,7 +64,7 @@ export const ProductUserAction = bind(
       setCopyAttempt(attempt => attempt + 1);
       setCopyStatus('pending');
       try {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(getShareableUrl());
       } catch {
         setCopyStatus('failed');
         return;

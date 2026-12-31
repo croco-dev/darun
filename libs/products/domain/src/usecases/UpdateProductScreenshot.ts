@@ -47,8 +47,7 @@ export class UpdateProductScreenshot {
     if (expectedImageUrl == null && changesCapture) {
       throw productInvalidArgs('캡처 정보를 수정하려면 편집을 시작한 이미지 주소를 보내 주세요.');
     }
-    const normalizedImageAlt =
-      imageAlt === undefined && changesCapture ? undefined : normalizeScreenshotImageAlt(imageAlt);
+    const normalizedImageAlt = imageAlt === undefined ? undefined : normalizeScreenshotImageAlt(imageAlt);
 
     const screenshot = await this.productScreenshotRepository.updateById(
       id,
@@ -68,14 +67,14 @@ export class UpdateProductScreenshot {
         }),
       // 잠금 규약(접근 2): 참조 중인 화면의 플랫폼 변경은 screenshot row를
       // FOR UPDATE로 잠근 뒤 검증한다. 같은 플랫폼 유지 시 제목/alt/유형 수정은 허용한다.
-      async (lockedCurrent, findReferencingFlowIds) => {
+      async (lockedCurrent, findReferencingFlowTitles) => {
         if (expectedImageUrl != null && expectedImageUrl !== lockedCurrent.imageUrl) {
           throw productScreenshotImageChanged();
         }
         if (normalizedPlatform !== undefined && lockedCurrent.platform !== normalizedPlatform) {
-          const lockedFlowIds = await findReferencingFlowIds();
-          if (lockedFlowIds.length > 0) {
-            throw productScreenshotInUse();
+          const flowTitles = await findReferencingFlowTitles();
+          if (flowTitles.length > 0) {
+            throw productScreenshotInUse(flowTitles);
           }
         }
       },

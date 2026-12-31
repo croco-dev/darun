@@ -39,10 +39,10 @@ for (const viewport of [
     );
     await expect(
       page.getByRole('region', { name: '공식 후속 제품' }).getByRole('link', { name: 'Orbit Next' })
-    ).toHaveAttribute('href', '/ko/products/figma-e2e');
+    ).toHaveAttribute('href', '/ko/products/figma-e2e?from=discontinuation-notice');
     await expect(
       page.getByRole('region', { name: '일반 대안' }).getByRole('link', { name: 'Another tool' })
-    ).toHaveAttribute('href', '/ko/products/recent-fixture');
+    ).toHaveAttribute('href', '/ko/products/recent-fixture?from=discontinuation-notice');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     await page.screenshot({ path: info.outputPath('notice-confirmed.png'), caret: 'initial' });
 

@@ -338,9 +338,15 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         expect((await run(write, { input, exclusionNote: '첫 메모' })).data).toEqual({
           setProductAlternativeExclusion: true,
         });
-        expect((await run(write, { input, exclusionNote: '재전송한 메모' })).data).toEqual({
+        expect((await run(write, { input, exclusionNote: '첫 메모' })).data).toEqual({
           setProductAlternativeExclusion: true,
         });
+        for (const exclusionNote of ['다른 메모', null]) {
+          expect((await run(write, { input, exclusionNote })).errors?.[0]).toMatchObject({
+            message: '이미 다른 사유로 제외한 서비스입니다. 저장된 사유: 첫 메모',
+            extensions: { code: 'alternative-product/conflict' },
+          });
+        }
         expect((await run(management)).data).toEqual({
           tempProductBySlug: {
             alternativeManagement: {
@@ -708,7 +714,28 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
       expect(await productRepository.hasPublishedAlternatives('source')).toBe(true);
     });
 
-    it('발행 시각이 같은 최신 50개의 태그 후보에서도 공개 대안과 사이트맵이 일치한다', async () => {
+    it('분류가 없어도 같은 태그의 서비스를 공개 시점과 상관없이 대안과 사이트맵에 넣는다', async () => {
+      await client`update products set category_ids = '[]'::json where id = 'source'`;
+      await client`insert into products (id, slug, name, summary, logo_url, published_at)
+        select 'newer-' || n, 'newer-' || n, 'newer-' || n, '', '', '2026-06-01' from generate_series(1, 60) n`;
+      await client`insert into tags (id, name, type) values ('tag-music', 'tag-music', 'Featured')
+        on conflict (name) do nothing`;
+      await client`insert into product_tags (id, product_id, tag_id)
+        select 'music-' || id, id, 'tag-music' from products where id in ('source', 'auto-6', 'manual-4')`;
+      await client`update products set published_at = '2010-01-01' where id = 'auto-6'`;
+
+      expect(await publicIds()).toEqual(['auto-6']);
+      expect(await productRepository.hasPublishedAlternatives('source')).toBe(true);
+
+      await repository.exclude({ productId: 'source', alternativeProductId: 'auto-6', note: null });
+      expect(await publicIds()).toEqual([]);
+      expect(await productRepository.hasPublishedAlternatives('source')).toBe(false);
+      await client`insert into product_tags (id, product_id, tag_id) values ('music-auto-5', 'auto-5', 'tag-music')`;
+      expect(await publicIds()).toEqual(['auto-5']);
+      expect(await productRepository.hasPublishedAlternatives('source')).toBe(true);
+    });
+
+    it('발행 시각이 같아도 태그마다 상위 50개에서 공개 대안과 사이트맵이 같은 후보를 읽는다', async () => {
       await client`update products set published_at = null where id <> 'source'`;
       await client`insert into products (id, slug, name, summary, logo_url, published_at)
         select id, id, id, '', '', '2026-02-01'
@@ -718,19 +745,16 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         ) candidates`;
       await client`insert into tags (id, name, type) values ('tag-boundary', 'tag-boundary', 'Featured')
         on conflict (name) do nothing`;
-      await client`insert into product_tags (id, product_id, tag_id) values
-        ('boundary-source', 'source', 'tag-boundary'), ('boundary-51', 'tag-candidate-51', 'tag-boundary')`;
+      await client`insert into product_tags (id, product_id, tag_id)
+        select 'b-' || id, id, 'tag-boundary' from products where id = 'source' or id like 'tag-candidate-%'`;
+      await client`insert into alternative_product_exclusions (product_id, alternative_product_id)
+        select 'source', 'tag-candidate-' || lpad(n::text, 2, '0') from generate_series(1, 50) n`;
       expect(await publicIds()).toEqual([]);
       expect(await productRepository.hasPublishedAlternatives('source')).toBe(false);
 
-      await client`insert into product_tags (id, product_id, tag_id) values
-        ('boundary-50', 'tag-candidate-50', 'tag-boundary')`;
+      await repository.restore('source', 'tag-candidate-50');
       expect(await publicIds()).toEqual(['tag-candidate-50']);
       expect(await productRepository.hasPublishedAlternatives('source')).toBe(true);
-
-      await repository.exclude({ productId: 'source', alternativeProductId: 'tag-candidate-50', note: null });
-      expect(await publicIds()).toEqual([]);
-      expect(await productRepository.hasPublishedAlternatives('source')).toBe(false);
     });
   });
 

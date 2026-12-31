@@ -93,7 +93,7 @@ describe('recently viewed services on the home page', () => {
     expect([...view.querySelectorAll('ul a')].map(link => link.textContent)).toEqual(
       ids.filter(id => id !== 'hidden').map(id => `Public ${id}`)
     );
-    expect(view.querySelector('a')?.getAttribute('href')).toBe('/ko/products/slug-a');
+    expect(view.querySelector('a')?.getAttribute('href')).toBe('/ko/products/slug-a?from=resume');
   });
 
   it('asks only for the stored slots when the history is short', async () => {

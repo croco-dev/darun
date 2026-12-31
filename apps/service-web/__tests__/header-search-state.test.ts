@@ -4,6 +4,7 @@ import React, { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, expect, it, vi } from 'vitest';
 import {
+  rememberOfficialSearchAddress,
   useHeaderSearchForm,
   useOfficialSearchAddress,
 } from '../../../libs/shared/ui-layout/src/libs/HeaderSearchForm/useHeaderSearchForm';
@@ -55,7 +56,7 @@ it('preserves the draft until the URL query changes and submits the current loca
   act(() => root.render(React.createElement(Result)));
   expect(container.textContent).toBe('https://example.org/team?plan=basic');
   act(() => root.render(React.createElement(Result, { key: 'back' })));
-  expect(container.textContent).toBe('');
+  expect(container.textContent).toBe('https://example.org/team?plan=basic');
   act(() => root.render(React.createElement(Form)));
   router.search = 'query=second';
   act(() => root.render(React.createElement(Form)));
@@ -66,6 +67,37 @@ it('preserves the draft until the URL query changes and submits the current loca
   expect(container.querySelector('input')?.value).toBe('');
   state.onSubmit({ preventDefault: vi.fn() });
   expect(router.navigate).toHaveBeenLastCalledWith('/en/search/product');
+});
+
+it('restores each official address search of the tab by its own page, including one corrected on that page', () => {
+  document.body.appendChild(container);
+  router.search = '';
+  act(() => root.render(React.createElement(Form)));
+  const search = (address: string) => {
+    act(() => state.setQuery(address));
+    act(() => state.onSubmit({ preventDefault: vi.fn() }));
+    return (router.navigate.mock.lastCall![0] as string).split('=')[1];
+  };
+  const first = search('https://first.example');
+  const second = search('https://second.example');
+  search('plain name');
+  function Result({ id }: { id: string }) {
+    return React.createElement('output', null, useOfficialSearchAddress(id));
+  }
+  const shown = (id: string) => {
+    act(() => root.render(React.createElement(Result, { key: id, id })));
+    return container.textContent;
+  };
+
+  expect(shown(first)).toBe('https://first.example');
+  expect(shown(second)).toBe('https://second.example');
+  rememberOfficialSearchAddress(first, 'https://corrected.example/#private');
+  act(() => root.render(null));
+  expect(shown(first)).toBe('https://corrected.example/');
+  expect(shown('another-tab')).toBe('');
+  expect([JSON.stringify(localStorage), JSON.stringify(sessionStorage), window.location.href].join()).not.toContain(
+    'corrected'
+  );
 });
 
 it.each([

@@ -116,6 +116,42 @@ it('does not carry context or integration details to another target', async () =
   expect(screen.getByRole('button', { name: '함께 쓰는 서비스 연결' })).toHaveProperty('disabled', true);
 });
 
+it('keeps the selected service, both descriptions, and the result page when only surrounding spaces change', async () => {
+  setQueries([
+    { id: 'first-id', name: '첫 페이지 서비스', slug: 'first' },
+    { id: 'second-id', name: '다음 페이지 서비스', slug: 'second' },
+  ]);
+  apollo.add.mockResolvedValue({ data: { addCompanionProduct: true } });
+  render(<ProductDetailCompanionSection slug="base" />);
+  const search = screen.getByRole('searchbox', { name: '서비스 검색' });
+  fireEvent.change(search, { target: { value: '녹취' } });
+  fireEvent.click(await screen.findByRole('button', { name: '다음 검색 결과' }));
+  fireEvent.click(await screen.findByRole('button', { name: /다음 페이지 서비스/ }));
+  fireEvent.change(screen.getByRole('textbox', { name: '사용 맥락' }), { target: { value: '회의 뒤 정리' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /연동 설명/ }), { target: { value: '녹취를 보냅니다.' } });
+
+  for (const value of ['녹취 ', '  녹취 ', '녹취']) {
+    fireEvent.change(search, { target: { value } });
+    expect(search).toHaveProperty('value', value);
+    expect(screen.getByRole('textbox', { name: '사용 맥락' })).toHaveProperty('value', '회의 뒤 정리');
+    expect(screen.getByRole('textbox', { name: /연동 설명/ })).toHaveProperty('value', '녹취를 보냅니다.');
+    expect(screen.getByRole('button', { name: /다음 페이지 서비스/ }).getAttribute('aria-pressed')).toBe('true');
+  }
+  fireEvent.click(screen.getByRole('button', { name: '함께 쓰는 서비스 연결' }));
+  await waitFor(() =>
+    expect(apollo.add).toHaveBeenCalledWith({
+      variables: {
+        input: {
+          productId: 'base-id',
+          companionProductId: 'second-id',
+          context: '회의 뒤 정리',
+          integrationDetails: '녹취를 보냅니다.',
+        },
+      },
+    })
+  );
+});
+
 it('retains entered context after a failed connection', async () => {
   setQueries([{ id: 'other-id', name: '함께 쓰는 서비스', slug: 'other' }]);
   apollo.add.mockRejectedValue(new Error('offline'));

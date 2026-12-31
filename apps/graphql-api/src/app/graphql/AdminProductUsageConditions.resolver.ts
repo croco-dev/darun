@@ -1,5 +1,5 @@
 import { PostgresqlProductUsageConditions } from '@darun/products-datasource';
-import { normalizeProductUsageConditions } from '@darun/products-domain';
+import { normalizeProductUsageConditions, seoulToday } from '@darun/products-domain';
 import { AuthRole } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import { Arg, Authorized, Ctx, Field, ID, InputType, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
@@ -116,6 +116,14 @@ export class AdminProductUsageConditionsResolver {
       throw new GraphQLError('사용 조건의 개수, 문장, 출처, 발췌, 확인 날짜를 확인해 주세요.', {
         extensions: { code: 'BAD_USER_INPUT' },
       });
+    }
+    const today = seoulToday();
+    const futureItem = items.findIndex(item => item.checkedOn > today);
+    if (futureItem >= 0) {
+      throw new GraphQLError(
+        `사용 조건 ${futureItem + 1}의 확인 날짜는 한국 기준 오늘(${today})까지 입력할 수 있습니다.`,
+        { extensions: { code: 'BAD_USER_INPUT' } }
+      );
     }
 
     const snapshot = await this.conditions.save({

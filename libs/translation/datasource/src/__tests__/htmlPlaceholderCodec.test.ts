@@ -6,7 +6,18 @@ import {
   assertProductTranslationDocument,
   decodeHtml,
   encodeHtml,
+  type HtmlCodecResult,
 } from '../codecs/htmlPlaceholderCodec';
+
+/** 번역문의 `{이름}`·`{숫자}`를 원문에서 그 값을 가린 자리표시로 바꾼다. 같은 값은 나온 순서대로 쓴다. */
+function withTokens(encoded: HtmlCodecResult, translated: string): string {
+  const remaining = [...encoded.placeholders];
+  return translated.replace(/\{([^}]*)\}/g, (_match, value: string) => {
+    const index = remaining.findIndex(([, original]) => original === value);
+    if (index === -1) throw new Error(`원문에 ${value} 자리표시가 없습니다.`);
+    return remaining.splice(index, 1)[0]![0];
+  });
+}
 
 describe('Document placeholder fidelity', () => {
   it('translates section text while preserving the explicit kind and nested lists', () => {
@@ -303,5 +314,479 @@ describe('Document placeholder fidelity', () => {
     expect(encoded.encodedText).not.toContain('들여쓰기 코드 블록');
     expect(encoded.encodedText).not.toContain('펜스 코드');
     expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+  });
+
+  it.each([
+    ['2024년 8월 - Editor. 해람', '{August} {2024} - {Editor}. Haeram', 'August 2024 - Editor. Haeram'],
+    [
+      '2013년에 출시한 Notion은 문서를 만듭니다.',
+      '{Notion}, launched in {2013}, creates documents.',
+      'Notion, launched in 2013, creates documents.',
+    ],
+    [
+      '<p>Google Drive에 Slack 파일을 저장합니다.</p>',
+      '{<p>}Save {Slack} files to {Google Drive}.{</p>}',
+      '<p>Save Slack files to Google Drive.</p>',
+    ],
+    [
+      '<p>2024년 12월 5일에 <strong>3D</strong> 도면을 R&amp;D 팀 10명에게 공개했습니다.</p>',
+      '{<p>}On December {5}, {2024}, {10} {R&amp;D} members got {<strong>}{3D}{</strong>} drawings.{</p>}',
+      '<p>On December 5, 2024, 10 R&amp;D members got <strong>3D</strong> drawings.</p>',
+    ],
+    ['월 $10에 5GB를 씁니다.', 'Use {5GB} for {$10} a month.', 'Use 5GB for $10 a month.'],
+  ])(
+    '같은 문장 안에서 영문 이름·숫자의 자리와 날짜 표기를 영어 어순으로 바꾼다: %s',
+    (source, translated, expected) => {
+      const encoded = encodeHtml(source);
+      const english = decodeHtml(withTokens(encoded, translated.replace('{August}', 'August')), encoded);
+      expect(english).toBe(expected);
+      expect(() => assertDocumentStructure(source, english)).not.toThrow();
+    }
+  );
+
+  it.each([
+    ['이름이 빠진 번역', '5명이 Slack을 씁니다.', '{5} people use it.'],
+    ['숫자가 빠진 번역', '5명이 Slack을 씁니다.', 'People use {Slack}.'],
+    ['숫자를 바꾼 번역', '5명이 Slack을 씁니다.', '10 people use {Slack}.'],
+    ['달을 바꾼 번역', '2024년 8월에 출시했습니다.', 'Launched in July {2024}.'],
+    ['달을 뺀 번역', '2024년 8월에 출시했습니다.', 'Launched in {2024}.'],
+    ['다른 문장으로 옮긴 숫자', '무료는 5명입니다. 유료는 10명입니다.', 'Free is for {10}. Paid is for {5}.'],
+    [
+      '링크 뒤의 다른 문장으로 옮긴 숫자',
+      '<p>5명입니다. <a href="/plan">요금</a>을 봅니다.</p>',
+      '{<p>}People. {<a href="/plan">}Plan{</a>} {5}.{</p>}',
+    ],
+    ['다른 문단으로 옮긴 숫자', '<p>무료 5명</p><p>유료 10명</p>', '{<p>}Free {10}{</p><p>}Paid {5}{</p>}'],
+    ['강조 밖으로 옮긴 이름', '<p><b>Slack</b> 파일</p>', '{<p><b>}Chat{</b>} {Slack} files{</p>}'],
+    ['줄을 넘겨 옮긴 숫자', '무료 5명\n유료 10명', 'Free {10}{\n}Paid {5}'],
+    [
+      '링크 순서를 바꾼 번역',
+      '<p><a href="/a">가</a> <a href="/b">나</a></p>',
+      '{<p><a href="/a">}B{<a href="/b">}A{</a>} {</a></p>}',
+    ],
+    ['코드 순서를 바꾼 번역', '`첫째` 다음 `둘째`', '{`둘째`} after {`첫째`}'],
+    [
+      'URL 순서를 바꾼 번역',
+      'https://a.example 다음 https://b.example',
+      '{https://b.example} after {https://a.example}',
+    ],
+  ])('%s은 거절한다', (_kind, source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).toThrow(/mismatch|omitted a month/);
+  });
+
+  it.each([
+    ['8월 1일부터 8월 5일까지', 'From August {1} to {5}'],
+    ['5월과 9월', 'May and Sept.'],
+    ['8월 행사', '8월 event'],
+    ['2024년 1월 1일~3월 31일', 'January {1} to March {31}, {2024}'],
+    ['1월~6월', 'January to June'],
+    ['3월-5월', 'March–May'],
+    ['5월/9월', 'May/September'],
+    ['8~9월', 'August–September'],
+    ['8 ~ 9월', 'August to September'],
+    ['8·9월', 'August and September'],
+    ['10-12월에 5명', '{5} people from October to December'],
+    ['3～4월', 'March–April'],
+    ['3∼4월', 'March to April'],
+    ['7ㆍ8월', 'July and August'],
+    ['7・8월', 'July and August'],
+    ['7·8·9월', 'July, August, and September'],
+    ['7 · 8월', 'July and August'],
+    ['7‧8월', 'July and August'],
+    ['7 ㆍ 8월', 'July and August'],
+    ['3〜4월', 'March–April'],
+    ['3 〜 4월', 'March to April'],
+  ])('같은 달을 한 번만 쓰거나 약어로 쓴 번역도 받는다: %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  it.each([
+    ['8, 9월', 'September {8}'],
+    ['8, 9월', 'Sept. {8}'],
+    ['8, 9월', '{8} September'],
+    ['8, 9월', '{8}th September'],
+    ['8, 9월', 'the {8}th of September'],
+    ['8, 9월', '{8} of September'],
+    ['8, 9월 출시', '{8} September release'],
+    ['8 - 9월', 'September {8}'],
+    ['8과 9월', 'September {8}'],
+    ['8 | 9월', 'September {8}'],
+    ['8,9월', 'September {8,9}'],
+    ['8/9월', 'September {8/9}'],
+    ['7, 8, 9월', 'September {7}, {8}'],
+    ['버전 8, 2024년 9월 출시', 'Released September {8}, {2024}'],
+    ['8월에 5개 출시', 'Launched August {5}'],
+    ['8월에 5개 출시', 'Launched {5} August.'],
+    ['8월 3주차', 'August {3}'],
+    ['3년 만에 8월 출시', 'Launched August {3}'],
+  ])('날짜가 아닌 숫자를 달 이름에 붙여 날짜로 만들면 거절한다: %s → %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).toThrow(/into a date/);
+  });
+
+  it('같은 문장에 날과 값이 같은 수가 있으면 서로 자리를 바꿔 써도 받는다', () => {
+    const encoded = encodeHtml('8월 5일에 5명이 씁니다');
+    const [day, people] = encoded.tokenOrder;
+    expect(decodeHtml(`On August ${people}, ${day} people use it`, encoded)).toBe('On August 5, 5 people use it');
+  });
+
+  it.each([
+    ['2024년 8월', 'August {2024}'],
+    ['24년 8월', 'August {24}'],
+    ['8월 15일', '{15} August'],
+    ['8월 15일', 'the {15}th of August'],
+    ['8월 15일', 'Aug. {15}'],
+    ['8월 1~5일', 'August {1} to {5}'],
+    ['8월 1-5일', 'August {1-5}'],
+    ['8월 15 ~ 20일', 'August {15} to {20}'],
+    ['8월 1, 2, 3일', 'August {1}, {2}, and {3}'],
+    ['8월 1부터 5일까지', 'From August {1} to {5}'],
+    ['8월 15&nbsp;~&nbsp;20일', 'August {15}{&nbsp;}to{&nbsp;}{20}'],
+    ['<p><b>8월 15</b>일</p>', '{<p><b>}August {15}{</b>}{</p>}'],
+    ['**8월 15**일', '{**}August {15}{**}'],
+    ['<p><b>8월, 24</b>년</p>', '{<p><b>}August {24}{</b>}{</p>}'],
+    ['<p>8월 15 ~ <b>20</b>일</p>', '{<p>}August {15} to {<b>}{20}{</b>}{</p>}'],
+    ['8월에 5명이 씁니다', 'In August, {5} people use it'],
+    ['8월에 출시했습니다. 5명이 씁니다.', 'Launched in August. {5} people use it.'],
+    ['8월 3주차', 'week {3} of August'],
+    ['8월 3주 챌린지', 'August {3}-week challenge'],
+    ['8월 50% 할인', 'August {50%} discount'],
+    ['8월 행사 5개', '{5} August events'],
+    ['8월 AI 앱 5개', '{5} August {AI} apps'],
+    ['제3회 8월 모임', 'The {3}rd August meetup'],
+    ['버전 5, 8월 출시', 'Version {5}, released in August'],
+    ['버전 5, 8월 출시', 'Version {5}, August release'],
+    ['앱 10 - 12월 인기', 'Top {10} apps - popular in December'],
+    ['앱 10 - 12월 인기', 'App {10} - December hits'],
+  ])('날과 연도, 달과 떨어진 숫자는 자연스러운 번역 그대로 받는다: %s → %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  it('통화 기호와 단위가 붙은 금액은 한 덩어리로 옮겨 단위를 맞바꿀 수 없다', () => {
+    const source = '매출은 $5M이고 가치는 $1.2B입니다.';
+    const encoded = encodeHtml(source);
+    expect([...encoded.placeholders.values()]).toEqual(['$5M', '$1.2B']);
+    expect(decodeHtml(withTokens(encoded, 'Worth {$1.2B} with {$5M} in sales.'), encoded)).toBe(
+      'Worth $1.2B with $5M in sales.'
+    );
+  });
+
+  it.each([
+    [
+      '두 문장의 달을 맞바꿈',
+      '<p>2024년 8월에 출시했습니다. 2025년 3월에 종료했습니다.</p>',
+      '{<p>}Launched in March {2024}. Discontinued in August {2025}.{</p>}',
+    ],
+    [
+      '숫자 뒤에 쓴 달을 맞바꿈',
+      '2024년 8월에 출시했습니다. 2025년 3월에 종료했습니다.',
+      'Launched in {2024} March. Discontinued in {2025} August.',
+    ],
+    [
+      '두 문장에 반복된 달 하나를 뺌',
+      '2024년 8월에 출시했습니다. 2025년 8월에 종료했습니다.',
+      'Launched in August {2024}. Discontinued in {2025}.',
+    ],
+    [
+      '숫자 없는 문장끼리 달을 맞바꿈',
+      '8월에 출시했습니다. 3월에 종료했습니다.',
+      'Launched in March. Discontinued in August.',
+    ],
+    [
+      '숫자 없는 문장에 반복된 달 하나를 뺌',
+      '8월에 출시했습니다. 8월에 종료했습니다.',
+      'Launched in August. Discontinued later.',
+    ],
+    [
+      '공백 entity로 나뉜 문장의 달을 맞바꿈',
+      '<p>8월에 출시했습니다.&nbsp;3월에 종료했습니다.</p>',
+      '{<p>}Launched in March.{&nbsp;}Discontinued in August.{</p>}',
+    ],
+    ['붙여 쓴 기간의 뒤쪽 달을 바꿈', '2024년 1월 1일~3월 31일', 'January {1} to April {31}, {2024}'],
+    ['붙여 쓴 기간의 뒤쪽 달을 뺌', '2024년 1월 1일~3월 31일', 'January {1} to {31}, {2024}'],
+    ['달 기간의 뒤쪽 달을 바꿈', '1월~6월', 'January to July'],
+    ['달 기간의 뒤쪽 달을 뺌', '1월~6월', 'From January'],
+    ['한 번만 월을 쓴 기간의 앞쪽 달을 바꿈', '8~9월', 'July–September'],
+    ['한 번만 월을 쓴 기간의 뒤쪽 달을 뺌', '8·9월', 'August'],
+    ['전각 물결표로 쓴 기간의 앞쪽 달을 바꿈', '3～4월', 'February–April'],
+    ['아래아로 나열한 달의 앞쪽을 날짜로 바꿈', '7ㆍ8월', 'August 7'],
+  ])('%s은 거절한다', (_kind, source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).toThrow(/month/);
+  });
+
+  it.each([
+    [
+      '2024년 8월에 출시했습니다. 2025년 3월에 종료했습니다.',
+      'It launched in August {2024}. In March {2025}, it was discontinued.',
+    ],
+    ['8월에 출시했습니다. 3월에 종료했습니다.', 'It launched in August and was discontinued in March.'],
+    ['8월과 9월에 5명이 씁니다. 9월에 끝납니다.', '{5} people use it in September and August. It ends in September.'],
+    ['8월 1일부터 8월 5일까지입니다. 9월에 다시 엽니다.', 'From August {1} to {5}. It reopens in September.'],
+    [
+      '<p>팀은 <b>8월에</b> Slack 파일 10개를 옮겼습니다. 3월에 끝냅니다.</p>',
+      '{<p>}The team moved {10} {Slack} files {<b>}in August{</b>}. It ends in March.{</p>}',
+    ],
+  ])('문장마다 제 달이 있으면 한 문장 안의 어순은 자유롭다: %s', (source, translated) => {
+    const encoded = encodeHtml(source);
+    expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  describe('문장 경계', () => {
+    function swapNumbers(source: string) {
+      const encoded = encodeHtml(source);
+      expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+      const [first, second] = ['5', '10'].map(
+        value => [...encoded.placeholders].find(([, original]) => original === value)![0]
+      );
+      const swapped = encoded.encodedText.replace(/⟦HTML_[^⟧]*⟧/g, token =>
+        token === first ? second! : token === second ? first! : token
+      );
+      return () => decodeHtml(swapped, encoded);
+    }
+
+    it.each([
+      '무료는 5명입니다. 유료는 10명입니다.',
+      '무료는 5명입니다.\u00a0유료는 10명입니다.',
+      '<p>무료는 5명입니다.&nbsp;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&#160;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&#xa0;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&#x00A0;유료는 10명입니다.</p>',
+      '<p>무료는 5명입니다.&ensp;유료는 10명입니다.</p>',
+      '<p>무료는 5명일까요?&nbsp;유료는 10명입니다.</p>',
+      '<p>&quot;무료는 5명입니다.&quot; 유료는 10명입니다.</p>',
+      '<p>&ldquo;무료는 5명입니다.&rdquo;&nbsp;유료는 10명입니다.</p>',
+      '<p>&#8216;무료는 5명입니다.&#8217; 유료는 10명입니다.</p>',
+      '“무료는 5명입니다.” 유료는 10명입니다.',
+      '「무료는 5명입니다.」 유료는 10명입니다.',
+      '(무료는 5명입니다.) 유료는 10명입니다.',
+      '무료는 5명입니다.(유료는 10명입니다.)',
+      '무료는 5명입니다.[유료는 10명입니다.]',
+      '무료는 5명입니다.“유료는 10명입니다.”',
+      '무료는 5명입니다.‘유료는 10명입니다.’',
+      '무료는 5명입니다.「유료는 10명입니다.」',
+      '무료는 5명입니다."유료는 10명"입니다.',
+      '"무료는 5명입니다.""유료는 10명입니다."',
+      '<p>무료는 5명입니다.&ldquo;유료는 10명입니다.&rdquo;</p>',
+      '<p>무료는 5명입니다.&quot;유료는 10명&quot;입니다.</p>',
+      '무료는 5명입니다.\\(유료는 10명입니다.\\)',
+      '무료는 5명입니다.유료는 10명입니다.',
+      '5명입니다.iPhone은 10명입니다.',
+      '무료는 5명입니다\\. 유료는 10명입니다.',
+      '무료는 5명입니다\\.유료는 10명입니다.',
+    ])('나뉜 문장 사이에서 숫자를 맞바꾸면 거절한다: %s', source => {
+      expect(swapNumbers(source)).toThrow(/order mismatch/);
+    });
+
+    it.each([
+      '5명이 v1.2 앱을 10번 씁니다.',
+      '5명이 Node.js 앱을 10번 씁니다.',
+      '5명이 3.5점을 10번 줬습니다.',
+      '5명이 example.com에 10번 갔습니다.',
+      '5명이 1.234.567원을 10번 냈습니다.',
+      '<p>5명이 v1.2&nbsp;앱을 10번 씁니다.</p>',
+      '<p>5명이&nbsp;앱을 &ldquo;10번&rdquo; 씁니다.</p>',
+      '5명이 Apple Inc. 앱을 10번 씁니다.',
+      '5명이 Apple Inc.(미국) 앱을 10번 씁니다.',
+      '5명이 No. 1 앱을 10번 씁니다.',
+      '5명이 Apple Inc\\. 앱을 10번 씁니다.',
+      '5명이 “편합니다.”라고 10번 말했습니다.',
+      '5명이 "편합니다."라고 10번 말했습니다.',
+      '<p>5명이 &quot;편합니다.&quot;라고 10번 말했습니다.</p>',
+      "5명이 '편합니다.'라고 10번 말했습니다.",
+      '5명이 (무료입니다.)를 10번 봤습니다.',
+      '5명이 가.나.다 순서로 10번 씁니다.',
+      '5명이 메모(문서)를 10번 씁니다.',
+    ])('한 문장 안에서는 숫자의 자리를 바꾼 어순을 받는다: %s', source => {
+      expect(swapNumbers(source)).not.toThrow();
+    });
+  });
+
+  it.each([
+    '가. ',
+    '8월 ',
+    '5.',
+    '.',
+    '("',
+    '.)',
+    '&nbsp;',
+    '.&quot;',
+    'a.',
+    'a&',
+    '$1,',
+    '"',
+    "'",
+    '⟦',
+    '[',
+    '1~',
+    '1·',
+    '8월~',
+    '8월. 5 ',
+  ])('%j를 반복한 긴 본문도 1초 안에 처리한다', unit => {
+    const source = `가${unit.repeat(Math.ceil(1_400 / unit.length))}`;
+    const startedAt = performance.now();
+    const encoded = encodeHtml(source);
+    expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+    expect(performance.now() - startedAt).toBeLessThan(1_000);
+  });
+
+  it('월요일·월드·기간과 버전 숫자는 날짜로 보지 않고 숫자를 그대로 보호한다', () => {
+    const source = '1월요일 2월드 3월간 v1.8월 2024.8월 2024-9월 3.7~8월 13~9월 1~2월드';
+    const encoded = encodeHtml(source);
+    expect(encoded.encodedText).not.toMatch(/\d월/);
+    expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+  });
+
+  describe('상품 소개에서 서비스 이름을 강조한 code', () => {
+    const koreanCode = { koreanCode: true };
+
+    it.each([
+      [
+        'HTML 문단',
+        '<p>오늘은 메신저, <code>카카오톡</code>을 <code>npm install</code>로 소개합니다.</p>',
+        '<p>Today: <code>KakaoTalk</code> with <code>npm install</code>.</p>',
+      ],
+      [
+        'Markdown 문단',
+        '오늘은 메신저, <code>카카오톡</code>을 `설치 명령`으로 소개합니다.',
+        'Today: <code>KakaoTalk</code> with `설치 명령`.',
+      ],
+      [
+        '서식이 든 이름',
+        '<p>메신저 <code class="name"><b>카카오톡</b> 비즈니스</code></p>',
+        '<p>Messenger <code class="name"><b>KakaoTalk</b> Business</code></p>',
+      ],
+    ])('%s의 한글 이름을 번역하고 태그와 영문 명령은 유지한다', (_kind, source, expected) => {
+      const encoded = encodeHtml(source, koreanCode);
+      expect(encoded.encodedText).toContain('카카오톡');
+      for (const literal of ['npm', '설치 명령']) expect(encoded.encodedText).not.toContain(literal);
+      const translated = decodeHtml(
+        encoded.encodedText
+          .replace('오늘은 메신저, ', 'Today: ')
+          .replace('을 ', ' with ')
+          .replace(/(으)?로 소개합니다/, '')
+          .replace('메신저', 'Messenger')
+          .replace('카카오톡', 'KakaoTalk')
+          .replace('비즈니스', 'Business'),
+        encoded
+      );
+      expect(translated).toBe(expected);
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each([
+      ['pre 안의 글자', '<pre>카카오톡</pre>', '<pre>KakaoTalk</pre>'],
+      ['pre 안의 code 글자', '<pre><code>카카오톡</code></pre>', '<pre><code>KakaoTalk</code></pre>'],
+      ['영문 명령', '<p><code>npm install</code></p>', '<p><code>npm add</code></p>'],
+      [
+        '이름 뒤의 영문 명령',
+        '<p><code>카카오톡</code> <code>npm</code></p>',
+        '<p><code>KakaoTalk</code> <code>pnpm</code></p>',
+      ],
+      [
+        '순서를 바꾼 code',
+        '<p><code>카카오톡</code> <code>npm</code></p>',
+        '<p><code>npm</code> <code>KakaoTalk</code></p>',
+      ],
+      ['빠진 code 태그', '<p><code>카카오톡</code></p>', '<p>KakaoTalk</p>'],
+      ['늘어난 code 태그', '<p><code>카카오톡</code></p>', '<p><code>Kakao</code><code>Talk</code></p>'],
+      ['다른 태그로 바꾼 code', '<p><code>카카오톡</code></p>', '<p><b>KakaoTalk</b></p>'],
+      ['알 수 없는 태그로 바꾼 code', '<p><code>카카오톡</code></p>', '<p><name>KakaoTalk</name></p>'],
+      ['비운 이름', '<p><code>카카오톡</code></p>', '<p><code> </code></p>'],
+    ])('%s 변경은 거절한다', (_kind, source, translated) => {
+      expect(() => assertProductTranslationDocument(source, source)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).toThrow(/structure/);
+    });
+
+    it.each([
+      ['<p><code>[카카오] 톡채널</code></p>', '<p><code>[Kakao] Talk Channel</code></p>'],
+      ['메신저 <code>[카카오] 톡채널</code>', 'Messenger <code>[Kakao] Talk Channel</code>'],
+      [
+        '[안내][] <code>[카카오] 톡채널</code>\n\n[안내]: /guide',
+        '[Guide][안내] <code>[Kakao] Talk Channel</code>\n\n[안내]: /guide',
+      ],
+    ])('참조 링크가 아닌 대괄호가 든 이름도 번역하고 교정할 수 있다: %s', (source, expected) => {
+      const encoded = encodeHtml(source, koreanCode);
+      expect(encoded.encodedText).toContain('톡채널');
+      const translated = decodeHtml(
+        encoded.encodedText
+          .replace('메신저', 'Messenger')
+          .replace('안내', 'Guide')
+          .replace('카카오', 'Kakao')
+          .replace('톡채널', 'Talk Channel'),
+        encoded
+      );
+      expect(translated).toBe(expected);
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it('이름과 함께 강조한 이미지의 설명도 번역한다', () => {
+      const source = '<p><code>카카오톡 <img src="/a.png" alt="화면"></code></p>';
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(
+        encoded.encodedText.replace('카카오톡', 'KakaoTalk').replace('화면', 'Screen'),
+        encoded
+      );
+      expect(translated).toBe('<p><code>KakaoTalk <img src="/a.png" alt="Screen"></code></p>');
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it('꺾쇠 기호 사이에 쓴 한글도 번역한다', () => {
+      const source = '<p><code>5 < 가격 > 3</code></p>';
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(encoded.encodedText.replace('가격', 'price'), encoded);
+      expect(translated).toBe('<p><code>5 < price > 3</code></p>');
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each([
+      ['이미지 설명', '<img src="/a.png" alt="화면">'],
+      ['꺾쇠가 든 이미지 설명', 'npm <img src="/a.png" alt="홈 > 화면">'],
+      ['꺾쇠가 든 속성', '<b title="홈 > 화면">npm</b>'],
+      ['꺾쇠가 든 주석', 'npm <!-- 홈 > 화면 -->'],
+      ['entity로 쓴 글자', 'npm &#xCE74;'],
+    ])('%s에만 한글이 있는 code는 그대로 보호한다', (_kind, content) => {
+      for (const source of [`<p><code>${content}</code></p>`, `설치 <code>${content}</code>`]) {
+        const encoded = encodeHtml(source, koreanCode);
+        expect(encoded.encodedText).not.toMatch(/npm|화면/);
+        expect([...encoded.placeholders.values()].some(value => value.includes(content))).toBe(true);
+        expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+      }
+    });
+
+    it.each(['[카카오]', '[카카오][]', '[이름][카카오]', '![카카오]'])(
+      'code 안의 실제 참조 %s는 목적지를 잃지 않게 그대로 보호한다',
+      reference => {
+        const source = `메신저 <code>${reference} 톡채널</code>\n\n[카카오]: /kakao`;
+        const encoded = encodeHtml(source, koreanCode);
+        expect(encoded.encodedText).not.toContain('톡채널');
+        expect(decodeHtml(encoded.encodedText, encoded)).toBe(source);
+        expect(() => assertProductTranslationDocument(source, source)).not.toThrow();
+        expect(() => assertProductTranslationDocument(source, source.replace('톡채널', 'Channel'))).toThrow(
+          /structure/
+        );
+      }
+    );
+
+    it('code로 감싼 참조 링크의 이름을 번역해도 목적지를 유지한다', () => {
+      const source = '[<code>안내</code>][] <code>[안내]</code>\n\n[<code>안내</code>]: /guide\n[안내]: /other';
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(encoded.encodedText.replace('안내', 'Guide'), encoded);
+      expect(translated).toBe(
+        '[<code>Guide</code>][<code>안내</code>] <code>[안내]</code>\n\n[<code>안내</code>]: /guide\n[안내]: /other'
+      );
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertDocumentStructure(source, translated.replace('/guide', '/x'), koreanCode)).toThrow(
+        /structure/
+      );
+    });
   });
 });

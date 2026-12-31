@@ -6,11 +6,18 @@ import { ApolloProvider as ReactApolloProvider } from '@apollo/client/react';
 import type { Cookies } from 'next-client-cookies';
 import React, { ReactNode, useEffect, useState } from 'react';
 
+export type IdTokenResolver = (
+  cookieToken: string | undefined,
+  operation: { readonly operationType: string }
+) => Promise<string | undefined>;
+
 type ApolloProviderProps = {
   cookies: Cookies;
   children: ReactNode;
   makeClient: () => ApolloClient;
   scopeKey?: string;
+  /** Replaces the cookie token, which can expire while a page stays open. A rejection fails the request unsent. */
+  resolveIdToken?: IdTokenResolver;
 };
 
 const AUTH_LINK_ATTACHED = Symbol.for('@darun/auth-link-attached');
@@ -22,7 +29,7 @@ type LinkableApolloClient = ApolloClient & {
   [AUTH_LINK_ATTACHED]?: boolean;
 };
 
-export function ApolloProvider({ cookies, children, makeClient, scopeKey }: ApolloProviderProps) {
+export function ApolloProvider({ cookies, children, makeClient, scopeKey, resolveIdToken }: ApolloProviderProps) {
   const createScopedClient = () => {
     const apolloClient = makeClient() as LinkableApolloClient;
     clientCookiesMap.set(apolloClient, cookies);
@@ -31,9 +38,10 @@ export function ApolloProvider({ cookies, children, makeClient, scopeKey }: Apol
       return apolloClient;
     }
 
-    const authLink = new SetContextLink(({ headers }) => {
+    const authLink = new SetContextLink(async ({ headers }, operation) => {
       const currentCookies = clientCookiesMap.get(apolloClient);
-      const token = currentCookies?.get('idToken');
+      const cookieToken = currentCookies?.get('idToken');
+      const token = resolveIdToken ? await resolveIdToken(cookieToken, operation) : cookieToken;
       return {
         headers: {
           ...headers,

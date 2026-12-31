@@ -41,7 +41,10 @@ test('홈에서 로드맵 두 편을 열고 각 제작 도구와 공식 템플�
   const results = page.getByRole('region', { name: '제품 로드맵' });
   const github = results.getByRole('listitem').filter({ hasText: 'GitHub 공개 제품 로드맵' });
   const trello = results.getByRole('listitem').filter({ hasText: 'Meteor의 이전 공개 로드맵' });
-  await expect(github.getByRole('link', { name: '도구 상세 · GitHub' })).toHaveAttribute('href', '/ko/products/github');
+  await expect(github.getByRole('link', { name: '도구 상세 · GitHub' })).toHaveAttribute(
+    'href',
+    '/ko/products/github?from=work-examples'
+  );
   await expect(github.getByRole('link', { name: /공식 템플릿/ })).toHaveCount(0);
   await expect(trello.getByRole('link', { name: /공식 템플릿/ })).toHaveAttribute('href', trelloTemplate);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -57,7 +60,7 @@ test('홈에서 로드맵 두 편을 열고 각 제작 도구와 공식 템플�
   await expect(page).toHaveURL(trelloTemplate);
   await page.goBack();
   await trello.getByRole('link', { name: '도구 상세 · Trello' }).press('Enter');
-  await expect(page).toHaveURL('/ko/products/trello');
+  await expect(page).toHaveURL('/ko/products/trello?from=work-examples');
   await expect(page.getByRole('heading', { name: 'Trello', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -76,7 +79,10 @@ test('영어 화면에서 작업 유형을 바꾸면 선택한 유형의 예시�
   await expect(page.getByRole('heading', { name: 'GitHub public product roadmap' })).toHaveCount(0);
   const guide = page.getByRole('region', { name: 'Open-source contribution guide' });
   await expect(guide.getByRole('link', { name: /Open example/ })).toHaveAttribute('href', contributionGuide);
-  await expect(guide.getByRole('link', { name: 'View tool · GitHub' })).toHaveAttribute('href', '/en/products/github');
+  await expect(guide.getByRole('link', { name: 'View tool · GitHub' })).toHaveAttribute(
+    'href',
+    '/en/products/github?from=work-examples'
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   await page.screenshot({ path: info.outputPath('work-examples-en-desktop.png'), fullPage: true, caret: 'initial' });
   expect(errors).toEqual([]);

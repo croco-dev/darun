@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { isProductLinkUrl } from '@darun/products-domain/link';
+import { getProductLinkLengthError, isKoreanOnlyLinkUrl, isProductLinkUrl } from '@darun/products-domain/link';
 import {
   AddProductLinkOnNewProductLinkFormDocument,
   type ProductLinkRole,
@@ -41,7 +41,12 @@ type FormValues = {
 };
 type NewProductFormProps = {
   productSlug: string;
-  children: (props: { form: UseFormReturnType<FormValues>; loading: boolean; submitError: string | null }) => ReactNode;
+  children: (props: {
+    form: UseFormReturnType<FormValues>;
+    koreanOnlyLink: boolean;
+    loading: boolean;
+    submitError: string | null;
+  }) => ReactNode;
 };
 
 export function useNewProductLinkForm({ productSlug, children }: NewProductFormProps) {
@@ -49,8 +54,10 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
   const client = useApolloClient();
   const isSubmittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [koreanOnlyLink, setKoreanOnlyLink] = useState(false);
   const form = useForm<FormValues>({
     mode: 'uncontrolled',
+    onValuesChange: values => setKoreanOnlyLink(isKoreanOnlyLinkUrl(values.link?.trim() ?? '')),
     initialValues: {
       displayLink: '',
       iconUrl: '',
@@ -59,10 +66,12 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
       role: '',
     },
     validate: {
-      displayLink: value => (!value?.trim() ? '표시 링크를 입력해주세요.' : null),
+      displayLink: value =>
+        !value?.trim() ? '표시 링크를 입력해주세요.' : getProductLinkLengthError('displayLink', value.trim()),
       link: value => {
         if (!value?.trim()) return '링크를 입력해주세요.';
-        return isProductLinkUrl(value.trim()) ? null : '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.';
+        if (!isProductLinkUrl(value.trim())) return '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.';
+        return getProductLinkLengthError('link', value.trim());
       },
       title: (value, values) => (!value?.trim() && !values.role ? '이름을 입력하거나 링크 역할을 선택해주세요.' : null),
       iconUrl: value => (!value ? '아이콘을 선택해주세요.' : null),
@@ -93,6 +102,13 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
       form.setFieldError('link', '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.');
       return;
     }
+    const linkLengthError = getProductLinkLengthError('link', link);
+    const displayLinkLengthError = getProductLinkLengthError('displayLink', displayLink);
+    if (linkLengthError || displayLinkLengthError) {
+      form.setFieldError('link', linkLengthError);
+      form.setFieldError('displayLink', displayLinkLengthError);
+      return;
+    }
 
     isSubmittingRef.current = true;
     setSubmitError(null);
@@ -114,5 +130,5 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
     }
   };
 
-  return { form, children, submit, loading, submitError };
+  return { form, children, submit, koreanOnlyLink, loading, submitError };
 }

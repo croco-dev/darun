@@ -423,7 +423,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect((await read()).data).toEqual({ visualScreenshot: { ...empty, appVersion: metadata.appVersion } });
   });
 
-  it('preserves the stored alt when the update only supplies capture metadata', async () => {
+  it('preserves the stored alt when the update omits it', async () => {
     const write = (input: Record<string, unknown>) =>
       execute(
         `mutation ($input: UpdateProductScreenshotInput!) {
@@ -438,12 +438,27 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
       updateProductScreenshot: { screenshot: { imageAlt: 'Corrected alt', appVersion: '2.0' } },
     });
     expect((await write({ appVersion: '2.0' })).errors?.[0]?.extensions.code).toBe('product/invalid-args');
-    expect((await write({ title: 'New title' })).errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect((await write({ expectedImageUrl: '/a.png', title: 'New title', platform: 'WEB' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'Corrected alt', appVersion: '2.0' } },
+    });
     expect(
       (await write({ expectedImageUrl: '/a.png', appVersion: '2.0', imageAlt: null })).errors?.[0]?.extensions.code
     ).toBe('product/invalid-args');
     expect((await write({ expectedImageUrl: '/a.png', appVersion: null, imageAlt: 'New alt' })).data).toEqual({
       updateProductScreenshot: { screenshot: { imageAlt: 'New alt', appVersion: null } },
+    });
+  });
+
+  it('바꾸지 않은 대체 텍스트를 함께 보내는 화면에서도 제목과 플랫폼을 저장한다', async () => {
+    const saved = await execute(
+      `mutation ($input: UpdateProductScreenshotInput!) {
+        updateProductScreenshot(input: $input) { screenshot { imageAlt title platform } }
+      }`,
+      { input: { id: 'a', expectedImageUrl: '/a.png', imageAlt: 'a', title: '새 제목', platform: 'WEB' } }
+    );
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'a', title: '새 제목', platform: 'WEB' } },
     });
   });
 

@@ -2972,6 +2972,86 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     }
   });
 
+  it.each(['색인 완료', '색인 실패', '재시도한 색인 실패', '새 revision 등록', '같은 revision 재요청'] as const)(
+    '전송 응답을 기다리는 동안 생긴 %s 결과를 늦은 전송 오류가 덮지 않는다',
+    async outcome => {
+      const product = await seed();
+      const { intentId } = await sync.requestSearch(product.slug);
+      const due = new Date(0);
+      const makeDue = () =>
+        db
+          .update(productContentSyncIntents)
+          .set({ createdAt: due, retryAfter: due, dispatchAfter: due })
+          .where(eq(productContentSyncIntents.id, intentId));
+      const row = async () =>
+        (await db.select().from(productContentSyncIntents).where(eq(productContentSyncIntents.id, intentId)))[0]!;
+      const index = vi.spyOn(search, 'index');
+      try {
+        if (outcome === '재시도한 색인 실패') {
+          index.mockRejectedValueOnce(new Error('first failure'));
+          await sync.executeSearch(intentId);
+        }
+        await makeDue();
+        if (outcome.endsWith('색인 실패')) index.mockRejectedValueOnce(new Error('index failure'));
+        let settled: Awaited<ReturnType<typeof row>> | undefined;
+        const send = vi.fn(async (id: string) => {
+          expect(id).toBe(intentId);
+          if (outcome === '새 revision 등록')
+            await repository.updateById(product.id, value => {
+              value.update({ summary: '전송 중 바뀐 요약' });
+              return value;
+            });
+          else await sync.executeSearch(id);
+          if (outcome === '같은 revision 재요청') await sync.requestSearch(product.slug);
+          settled = await row();
+          throw new Error('late queue response');
+        });
+
+        await sync.dispatchSearch(1, send);
+
+        expect(send).toHaveBeenCalledOnce();
+        expect(await row()).toEqual(settled);
+        expect(settled).toMatchObject(
+          {
+            '색인 완료': { status: 'completed', error: null, attemptCount: 1 },
+            '색인 실패': { status: 'failed', error: 'SEARCH_WRITE_FAILED', attemptCount: 1 },
+            '재시도한 색인 실패': { status: 'failed', error: 'SEARCH_WRITE_FAILED', attemptCount: 2 },
+            '새 revision 등록': { status: 'superseded', error: null },
+            '같은 revision 재요청': { status: 'pending', error: null, attemptCount: 0 },
+          }[outcome]
+        );
+      } finally {
+        index.mockRestore();
+        await db.delete(productContentSyncIntents).where(eq(productContentSyncIntents.productId, product.id));
+      }
+    }
+  );
+
+  it('작업자가 실행하지 않은 검색 전송 실패는 기록하고 예약이 끝난 뒤 다시 보낸다', async () => {
+    const product = await seed();
+    const { intentId } = await sync.requestSearch(product.slug);
+    const due = new Date(0);
+    await db
+      .update(productContentSyncIntents)
+      .set({ createdAt: due, dispatchAfter: due })
+      .where(eq(productContentSyncIntents.id, intentId));
+    const send = vi.fn<(id: string) => Promise<boolean>>().mockRejectedValueOnce(new Error('queue unavailable'));
+    await sync.dispatchSearch(1, send);
+    expect(await sync.status(intentId)).toMatchObject({ status: 'pending', error: 'CONTENT_SYNC_QUEUE_FAILED' });
+
+    send.mockResolvedValue(true);
+    await db
+      .update(productContentSyncIntents)
+      .set({ dispatchAfter: due })
+      .where(eq(productContentSyncIntents.id, intentId));
+    await sync.dispatchSearch(1, send);
+    expect(send.mock.calls).toEqual([[intentId], [intentId]]);
+    await sync.executeSearch(intentId);
+    const completed = await sync.status(intentId);
+    expect(completed).toMatchObject({ status: 'completed', attemptCount: 1 });
+    expect(completed?.error).toBeUndefined();
+  });
+
   it.each(['completed', 'superseded'] as const)(
     '검색 snapshot: %s 재전달은 원문 잠금과 근거 조회 없이 종료한다',
     async terminal => {
@@ -4910,8 +4990,11 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
       expect(retry.updatedAt).toEqual(original);
       expect(await snapshot(id)).toEqual(before);
       if (kind === 'product') {
-        expect(first.rows[0].content_revision).toBe('1');
-        expect(first.intents.map(intent => intent.kind)).toEqual(['search', 'translation']);
+        expect(first.rows[0].content_revision).toBe('0');
+        expect(first.intents.map(({ kind, source_revision }) => [kind, source_revision])).toEqual([
+          ['search', '1'],
+          ['translation', '0'],
+        ]);
         expect(first.jobs).toHaveLength(1);
       }
     });
@@ -4951,7 +5034,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
         expect(persisted.rows[0].published_at_ms).toBe(first.publishedAt?.getTime());
         expect(persisted.rows[0].updated_at_ms).toBe(first.updatedAt?.getTime());
         if (kind === 'product') {
-          expect(persisted.rows[0].content_revision).toBe('1');
+          expect(persisted.rows[0].content_revision).toBe('0');
           expect(persisted.intents.map(intent => intent.kind)).toEqual(['search', 'translation']);
           expect(persisted.jobs).toHaveLength(1);
         }

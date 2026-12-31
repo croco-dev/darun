@@ -3,6 +3,7 @@ import {
   AdminProductContentReviewDetailDocument,
   AdminProductVisibilityDocument,
   AdminProductVisibilityFieldsFragmentDoc,
+  ProductContentSyncStatusOnIndexProductButtonDocument,
   useFragment as readFragment,
 } from '@darun/provider-graphql';
 import { expect, it, vi } from 'vitest';
@@ -241,6 +242,64 @@ it('발행, 검색 재시도, 기능 이미지와 갤러리 변경 결과를 열
     await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '5'));
     await client.mutate({ mutation: applyFeatureResearch });
     await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '6'));
+  } finally {
+    subscription.unsubscribe();
+    client.stop();
+  }
+});
+
+it('검색 반영 요청이 생기는 편집을 저장했을 때만 검색 반영 상태를 다시 읽는다', async () => {
+  let failed = true;
+  const reads = vi.fn();
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: ApolloLink.from([
+      productContentReviewRefreshLink,
+      new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (operation.operationType === 'query') {
+              reads();
+              observer.next({ data: { productContentSyncStatus: null } });
+            } else if (failed) {
+              observer.next({ errors: [{ message: 'Unable to save' }] });
+            } else {
+              observer.next({ data: { saved: { __typename: 'FixtureMutationResult' } } });
+            }
+            observer.complete();
+          })
+      ),
+    ]),
+  });
+  const subscription = client
+    .watchQuery({
+      query: ProductContentSyncStatusOnIndexProductButtonDocument,
+      variables: { slug: 'fixture' },
+      fetchPolicy: 'network-only',
+    })
+    .subscribe({ error: () => {} });
+  const saveTags = gql`
+    mutation FixtureSaveTags {
+      saved: updateProductTags(slug: "fixture", input: { tagNames: ["tag"] }) {
+        __typename
+      }
+    }
+  `;
+  const registerCompany = gql`
+    mutation FixtureRegisterCompany {
+      saved: registerProductCompany(input: { slug: "fixture", companySlug: "company" }) {
+        __typename
+      }
+    }
+  `;
+  try {
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(1));
+    await expect(client.mutate({ mutation: saveTags })).rejects.toThrow('Unable to save');
+    failed = false;
+    await client.mutate({ mutation: registerCompany });
+    expect(reads).toHaveBeenCalledTimes(1);
+    await client.mutate({ mutation: saveTags });
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
   } finally {
     subscription.unsubscribe();
     client.stop();

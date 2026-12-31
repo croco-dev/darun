@@ -5,22 +5,24 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
 import { Button, ChevronRight } from '@darun/ui';
-import { AdminField, AdminInput, AdminSectionBody, AdminSelect } from '@darun/ui-admin';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { AdminField, AdminInput, AdminSectionBody, AdminSelect, useDiscardConfirmation } from '@darun/ui-admin';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
 import {
   HeldResearchFeatures,
   type HeldResearchFeature,
   ResearchFeatureAvailability,
+  ResearchFeatureConditions,
   ResearchFieldEvidence,
   type ResearchFeatureAvailabilityEvidence,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSource,
 } from '../ProductResearchSection/ResearchFieldEvidence';
+import { expectsFeatureConditions } from '../ProductResearchSection/researchWorkspaceState';
 import { AdoptedFeatureEvidenceComparison } from './AdoptedFeatureEvidenceComparison';
-import { suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
+import { hasSameFeatureName, suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
 
 const WORKSPACE = gql`
   query AdminProductFeatureResearchWorkspace($slug: String!, $jobId: ID) {
@@ -55,6 +57,11 @@ const WORKSPACE = gql`
             }
             evidenceType
             anchors {
+              sourceId
+              excerpt
+              productScope
+            }
+            scopeAnchors {
               sourceId
               excerpt
               productScope
@@ -158,7 +165,12 @@ type Workspace = {
     status: string;
     officialUrl: string;
     result: {
-      features: (FeatureText & ResearchEvidence & { availability?: ResearchFeatureAvailabilityEvidence | null })[];
+      promptVersion?: string;
+      features: (FeatureText &
+        ResearchEvidence & {
+          availability?: ResearchFeatureAvailabilityEvidence | null;
+          scopeAnchors?: ResearchEvidence['anchors'] | null;
+        })[];
       heldFeatures?: HeldResearchFeature[] | null;
       sources: ResearchSource[];
     } | null;
@@ -173,6 +185,8 @@ type ApplyVariables = {
     selections: { proposal: number; featureId: string | null }[];
   };
 };
+
+type ProposalChoice = { target: string; conditionsReviewed?: boolean; distinctFromSameName?: boolean };
 
 function buildSources(sources: ResearchSource[], prefix: string) {
   return new Map(sources.map((source, index) => [source.id, { ...source, targetId: `${prefix}-${index}` }]));
@@ -228,6 +242,7 @@ function FeatureComparison({
   features,
   canApply,
   busy,
+  hasSelections,
   onApply,
 }: {
   slug: string;
@@ -235,10 +250,11 @@ function FeatureComparison({
   features: Workspace['features'];
   canApply: boolean;
   busy: boolean;
+  hasSelections: Ref<() => boolean>;
   onApply: (selections: ApplyVariables['input']['selections']) => void;
 }) {
   const baseId = useId();
-  const [choices, setChoices] = useState<Record<number, string>>({});
+  const [choices, setChoices] = useState<Record<number, ProposalChoice>>({});
   const suggestions = job.result?.features ?? [];
   const fields = suggestions.map((feature, index) => ({
     label: feature.name,
@@ -247,11 +263,31 @@ function FeatureComparison({
   }));
   const sources = buildSources(job.result?.sources ?? [], `${baseId}-source`);
   const selections = suggestions.flatMap((_, proposal) => {
-    const choice = choices[proposal];
-    return choice ? [{ proposal, featureId: choice === 'add' ? null : choice }] : [];
+    const target = choices[proposal]?.target;
+    return target ? [{ proposal, featureId: target === 'add' ? null : target }] : [];
   });
+  useImperativeHandle(hasSelections, () => () => canApply && selections.length > 0);
   const changedIds = selections.flatMap(({ featureId }) => (featureId ? [featureId] : []));
   const duplicate = new Set(changedIds).size !== changedIds.length;
+  const conditionsUnavailable =
+    expectsFeatureConditions(job.result?.promptVersion) &&
+    selections.some(({ proposal }) => suggestions[proposal]?.scopeAnchors == null);
+  const hasUnreviewedConditions = selections.some(
+    ({ proposal }) => suggestions[proposal]?.scopeAnchors?.length && !choices[proposal]?.conditionsReviewed
+  );
+  const sameNameFeatures = (proposal: number) =>
+    choices[proposal]?.target === 'add'
+      ? features.filter(feature => hasSameFeatureName(feature.name, suggestions[proposal]!.name))
+      : [];
+  const hasUnconfirmedSameName = selections.some(
+    ({ proposal }) => sameNameFeatures(proposal).length > 0 && !choices[proposal]?.distinctFromSameName
+  );
+  const ready =
+    selections.length > 0 &&
+    !duplicate &&
+    !conditionsUnavailable &&
+    !hasUnreviewedConditions &&
+    !hasUnconfirmedSameName;
   if (!suggestions.length) return <p>비교할 기능 제안이 없습니다.</p>;
 
   return (
@@ -260,14 +296,22 @@ function FeatureComparison({
       className="grid gap-4"
       onSubmit={event => {
         event.preventDefault();
-        if (canApply && !busy && selections.length && !duplicate) onApply(selections);
+        if (canApply && !busy && ready) onApply(selections);
       }}
     >
       {suggestions.map((feature, index) => {
-        const current = features.find(item => item.id === choices[index]);
+        const choice = choices[index];
+        const current = features.find(item => item.id === choice?.target);
         const candidates = suggestFeatureMatches(feature, features);
         const candidateHeadingId = `${baseId}-candidates-${index}`;
-        const choose = (choice: string) => setChoices(previous => ({ ...previous, [index]: choice }));
+        const conditionsId = `${baseId}-conditions-${index}`;
+        const sameNames = sameNameFeatures(index);
+        const sameNameId = `${baseId}-same-name-${index}`;
+        const choose = (target: string) =>
+          setChoices(previous => ({
+            ...previous,
+            [index]: { ...previous[index], target, distinctFromSameName: undefined },
+          }));
         return (
           <fieldset key={index} className="min-w-0 space-y-3 rounded-lg border border-dark-200 px-3 pb-3">
             <legend className="max-w-full break-words px-1 font-semibold">{feature.name}</legend>
@@ -284,6 +328,24 @@ function FeatureComparison({
               </div>
             </div>
             <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
+            <ResearchFeatureConditions id={conditionsId} anchors={feature.scopeAnchors ?? []} sources={sources}>
+              {canApply && choice?.target && (
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    checked={choice.conditionsReviewed === true}
+                    disabled={busy}
+                    onChange={event => {
+                      const conditionsReviewed = event.currentTarget.checked;
+                      setChoices(previous => ({ ...previous, [index]: { ...choice, conditionsReviewed } }));
+                    }}
+                    aria-describedby={conditionsId}
+                  />
+                  <span>{`${feature.name}의 요금제·플랫폼 조건을 확인했습니다`}</span>
+                </label>
+              )}
+            </ResearchFeatureConditions>
             <ResearchFieldEvidence field={fields[index]!} sources={sources}>
               {null}
             </ResearchFieldEvidence>
@@ -342,7 +404,7 @@ function FeatureComparison({
             <AdminField label="반영 방법">
               <AdminSelect
                 aria-label={`${feature.name} 반영 방법`}
-                value={choices[index] ?? ''}
+                value={choice?.target ?? ''}
                 disabled={!canApply || busy}
                 onChange={event => choose(event.target.value)}
               >
@@ -355,6 +417,35 @@ function FeatureComparison({
                 ))}
               </AdminSelect>
             </AdminField>
+            {choice && sameNames.length > 0 && (
+              <div className="grid gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
+                <p id={sameNameId} className="font-medium">
+                  이름이 같은 기능이 이미 있습니다.
+                </p>
+                <ul aria-labelledby={sameNameId} className="grid gap-2">
+                  {sameNames.map(item => (
+                    <li key={item.id}>
+                      <p className="font-medium">{item.name}</p>
+                      <p className="text-dark-700">{item.summary ?? '요약 없음'}</p>
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    checked={choice.distinctFromSameName === true}
+                    disabled={!canApply || busy}
+                    onChange={event => {
+                      const distinctFromSameName = event.currentTarget.checked;
+                      setChoices(previous => ({ ...previous, [index]: { ...choice, distinctFromSameName } }));
+                    }}
+                    aria-describedby={sameNameId}
+                  />
+                  <span>위 기능과 다른 기능이라 새로 추가합니다</span>
+                </label>
+              </div>
+            )}
             {current && (
               <AdoptedFeatureEvidenceComparison
                 key={current.id}
@@ -374,15 +465,24 @@ function FeatureComparison({
           기존 기능 하나에는 제안 하나만 반영할 수 있습니다.
         </p>
       )}
+      {conditionsUnavailable && (
+        <p role="alert" className="text-sm text-warning">
+          기능 조건을 아직 불러올 수 없습니다. 페이지를 새로고침해 주세요.
+        </p>
+      )}
+      {hasUnreviewedConditions && (
+        <p role="status" className="text-sm text-dark-700">
+          반영할 기능의 요금제·플랫폼 조건을 확인해 주세요.
+        </p>
+      )}
+      {hasUnconfirmedSameName && (
+        <p role="status" className="text-sm text-dark-700">
+          새로 추가할 기능이 이름이 같은 기능과 다른지 확인해 주세요.
+        </p>
+      )}
       {canApply && (
         <div>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            size="sm"
-            disabled={busy || duplicate || !selections.length}
-          >
+          <Button type="submit" variant="contained" color="primary" size="sm" disabled={busy || !ready}>
             {busy ? '반영 중' : `선택한 기능 ${selections.length}개 반영`}
           </Button>
         </div>
@@ -397,6 +497,11 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
   const [jobId, setJobId] = useState<string>();
   const [url, setUrl] = useState<string>();
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string }>();
+  const hasSelections = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasSelections.current?.() ?? false, {
+    title: '고른 내용을 버리고 다시 조사할까요?',
+    message: '아직 반영하지 않은 선택이 있습니다. 새 조사가 시작되면 고른 내용이 사라집니다.',
+  });
   const pendingRequest = useRef<{ url: string; id: string } | null>(null);
   const pendingApplication = useRef<{ jobId: string; productId: string; conflict?: string } | null>(null);
   const { data, error, loading, refetch, startPolling, stopPolling } = useQuery<
@@ -424,10 +529,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
     return stopPolling;
   }, [comparing, startPolling, stopPolling]);
 
-  async function startResearch(event: FormEvent<HTMLFormElement>, productId: string, officialUrl: string) {
-    event.preventDefault();
-    const trimmed = officialUrl.trim();
-    if (!trimmed) return;
+  async function startResearch(productId: string, trimmed: string) {
     const current = pendingRequest.current;
     const requestId = current?.url === trimmed ? current.id : crypto.randomUUID();
     pendingRequest.current = { url: trimmed, id: requestId };
@@ -546,7 +648,11 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
               공식 사이트 주소로 기능 다시 조사하기
             </summary>
             <form
-              onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
+              onSubmit={event => {
+                event.preventDefault();
+                const trimmed = officialUrl.trim();
+                if (trimmed) confirmDiscard(() => void startResearch(workspace.productId, trimmed));
+              }}
               className="mt-2 grid max-w-2xl gap-2"
             >
               <AdminField label="확인한 공식 사이트 주소">
@@ -584,6 +690,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
               features={workspace.features}
               canApply={workspace.canApply && !error}
               busy={busy}
+              hasSelections={hasSelections}
               onApply={selections => void applySelections(selections)}
             />
           )}
@@ -602,6 +709,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
           {feedback.text}
         </p>
       )}
+      {discardGuard}
     </AdminSectionBody>
   );
 }

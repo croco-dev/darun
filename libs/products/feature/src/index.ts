@@ -34,6 +34,7 @@ export {
   productLinkIconOptions,
 } from './productLinkPresentation';
 export { ProductLinkRoleField } from './ProductLinkRoleField';
+export { ProductLinkUrlField } from './ProductLinkUrlField';
 export { productLinkSchemaCompatibility } from './productLinkSchemaCompatibility';
 export { ProductListTable, AdminProductsOnProductListTableDocument } from './ProductListTable';
 export { ProductCompanyInfo } from './ProductCompanyInfo';

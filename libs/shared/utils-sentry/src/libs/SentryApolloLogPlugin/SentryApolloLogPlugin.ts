@@ -10,6 +10,7 @@ import {
   type DefinitionNode,
   type DocumentNode,
   type FragmentDefinitionNode,
+  type FieldNode,
   type OperationDefinitionNode,
   type ValueNode,
 } from 'graphql';
@@ -795,6 +796,19 @@ export const sentryRequestRedaction = {
 
 const KEYBOARD_CORRECTION_OPERATION = 'SearchProductNamesForKeyboardCorrection';
 
+const KEYBOARD_CORRECTION_VARIABLES: Readonly<Record<string, string>> = { query: 'candidate', locale: 'locale' };
+
+function readsOnlyKeyboardCorrectionVariables(field: FieldNode): boolean {
+  const args = field.arguments ?? [];
+  return (
+    args.some(argument => argument.name.value === 'query') &&
+    args.every(
+      ({ name, value }) =>
+        value.kind === Kind.VARIABLE && value.name.value === KEYBOARD_CORRECTION_VARIABLES[name.value]
+    )
+  );
+}
+
 function isKeyboardCorrectionLookup(operation: OperationDefinitionNode): boolean {
   const selections = operation.selectionSet.selections;
   const [field] = selections;
@@ -807,16 +821,7 @@ function isKeyboardCorrectionLookup(operation: OperationDefinitionNode): boolean
     field.name.value !== 'searchProducts' ||
     field.alias ||
     field.directives?.length ||
-    field.arguments?.length !== 1
-  ) {
-    return false;
-  }
-
-  const [argument] = field.arguments;
-  if (
-    argument.name.value !== 'query' ||
-    argument.value.kind !== Kind.VARIABLE ||
-    argument.value.name.value !== 'candidate'
+    !readsOnlyKeyboardCorrectionVariables(field)
   ) {
     return false;
   }

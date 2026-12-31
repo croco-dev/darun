@@ -49,6 +49,7 @@ const secondFeatureComparison: { current: unknown } = { current: [] };
 const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column | Error> = {};
 const originals: Record<string, Column['features'] | Error> = {};
+const originalDescriptions: Record<string, string> = {};
 const originalReads: string[] = [];
 const alternatives: Record<string, Alternatives | Error> = {};
 const unknownSecond = { current: false };
@@ -68,7 +69,8 @@ vi.mock('../app/getServerClient', () => ({
         originalReads.push(`${variables.slug}/${variables.locale}`);
         const features = originals[variables.slug];
         if (features instanceof Error) throw features;
-        return { data: { productBySlug: { features: features ?? [] } } };
+        const description = originalDescriptions[variables.slug] ?? null;
+        return { data: { productBySlug: { description, features: features ?? [] } } };
       }
       if (name === 'ComparableProductAlternatives') {
         const candidates = alternatives[variables.slug];
@@ -520,6 +522,13 @@ it('pairs by the registered description when only one service is translated', as
   }
 });
 
+it('records the comparison as the source of a product opened from it', async () => {
+  const markup = await prerenderAll(
+    await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+  );
+  for (const { slug } of [product1, product2]) expect(markup).toContain(`href="/ko/products/${slug}?from=compare"`);
+});
+
 it('starts with who each service suits and marks a side it could not read as unconfirmed', async () => {
   columns[product1.slug] = {
     description:
@@ -539,6 +548,40 @@ it('starts with who each service suits and marks a side it could not read as unc
     expect(markup).not.toContain('Outro');
   } finally {
     delete columns[product1.slug];
+  }
+});
+
+it('reads who a translated service suits under any English title and keeps it when the Korean text cannot be read', async () => {
+  const introduction = (recommend: string, regret: string, points: [string, string]) =>
+    `<h2>${recommend}</h2><ul><li>${points[0]}</li></ul><h2>${regret}</h2><ul><li>${points[1]}</li></ul>`;
+  originalDescriptions[product1.slug] = introduction('추천한다면 - 빠른 결제', '아쉽다면 - 설정', ['빠름', '복잡함']);
+  originalDescriptions[product2.slug] = introduction('추천한다면', '아쉽다면', ['쉬움', '느림']);
+  columns[product1.slug] = {
+    ...emptyColumn,
+    description: introduction('Recommended if – Fast payment', 'Drawbacks – Settings', ['Fast', 'Complex']),
+  };
+  columns[product2.slug] = { ...emptyColumn, description: originalDescriptions[product2.slug] };
+  const readPage = async () =>
+    prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'en', slug1: product1.slug, slug2: product2.slug }) })
+    );
+  try {
+    const markup = await readPage();
+    expect(rowHeaders(markup).slice(0, 2)).toEqual(['Good fit if', 'Watch out for']);
+    expect(markup).toMatch(/data-testid="compare-row-recommend-1"[^>]*><ul[^>]*><li>Fast<\/li>/);
+    expect(markup).toMatch(/data-testid="compare-row-regret-1"[^>]*><ul[^>]*><li>Complex<\/li>/);
+    expect(markup).toMatch(/data-testid="compare-row-recommend-2"[^>]*><ul[^>]*><li>쉬움<\/li>/);
+
+    originals[product1.slug] = new Error('original text timed out');
+    const withoutOriginal = await readPage();
+    expect(withoutOriginal).toMatch(/data-testid="compare-row-recommend-1"[^>]*><span[^>]*>Unconfirmed</);
+    expect(withoutOriginal).toMatch(/data-testid="compare-row-recommend-2"[^>]*><ul[^>]*><li>쉬움<\/li>/);
+  } finally {
+    delete originals[product1.slug];
+    for (const slug of [product1.slug, product2.slug]) {
+      delete originalDescriptions[slug];
+      delete columns[slug];
+    }
   }
 });
 

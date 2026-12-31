@@ -83,7 +83,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
   const featuredProducts = (magazine.featuredProducts ?? []).map(product => ({
     ...product,
     marker: productMentionHref(magazine.id, product.id),
-    href: `/${locale}/products/${encodeURIComponent(product.slug)}`,
+    href: `/${locale}/products/${encodeURIComponent(product.slug)}?from=magazine`,
   }));
   return (
     <>

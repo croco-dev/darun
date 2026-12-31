@@ -44,7 +44,7 @@ export async function DiscontinuationNoticePage({
             {notice.successor ? (
               <Link
                 className="text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
-                href={`/${locale}/products/${encodeURIComponent(notice.successor.slug)}`}
+                href={`/${locale}/products/${encodeURIComponent(notice.successor.slug)}?from=discontinuation-notice`}
               >
                 {notice.successor.name}
               </Link>
@@ -62,7 +62,7 @@ export async function DiscontinuationNoticePage({
                   <li key={product.slug}>
                     <Link
                       className="text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
-                      href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
+                      href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=discontinuation-notice`}
                     >
                       {product.name}
                     </Link>

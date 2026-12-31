@@ -145,7 +145,7 @@ describe('home entry points', () => {
       await FeatureDiscoveryPage({ params: Promise.resolve({ locale: 'ko' }), searchParams: Promise.resolve({}) })
     );
     expect(destination).toMatch(/<h2[^>]*>무료 플랜에서 내보내기 가능<\/h2>/);
-    expect(destination).toContain('href="/products/paper"');
+    expect(destination).toContain('href="/products/paper?from=feature-discovery"');
   });
 
   it('keeps the feature discovery link, and only that one, when just the free export list cannot be read', async () => {
@@ -537,7 +537,7 @@ describe('free plan export view', () => {
 
       expect(html).toContain(failed);
       expect(html.match(new RegExp(`<button[^>]*>${retry}</button>`, 'g'))).toHaveLength(1);
-      expect(html).toContain('href="/products/paper"');
+      expect(html).toContain('href="/products/paper?from=feature-discovery"');
       expect(html).toMatch(new RegExp(`<a[^>]*href="https://example.com"[^>]*>${source}</a>`));
 
       serve({ productsWithFreeExport, publicFeatureCriteria: criterion });

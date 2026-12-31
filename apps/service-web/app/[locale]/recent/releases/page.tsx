@@ -111,7 +111,7 @@ export default async function FeatureReleasesPage({
                       <h3 className="font-semibold">
                         <Link
                           className="underline underline-offset-4"
-                          href={`/products/${encodeURIComponent(entry.productSlug)}`}
+                          href={`/products/${encodeURIComponent(entry.productSlug)}?from=releases`}
                         >
                           {entry.productName}
                         </Link>{' '}

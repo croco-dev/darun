@@ -23,6 +23,7 @@ import {
 import { ProductRepositoryToken } from '@darun/products-domain';
 import { GetAlternativeProducts, type AlternativeProduct } from '@darun/recommendation-domain';
 import { ProductSearchMatchField, SearchProduct, type ProductSearchMatch } from '@darun/search-domain';
+import { matchRegisteredName } from '@darun/search-domain/names';
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
 import {
@@ -446,7 +447,10 @@ export class ProductQueryResolver {
   private async findPublishedSearchProducts(query: string, locale: string, includeMatch = false) {
     const { hits, outage } = await this.searchIndex(includeMatch ? { query, includeMatch } : { query });
     const indexed = (await this.findPublishedInOrder(hits.map(hit => hit.id))).slice(0, MAX_SEARCH_RESULTS);
-    const named = indexed.length > 0 ? indexed : await this.findPublishedProductsByName(query);
+    const named =
+      indexed.length > 0
+        ? await this.includeRegisteredNames(indexed, query)
+        : await this.findPublishedProductsByName(query);
     const published = await this.includeTranslatedNames(named, query, this.normalizeLocale(locale));
     if (outage && published.length === 0) throw outage;
     return { published, searchable: hits };
@@ -472,11 +476,48 @@ export class ProductQueryResolver {
     return products.filter((product): product is PublishedProduct => Boolean(product));
   }
 
+  /** The index lags behind new and renamed services, so a service registered under the name can be missing. */
+  private async includeRegisteredNames(indexed: PublishedProduct[], query: string): Promise<PublishedProduct[]> {
+    const name = query.normalize('NFC').trim();
+    if (!name) return indexed;
+    const indexedIds = new Set(indexed.map(product => product.id));
+    const registered = await this.productRepository
+      .findPublishedByRegisteredName(name, MAX_SEARCH_RESULTS)
+      .catch((error: unknown) => {
+        console.error('Registered product name lookup failed', error instanceof Error ? error.name : typeof error);
+        return [];
+      });
+    const missing = registered.filter(product => !indexedIds.has(product.id));
+    if (missing.length === 0) return indexed;
+    this.reportNamesMissedByIndex(missing, name);
+    const named = ({ slug, name, previousNames }: PublishedProduct) =>
+      matchRegisteredName([slug, name, ...previousNames], query);
+    return [...missing, ...indexed].sort((a, b) => named(b) - named(a)).slice(0, MAX_SEARCH_RESULTS);
+  }
+
+  /**
+   * The index is not searched by slug, so a service found only by its slug says nothing about the index.
+   * Search terms can contain personal text, so only the count is logged.
+   */
+  private reportNamesMissedByIndex(products: readonly PublishedProduct[], query: string) {
+    const comparable = (text: string) => text.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+    const matched = products.filter(({ name, previousNames }) =>
+      [name, ...previousNames].some(text => comparable(text).includes(comparable(query)))
+    ).length;
+    if (matched > 0) console.warn('Product search index missed registered names', { matched });
+  }
+
   /** Visitors search for the name their page shows, which the index and the registered names do not hold. */
   private async includeTranslatedNames(products: PublishedProduct[], query: string, locale: 'ko' | 'en') {
     const name = query.normalize('NFC').trim();
     if (locale === 'ko' || !name) return products;
-    const matches = await this.translationService.findProductsByName({ name, locale, limit: MAX_SEARCH_RESULTS });
+    const matches = await this.translationService
+      .findProductsByName({ name, locale, limit: MAX_SEARCH_RESULTS })
+      .catch((error: unknown) => {
+        if (products.length === 0) throw error;
+        console.error('Translated product name lookup failed', error instanceof Error ? error.name : typeof error);
+        return [];
+      });
     if (matches.length === 0) return products;
     const translated = await this.findPublishedInOrder(matches.map(match => match.entityId));
     const exactIds = new Set(matches.filter(match => match.exact).map(match => match.entityId));
@@ -489,7 +530,7 @@ export class ProductQueryResolver {
     const name = query.normalize('NFC').trim();
     if (!name) return [];
     const matched = await this.productRepository.findPublishedByName(name, MAX_SEARCH_RESULTS);
-    if (matched.length > 0) console.warn('Product search index missed registered names', { matched: matched.length });
+    this.reportNamesMissedByIndex(matched, name);
     return matched;
   }
 

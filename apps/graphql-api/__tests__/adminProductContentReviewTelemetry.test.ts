@@ -1521,15 +1521,19 @@ it.each(['variables', 'inline', 'default'] as const)('교정문의 %s 입력을 
 
 it.each([
   { scenario: 'correction', selection: 'id name', correction: true },
+  { scenario: 'translated correction', selection: 'id name', correction: true },
   { scenario: 'short correction', selection: 'id name __typename', correction: true },
   { scenario: 'same name with more fields', selection: 'id name tags { id }', correction: false },
   { scenario: 'regular search', selection: 'id name', correction: false },
 ])('공개 상품 검색의 $scenario 오류 진단을 기록한다', async ({ scenario, selection, correction }) => {
   const operation = scenario === 'regular search' ? 'PublicProductSearch' : 'SearchProductNamesForKeyboardCorrection';
-  const term = scenario === 'correction' ? `교정 후보 ${randomUUID()}` : 'query';
+  const translated = scenario === 'translated correction';
+  const term = scenario === 'correction' || translated ? `교정 후보 ${randomUUID()}` : 'query';
   const body = {
-    query: `query ${operation}($candidate: String!) { searchProducts(query: $candidate) { ${selection} } }`,
-    variables: { candidate: term },
+    query: translated
+      ? `query ${operation}($candidate: String!, $locale: String!) { searchProducts(query: $candidate, locale: $locale) { ${selection} } }`
+      : `query ${operation}($candidate: String!) { searchProducts(query: $candidate) { ${selection} } }`,
+    variables: { candidate: term, ...(translated && { locale: 'en' }) },
   };
   events.length = 0;
   await Sentry.withIsolationScope(async scope => {
@@ -1555,7 +1559,7 @@ it.each([
     expect(event.exception?.values?.[0].value).toBe('Keyboard correction search failed');
     expect(event.extra).toMatchObject({ query: null, variables: null });
     expect(event.request?.data).toBeUndefined();
-    if (scenario === 'correction') expect(JSON.stringify(event)).not.toContain(term);
+    if (term !== 'query') expect(JSON.stringify(event)).not.toContain(term);
   } else {
     expect(event.extra?.query).toContain(`query ${operation}`);
     expect(event.extra?.variables).toEqual({ candidate: term });

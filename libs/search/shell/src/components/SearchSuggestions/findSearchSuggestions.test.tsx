@@ -16,10 +16,10 @@ const categories = [
 ];
 
 function clientWith(products: Record<string, unknown[]>, { categoriesFail = false } = {}) {
-  const query = vi.fn(async ({ variables }: { variables: { query?: string } }) => {
+  const query = vi.fn(async ({ variables = {} }: { variables?: { query?: string } }) => {
     if (variables.query !== undefined) return { data: { searchProducts: products[variables.query] ?? [] } };
     if (categoriesFail) throw new Error('categories down');
-    return { data: { categories } };
+    return { data: { publicProductCategories: categories } };
   });
   return { query } as unknown as Parameters<typeof findSearchSuggestions>[0] & { query: typeof query };
 }
@@ -66,6 +66,19 @@ describe('findSearchSuggestions', () => {
       '/ko/products/craft?from=search',
       '/ko/categories/design',
     ]);
+  });
+
+  it('finds a category by a name whose Hangul letters arrive decomposed on either side', async () => {
+    const decomposed = { id: 'c3', slug: 'note', labelKo: '노트'.normalize('NFD'), labelEn: 'Notes' };
+    categories.push(decomposed);
+    try {
+      const hrefs = async (query: string) =>
+        (await findSearchSuggestions(clientWith({}), query, 'ko')).map(suggestion => suggestion.href);
+      expect(await hrefs('노트')).toEqual(['/ko/categories/note']);
+      expect(await hrefs('디자인'.normalize('NFD'))).toEqual(['/ko/categories/design']);
+    } finally {
+      categories.pop();
+    }
   });
 
   it('keeps the services when the categories cannot be read', async () => {

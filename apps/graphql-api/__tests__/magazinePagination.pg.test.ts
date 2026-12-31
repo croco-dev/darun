@@ -230,6 +230,43 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     }
   });
 
+  it('질문을 받은 글을 답변으로 고르면 입력 오류로 알리고, 이전 revision은 계속 충돌로 처리한다', async () => {
+    queries = [];
+    const id = 'question-self';
+    await client`insert into magazine_questions (id,magazine_id,request_id,question,sender_hash,public_question,answer_id,revision)
+      values (${id},'m-0001',${randomUUID()},'비공개 원문','sender','공개 질문','m-0002',1)`;
+    const review = async (answerSlug: string, expectedRevision: number) => {
+      const response = await server.executeOperation(
+        {
+          query: 'mutation($input:ReviewMagazineQuestionInput!){reviewMagazineQuestion(input:$input)}',
+          variables: { input: { id, expectedRevision, publicQuestion: '공개 질문', answerSlug } },
+        },
+        { contextValue: { getRoles: async () => [AuthRole.Admin] } }
+      );
+      if (response.body.kind !== 'single') throw new Error('Expected a single result');
+      return response.body.singleResult;
+    };
+    const saved = () => client`select answer_id, revision from magazine_questions where id = ${id}`;
+    try {
+      const self = await review('article-1', 1);
+      expect(self.errors).toMatchObject([
+        {
+          message: '질문을 받은 글은 답변으로 연결할 수 없습니다. 다른 발행 글의 주소를 입력해 주세요.',
+          extensions: { code: 'magazine/invalid-args' },
+        },
+      ]);
+      for (const outdated of [await review('article-1', 0), await review('article-3', 0)]) {
+        expect(outdated.errors).toMatchObject([{ extensions: { code: 'magazine/revision-conflict' } }]);
+      }
+      expect(await saved()).toEqual([{ answer_id: 'm-0002', revision: 1 }]);
+
+      expect((await review('article-3', 1)).data).toEqual({ reviewMagazineQuestion: true });
+      expect(await saved()).toEqual([{ answer_id: 'm-0003', revision: 2 }]);
+    } finally {
+      await client`delete from magazine_questions where id = ${id}`;
+    }
+  });
+
   it('공개 제목만 검색하고 초안과 본문은 제외한다', async () => {
     queries = [];
     const search = (query: string) =>

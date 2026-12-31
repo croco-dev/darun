@@ -360,3 +360,55 @@ describe('초기 토큰 조회 오류와 복구', () => {
     );
   });
 });
+
+describe('요청에 쓸 토큰', () => {
+  it('화면을 연 뒤 만료된 토큰 대신 Firebase가 갱신한 토큰을 준다', async () => {
+    const { service, values } = setup();
+    const read = deferred<ReturnType<typeof token>>();
+    const current = user('a', read);
+    read.resolve(token('expired'));
+    await emit(current);
+    mockedMethods(current).getIdTokenResult.mockResolvedValue(token('refreshed'));
+
+    expect(values.get('idToken')).toBe('expired');
+    await expect(service.getIdToken()).resolves.toBe('refreshed');
+  });
+
+  it('로그인이 끝나 Firebase가 계정을 내보내면 로그아웃된 것으로 답한다', async () => {
+    const { service } = setup();
+    const current = user('a', deferred<ReturnType<typeof token>>());
+    sdk.auth.currentUser = current;
+    mockedMethods(current).getIdTokenResult.mockImplementation(async () => {
+      sdk.auth.currentUser = null;
+      throw new Error('auth/user-token-expired');
+    });
+
+    await expect(service.getIdToken()).resolves.toBeNull();
+  });
+
+  it('연결 실패로 갱신하지 못한 것은 로그아웃으로 답하지 않는다', async () => {
+    const { service } = setup();
+    const read = deferred<ReturnType<typeof token>>();
+    sdk.auth.currentUser = user('a', read);
+    read.reject(new Error('auth/network-request-failed'));
+
+    await expect(service.getIdToken()).rejects.toThrow('auth/network-request-failed');
+  });
+
+  it('로그인 상태를 복원하기 전이거나 로그아웃하는 동안에는 토큰을 정하지 않는다', async () => {
+    const { service } = setup();
+    await expect(service.getIdToken()).resolves.toBeUndefined();
+
+    const read = deferred<ReturnType<typeof token>>();
+    sdk.auth.currentUser = user('a', read);
+    const requested = service.getIdToken();
+    const signedOut = deferred<void>();
+    sdk.auth.signOut.mockReturnValueOnce(signedOut.promise);
+    const logout = service.signOut();
+    read.resolve(token('late'));
+    await expect(requested).resolves.toBeUndefined();
+    await expect(service.getIdToken()).resolves.toBeUndefined();
+    signedOut.resolve();
+    await logout;
+  });
+});

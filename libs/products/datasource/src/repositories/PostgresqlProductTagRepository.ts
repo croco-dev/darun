@@ -10,6 +10,12 @@ import { tags } from '../entities/TagSchema';
 import { resolveProductTags } from './canonicalProductTags';
 import { beginProductContentWrite } from './productContentSync';
 
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Lists show only the first tag, so every read needs the same order. Tags saved together share their link time, which
+// leaves the name as the only stable order; comparing here keeps it independent of the database collation.
+const compareTags = (a: Tag, b: Tag) => compareText(a.name, b.name) || compareText(a.id, b.id);
+
 @Service(ProductTagRepositoryToken)
 export class PostgresqlProductTagRepository implements ProductTagRepository {
   private readonly loader = new DataLoader<string, ProductTag | null>(
@@ -90,7 +96,7 @@ export class PostgresqlProductTagRepository implements ProductTagRepository {
   private mapper(productId: string, tags: Tag[]): ProductTag {
     return new ProductTag({
       productId,
-      tags,
+      tags: [...tags].sort(compareTags),
     });
   }
 

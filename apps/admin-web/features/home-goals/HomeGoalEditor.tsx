@@ -1,6 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   AdminHomeGoalResourcesDocument,
@@ -181,7 +182,20 @@ function GoalResources({
       slugInput.current?.focus();
       await refresh();
     } catch (cause) {
-      setNotice({ action: 'save', message: parseErrorInfo(cause).summary, error: true });
+      const removed =
+        CombinedGraphQLErrors.is(cause) && cause.errors.some(({ extensions }) => extensions?.code === 'CONFLICT');
+      if (!removed) {
+        setNotice({ action: 'save', message: parseErrorInfo(cause).summary, error: true });
+        return;
+      }
+      setDraft({ ...draft, source: undefined });
+      setNotice({
+        action: 'save',
+        message:
+          '다른 관리자가 홈에서 뺀 자료라 저장하지 않았습니다. 입력한 문구는 남아 있습니다. 홈에 다시 올리려면 추가를 눌러 주세요.',
+        error: true,
+      });
+      await refresh();
     } finally {
       setPending(null);
     }

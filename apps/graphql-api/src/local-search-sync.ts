@@ -69,7 +69,7 @@ export async function main() {
     do {
       const intentIds: string[] = [];
       const intents: ProductContentSyncStatus[] = [];
-      await sync.dispatchSearch(options.limit, async intentId => {
+      const { exhausted } = await sync.dispatchSearch(options.limit, async intentId => {
         intentIds.push(intentId);
         return true;
       });
@@ -83,6 +83,7 @@ export async function main() {
       console.log(
         JSON.stringify({
           processed: intents.length,
+          exhausted,
           intents: intents.map(({ intentId, productId, sourceRevision, status, attemptCount }) => ({
             intentId,
             productId,
@@ -92,7 +93,7 @@ export async function main() {
           })),
         })
       );
-      if (!options.watch && intents.some(intent => intent.status === 'failed')) process.exitCode = 1;
+      if (!options.watch && (exhausted > 0 || intents.some(intent => intent.status === 'failed'))) process.exitCode = 1;
       if (!options.watch || stop.signal.aborted) break;
       await setTimeout(5_000, undefined, { signal: stop.signal }).catch(error => {
         if (!stop.signal.aborted) throw error;

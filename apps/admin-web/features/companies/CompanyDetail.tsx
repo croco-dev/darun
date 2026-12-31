@@ -27,11 +27,11 @@ import {
   AdminSectionBody,
   AdminSectionHeader,
   AdminTextarea,
-  useUnsavedChangesGuard,
+  useDiscardConfirmation,
 } from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link, useRouter } from '@darun/utils-router';
-import { useRef, useState, type FormEvent } from 'react';
+import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react';
 import { formatAsKst } from '../../lib/datetime';
 import { CompanyMergeHistory, CompanyMergePanel } from './CompanyMergePanel';
 
@@ -187,6 +187,13 @@ function CompanyChanges({ before, after }: { before: CompanyValues; after: Compa
 
 export function CompanyDetail({ id }: { id: string }) {
   const [merged, setMerged] = useState<CompanyMergeReceiptFieldsFragment>();
+  const [correcting, setCorrecting] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const hasUnsavedCorrection = useRef<() => boolean>(null);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(() => hasUnsavedCorrection.current?.() ?? false, {
+    title: '저장하지 않고 통합할까요?',
+    message: '회사 정보에 입력한 내용을 저장하지 않았습니다. 통합하면 입력한 내용이 사라집니다.',
+  });
   const { data, previousData, loading, error, refetch } = useQuery(AdminCompanyDetailOnCompanyDetailDocument, {
     variables: { id },
     fetchPolicy: 'network-only',
@@ -223,8 +230,20 @@ export function CompanyDetail({ id }: { id: string }) {
             <CompanyCorrectionForm
               detail={result.adminCompanyDetail}
               refresh={async () => (await refetch()).data?.adminCompanyDetail}
+              disabled={merging}
+              onSavingChange={setCorrecting}
+              unsavedRef={hasUnsavedCorrection}
             />
-            {mergeState.data && !mergeState.error && <CompanyMergePanel sourceId={id} onMerged={setMerged} />}
+            {mergeState.data && !mergeState.error && (
+              <CompanyMergePanel
+                sourceId={id}
+                sourceVersion={result.adminCompanyDetail.version}
+                disabled={correcting}
+                confirmDiscard={confirmDiscard}
+                onMergingChange={setMerging}
+                onMerged={setMerged}
+              />
+            )}
             {mergeStateError && (
               <AdminPanel className="space-y-2 p-4">
                 <p role="alert" className="text-sm text-destructive">
@@ -253,6 +272,7 @@ export function CompanyDetail({ id }: { id: string }) {
           corrections={result.adminCompanyDetail.corrections}
         />
       </aside>
+      {discardGuard}
     </div>
   );
 }
@@ -260,9 +280,15 @@ export function CompanyDetail({ id }: { id: string }) {
 function CompanyCorrectionForm({
   detail,
   refresh,
+  disabled,
+  onSavingChange,
+  unsavedRef,
 }: {
   detail: Detail;
   refresh: () => Promise<Detail | null | undefined>;
+  disabled: boolean;
+  onSavingChange: (saving: boolean) => void;
+  unsavedRef: Ref<() => boolean>;
 }) {
   const router = useRouter();
   const [baseline, setBaseline] = useState(() => formValues(detail.company));
@@ -288,7 +314,7 @@ function CompanyCorrectionForm({
     }
   }
   const changed = fields.some(field => before[field] !== after[field]);
-  const leaveGuard = useUnsavedChangesGuard(editedFields.length > 0 || memo !== '' || referenceUrl !== '');
+  useImperativeHandle(unsavedRef, () => () => editedFields.length > 0 || memo !== '' || referenceUrl !== '');
   const needsReview = stale || expectedVersion !== detail.version;
   const visibilityUnavailable = hasUnknownProductVisibility(detail);
 
@@ -317,8 +343,9 @@ function CompanyCorrectionForm({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!changed || needsReview || visibilityUnavailable || submitting.current || refreshing) return;
+    if (!changed || needsReview || visibilityUnavailable || submitting.current || refreshing || disabled) return;
     submitting.current = true;
+    onSavingChange(true);
     setRefreshing(true);
     setError('');
     setSaved(false);
@@ -404,6 +431,7 @@ function CompanyCorrectionForm({
     } finally {
       setRefreshing(false);
       submitting.current = false;
+      onSavingChange(false);
     }
   }
 
@@ -423,86 +451,78 @@ function CompanyCorrectionForm({
   );
 
   return (
-    <div className="grid gap-4">
-      <AdminPanel>
-        <AdminSectionHeader title="회사 정보" />
-        <AdminSectionBody>
-          <form className="grid gap-5" onSubmit={save}>
-            <fieldset className="grid gap-4" disabled={loading || refreshing}>
-              <legend className="sr-only">회사 정보</legend>
-              {fieldRows.map(row =>
-                row.length === 1 ? (
-                  fieldInput(row[0])
-                ) : (
-                  <div key={row.join('-')} className="grid gap-4 sm:grid-cols-2">
-                    {row.map(fieldInput)}
-                  </div>
-                )
-              )}
-              <div className="grid gap-4 border-t border-border pt-4">
-                <p className="text-sm font-semibold text-foreground">
-                  수정 기록 <span className="font-normal text-muted-foreground">선택</span>
-                </p>
-                <AdminField label="수정 근거 URL" optional>
-                  <AdminInput
-                    type="url"
-                    maxLength={2048}
-                    value={referenceUrl}
-                    onChange={event => setReferenceUrl(event.target.value)}
-                  />
-                </AdminField>
-                <AdminField label="수정 메모" optional>
-                  <AdminTextarea
-                    maxLength={1000}
-                    rows={2}
-                    value={memo}
-                    onChange={event => setMemo(event.target.value)}
-                  />
-                </AdminField>
-              </div>
-            </fieldset>
-            {changed && (
-              <section className="grid gap-2 rounded-lg border border-border bg-muted/60 px-4 py-3 text-sm">
-                <h3 className="text-xs font-semibold text-foreground">공개 정보 변경 미리보기</h3>
-                <CompanyChanges before={before} after={after} />
-              </section>
+    <AdminPanel>
+      <AdminSectionHeader title="회사 정보" />
+      <AdminSectionBody>
+        <form className="grid gap-5" onSubmit={save}>
+          <fieldset className="grid gap-4" disabled={loading || refreshing || disabled}>
+            <legend className="sr-only">회사 정보</legend>
+            {fieldRows.map(row =>
+              row.length === 1 ? (
+                fieldInput(row[0])
+              ) : (
+                <div key={row.join('-')} className="grid gap-4 sm:grid-cols-2">
+                  {row.map(fieldInput)}
+                </div>
+              )
             )}
-            {visibilityUnavailable && (
-              <p role="alert" className="text-sm text-warning">
-                {visibilityUnavailableMessage}
+            <div className="grid gap-4 border-t border-border pt-4">
+              <p className="text-sm font-semibold text-foreground">
+                수정 기록 <span className="font-normal text-muted-foreground">선택</span>
               </p>
-            )}
-            {saved && (
-              <p role="status" className="text-sm text-success">
-                회사 정보를 수정했습니다.
-              </p>
-            )}
-            <AdminActions sticky error={error}>
-              {(needsReview || visibilityUnavailable) && (
-                <Button
-                  variant="contained"
-                  color="secondary"
-                  type="button"
-                  disabled={refreshing}
-                  onClick={() => void reviewLatest()}
-                >
-                  {needsReview ? '최신 정보 확인' : '공개 상태 다시 확인'}
-                </Button>
-              )}
+              <AdminField label="수정 근거 URL" optional>
+                <AdminInput
+                  type="url"
+                  maxLength={2048}
+                  value={referenceUrl}
+                  onChange={event => setReferenceUrl(event.target.value)}
+                />
+              </AdminField>
+              <AdminField label="수정 메모" optional>
+                <AdminTextarea maxLength={1000} rows={2} value={memo} onChange={event => setMemo(event.target.value)} />
+              </AdminField>
+            </div>
+          </fieldset>
+          {changed && (
+            <section className="grid gap-2 rounded-lg border border-border bg-muted/60 px-4 py-3 text-sm">
+              <h3 className="text-xs font-semibold text-foreground">공개 정보 변경 미리보기</h3>
+              <CompanyChanges before={before} after={after} />
+            </section>
+          )}
+          {visibilityUnavailable && (
+            <p role="alert" className="text-sm text-warning">
+              {visibilityUnavailableMessage}
+            </p>
+          )}
+          {saved && (
+            <p role="status" className="text-sm text-success">
+              회사 정보를 수정했습니다.
+            </p>
+          )}
+          <AdminActions sticky error={error}>
+            {(needsReview || visibilityUnavailable) && (
               <Button
-                type="submit"
                 variant="contained"
-                color="primary"
-                disabled={!changed || loading || refreshing || needsReview || visibilityUnavailable}
+                color="secondary"
+                type="button"
+                disabled={refreshing || disabled}
+                onClick={() => void reviewLatest()}
               >
-                {loading ? '저장 중…' : '저장'}
+                {needsReview ? '최신 정보 확인' : '공개 상태 다시 확인'}
               </Button>
-            </AdminActions>
-          </form>
-        </AdminSectionBody>
-      </AdminPanel>
-      {leaveGuard}
-    </div>
+            )}
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              disabled={!changed || loading || refreshing || disabled || needsReview || visibilityUnavailable}
+            >
+              {loading ? '저장 중…' : '저장'}
+            </Button>
+          </AdminActions>
+        </form>
+      </AdminSectionBody>
+    </AdminPanel>
   );
 }
 

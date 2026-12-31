@@ -59,7 +59,7 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
           {
             anchors: [{ ...anchor, productScope: null }],
             availability: null,
-            ...(fixture.operation === 'ProductResearchJobWorkspace' ? { scopeAnchors: null } : {}),
+            scopeAnchors: null,
           },
         ],
       },
@@ -91,14 +91,10 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
                 message: 'Cannot query field "heldFeatures" on type "ProductResearchDraftGraph".',
                 extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
               },
-              ...(fixture.operation === 'ProductResearchJobWorkspace'
-                ? [
-                    {
-                      message: 'Cannot query field "scopeAnchors" on type "ResearchFeatureGraph".',
-                      extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
-                    },
-                  ]
-                : []),
+              {
+                message: 'Cannot query field "scopeAnchors" on type "ResearchFeatureGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
             ],
           },
           { status: 400 }
@@ -145,16 +141,10 @@ it.each(queries.flatMap(query => availabilityVersions.map(promptVersion => ({ ..
         features: [
           {
             anchors: [{ ...anchor, productScope: 'TARGET' }],
-            ...(fixture.operation === 'ProductResearchJobWorkspace'
+            scopeAnchors: [],
+            ...(fixture.operation === 'ProductResearchJobWorkspace' && fixture.promptVersion === 'research-v5'
               ? {
-                  scopeAnchors: [],
-                  ...(fixture.promptVersion === 'research-v5'
-                    ? {
-                        sourceComparisons: [
-                          { kind: 'CONFLICT', anchors: [anchor, { ...anchor, sourceId: 'source-2' }] },
-                        ],
-                      }
-                    : {}),
+                  sourceComparisons: [{ kind: 'CONFLICT', anchors: [anchor, { ...anchor, sourceId: 'source-2' }] }],
                 }
               : {}),
           },

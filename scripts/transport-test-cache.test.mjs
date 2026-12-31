@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-test('sibling transports invalidate the cached admin cancellation regression', () => {
+const createWorkspace = () => {
   const fixture = mkdtempSync(path.join(tmpdir(), 'darun-transport-cache-'));
   const env = {
     ...process.env,
@@ -43,17 +43,18 @@ test('sibling transports invalidate the cached admin cancellation regression', (
     mkdirSync(path.dirname(target), { recursive: true });
     copyFileSync(path.join(root, relative), target);
   };
-  const args = ['run', 'test', '--filter=admin-web', '--only', '--cache=local:rw'];
-  const testArgs = ['--', '__tests__/transportCancellation.test.ts'];
-  const task = (includeDependencies = false) => {
-    const selected = includeDependencies ? args.filter(arg => arg !== '--only') : args;
-    const result = run('turbo', [...selected, '--dry=json', ...testArgs]);
-    assert.equal(result.status, 0, result.output);
-    return JSON.parse(result.stdout).tasks.find(t => t.taskId === 'admin-web#test');
+  const testTask = (packageName, testFile) => {
+    const args = ['run', 'test', `--filter=${packageName}`, '--only', '--cache=local:rw'];
+    const testArgs = ['--', testFile];
+    const task = (includeDependencies = false) => {
+      const selected = includeDependencies ? args.filter(arg => arg !== '--only') : args;
+      const result = run('turbo', [...selected, '--dry=json', ...testArgs]);
+      assert.equal(result.status, 0, result.output);
+      return JSON.parse(result.stdout).tasks.find(t => t.taskId === `${packageName}#test`);
+    };
+    return { task, execute: () => run('turbo', [...args, ...testArgs]) };
   };
-  const execute = () => run('turbo', [...args, ...testArgs]);
-
-  try {
+  const linkWorkspace = () => {
     const tracked = run('git', ['ls-files', '-z'], root);
     assert.equal(tracked.status, 0, tracked.output);
     // Preserve the real workspace graph and installed resolutions without installing dependencies.
@@ -80,6 +81,16 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       path.join(fixture, 'pnpm-workspace.yaml'),
       `${readFileSync(path.join(fixture, 'pnpm-workspace.yaml'), 'utf8')}\nverifyDepsBeforeRun: false\n`
     );
+  };
+  return { fixture, copy, testTask, linkWorkspace };
+};
+
+test('sibling transports invalidate the cached admin cancellation regression', () => {
+  const { fixture, copy, testTask, linkWorkspace } = createWorkspace();
+  const { task, execute } = testTask('admin-web', '__tests__/transportCancellation.test.ts');
+
+  try {
+    linkWorkspace();
     // Also read a newly introduced package config before it has been committed.
     if (existsSync(path.join(root, 'apps/admin-web/turbo.json'))) copy('apps/admin-web/turbo.json');
     for (const relative of [
@@ -160,6 +171,57 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       assert.notEqual(task(true).hash, graphHash, `${file} must invalidate admin test through its dependency task`);
       writeFileSync(shared, original);
       assert.equal(task(true).hash, graphHash);
+    }
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test('Tier and PR workflows invalidate the cached GraphQL workflow regression', () => {
+  const { fixture, copy, testTask, linkWorkspace } = createWorkspace();
+  const { task, execute } = testTask('graphql-api', '__tests__/tierDedupeCi.test.ts');
+  const workflows = ['PullRequest.yaml', 'TierWeb.yaml', 'Deploy.yaml'].map(name => `.github/workflows/${name}`);
+
+  try {
+    linkWorkspace();
+    for (const relative of [
+      'CONTRIBUTING.md',
+      'apps/graphql-api/vitest.config.ts',
+      'apps/graphql-api/__tests__/tierDedupeCi.test.ts',
+      'apps/graphql-api/scripts/check-required-postgres-reporter.mjs',
+      'apps/graphql-api/scripts/required-postgres-reporter.ts',
+      ...workflows,
+    ])
+      copy(relative);
+
+    const baseline = task();
+    const passed = execute();
+    assert.equal(passed.status, 0, passed.output);
+    assert.equal(task().cache.status, 'HIT', 'successful regression should populate the local cache');
+
+    const documentation = path.join(fixture, 'CONTRIBUTING.md');
+    writeFileSync(documentation, `${readFileSync(documentation, 'utf8')}\nunrelated change\n`);
+    assert.equal(task().hash, baseline.hash, 'unrelated documentation should reuse the same hash');
+
+    for (const relative of workflows) {
+      const target = path.join(fixture, relative);
+      const original = readFileSync(target, 'utf8');
+      writeFileSync(target, `${original}\n# changed\n`);
+      assert.notEqual(task().hash, baseline.hash, `${relative} must invalidate GraphQL test hash`);
+      writeFileSync(target, original);
+      assert.equal(task().hash, baseline.hash);
+    }
+
+    for (const relative of workflows.slice(0, 2)) {
+      const target = path.join(fixture, relative);
+      const original = readFileSync(target, 'utf8');
+      const broken = original.replace('bash scripts/test-tier-postgrest-ci.sh', 'echo skipped');
+      assert.notEqual(broken, original, 'the mutant must drop the required PostgREST gate');
+      writeFileSync(target, broken);
+      const failed = execute();
+      assert.notEqual(failed.status, 0, failed.output);
+      assert.match(failed.output, /requires the shared PostgREST gate/);
+      writeFileSync(target, original);
     }
   } finally {
     rmSync(fixture, { recursive: true, force: true });

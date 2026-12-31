@@ -1,7 +1,7 @@
 import { gql } from '@apollo/client';
 import { MetadataRoute } from 'next';
 import { graphql } from '../../../libs/__generated__/gql';
-import { collectMagazinePages, type MagazinePage } from '../lib/magazines/collect-pages';
+import { collectPages, type ConnectionPage } from '../lib/collect-pages';
 import { getClient } from './getServerClient';
 import {
   buildSitemapEntries,
@@ -129,9 +129,9 @@ async function fetchCategories(): Promise<SitemapCategory[]> {
 }
 
 async function fetchMagazines(): Promise<SitemapMagazine[]> {
-  return collectMagazinePages(async after => {
+  return collectPages(async after => {
     const { data } = await getClient({ static: true }).query<{
-      publishedMagazines: MagazinePage<SitemapMagazine>;
+      publishedMagazines: ConnectionPage<SitemapMagazine>;
     }>({
       query: publishedMagazinesQuery,
       variables: { first: 100, after },

@@ -73,6 +73,7 @@ function createAuthFixture() {
           });
         })
     ),
+    getIdToken: async () => null,
     getUser: async () => null,
     signOut: async () => {},
     setRedirectUrl: redirectUrl => storage.set({ redirectUrl }),

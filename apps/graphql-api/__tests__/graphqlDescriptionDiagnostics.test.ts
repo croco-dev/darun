@@ -6,6 +6,7 @@ import {
   productDescriptionEditConflict,
   productDescriptionInvalidEditPrecondition,
 } from '../../../libs/products/domain/src/errors/productDescriptionError';
+import { productScreenshotInUse } from '../../../libs/products/domain/src/errors/productFlowError';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { createGraphQLDescriptionPrecondition } from '../src/app/graphqlDescriptionPrecondition';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
@@ -104,6 +105,42 @@ it('소개 편집 충돌은 응답으로만 전달하고 예상 밖 오류는 �
     expect(sent).not.toHaveBeenCalled();
     expect((await save('unexpected-failure-fixture')).errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
     expect(sent).toHaveBeenCalledTimes(1);
+  } finally {
+    await server.stop();
+    await Sentry.close(2000);
+  }
+});
+
+it('스크린샷이 쓰인 미공개 플로의 제목을 Sentry로 보내지 않는다', async () => {
+  const sent = vi.fn(async () => ({}));
+  Sentry.init({
+    dsn: 'https://fixture@telemetry.invalid/1',
+    defaultIntegrations: false,
+    sendClientReports: false,
+    skipOpenTelemetrySetup: true,
+    transport: () => ({ send: sent, flush: async () => true }),
+  });
+  const server = new ApolloServer({
+    typeDefs: 'type Query { health: Boolean } type Mutation { deleteScreenshot: Boolean }',
+    resolvers: {
+      Mutation: {
+        deleteScreenshot: () => {
+          throw productScreenshotInUse(['미공개 가입 플로']);
+        },
+      },
+    },
+    plugins: [createGraphQLDiagnostics()],
+    formatError: (formatted, error) => formatServerError(formatted, error, false),
+  });
+  try {
+    const { body } = await server.executeOperation({ query: 'mutation { deleteScreenshot }' });
+    if (body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+    expect(body.singleResult.errors?.[0]).toMatchObject({
+      message: '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 미공개 가입 플로',
+      extensions: { code: 'product-screenshot/in-use' },
+    });
+    await Sentry.flush(2000);
+    expect(sent).not.toHaveBeenCalled();
   } finally {
     await server.stop();
     await Sentry.close(2000);

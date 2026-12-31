@@ -28,7 +28,24 @@ function isLoopbackHostname(hostname: string): boolean {
   return lower.endsWith('.localhost') || lower.endsWith('.local') || lower.endsWith('.internal');
 }
 
-function isSecretPath(pathname: string): boolean {
+const extensionPaths: Readonly<Record<string, RegExp>> = {
+  'chromewebstore.google.com': /^\/detail\/(?:[^/]+\/)?([a-p]{32})(?=\/|$)/u,
+  'chrome.google.com': /^\/webstore\/detail\/(?:[^/]+\/)?([a-p]{32})(?=\/|$)/u,
+};
+
+/** Google Play와 Chrome 웹 스토어 주소가 가리키는 앱의 ID를 읽는다. */
+export function storeAppId(url: URL): string | undefined {
+  const hostname = url.hostname.toLowerCase();
+  if (hostname === 'play.google.com') {
+    const id = /^\/store\/apps\/details\/?$/u.test(url.pathname) ? url.searchParams.get('id') : null;
+    return id && /^[a-z]\w*(?:\.[a-z]\w*)+$/iu.test(id) ? id : undefined;
+  }
+  return extensionPaths[hostname]?.exec(url.pathname)?.[1];
+}
+
+function isSecretPath(url: URL): boolean {
+  const extensionId = url.hostname.toLowerCase() === 'play.google.com' ? undefined : storeAppId(url);
+  const pathname = extensionId ? url.pathname.replace(extensionId, '') : url.pathname;
   const lower = pathname.toLowerCase();
   if (lower.includes('/invite/') || lower.includes('/reset-password/') || lower.includes('/callback/')) {
     return true;
@@ -71,13 +88,21 @@ export function normalizeOfficialUrl(input: string): NormalizeOfficialUrlResult 
   if (hostname.length === 0 || isLoopbackHostname(hostname)) {
     return { ok: false, reason: '로컬 또는 내부 주소는 사용할 수 없습니다.' };
   }
-  if (isSecretPath(parsed.pathname)) {
+  if (isSecretPath(parsed)) {
     return { ok: false, reason: '일회성 또는 비밀 경로가 포함된 URL은 사용할 수 없습니다. 공개 홈 URL을 입력하세요.' };
+  }
+
+  const playAppId = hostname === 'play.google.com' ? storeAppId(parsed) : undefined;
+  if (hostname === 'play.google.com' && !playAppId) {
+    return {
+      ok: false,
+      reason: '어떤 앱인지 알 수 없는 Google Play 주소입니다. id가 포함된 앱 상세 주소를 입력하세요.',
+    };
   }
 
   parsed.hostname = hostname;
   parsed.hash = '';
-  parsed.search = '';
+  parsed.search = playAppId ? `?id=${playAppId}` : '';
   if (
     (parsed.protocol === 'http:' && parsed.port === '80') ||
     (parsed.protocol === 'https:' && parsed.port === '443')

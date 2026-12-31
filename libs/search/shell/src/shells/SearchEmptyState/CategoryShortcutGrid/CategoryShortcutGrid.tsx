@@ -8,6 +8,8 @@ import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense, useId, type ReactNode } from 'react';
 
+const SHOWN_CATEGORIES = 8;
+
 export function CategoryShortcutGrid({ fallback }: { fallback: ReactNode }) {
   const requestId = useId();
   return (
@@ -23,10 +25,9 @@ function CategoryShortcuts({ requestId }: { requestId: string }) {
   const { data, error, refetch } = useSuspenseQuery(CompactCategoriesForSearchProductListDocument, {
     queryKey: requestId,
     errorPolicy: 'all',
-    variables: { first: 8, locale },
   });
 
-  const categories = data?.categories ?? [];
+  const categories = (data?.publicProductCategories ?? []).slice(0, SHOWN_CATEGORIES);
 
   return (
     <div data-testid="category-shortcut-grid">

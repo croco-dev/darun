@@ -351,6 +351,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       locale: 'en',
       field: 'name',
       value,
+      sourceHash: computeSourceHash('이름', 'name'),
     });
     await db
       .insert(translations)
@@ -373,8 +374,104 @@ suite('Translation integrity in isolated PostgreSQL', () => {
 
     await db
       .insert(translationOverrides)
-      .values({ ...nameRow(corrected!, 'Hushed Path'), sourceHash: 'fixture', sourceRevision: 0n, revision: 1 });
+      .values({ ...nameRow(corrected!, 'Hushed Path'), sourceRevision: 0n, revision: 1 });
     expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
+  });
+
+  it('finds public products only by the English name their page shows now', async () => {
+    const seeded = await Promise.all([seedProduct(), seedProduct()]);
+    const [edited, current] = seeded.map(({ product }) => product).sort((a, b) => (a.id < b.id ? -1 : 1));
+    await db
+      .update(products)
+      .set({ publishedAt: new Date() })
+      .where(inArray(products.id, [edited!.id, current!.id]));
+    const nameRow = (entityId: string, value: string, source = '이름') => ({
+      entityType: 'Product',
+      entityId,
+      locale: 'en',
+      field: 'name',
+      value,
+      sourceHash: computeSourceHash(source, 'name'),
+    });
+    await db
+      .insert(translations)
+      .values([nameRow(edited!.id, 'Amber Harbor'), nameRow(current!.id, 'Amber Harbor Desktop')]);
+    const find = (name: string, limit = 10) => repository.findProductsByName({ name, locale: 'en', limit });
+    const shownName = async () => {
+      const result = await runGraphQL(
+        'query ($slug: String!) { productBySlug(slug: $slug, locale: "en") { name } }',
+        { slug: edited!.slug },
+        false
+      );
+      return result.data?.['productBySlug'];
+    };
+    const partial = { entityId: current!.id, exact: false };
+
+    expect(await shownName()).toEqual({ name: 'Amber Harbor' });
+    expect(await find('amber harbor')).toEqual([{ entityId: edited!.id, exact: true }, partial]);
+
+    await db
+      .insert(translationOverrides)
+      .values({ ...nameRow(edited!.id, 'Copper Bay'), sourceRevision: 0n, revision: 1 });
+    expect(await shownName()).toEqual({ name: 'Copper Bay' });
+    expect(await find('amber harbor')).toEqual([partial]);
+    expect(await find('amber', 1)).toEqual([partial]);
+    expect(await find('copperbay')).toEqual([{ entityId: edited!.id, exact: true }]);
+
+    await new EditProduct(productRepository).execute({ id: edited!.id, name: '새 이름' });
+    expect(await shownName()).toEqual({ name: '새 이름' });
+    expect(await find('amber harbor')).toEqual([partial]);
+    expect(await find('copper bay')).toEqual([]);
+
+    await db
+      .update(translations)
+      .set(nameRow(edited!.id, 'Amber Harbor Pro', '새 이름'))
+      .where(eq(translations.entityId, edited!.id));
+    expect(await shownName()).toEqual({ name: 'Amber Harbor Pro' });
+    expect(await find('AmberHarbor Pro')).toEqual([{ entityId: edited!.id, exact: true }]);
+    expect(await find('amber harbor')).toEqual([{ entityId: edited!.id, exact: false }, partial]);
+  });
+
+  it('번역한 소개의 강조된 서비스 이름을 영어로 교정해 저장하고 영문 명령과 태그 변경은 거절한다', async () => {
+    const { product } = await seedProduct();
+    const source =
+      '<p>오늘은 메신저, <code>카카오톡</code>을 소개합니다. <code>npm install</code></p><pre><code>설치 안내</code></pre>';
+    await db.update(products).set({ description: source, publishedAt: new Date() }).where(eq(products.id, product.id));
+    const corrected =
+      '<p>Today: the messenger <code>KakaoTalk</code>. <code>npm install</code></p><pre><code>설치 안내</code></pre>';
+    const save = (value: string) =>
+      runGraphQL(
+        `mutation ($input: SaveAdminProductTranslationOverrideInput!) {
+          saveAdminProductTranslationOverride(input: $input)
+        }`,
+        {
+          input: {
+            productId: product.id,
+            field: 'description',
+            sourceHash: computeSourceHash(source, 'description'),
+            sourceRevision: '0',
+            value,
+          },
+        },
+        true
+      );
+    for (const invalid of [
+      corrected.replace('npm install', 'npm add'),
+      corrected.replace('설치 안내', 'Install guide'),
+      corrected.replace('<code>KakaoTalk</code>', 'KakaoTalk'),
+      corrected.replace('<code>KakaoTalk</code>', '<code>Kakao</code><code>Talk</code>'),
+    ])
+      expect((await save(invalid)).errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
+    expect((await save(corrected)).errors).toBeUndefined();
+    expect(
+      (
+        await runGraphQL(
+          `query ($slug: String!) { productBySlug(slug: $slug, locale: "en") { description } }`,
+          { slug: product.slug },
+          false
+        )
+      ).data
+    ).toMatchObject({ productBySlug: { description: corrected } });
   });
 
   it('keeps a manual correction through worker commits and applies source and revision checks on the real GraphQL path', async () => {
@@ -1082,7 +1179,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         and(eq(productContentSyncIntents.productId, product.id), eq(productContentSyncIntents.kind, 'translation'))
       );
     expect(first!.translationJobId).not.toBe(manual.id);
-    expect(first!.sourceRevision).toBe(1n);
+    expect(first!.sourceRevision).toBe(0n);
     expect(
       (
         await jobs.findOrCreateActiveJob({
@@ -1099,7 +1196,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       .where(
         and(eq(productContentSyncIntents.productId, product.id), eq(productContentSyncIntents.kind, 'translation'))
       );
-    const latest = intents.find(intent => intent.sourceRevision === 2n)!;
+    const latest = intents.find(intent => intent.sourceRevision === 1n)!;
     expect(latest.translationJobId).not.toBe(first!.translationJobId);
     expect(await jobs.findJobById(first!.translationJobId!)).toMatchObject({
       status: 'superseded',
@@ -1253,6 +1350,84 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       ).toMatchObject([{ value: 'Prior human-approved English', sourceHash: 'prior-hash' }]);
     }
   );
+
+  it.each(['번역 도중 원문 변경', '새 revision 등록', '기능 보관'] as const)(
+    '일시 오류 뒤 %s으로 폐기한 번역에는 이전 시도의 오류가 남지 않는다',
+    async change => {
+      const { product, feature } = await seedProduct();
+      const publish = (changes: Partial<typeof products.$inferInsert>) =>
+        writerDb.transaction(async tx => {
+          await lockProductSource(tx as never, product.id);
+          const finish = await beginProductContentWrite(tx as never, product.id);
+          await tx.update(products).set(changes).where(eq(products.id, product.id));
+          await finish();
+        });
+      let jobId: string;
+      if (change === '새 revision 등록') {
+        await publish({ publishedAt: new Date() });
+        const [intent] = await db
+          .select()
+          .from(productContentSyncIntents)
+          .where(
+            and(eq(productContentSyncIntents.productId, product.id), eq(productContentSyncIntents.kind, 'translation'))
+          );
+        jobId = intent!.translationJobId!;
+      } else {
+        const job = await jobs.createJob(
+          change === '기능 보관'
+            ? { entityType: 'ProductFeature', entityId: feature.id, fields: ['name', 'summary'] }
+            : { entityType: 'Product', entityId: product.id, fields: ['name', 'summary'] }
+        );
+        jobId = job.id;
+      }
+      const claim = (leaseToken: string) =>
+        jobs.claimJobLease({ jobId, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      const first = await claim('first');
+      await jobs.retryJobLease(jobId, 'first', '일시적인 연결 오류');
+      expect(await jobs.findJobById(jobId)).toMatchObject({ status: 'pending', error: '일시적인 연결 오류' });
+      await db
+        .update(translationJobs)
+        .set({ runNotBefore: new Date(0) })
+        .where(eq(translationJobs.id, jobId));
+      await claim('second');
+      const snapshot = await store.read({
+        entityType: first!.entityType as 'Product' | 'ProductFeature',
+        entityId: first!.entityId,
+        fields: first!.fields!,
+      });
+      if (change === '새 revision 등록') await publish({ summary: '새 요약' });
+      else if (change === '기능 보관')
+        await db.update(productFeatures).set({ archivedAt: new Date() }).where(eq(productFeatures.id, feature.id));
+      else await writerDb.update(products).set({ summary: '새 요약' }).where(eq(products.id, product.id));
+
+      expect(await store.commit({ jobId, leaseToken: 'second', snapshot })).toBe(
+        change === '새 revision 등록' ? 'lease_lost' : 'superseded'
+      );
+      expect(await jobs.findJobById(jobId)).toMatchObject({
+        status: 'superseded',
+        message: '원문이 변경되어 번역 결과를 폐기했습니다.',
+        error: null,
+      });
+      expect(
+        await repository.findByEntity({ entityType: first!.entityType, entityId: first!.entityId, locale: 'en' })
+      ).toEqual([]);
+    }
+  );
+
+  it('재시도를 모두 쓴 번역 작업은 실패 원인을 유지한다', async () => {
+    const { product } = await seedProduct();
+    const job = await jobs.createJob({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+    for (let attemptCount = 1; attemptCount <= JOB_MAX_ATTEMPTS; attemptCount++) {
+      await db
+        .update(translationJobs)
+        .set({ runNotBefore: new Date(0) })
+        .where(eq(translationJobs.id, job.id));
+      const leaseToken = `attempt-${attemptCount}`;
+      await jobs.claimJobLease({ jobId: job.id, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      await jobs.retryJobLease(job.id, leaseToken, '일시적인 연결 오류');
+    }
+    expect(await jobs.findJobById(job.id)).toMatchObject({ status: 'failed', error: '일시적인 연결 오류' });
+  });
 
   it('terminal marker 실패는 이미 삽입한 모든 row를 rollback한다', async () => {
     const { product } = await seedProduct();
@@ -1549,7 +1724,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       value: 'Indented product name',
       sourceHash: computeSourceHash('    들여쓰기 제품명'),
       model: 'bundle-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(rows.find(row => row.field === 'summary')).toMatchObject({
       value: '`Backtick summary` normal sentence',
@@ -1569,7 +1744,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       sourceHash: computeSourceHash('    들여쓰기 기능 요약'),
     });
     for (const row of [...rows, ...featureRows])
-      expect(row).toMatchObject({ model: 'bundle-model', promptVersion: 'v2.0.0' });
+      expect(row).toMatchObject({ model: 'bundle-model', promptVersion: 'v2.1.0' });
   });
 
   it.each([
@@ -1615,7 +1790,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         value: expected,
         sourceHash: `document:v1:${createHash('sha256').update(description).digest('hex')}`,
         model: 'whitespace-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       const english = await new TranslationService(repository).getTranslation({
         entityType: 'Product',
@@ -1680,7 +1855,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         value: expected,
         sourceHash: computeSourceHash(description, 'description'),
         model: 'image-alt-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       const english = await new TranslationService(repository).getTranslation({
         entityType: 'Product',
@@ -1766,37 +1941,37 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       value: 'Indented product name',
       sourceHash: computeSourceHash('    들여쓰기 제품명'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(productRows['summary']).toMatchObject({
       value: '`Backtick summary` normal sentence',
       sourceHash: computeSourceHash('`백틱 요약` 정상 문장'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(featureRows['name']).toMatchObject({
       value: '```Fenced feature name```',
       sourceHash: computeSourceHash('```펜스 기능명```'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(featureRows['summary']).toMatchObject({
       value: 'Indented feature summary',
       sourceHash: computeSourceHash('    들여쓰기 기능 요약'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(magazineRows['title']).toMatchObject({
       value: 'Indented magazine title',
       sourceHash: computeSourceHash('    들여쓰기 잡지 제목'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
     expect(magazineRows['summary']).toMatchObject({
       value: '`Backtick magazine summary`',
       sourceHash: computeSourceHash('`백틱 잡지 요약`'),
       model: 'single-model',
-      promptVersion: 'v2.0.0',
+      promptVersion: 'v2.1.0',
     });
   });
 
@@ -1887,7 +2062,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         attemptCount: 1,
         sourceHash: snapshot.sourceHash,
         model: 'reference-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       const rows = await repository.findByEntity({ ...fixture, locale: 'en' });
       expect(rows).toHaveLength(kind === 'bundle' ? 3 : 1);
@@ -1895,7 +2070,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         value: referenceEnglish,
         sourceHash: `document:v1:${createHash('sha256').update(referenceSource).digest('hex')}`,
         model: 'reference-model',
-        promptVersion: 'v2.0.0',
+        promptVersion: 'v2.1.0',
       });
       if (kind === 'bundle') {
         expect(rows.find(row => row.field === 'name')).toMatchObject({
@@ -1921,7 +2096,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
           sourceHash: computeSourceHash('조건'),
         });
         for (const row of [...rows, ...featureRows])
-          expect(row).toMatchObject({ model: 'reference-model', promptVersion: 'v2.0.0' });
+          expect(row).toMatchObject({ model: 'reference-model', promptVersion: 'v2.1.0' });
       }
     }
   );

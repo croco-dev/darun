@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactElement } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CategoryDictionary } from '../features/products/CategoryDictionary';
@@ -22,7 +22,12 @@ function mount(ui: ReactElement, answer: (operation: ApolloLink.Operation) => ob
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          observer.next({ data: structuredClone(answer(operation)) });
+          const reply = answer(operation);
+          observer.next(
+            reply instanceof Error
+              ? { errors: [{ message: reply.message, extensions: { code: reply.message } }] }
+              : { data: structuredClone(reply) }
+          );
           observer.complete();
         })
     ),
@@ -140,4 +145,72 @@ it.each(closeMethods)('입력한 카테고리 창을 %s(으)로 닫을 때만 �
   await screen.findByText('카테고리 이름을 저장했습니다.');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(blocksLeaving()).toBe(false);
+});
+
+it('카테고리 이름이 충돌하면 고치지 않은 언어는 최신 값으로 채우고, 같은 언어는 고른 뒤에만 저장한다', async () => {
+  const category = {
+    __typename: 'AdminCategoryDictionaryEntry',
+    id: 'category-1',
+    slug: 'design',
+    labelKo: '디자인',
+    labelEn: 'Design',
+    version: 1,
+    productCount: 3,
+  };
+  const saves: unknown[] = [];
+  mount(<CategoryDictionary />, ({ operationName, variables }) => {
+    if (operationName !== 'RenameCategoryOnCategoryDictionary') return { adminCategoryDictionary: [category] };
+    const { labelKo, labelEn, expectedVersion } = variables['input'];
+    saves.push({ labelKo, labelEn, expectedVersion });
+    if (expectedVersion !== category.version) {
+      return new Error('product/category-version-conflict');
+    }
+    Object.assign(category, { labelKo, labelEn, version: category.version + 1 });
+    return { adminRenameCategory: { __typename: 'AdminCategoryDictionaryEntry', id: category.id } };
+  });
+  const value = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+  const save = () => screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+  const submit = () => fireEvent.submit(screen.getByRole('form', { name: '카테고리 이름 수정' }));
+  const refresh = async () => fireEvent.click(await screen.findByRole('button', { name: '최신 이름 확인' }));
+
+  fireEvent.click(await screen.findByRole('button', { name: '디자인 이름 수정' }));
+  change('한국어 이름', '디자인 도구');
+  Object.assign(category, { labelEn: 'Design apps', version: 2 });
+  submit();
+  await refresh();
+  await waitFor(() => expect(value('영어 이름')).toBe('Design apps'));
+  expect(value('한국어 이름')).toBe('디자인 도구');
+  expect(save().disabled).toBe(false);
+
+  Object.assign(category, { labelKo: '디자인·편집', labelEn: 'Design and editing', version: 3 });
+  submit();
+  await refresh();
+  const choice = await screen.findByRole('group', { name: '한국어 이름 충돌' });
+  expect(choice.textContent).toContain('디자인·편집');
+  expect(choice.textContent).toContain('디자인 도구');
+  expect(value('영어 이름')).toBe('Design and editing');
+  expect(screen.queryByRole('group', { name: '영어 이름 충돌' })).toBeNull();
+  expect(save().disabled).toBe(true);
+  submit();
+  expect(saves).toHaveLength(2);
+
+  fireEvent.click(within(choice).getByRole('button', { name: '최신 값 사용' }));
+  expect(value('한국어 이름')).toBe('디자인·편집');
+  change('한국어 이름', '디자인 편집 도구');
+  Object.assign(category, { labelKo: '편집', version: 4 });
+  submit();
+  await refresh();
+  fireEvent.click(
+    within(await screen.findByRole('group', { name: '한국어 이름 충돌' })).getByRole('button', {
+      name: '내 입력 유지',
+    })
+  );
+  submit();
+  await screen.findByText('카테고리 이름을 저장했습니다.');
+  expect(saves).toEqual([
+    { labelKo: '디자인 도구', labelEn: 'Design', expectedVersion: 1 },
+    { labelKo: '디자인 도구', labelEn: 'Design apps', expectedVersion: 2 },
+    { labelKo: '디자인 편집 도구', labelEn: 'Design and editing', expectedVersion: 3 },
+    { labelKo: '디자인 편집 도구', labelEn: 'Design and editing', expectedVersion: 4 },
+  ]);
 });

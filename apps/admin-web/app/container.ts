@@ -20,6 +20,13 @@ import {
 } from '../features/products/researchProductScopeSchemaCompatibility';
 import { screenshotCaptureSchemaCompatibility } from '../features/products/screenshotCaptureSchemaCompatibility';
 
+// Their messages name unpublished features, comparisons and flows.
+const screenshotReferenceErrorCodes: readonly unknown[] = [
+  'product-screenshot/used-by-features',
+  'product-screenshot/used-by-comparisons',
+  'product-screenshot/in-use',
+];
+
 function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
   for (const entry of errors) {
     if (!entry) continue;
@@ -28,10 +35,7 @@ function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
     const pathText = path?.join('.') ?? '-';
     const rawCode = extensions?.['code'];
     const code = typeof rawCode === 'string' && rawCode ? ` [code: ${rawCode}]` : '';
-    const detail =
-      rawCode === 'product-screenshot/used-by-features' || rawCode === 'product-screenshot/used-by-comparisons'
-        ? ''
-        : ` ${message}`;
+    const detail = screenshotReferenceErrorCodes.includes(rawCode) ? '' : ` ${message}`;
 
     console.error(`[GraphQL error]${code}${detail} | location=${locationText} | path=${pathText}`);
   }

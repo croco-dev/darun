@@ -1,4 +1,5 @@
 import { safeReaderFacingUrl } from './ProductDescriptionEvidenceProjector';
+import { seoulToday } from './seoulToday';
 
 export const MAX_FEATURE_RELEASE_SUMMARY_LENGTH = 300;
 export const MAX_FEATURE_RELEASE_SOURCE_URL_LENGTH = 2048;
@@ -19,13 +20,6 @@ export type FeatureReleaseEntry = {
   summary: string;
   sourceUrl: string;
 };
-
-const seoulToday = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
 
 export function normalizeFeatureReleaseSourceUrl(value: string): string | null {
   const raw = value.trim();
@@ -53,7 +47,7 @@ export function normalizeFeatureReleaseInput(
   ) {
     return { error: '정식 출시일을 YYYY-MM-DD 형식으로 입력해 주세요.' };
   }
-  const today = seoulToday.format(now);
+  const today = seoulToday(now);
   if (releasedOn > today) {
     return { error: `정식 출시일은 한국 기준 오늘(${today})을 초과할 수 없습니다.` };
   }

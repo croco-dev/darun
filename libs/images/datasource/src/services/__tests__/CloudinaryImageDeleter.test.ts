@@ -31,14 +31,20 @@ describe('CloudinaryImageDeleter', () => {
       mockDestroy.mockResolvedValue({ result: 'ok' });
 
       await expect(deleter.delete(validUrl)).resolves.toBeUndefined();
-      expect(mockDestroy).toHaveBeenCalledWith('products/shoe');
+      expect(mockDestroy).toHaveBeenCalledWith('products/shoe', { invalidate: true });
+    });
+
+    it('이미지를 지울 때 CDN에 남은 사본도 비우도록 요청한다', async () => {
+      mockDestroy.mockResolvedValue({ result: 'ok' });
+      await deleter.delete(validUrl);
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/shoe', { invalidate: true });
     });
 
     it("result가 'not found'면 성공으로 처리한다", async () => {
       mockDestroy.mockResolvedValue({ result: 'not found' });
 
       await expect(deleter.delete(validUrl)).resolves.toBeUndefined();
-      expect(mockDestroy).toHaveBeenCalledWith('products/shoe');
+      expect(mockDestroy).toHaveBeenCalledWith('products/shoe', { invalidate: true });
     });
 
     it("result가 'ok'가 아닌 다른 값이면 ImageDeleteError를 throw한다", async () => {
@@ -63,7 +69,7 @@ describe('CloudinaryImageDeleter', () => {
       mockDestroy.mockResolvedValue({ result: 'ok' });
 
       await expect(deleter.delete(urlWithoutVersion)).resolves.toBeUndefined();
-      expect(mockDestroy).toHaveBeenCalledWith('products/shoe');
+      expect(mockDestroy).toHaveBeenCalledWith('products/shoe', { invalidate: true });
     });
 
     it('같은 public ID라도 다른 Cloudinary 계정의 URL은 삭제하지 않는다', async () => {
@@ -75,13 +81,13 @@ describe('CloudinaryImageDeleter', () => {
     it('public ID 중간에 있는 버전 숫자 모양의 폴더를 보존한다', async () => {
       mockDestroy.mockResolvedValue({ result: 'ok' });
       await deleter.delete('https://res.cloudinary.com/demo/image/upload/products/v2/shoe.jpg');
-      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/v2/shoe');
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/v2/shoe', { invalidate: true });
     });
 
     it.each(['', '.png'])('전송 포맷 %j 유무와 관계없이 확장자가 포함된 public ID를 보존한다', async format => {
       mockDestroy.mockResolvedValue({ result: 'ok' });
       await deleter.delete(`https://res.cloudinary.com/demo/image/upload/v1234/products/checkout.png-a1b2c3${format}`);
-      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/checkout.png-a1b2c3');
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/checkout.png-a1b2c3', { invalidate: true });
     });
 
     it.each([

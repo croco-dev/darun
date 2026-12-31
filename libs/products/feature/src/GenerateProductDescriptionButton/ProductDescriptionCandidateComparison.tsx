@@ -4,7 +4,12 @@ import {
   useFragment,
 } from '@darun/provider-graphql';
 import { useMemo } from 'react';
-import { compareDescriptionBlocks, type DescriptionContent, type DescriptionList } from './compareDescriptionBlocks';
+import {
+  compareDescriptionBlocks,
+  type DescriptionContent,
+  type DescriptionList,
+  type DescriptionTable,
+} from './compareDescriptionBlocks';
 
 type Review = NonNullable<GetProductDescriptionCandidateReviewQuery['productDescriptionCandidateReview']>;
 type Snapshot = NonNullable<Review['snapshot']>;
@@ -71,6 +76,40 @@ function ComparisonList({ list }: { list: DescriptionList }) {
   );
 }
 
+function ComparisonMedia({ media }: { media: string[] }) {
+  return media.map((image, index) => <p key={index}>{image}</p>);
+}
+
+function ComparisonTable({ table }: { table: DescriptionTable }) {
+  return (
+    <div className="overflow-x-auto [overflow-wrap:break-word] [word-break:keep-all]">
+      <table className="border-collapse">
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>
+              {row.map(({ header, colSpan, rowSpan, content, media }, cellIndex) => {
+                const Cell = header ? 'th' : 'td';
+                return (
+                  <Cell
+                    key={cellIndex}
+                    colSpan={colSpan}
+                    rowSpan={rowSpan}
+                    className="border border-border px-2 py-1 text-left align-top"
+                  >
+                    {!content.length && !media.length && <span className="sr-only">빈칸</span>}
+                    <ComparisonContent content={content} />
+                    <ComparisonMedia media={media} />
+                  </Cell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ComparisonBlock({ block }: { block: Block | undefined }) {
   if (!block) return <span className="text-dark-400">—</span>;
   const labels = [block.kind, ...block.quoteBoundaries.map(boundary => quoteLabels[boundary])];
@@ -79,9 +118,8 @@ export function ComparisonBlock({ block }: { block: Block | undefined }) {
     <div className="min-w-0 space-y-1">
       <p className="text-xs font-medium text-dark-600">{labels.join(' · ')}</p>
       {block.list ? <ComparisonList list={block.list} /> : <ComparisonContent content={block.content} />}
-      {block.media.map((image, index) => (
-        <p key={index}>{image}</p>
-      ))}
+      {block.table && <ComparisonTable table={block.table} />}
+      <ComparisonMedia media={block.media} />
     </div>
   );
 }

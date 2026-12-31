@@ -231,7 +231,10 @@ function RecentlyViewed({
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {products.map(product => (
             <li key={product.id} className="flex min-w-0 items-center gap-1">
-              <Link className={itemLinkClassName} href={`/${locale}/products/${encodeURIComponent(product.slug)}`}>
+              <Link
+                className={itemLinkClassName}
+                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=resume`}
+              >
                 {product.name}
               </Link>
               <Button

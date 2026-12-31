@@ -229,6 +229,16 @@ export const visualScreenshotPopularityOrderExpr = (createdAtColumn: SQLWrapper)
   ) DESC
 `;
 
+async function findReferencingFlowTitles(db: Pick<Drizzle, 'select'>, screenshotId: string) {
+  const flows = await db
+    .select({ title: productFlows.title })
+    .from(productFlowSteps)
+    .innerJoin(productFlows, eq(productFlows.id, productFlowSteps.flowId))
+    .where(eq(productFlowSteps.screenshotId, screenshotId))
+    .orderBy(asc(productFlows.title), asc(productFlows.id));
+  return flows.map(flow => flow.title);
+}
+
 @Service(ProductScreenshotRepositoryToken)
 export class PostgresqlProductScreenshotRepository implements ProductScreenshotRepository {
   private productIdLoader: DataLoader<string, ScreenshotRow[]>;
@@ -615,7 +625,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
   updateById(
     id: string,
     modifier: (screenshot: ProductScreenshot) => ProductScreenshot,
-    validateLocked?: (locked: ProductScreenshot, findReferencingFlowIds: () => Promise<string[]>) => Promise<void>,
+    validateLocked?: (locked: ProductScreenshot, findReferencingFlowTitles: () => Promise<string[]>) => Promise<void>,
     uiElements?: readonly string[] | null
   ): Promise<ProductScreenshot> {
     const normalizedUiElements = uiElements === undefined ? undefined : normalizeVisualUiElements(uiElements);
@@ -640,13 +650,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         }
 
         if (validateLocked) {
-          await validateLocked(prev, async () => {
-            const references = await tx
-              .select({ flowId: productFlowSteps.flowId })
-              .from(productFlowSteps)
-              .where(eq(productFlowSteps.screenshotId, id));
-            return references.map(reference => reference.flowId);
-          });
+          await validateLocked(prev, () => findReferencingFlowTitles(tx, id));
         }
 
         const next = modifier(prev);
@@ -713,7 +717,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
   /** Commit deletion, checkpoint and cleanup intent atomically under the Product-first mutex. */
   async deleteWithLock(
     id: string,
-    validateLocked: (locked: ProductScreenshot, findReferencingFlowIds: () => Promise<string[]>) => Promise<void>
+    validateLocked: (locked: ProductScreenshot, findReferencingFlowTitles: () => Promise<string[]>) => Promise<void>
   ): Promise<void> {
     await this.db.transaction(async tx => {
       const [owner] = await tx
@@ -746,13 +750,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         throw productScreenshotUsedByFeatures(referencingFeatures.map(feature => feature.name));
       }
 
-      await validateLocked(locked, async () => {
-        const references = await tx
-          .select({ flowId: productFlowSteps.flowId })
-          .from(productFlowSteps)
-          .where(eq(productFlowSteps.screenshotId, id));
-        return references.map(reference => reference.flowId);
-      });
+      await validateLocked(locked, () => findReferencingFlowTitles(tx, id));
       await tx.delete(productScreenshots).where(eq(productScreenshots.id, id));
       await finishContentWrite();
       await tx.insert(screenshotCleanupIntents).values({ screenshotId: locked.id, imageUrl: locked.imageUrl });

@@ -22,6 +22,7 @@ const comparisonColumn = gql`
 const comparedFeatureOriginals = gql`
   query ComparedFeatureOriginals($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
+      description
       features {
         id
         name
@@ -48,18 +49,27 @@ export type ComparisonColumn = {
   fit: DescriptionFit;
 };
 
-// Only the pairing of a translated comparison needs the registered Korean text, so a failed read leaves the column as is.
-async function readFeatureOriginals(client: ApolloClient, slug: string): Promise<Map<string, OriginalFeature>> {
+type ColumnOriginal = { description: string | null; features: ReadonlyMap<string, OriginalFeature> };
+
+// Only a translated comparison needs the registered Korean text, to pair features and to tell which section of the
+// introduction is which, so a failed read leaves the column as is.
+async function readOriginal(client: ApolloClient, slug: string): Promise<ColumnOriginal> {
   try {
-    const { data } = await client.query<{ productBySlug: { features: OriginalFeature[] } | null }>({
+    const { data } = await client.query<{
+      productBySlug: { description?: string | null; features: OriginalFeature[] } | null;
+    }>({
       query: comparedFeatureOriginals,
       variables: { slug, locale: 'ko' },
       fetchPolicy: 'no-cache',
       context: { timeout: 3000 },
     });
-    return new Map(data?.productBySlug?.features.map(feature => [feature.id, feature]));
+    const source = data?.productBySlug;
+    return {
+      description: source?.description ?? null,
+      features: new Map(source?.features.map(feature => [feature.id, feature])),
+    };
   } catch {
-    return new Map();
+    return { description: null, features: new Map() };
   }
 }
 
@@ -71,14 +81,14 @@ export async function readComparisonColumn(
   locale: string
 ): Promise<ComparisonColumn | null> {
   try {
-    const [{ data }, originals] = await Promise.all([
+    const [{ data }, original] = await Promise.all([
       client.query<ComparisonColumnData>({
         query: comparisonColumn,
         variables: { slug, locale },
         fetchPolicy: 'no-cache',
         context: { timeout: 3000 },
       }),
-      locale === 'ko' ? undefined : readFeatureOriginals(client, slug),
+      locale === 'ko' ? undefined : readOriginal(client, slug),
     ]);
     const source = data?.productBySlug;
     if (!source) return { officialUrl: null, features: [], fit: readDescriptionFit(null) };
@@ -86,10 +96,10 @@ export async function readComparisonColumn(
     // Only a link marked as the official site gets that label; a primary docs or download link does not.
     return {
       officialUrl: source.links.find(link => link.role === 'official')?.link ?? null,
-      features: originals
-        ? source.features.map(feature => ({ ...feature, original: originals.get(feature.id) }))
+      features: original
+        ? source.features.map(feature => ({ ...feature, original: original.features.get(feature.id) }))
         : source.features,
-      fit: readDescriptionFit(source.description),
+      fit: readDescriptionFit(source.description, original?.description),
     };
   } catch {
     // The deployed API can lag behind the web. Keep the main comparison usable.

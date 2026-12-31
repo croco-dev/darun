@@ -1,5 +1,7 @@
 import MarkdownIt from 'markdown-it';
+import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
+import type { ComparisonLabelKey } from '../lib/compare/featureRows';
 import {
   buildCategoryMarkdown,
   buildCompareMarkdown,
@@ -13,6 +15,8 @@ import {
   htmlToMarkdown,
   safeUrl,
 } from '../lib/seo/markdown-builder';
+import en from '../messages/en.json';
+import ko from '../messages/ko.json';
 import { contentHtml, contentMarkdown, mergedTableHtml, tableHtml } from './markdown-content.fixture';
 
 describe('markdown-builder helpers', () => {
@@ -375,6 +379,18 @@ describe('buildProductMarkdown', () => {
     expect(links).toEqual(labels);
   });
 
+  it.each([
+    ['공식 사이트', 'official', 'Official website'],
+    ['토스 공식 사이트', 'official', 'Official website'],
+    ['공식 사이트', null, '공식 사이트'],
+    ['토스 공식 사이트', 'download', '토스 공식 사이트'],
+    ['토스 공식 사이트 안내', 'official', '토스 공식 사이트 안내'],
+  ] as const)('이름이 「%s」이고 역할이 %s인 링크는 영어 문서에 「%s」로 나온다', (title, role, label) => {
+    const product = { name: '토스', slug: 'toss', links: [{ title, url: 'https://toss.example/', role }] };
+    expect(buildProductMarkdown({ locale: 'en', product })).toContain(`- [${label}](https://toss.example/)`);
+    expect(buildProductMarkdown({ locale: 'ko', product })).toContain(`- [${title}](https://toss.example/)`);
+  });
+
   it('treats localized product names and summaries as text', () => {
     const md = buildProductMarkdown({
       locale: 'en',
@@ -549,10 +565,23 @@ describe('buildHomeMarkdown', () => {
   });
 });
 
+const emptyColumn = { officialUrl: null, features: [], fit: { recommend: [], regret: [] } };
+const comparison = (locale: 'ko' | 'en') => {
+  const t = createTranslator({ locale, messages: locale === 'en' ? en : ko, namespace: 'Compare' });
+  return {
+    locale,
+    product1: { name: 'Notion', slug: 'notion', featureComparison: [] },
+    product2: { name: 'Craft', slug: 'craft', featureComparison: [] },
+    columns: [emptyColumn, emptyColumn] as const,
+    formatLabel: (key: ComparisonLabelKey) => t(`table.${key}`),
+    formatShared: (name: string) => t('table.sharedFeature', { name }),
+  };
+};
+
 describe('buildCompareMarkdown', () => {
   it('두 상품의 비교 마크다운을 생성한다', () => {
     const md = buildCompareMarkdown({
-      locale: 'ko',
+      ...comparison('ko'),
       product1: { name: '노션', slug: 'notion', summary: '협업 툴' },
       product2: { name: '피그마', slug: 'figma', summary: '디자인 툴' },
     });
@@ -561,6 +590,132 @@ describe('buildCompareMarkdown', () => {
     expect(md).toContain('Canonical URL: https://www.darun.io/ko/compare/notion/figma');
     expect(md).toContain('https://www.darun.io/ko/products/notion');
     expect(md).toContain('https://www.darun.io/ko/products/figma');
+    expect(md).not.toContain('기능 비교');
+    expect(md).not.toContain('불러오지 못했습니다');
+  });
+
+  it('비교 기준이 없어도 어울리는 경우와 아쉬운 점, 등록된 기능을 화면처럼 나란히 싣는다', () => {
+    const md = buildCompareMarkdown({
+      ...comparison('ko'),
+      columns: [
+        {
+          officialUrl: null,
+          fit: { recommend: ['팀 문서를 | 한곳에', '자료 관리'], regret: ['처음엔 복잡함'] },
+          features: [
+            { id: 'n1', name: '공유', summary: '링크로 공유' },
+            { id: 'n2', name: '데이터베이스', summary: null },
+            { id: 'n3', name: '검색', summary: '문서 찾기' },
+            { id: 'n4', name: '알림', summary: null },
+          ],
+        },
+        {
+          officialUrl: null,
+          fit: { recommend: ['예쁜 문서'], regret: [] },
+          features: [
+            { id: 'c1', name: '공 유', summary: null },
+            { id: 'c2', name: '찾기', summary: '문서 찾기' },
+            { id: 'c3', name: '오프라인', summary: '연결 없이 편집' },
+            { id: 'c4', name: '알림', summary: null },
+          ],
+        },
+      ],
+    });
+
+    expect(md.slice(md.indexOf('## 어울리는 경우'))).toBe(`## 어울리는 경우
+
+| Notion | Craft |
+| --- | --- |
+| 팀 문서를 \\| 한곳에<br>자료 관리 | 예쁜 문서 |
+
+## 아쉬운 점
+
+| Notion | Craft |
+| --- | --- |
+| 처음엔 복잡함 | 미확인 |
+
+## 기능 비교
+
+| 기능 | Notion | Craft |
+| --- | --- | --- |
+| **한쪽에만 등록된 기능**<br>이 사이트에 등록된 정보 기준이라, 빠진 기능이 실제로 없다는 뜻은 아닙니다. | **데이터베이스** | **오프라인** — 연결 없이 편집 |
+| **둘 다 있는 기능 · 공유** | 링크로 공유 | 있음 |
+| **둘 다 있는 기능 · 알림** | 있음 | 있음 |
+
+### 그 밖에 둘 다 있는 기능
+
+- **검색 / 찾기** — 문서 찾기`);
+  });
+
+  it('비교 기준에 나온 기능은 등록된 기능에서 되풀이하지 않는다', () => {
+    const history = { criterionId: 'history', label: '버전 기록', definition: '이전 상태 확인' };
+    const md = buildCompareMarkdown({
+      ...comparison('ko'),
+      product1: {
+        name: 'Notion',
+        slug: 'notion',
+        featureComparison: [{ ...history, features: [{ id: 'n1', name: '페이지 기록', summary: null }] }],
+      },
+      product2: { name: 'Craft', slug: 'craft', featureComparison: [] },
+      columns: [
+        {
+          ...emptyColumn,
+          features: [
+            { id: 'n1', name: '페이지 기록', summary: null },
+            { id: 'n2', name: '공유', summary: null },
+          ],
+        },
+        emptyColumn,
+      ],
+    });
+
+    expect(md.slice(md.indexOf('## 기능 비교'))).toBe(`## 기능 비교
+
+| 비교 기준 | Notion | Craft |
+| --- | --- | --- |
+| **버전 기록**<br>이전 상태 확인 | **페이지 기록** | 미확인 |
+
+| 기능 | Notion | Craft |
+| --- | --- | --- |
+| **그 밖의 기능**<br>이 사이트에 등록된 정보 기준이라, 빠진 기능이 실제로 없다는 뜻은 아닙니다. | **공유** | 등록된 기능 없음 |`);
+  });
+
+  it.each([
+    ['ko', '어울리는 경우, 아쉬운 점, 등록된 기능을 불러오지 못했습니다.', '## 어울리는 경우', '데이터베이스'],
+    ['en', 'Could not load who each service suits, drawbacks, and listed features.', '## Good fit if', '데이터베이스'],
+  ] as const)('한쪽 정보를 읽지 못한 %s 비교는 없는 기능처럼 쓰지 않고 알린다', (locale, notice, heading, feature) => {
+    const read = {
+      officialUrl: null,
+      fit: { recommend: ['팀 문서'], regret: [] },
+      features: [{ id: 'n2', name: '데이터베이스', summary: null }],
+    };
+    for (const columns of [
+      [read, null],
+      [null, read],
+    ] as const) {
+      const md = buildCompareMarkdown({ ...comparison(locale), columns });
+      expect(md).toContain(notice);
+      expect(md).not.toContain(heading);
+      expect(md).not.toContain(feature);
+    }
+  });
+
+  it('영어 비교는 영어 제목을 쓴다', () => {
+    const md = buildCompareMarkdown({
+      ...comparison('en'),
+      columns: [
+        {
+          ...emptyColumn,
+          fit: { recommend: ['Team docs'], regret: ['Complex'] },
+          features: [{ id: 'n1', name: 'Share', summary: null }],
+        },
+        { ...emptyColumn, features: [{ id: 'c1', name: 'Share', summary: 'By link' }] },
+      ],
+    });
+    expect(md).toContain('## Good fit if\n\n| Notion | Craft |\n| --- | --- |\n| Team docs | Unconfirmed |');
+    expect(md).toContain('## Watch out for');
+    expect(md).toContain('## Feature comparison\n\n| Features | Notion | Craft |');
+    expect(md).toContain('| **In both · Share** | Available | By link |');
+    expect(md).not.toMatch(/[가-힣]/);
   });
 });
 

@@ -20,6 +20,7 @@ export {
   type ProductUsageCondition,
   type ProductUsageConditionsSnapshot,
 } from './services/ProductUsageConditions';
+export { seoulToday } from './services/seoulToday';
 export type { VisualSaveCursor } from './repositories/VisualSaveCursor';
 export { ProductFeature } from './entities/ProductFeature';
 export { ProductFeatureScreenshot } from './entities/ProductFeatureScreenshot';
@@ -116,6 +117,7 @@ export type {
   AdminProductPosition,
   AdminProductStatus,
   ProductRepository,
+  PublishedCandidate,
   RecentProductPosition,
 } from './repositories/ProductRepository';
 export { PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS, ProductRepositoryToken } from './repositories/ProductRepository';
@@ -185,7 +187,7 @@ export {
   isSameHostOrSubdomain,
 } from './services/ProductResearchSource';
 export { truncateText } from './services/truncateText';
-export { normalizeOfficialUrl, suggestSlug, isSafeSlug } from './research/ProductResearchUrl';
+export { normalizeOfficialUrl, storeAppId, suggestSlug, isSafeSlug } from './research/ProductResearchUrl';
 export type { NormalizeOfficialUrlResult } from './research/ProductResearchUrl';
 export type {
   ProductResearchJobRepository,

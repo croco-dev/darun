@@ -42,7 +42,7 @@ export {
   PRODUCT_DESCRIPTION_RENDERER_VERSION,
 } from './services/ProductDescriptionRenderer';
 export { validateProductDescriptionDocument } from './validators/productDescriptionDocumentValidator';
-export { isPublicProductId } from './repositories/publicProduct';
+export { isPublicProductId, publicProductName } from './repositories/publicProduct';
 export { isRegisteredName, withoutSpaces } from './repositories/registeredName';
 export { PostgresqlProductFeatureComparison } from './repositories/PostgresqlProductFeatureComparison';
 export { lockCompanyMembership, type ProductSourceTransaction } from './repositories/productSourceMutex';

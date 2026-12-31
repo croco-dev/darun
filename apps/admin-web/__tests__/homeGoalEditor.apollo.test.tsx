@@ -136,6 +136,59 @@ it('공개되지 않은 자료의 저장 오류와 입력을 유지하고, 다�
   expect(screen.queryByRole('button', { name: '매거진 wiki-handbook 수정' })).toBeNull();
 });
 
+it('다른 관리자가 홈에서 뺀 자료면 고친 문구를 남기고, 추가를 눌렀을 때만 다시 올린다', async () => {
+  const variables = {
+    goal: 'TEAM_WIKI',
+    kind: 'MAGAZINE',
+    slug: magazine.slug,
+    reasonKo: '고친 추천 이유',
+    reasonEn: 'Updated reason',
+  } as const;
+  const { goal: _goal, ...edits } = variables;
+  const restored = { ...magazine, ...edits };
+  render(
+    <MockedProvider
+      mocks={[
+        list('TEAM_WIKI', wiki, magazine),
+        {
+          request: {
+            query: SaveHomeGoalResourceDocument,
+            variables: { input: { ...variables, reference: magazine.reference } },
+          },
+          result: { errors: [{ message: '홈에서 뺀 자료입니다.', extensions: { code: 'CONFLICT' } }] },
+          delay: 0,
+        },
+        list('TEAM_WIKI', wiki),
+        {
+          request: { query: SaveHomeGoalResourceDocument, variables: { input: variables } },
+          result: { data: { saveHomeGoalResource: restored } },
+          delay: 0,
+        },
+        list('TEAM_WIKI', wiki, restored),
+      ]}
+    >
+      <AdminHomeGoalsPage />
+    </MockedProvider>
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '매거진 wiki-handbook 수정' }));
+  change('한국어 추천 이유', variables.reasonKo);
+  change('영어 추천 이유', variables.reasonEn);
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+  expect((await screen.findByRole('alert')).textContent).toContain('추가를 눌러');
+  await screen.findByRole('button', { name: '서비스 notion 수정' });
+  expect(screen.queryByRole('button', { name: '매거진 wiki-handbook 수정' })).toBeNull();
+  expect(input('공개 주소').value).toBe(magazine.slug);
+  expect(input('한국어 추천 이유').value).toBe(variables.reasonKo);
+  expect(input('영어 추천 이유').value).toBe(variables.reasonEn);
+  expect(blocksLeaving()).toBe(true);
+
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '추가' }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  await screen.findByRole('button', { name: '매거진 wiki-handbook 수정' });
+  expect(blocksLeaving()).toBe(false);
+});
+
 it('목적을 바꾸면 이전 목록과 초안을 섞지 않고, 늦게 온 응답이 있어도 선택한 목적의 목록만 다시 불러온다', async () => {
   let deliverPlanning: (() => void) | undefined;
   const planningLink = new ApolloLink((operation, forward) => {

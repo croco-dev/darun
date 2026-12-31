@@ -352,14 +352,14 @@ function TeamList({ token }: { token: string }) {
 }
 
 function productSlug(value: string) {
-  let url: URL;
   try {
-    url = new URL(value.trim());
+    const url = new URL(value.trim());
+    if (![location.origin, PUBLIC_ORIGIN, 'https://darun.io'].includes(url.origin)) return null;
+    const segment = /^\/(?:ko|en)\/products\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+    return segment ? decodeURIComponent(segment) : null;
   } catch {
     return null;
   }
-  if (![location.origin, PUBLIC_ORIGIN, 'https://darun.io'].includes(url.origin)) return null;
-  return /^\/(?:ko|en)\/products\/([a-z0-9-]+)\/?$/.exec(url.pathname)?.[1];
 }
 
 function AddItem({ token, refresh, disabled }: { token: string; refresh: () => Promise<unknown>; disabled: boolean }) {

@@ -53,3 +53,37 @@ test('returns to the expanded list at the opened service, and starts over on a n
   await expect(page.getByRole('link', { name: 'Archive service 16' })).toBeVisible();
   await expect(last).toHaveCount(0);
 });
+
+test('restores an official address search on the way back and in the other language', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+  });
+  await page.goto('/ko/products/figma-e2e', { waitUntil: 'domcontentloaded' });
+  const search = page.getByRole('search').getByRole('combobox');
+  await expect(async () => {
+    await search.fill('https://orbit.example/start');
+    await search.press('Enter');
+    await expect(page).toHaveURL(/\/ko\/search\/product\?official=[a-f0-9-]+$/, { timeout: 10_000 });
+  }).toPass();
+  const results = page.url();
+  const address = page.getByRole('main').getByRole('textbox');
+  const match = page.getByRole('link', { name: /Orbit official/ });
+  await expect(address).toHaveValue('https://orbit.example/start');
+
+  await match.click();
+  await expect(page).toHaveURL(/\/ko\/products\/figma-e2e/, { timeout: 30_000 });
+  await page.goBack();
+  await expect(page).toHaveURL(results);
+  await expect(address).toHaveValue('https://orbit.example/start');
+  await expect(match).toBeVisible();
+
+  await page.getByRole('radio', { name: 'English', exact: true }).click();
+  await expect(page).toHaveURL(results.replace('/ko/', '/en/'), { timeout: 30_000 });
+  await expect(address).toHaveValue('https://orbit.example/start');
+  await expect(match).toHaveAttribute('href', '/en/products/figma-e2e?from=search');
+  expect(
+    await page.evaluate(() => [location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join())
+  ).not.toContain('orbit.example');
+});

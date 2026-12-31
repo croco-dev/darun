@@ -7,3 +7,7 @@ export const publicProduct = and(isNotNull(products.publishedAt), productNotPaus
 export function isPublicProductId(id: SQLWrapper) {
   return sql`exists (select 1 from ${products} where ${and(eq(products.id, id), publicProduct)})`;
 }
+
+export function publicProductName(id: SQLWrapper) {
+  return sql<string>`(select ${products.name} from ${products} where ${and(eq(products.id, id), publicProduct)})`;
+}

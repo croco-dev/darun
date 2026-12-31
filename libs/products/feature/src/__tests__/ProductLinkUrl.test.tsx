@@ -94,6 +94,43 @@ it.each(['link', 'displayLink'] as const)('수정 폼에서 %s를 비우면 저�
   expect(mutate).not.toHaveBeenCalled();
 });
 
+describe('상품 링크 길이', () => {
+  const longest = { link: `https://example.com/${'a'.repeat(235)}`, displayLink: 'a'.repeat(100) };
+  beforeEach(() => mutate.mockReset());
+
+  it.each([
+    ['link', '255자까지'],
+    ['displayLink', '100자까지'],
+  ] as const)('추가·수정 폼은 저장 한도를 넘은 %s 칸에 한도를 알리고 저장하지 않는다', async (field, limit) => {
+    const { result } = renderHook(useForms);
+    const draft = { ...values, [field]: `${longest[field]}a` };
+    act(() => {
+      result.current.create.form.setValues(draft);
+      result.current.edit.form.setValues(draft);
+    });
+    for (const kind of ['create', 'edit'] as const) {
+      await act(async () => result.current[kind].form.onSubmit(result.current[kind].submit)());
+      expect(result.current[kind].form.errors[field]).toContain(limit);
+      await act(async () => result.current[kind].submit(draft));
+    }
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('저장 한도와 같은 길이는 앞뒤 공백이 있어도 추가하고 수정한다', async () => {
+    const { result } = renderHook(useForms);
+    const draft = { ...values, link: ` ${longest.link} `, displayLink: ` ${longest.displayLink} ` };
+    act(() => {
+      result.current.create.form.setValues(draft);
+      result.current.edit.form.setValues(draft);
+    });
+    for (const kind of ['create', 'edit'] as const) {
+      await act(async () => result.current[kind].form.onSubmit(result.current[kind].submit)());
+    }
+    expect(mutate).toHaveBeenCalledTimes(2);
+    for (const [request] of mutate.mock.calls) expect(request.variables.input).toMatchObject(longest);
+  });
+});
+
 describe('상품 링크 아이콘 주소', () => {
   it.each(['https://linear.example/logo.png', 'http://linear.example/legacy.png', '/images/link.svg?size=16'])(
     '저장한 아이콘 주소 %s를 그대로 표시한다',

@@ -2,6 +2,7 @@
 
 import {
   canonicalResearchRegion,
+  koreanResearchRegionPattern,
   quotedResearchRegionLabels,
   researchRegionsOverlap,
 } from './productResearchGeography';
@@ -130,6 +131,47 @@ export function quotedKoreanScope(excerpt: string) {
       return region ? [region] : [];
     }),
   };
+}
+
+const englishPlanName = String.raw`[A-Z][\w+-]*`;
+const restrictedPlans = [
+  new RegExp(
+    String.raw`\b(?:[Oo]n|[Ww]ith|[Uu]nder|[Ii]n|[Ff]or|[Rr]equires?)\s+(?:(?:an?|the|our|its|their)\s+)?${englishPlanName}(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|&)\s+|\s*/\s*|\s+)${englishPlanName})*\s+(?:[Pp]lans?|[Tt]iers?|[Ss]ubscriptions?)\b`,
+    'u'
+  ),
+  /\bon\s+(?:our|its|their)\s+[\w-]+(?:\s+(?:and|or)\s+[\w-]+)?\s+(?:plans?|tiers?|subscriptions?)\b/iu,
+  /\b(?:available|included|offered)\s+(?:on|with|in|for)\s+[^.!?]{1,60}?\b(?:plans?|tiers?|subscriptions?)\b/iu,
+  /\b(?:plans?|tiers?)\s+(?:and|or)\s+(?:above|higher|up)\b/iu,
+  /(?:플랜|요금제|등급)\s*(?:이상|부터|(?:이용자|가입자|구독자|고객|회원)(?:들)?(?:에게|만|은|는|이|가)|에\s*한해|만(?!\p{L}))/u,
+];
+const restrictedMembers = [
+  /(?:회원|구독자|가입자)(?:들)?(?:에게만|만|에\s*한해)\s+(?:[^.!?]{0,40}?(?:제공|지원|사용할|이용할|누릴)|(?:\p{L}+(?:을|를)\s+)?쓸\s*수)/u,
+  /(?:회원|구독자|가입자|멤버십)\s*전용/u,
+  /\b(?:only|exclusively)\s+(?:(?:available|offered)\s+)?(?:to|for)\s+(?:[\w-]+\s+){0,2}?(?:members|subscribers)\b/iu,
+  /\b(?:available|offered)\s+(?:to|for)\s+(?:[\w-]+\s+){0,2}?(?:members|subscribers)\s+only\b/iu,
+];
+const restrictedPlatform =
+  /(?<!\p{L})(?:안드로이드|아이폰|아이패드|맥|맥북|윈도우|리눅스|크롬|태블릿|스마트폰|휴대폰|PC|iPhone|iPad|Mac|Linux|Chrome)(?:\s*(?:앱|버전|브라우저))?\s*(?:에서만|에만|전용)/iu;
+const restrictedKoreanRegion = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${koreanResearchRegionPattern}|국내|해외)\s*(?:지역\s*)?(?:에서만|에만|전용|한정|(?:사용자|이용자|고객|회원|거주자)(?:들)?(?:에게만|만(?!\p{L})))`,
+  'u'
+);
+
+function limitsToQuotedRegion(excerpt: string): boolean {
+  const text = excerpt.replace(/\bU\.S\.(?:A\.)?/gu, 'US').replace(/\bU\.K\./gu, 'UK');
+  return Array.from(text.matchAll(quotedRegion)).some(
+    match =>
+      /(?<!\bthe )\b(?:only|exclusively)\b[^.,;!?]{0,60}$/iu.test(text.slice(0, match.index)) ||
+      /^\s*(?:(?:region|market)\s+)?only\b/iu.test(text.slice(match.index + match[0].length))
+  );
+}
+
+export function limitsFeatureUse(excerpt: string): boolean {
+  return (
+    [...restrictedPlans, ...restrictedMembers, restrictedPlatform, restrictedKoreanRegion].some(pattern =>
+      pattern.test(excerpt)
+    ) || limitsToQuotedRegion(excerpt)
+  );
 }
 
 function oneValue<T>(values: T[]): T | undefined {

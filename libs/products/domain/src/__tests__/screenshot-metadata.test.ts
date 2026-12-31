@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductScreenshot } from '../entities/ProductScreenshot';
 import type { ProductScreenshotRepository } from '../repositories/ProductScreenshotRepository';
 import { AddProductScreenshot } from '../usecases/AddProductScreenshot';
@@ -110,6 +110,43 @@ describe('screenshot metadata normalization', () => {
     expect(findReferencingFlowIds).toHaveBeenCalledTimes(expected.platform === 'WEB' ? 0 : 1);
   });
 
+  it('대체 텍스트를 생략하면 잠긴 행의 문구를 유지하고, 비운 문구는 거절한다', async () => {
+    const repository = createMockRepository();
+    const current = new ProductScreenshot({
+      id: 'screen-1',
+      productId: 'product-1',
+      imageUrl: 'https://example.com/keep.png',
+      imageAlt: '다른 탭에서 고친 문구',
+      title: '기존 제목',
+      platform: 'WEB',
+    });
+    repository.updateById.mockImplementation(async (_id, modifier, validateLocked) => {
+      await validateLocked(current, async () => []);
+      return modifier(current);
+    });
+    const useCase = new UpdateProductScreenshot(repository as unknown as ProductScreenshotRepository);
+    const expectedImageUrl = current.imageUrl;
+
+    await expect(useCase.execute({ id: current.id, expectedImageUrl, title: '새 제목' })).resolves.toMatchObject({
+      title: '새 제목',
+      imageAlt: current.imageAlt,
+    });
+    await expect(useCase.execute({ id: current.id, expectedImageUrl, platform: 'IOS' })).resolves.toMatchObject({
+      platform: 'IOS',
+      imageAlt: current.imageAlt,
+    });
+    await expect(
+      useCase.execute({ id: current.id, expectedImageUrl: 'https://example.com/previous.png', title: '새 제목' })
+    ).rejects.toMatchObject({ code: 'product-screenshot/image-changed' });
+    repository.updateById.mockClear();
+    for (const imageAlt of [null, '   ']) {
+      await expect(useCase.execute({ id: current.id, title: '새 제목', imageAlt })).rejects.toMatchObject({
+        code: 'product/invalid-args',
+      });
+    }
+    expect(repository.updateById).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, 'WEB', null, 'IOS'])(
     '참조 중인 화면의 platform=%j는 실제 변경일 때만 거절한다',
     async platform => {
@@ -123,10 +160,10 @@ describe('screenshot metadata normalization', () => {
         platform: 'WEB',
         screenType: 'HOME',
       });
-      const findReferencingFlowIds = vi.fn().mockResolvedValue(['flow-1']);
+      const findReferencingFlowTitles = vi.fn().mockResolvedValue(['가입하기', '결제하기']);
       const persisted = vi.fn();
       repository.updateById.mockImplementation(async (_id, modifier, validateLocked) => {
-        await validateLocked(current, findReferencingFlowIds);
+        await validateLocked(current, findReferencingFlowTitles);
         const next = modifier(current);
         persisted(next);
         return next;
@@ -147,6 +184,7 @@ describe('screenshot metadata normalization', () => {
       } else {
         await expect(result).rejects.toMatchObject({
           code: 'product-screenshot/in-use',
+          message: '연결된 플로에서 화면을 먼저 빼 주세요. 연결된 플로: 가입하기, 결제하기',
         });
         expect(persisted).not.toHaveBeenCalled();
       }
@@ -359,5 +397,48 @@ describe('screenshot metadata normalization', () => {
     expect(updated.title).toBe('새 제목');
     expect(updated.platform).toBeNull();
     expect(updated.screenType).toBeNull();
+  });
+});
+
+describe('캡처 날짜', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // 한국은 2026-12-30 자정이고 UTC는 아직 2026-12-29다.
+    vi.setSystemTime(new Date('2026-12-29T15:00:00.000Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const saves = {
+    추가: (repository: ReturnType<typeof createMockRepository>, capturedOn: string | null) =>
+      new AddProductScreenshot(repository as unknown as ProductScreenshotRepository).execute({
+        productId: 'product-1',
+        imageUrl: 'https://example.com/a.png',
+        imageAlt: '메인 화면',
+        capturedOn,
+      }),
+    수정: (repository: ReturnType<typeof createMockRepository>, capturedOn: string | null) =>
+      new UpdateProductScreenshot(repository as unknown as ProductScreenshotRepository).execute({
+        id: 'screen-1',
+        expectedImageUrl: 'https://example.com/a.png',
+        capturedOn,
+      }),
+  };
+
+  it.each(['추가', '수정'] as const)('%s할 때 한국 기준 내일은 이유를 알리고 거절한다', async kind => {
+    const repository = createMockRepository();
+    await expect(saves[kind](repository, '2026-12-31')).rejects.toMatchObject({
+      code: 'product/invalid-args',
+      message: '캡처 날짜는 한국 기준 오늘(2026-12-30)까지 입력할 수 있습니다.',
+    });
+    expect(repository.insert).not.toHaveBeenCalled();
+    expect(repository.updateById).not.toHaveBeenCalled();
+  });
+
+  it.each(['2026-12-30', null])('한국 기준 오늘과 빈 값은 저장한다 (%s)', async capturedOn => {
+    const repository = createMockRepository();
+    repository.insert.mockImplementation(async (screenshot: ProductScreenshot) => screenshot);
+    await expect(saves.추가(repository, capturedOn)).resolves.toMatchObject({ capturedOn });
+    await saves.수정(repository, capturedOn);
+    expect(repository.updateById).toHaveBeenCalledTimes(1);
   });
 });
