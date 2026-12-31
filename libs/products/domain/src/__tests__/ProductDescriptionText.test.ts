@@ -4,6 +4,7 @@ import { markUpPlainProductDescription } from '../info/ProductInfo';
 it.each([
   ['첫 문단\n\n\n둘째 문단', '<p>첫 문단</p><p>둘째 문단</p>'],
   ['\n[자산]\r\n+ 하나\r\n+ 둘\n', '<p>[자산]<br>+ 하나<br>+ 둘</p>'],
+  ['<a href="/a"\ntitle="1 < 2">글</a>\n끝', '<p><a href="/a" title="1 < 2">글</a><br>끝</p>'],
   ['1 < 2 &amp; 3\n<b>강조</b>', '<p>1 < 2 &amp; 3<br><b>강조</b></p>'],
 ])('marks up plain text lines (%j)', (text, html) => {
   expect(markUpPlainProductDescription(text)).toBe(html);

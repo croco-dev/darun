@@ -59,6 +59,8 @@ describe('본문이 없는 글의 발행', () => {
   it.each([
     '직접 쓴 글',
     '<p>글</p>',
+    '<!--><p>글</p>',
+    '<!-- 메모 --!><p>글</p>',
     '<p></p><img src="https://example.com/a.png">',
     '<table><tbody><tr><td></td></tr></tbody></table>',
   ])('글·이미지·표가 하나라도 있으면(%s) 발행한다', content => {

@@ -17,7 +17,7 @@ export function markUpPlainProductDescription(description: string) {
   if (!text.includes('\n') || !isPlainText(text)) return description;
 
   const paragraphs = text
-    .replace(/<\/?[a-z][^<>]*>/gi, tag => tag.replace(/\s+/g, ' '))
+    .replace(/<\/?[a-z][^>]*(?:>|$)/gi, tag => (tag.endsWith('>') ? tag.replace(/\s+/g, ' ') : tag))
     .split(/\n(?:[^\S\n]*\n)+/)
     .map(paragraph => `<p>${paragraph.replace(/\n/g, '<br>')}</p>`);
   return paragraphs.join('') + block;
