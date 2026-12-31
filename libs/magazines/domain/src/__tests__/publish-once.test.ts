@@ -44,10 +44,16 @@ describe('본문이 없는 글의 발행', () => {
     '<p></p>',
     '<p><br></p><p>&nbsp;</p>',
     '<h2>\u00a0</h2><!-- 메모 --><p>&#160;\u200b</p>',
+    '<!-- <img src="https://example.com/a.png"> --><p></p>',
+    '<p></p><!-- 닫지 않은 메모',
   ])('글·이미지·표가 없는 본문(%j)은 발행하지 않는다', content => {
     const entity = magazine(content);
     expect(() => entity.publish()).toThrow(expect.objectContaining({ code: 'magazine/invalid-args' }));
     expect(entity.publishedAt).toBeUndefined();
+  });
+
+  it.each(['<!--', '<a '])('닫히지 않은 %s가 많은 본문도 멈추지 않고 거절한다', unclosed => {
+    expect(() => magazine(unclosed.repeat(30_000)).publish()).toThrow('본문이 없는 글은 발행할 수 없습니다.');
   });
 
   it.each([

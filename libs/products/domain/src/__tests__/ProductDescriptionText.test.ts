@@ -20,3 +20,8 @@ it.each([
 ])('returns other descriptions unchanged (%j)', description => {
   expect(markUpPlainProductDescription(description)).toBe(description);
 });
+
+it('marks up a description with many unclosed tags without stalling the page', () => {
+  const unclosed = '<a '.repeat(30_000).trim();
+  expect(markUpPlainProductDescription(`첫 줄\n${unclosed}`)).toBe(`<p>첫 줄<br>${unclosed}</p>`);
+});
