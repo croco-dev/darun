@@ -2,8 +2,8 @@
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
-import { ProductDescription } from '../ProductDescription';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ProductDescription, SavedProductDescription } from '../ProductDescription';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -49,6 +49,26 @@ describe('ProductDescription', () => {
     expect(container.querySelector('strong')?.textContent).toBe('상세');
     expect(container.querySelector('script')).toBeNull();
     expect(container.textContent).not.toContain('<strong>');
+  });
+
+  it.each([
+    [
+      '줄바꿈으로만 나눈 소개는 공개 화면처럼 문단과 줄로 나누고 위험한 태그를 뺀다',
+      '토스는 금융 앱입니다.\n\n[자산]\n+ <b onclick="alert(1)">계좌</b> 조회',
+      '<p>토스는 금융 앱입니다.</p><p>[자산]<br>+ <b>계좌</b> 조회</p>',
+    ],
+    [
+      'HTML로 저장한 소개는 그대로 보여 준다',
+      '<p>토스는\n금융 앱입니다.</p>\n<ul><li>계좌 조회</li></ul>',
+      '<p>토스는\n금융 앱입니다.</p>\n<ul><li>계좌 조회</li></ul>',
+    ],
+  ])('%s', async (_name, description, html) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root?.render(<SavedProductDescription description={description} />));
+    await vi.waitFor(() => expect(container.querySelector('.animate-pulse')).toBeNull());
+    expect(container.firstElementChild?.innerHTML).toBe(html);
   });
 
   it('renders empty message when description is empty or only whitespace', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { markUpPlainProductDescription } from '@darun/products-domain/info';
 import { Button } from '@darun/ui';
 import { Editor, AdminActions, AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
@@ -48,6 +49,7 @@ const EditProductDescriptionForm = bind(
         {descriptionReady ? (
           <Editor
             {...form.getInputProps('description')}
+            value={markUpPlainProductDescription(form.getValues().description ?? '')}
             descriptionSections
             disabled={loading}
             editable={!loading}

@@ -7,6 +7,7 @@ import {
   normalizeMagazineCitations,
   getMagazineLengthErrors,
   getMagazineUsageRecordError,
+  isEmptyMagazineBody,
   magazineUsageFields,
   type MagazineUsageRecord,
   getMagazineBackgroundFileError,
@@ -420,8 +421,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     }
   };
 
+  const bodyMissing = !publishedAt && isEmptyMagazineBody(values.content);
+  const missingItems = [!values.summary.trim() && '한 줄 요약', !values.backgroundImageUrl && '배경 이미지'].filter(
+    item => item !== false
+  );
+
   const publishMagazine = async () => {
-    if (isPending() || dirty || publishedAt || conflict) return;
+    if (isPending() || dirty || publishedAt || conflict || bodyMissing) return;
     pending.current = true;
     setBusy('publish');
     setError(null);
@@ -994,6 +1000,11 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           )}
         </section>
       )}
+      {bodyMissing && (
+        <p role="status" className="text-sm text-muted-foreground">
+          본문이 비어 있어 발행할 수 없습니다. 글이나 이미지, 표를 넣고 저장한 뒤 발행해 주세요.
+        </p>
+      )}
       <AdminActions sticky error={error}>
         <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={!!busy}>
           목록
@@ -1034,7 +1045,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             type="button"
             variant="contained"
             color={dirty ? 'secondary' : 'primary'}
-            disabled={!!busy || uploading || dirty || conflict}
+            disabled={!!busy || uploading || dirty || conflict || bodyMissing}
             onClick={() => setPublishConfirmOpened(true)}
           >
             {busy === 'publish' ? '발행 중...' : '발행'}
@@ -1052,6 +1063,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         }}
         onCancel={() => setPublishConfirmOpened(false)}
       >
+        {missingItems.length > 0 && <p className="text-warning">비어 있는 항목: {missingItems.join(', ')}</p>}
         <p>발행하면 서비스의 매거진에 공개됩니다. 관리 화면에서는 발행을 취소할 수 없습니다.</p>
       </AdminConfirmDialog>
       {leaveGuard}

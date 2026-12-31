@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
 vi.mock('../app/getServerClient', () => ({ getClient }));
 vi.mock('../i18n/navigation', () => ({ Link: 'a' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('@darun/pages-shell', () => ({
   MagazineContentPage: ({ params, title }: { params: { slug: string }; title: string }) => (
     <main data-slug={params.slug}>{title}</main>
@@ -78,7 +79,7 @@ describe('magazine route and metadata', () => {
     expect(html).toContain('/magazines/%ED%95%9C%EA%B8%80?fromArticle=deep%2Fguide');
     expect(await render('한글', 'deep/guide')).toContain('/magazines/deep%2Fguide#background-reading');
     expect(await render('stored', 'deep/guide')).toBe('');
-    expect(await render('한글', 'outage')).toBe('');
+    expect(await render('한글', 'outage')).not.toContain('<a');
     expect(await render('stored')).toBe('');
     const longSlug = 'a'.repeat(149) + '🙂';
     expect(await render('한글', longSlug)).toContain(encodeURIComponent(longSlug) + '#background-reading');

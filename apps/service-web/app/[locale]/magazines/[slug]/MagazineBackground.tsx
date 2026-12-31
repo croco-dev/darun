@@ -1,9 +1,10 @@
-import { cn, focusRingClassName } from '@darun/ui';
+import { cn, EmptyState, focusRingClassName } from '@darun/ui';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
 import { magazineArticlePath } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { RefreshPageButton } from '../../RefreshPageButton';
 
 const query = graphql(`
   query MagazineBackgroundOnArticle($slug: String!) {
@@ -22,7 +23,7 @@ async function readArticle(slug: string) {
   const result = await getClient({ static: true })
     .query({ query, variables: { slug }, fetchPolicy: 'no-cache' })
     .catch(() => null);
-  return result?.data?.magazineBySlug;
+  return { failed: !result?.data, article: result?.data?.magazineBySlug };
 }
 
 export async function MagazineBackground({
@@ -39,12 +40,13 @@ export async function MagazineBackground({
     typeof from === 'string' && from && from !== slug && from.length <= 300 && Array.from(from).length <= 150
       ? from
       : null;
-  const [article, source] = await Promise.all([readArticle(slug), origin ? readArticle(origin) : null]);
-  const links = article?.prerequisites;
-  const back = origin && source?.prerequisites?.some(item => item.slug === slug) ? source : null;
-  if (!back && !links?.length) return null;
+  const [current, source] = await Promise.all([readArticle(slug), origin ? readArticle(origin) : null]);
+  const links = current.article?.prerequisites;
+  const back = origin && source?.article?.prerequisites?.some(item => item.slug === slug) ? source.article : null;
+  const failed = current.failed || source?.failed;
+  if (!back && !links?.length && !failed) return null;
   const t = await getTranslations({ locale, namespace: 'Magazine.reading' });
-  return (
+  const reading = (back || !!links?.length) && (
     <aside
       id="background-reading"
       className="grid min-w-0 gap-3 rounded-card border border-border p-4 text-foreground [overflow-wrap:anywhere]"
@@ -81,5 +83,16 @@ export async function MagazineBackground({
         </>
       )}
     </aside>
+  );
+  if (!failed) return reading;
+  return (
+    <div className="grid min-w-0 gap-3">
+      {reading}
+      <EmptyState
+        tone="error"
+        title={[current.failed && t('backgroundFailed'), source?.failed && t('returnFailed')].filter(Boolean).join(' ')}
+        action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+      />
+    </div>
   );
 }

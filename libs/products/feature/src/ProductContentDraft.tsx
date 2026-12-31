@@ -2,6 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { markUpPlainProductDescription } from '@darun/products-domain/info';
 import {
   AdminProductContentDraftStateDocument,
   DiscardProductContentDraftDocument,
@@ -128,6 +129,7 @@ export function ProductContentDraftEditor({
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const [uploading, setUploading] = useState(false);
+  const [hasPendingFields, setHasPendingFields] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const draft = loaded.draft;
@@ -217,7 +219,7 @@ export function ProductContentDraftEditor({
     <form
       onSubmit={event => {
         event.preventDefault();
-        if (!reviewing && (!stale || rebasing)) void run(save);
+        if (!reviewing && !hasPendingFields && (!stale || rebasing)) void run(save);
       }}
       className="space-y-4"
     >
@@ -262,7 +264,7 @@ export function ProductContentDraftEditor({
             <legend className="mb-1 text-sm font-medium">서비스 본문</legend>
             <Editor
               descriptionSections
-              value={input.description ?? ''}
+              value={markUpPlainProductDescription(input.description ?? '')}
               disabled={pending}
               editable={!pending}
               onChange={description => setInput(values => ({ ...values, description }))}
@@ -270,6 +272,7 @@ export function ProductContentDraftEditor({
                 setUploading(value);
                 onBusy(value);
               }}
+              onPendingFieldsChange={setHasPendingFields}
             />
           </fieldset>
         </>
@@ -282,6 +285,11 @@ export function ProductContentDraftEditor({
       {message && (
         <p role="status" className="text-sm text-muted-foreground">
           {message}
+        </p>
+      )}
+      {hasPendingFields && !uploading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          본문에서 편집 중인 링크나 이미지 내용을 적용하거나 취소하면 저장하고 검토할 수 있습니다.
         </p>
       )}
       <AdminConfirmDialog
@@ -331,7 +339,12 @@ export function ProductContentDraftEditor({
                 수정본 폐기
               </Button>
             )}
-            <Button type="submit" variant="contained" color="secondary" disabled={disabled || (stale && !rebasing)}>
+            <Button
+              type="submit"
+              variant="contained"
+              color="secondary"
+              disabled={disabled || hasPendingFields || (stale && !rebasing)}
+            >
               {rebasing ? '비교한 내용으로 수정본 저장' : '수정본 저장'}
             </Button>
             {draft && (
@@ -339,7 +352,7 @@ export function ProductContentDraftEditor({
                 type="button"
                 variant="contained"
                 color="primary"
-                disabled={disabled || stale || draft.usageConditionsChanged || dirty || rebasing}
+                disabled={disabled || hasPendingFields || stale || draft.usageConditionsChanged || dirty || rebasing}
                 onClick={() => {
                   setConfirmDiscard(false);
                   setReviewing(true);

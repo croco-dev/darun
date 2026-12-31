@@ -27,7 +27,7 @@ vi.mock('../i18n/navigation', async () => {
   };
 });
 
-const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
+const { buildSchema, GraphQLError } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
 const props = (locale: string) => ({ params: Promise.resolve({ locale }) });
 
@@ -224,6 +224,43 @@ describe('public magazine index', () => {
       { first: 24, after: 'opaque+/=&' },
     ]);
   });
+  it.each([
+    [{}, '/magazines'],
+    [{ author: 'writer' }, '/magazines?author=writer'],
+    [{ changed: '1' }, '/magazines?changed=1'],
+    [{ usage: '1' }, '/magazines?usage=1'],
+  ])('다른 조건의 커서가 거절되면 고른 조건(%j)의 첫 화면으로 가는 링크를 보여 준다', async (filters, href) => {
+    const requests: object[] = [];
+    mockPublishedList(args => {
+      requests.push(args);
+      if (args.after)
+        throw new GraphQLError('Invalid magazine cursor', { extensions: { code: 'pagination/invalid-cursor' } });
+      return [{ id: 'one', slug: 'guide', title: 'Guide', summary: null, backgroundImageUrl: '' }];
+    });
+    const render = async (searchParams: object) =>
+      renderToStaticMarkup(await Page({ ...props('ko'), searchParams: Promise.resolve(searchParams) }));
+
+    const rejected = await render({ ...filters, after: 'cursor-from-other-list' });
+    expect(rejected).toContain('이 페이지 주소는 더 이상 쓸 수 없습니다.');
+    expect(rejected).toMatch(new RegExp(`<a[^>]*href="${href.replace('?', '\\?')}"[^>]*>최신 글로 돌아가기</a>`));
+    expect(rejected).not.toContain('cursor-from-other-list');
+
+    expect(await render(filters)).toContain('href="/ko/magazines/guide"');
+    expect(requests[1]).toEqual({ ...requests[0], after: null });
+  });
+
+  it.each([{}, { author: 'writer' }, { changed: '1' }, { usage: '1' }])(
+    '커서가 있어도 서버 실패는 첫 화면으로 돌리지 않는다 (%j)',
+    async filters => {
+      mockPublishedList(() => {
+        throw new Error('database unavailable');
+      });
+      await expect(
+        Page({ ...props('ko'), searchParams: Promise.resolve({ ...filters, after: 'next' }) })
+      ).rejects.toThrow('database unavailable');
+    }
+  );
+
   it.each(['application/json', 'application/graphql-response+json'])(
     '이전 API에서 작성자 필터를 지원하지 않으면 전체 목록으로 돌아갈 수 있다 (%s)',
     async mediaType => {

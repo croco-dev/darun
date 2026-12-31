@@ -1,5 +1,6 @@
 import { renderProductDescriptionDocument } from '@darun/products-datasource';
 import type { ProductDescriptionDocument } from '@darun/products-domain';
+import { markUpPlainProductDescription } from '@darun/products-domain/info';
 import { Editor } from '@tiptap/core';
 import { describe, expect, it, vi } from 'vitest';
 import { createAdminEditorExtensions } from '../Editor/extensions';
@@ -41,6 +42,20 @@ describe('admin editor rich schema round-trip', () => {
       );
       const anchor = doc.querySelector('a[href="https://example.com/guide"]');
       expect(anchor?.textContent).toBe('공식 안내');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('keeps the marked up lines of a plain text description', () => {
+    const html = markUpPlainProductDescription(
+      '토스는 금융 앱입니다.\n\n[자산]\n+ 계좌를 모아 보는 분\n+ 용돈을 관리하는 분'
+    );
+    const editor = new Editor({ extensions: createAdminEditorExtensions(undefined, true), content: html });
+    try {
+      expect(editor.getHTML()).toBe(
+        '<p>토스는 금융 앱입니다.</p><p>[자산]<br>+ 계좌를 모아 보는 분<br>+ 용돈을 관리하는 분</p>'
+      );
     } finally {
       editor.destroy();
     }

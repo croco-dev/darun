@@ -55,7 +55,7 @@ export function MagazineReviewPanel({
   const stale = ready && (ready.payload.stale || ready.epoch !== epoch || !ready.draftMatchesSaved || applyMismatch);
 
   const startReview = async () => {
-    if (disabled || review.status === 'pending') return;
+    if (disabled || !draftMatchesSaved || review.status === 'pending') return;
     setReview({ status: 'pending' });
     setApplyMismatch(false);
     try {
@@ -100,7 +100,7 @@ export function MagazineReviewPanel({
           variant="contained"
           color="secondary"
           size="sm"
-          disabled={disabled || review.status === 'pending'}
+          disabled={disabled || !draftMatchesSaved || review.status === 'pending'}
           onClick={() => void startReview()}
         >
           {review.status === 'pending' ? '검토 중…' : '저장본 AI 검토'}
@@ -109,6 +109,11 @@ export function MagazineReviewPanel({
       <p className="text-sm text-muted-foreground">
         저장본의 본문과 조건, 연결 자료를 검토합니다. 제안을 채택해도 저장하거나 발행하지 않습니다.
       </p>
+      {!draftMatchesSaved && review.status !== 'pending' && !stale && (
+        <p role="status" className="text-sm text-warning">
+          본문이나 실사용 기록에 저장하지 않은 변경이 있습니다. 저장한 뒤 검토를 요청해 주세요.
+        </p>
+      )}
       {review.status === 'pending' && (
         <p role="status" className="text-sm">
           저장본을 검토하고 있습니다.

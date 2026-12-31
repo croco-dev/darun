@@ -4954,6 +4954,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
           : {
               ...shared,
               title: '새 소식',
+              content: '새 소식의 본문',
               author_id: 'author',
               background_image_url: 'https://example.com/bg.png',
             };

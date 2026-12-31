@@ -2,7 +2,7 @@
 
 import { useImageUpload } from '@darun/utils-image-upload';
 import { notifications } from '@mantine/notifications';
-import { NodeSelection } from '@tiptap/pm/state';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AdminModalOpenContext } from '../AdminModal';
@@ -10,7 +10,13 @@ import type { ImageCaption } from './CaptionedImage';
 import { descriptionSectionLabels, getDescriptionSectionSelection, setDescriptionSection } from './descriptionSections';
 import { ImageAltFields } from './ImageAltFields';
 import { ImageCaptionFields } from './ImageCaptionFields';
-import { imageInsertionKey, insertUploadedImage } from './imageInsertion';
+import {
+  getSelectedImage,
+  imageEditKey,
+  imageInsertionKey,
+  insertUploadedImage,
+  moveCaretAfterImage,
+} from './imageInsertion';
 import { LinkFields } from './LinkFields';
 import { applyLink, getCurrentLinkSelection, getLinkSelection, type LinkSelection } from './linkSelection';
 import { MenuItem, menuItemVariants } from './MenuItem';
@@ -24,14 +30,10 @@ type MenuBarProps = {
   disabled?: boolean;
   descriptionSections?: boolean;
   onImageUploadingChange?: (uploading: boolean) => void;
+  onPendingFieldsChange?: (pending: boolean) => void;
 };
 
-type ImageDraft = { kind: 'upload'; file: File } | { kind: 'alt' | 'caption'; selection: NodeSelection };
-
-function getSelectedImage(editor: Editor) {
-  const { selection } = editor.state;
-  return selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection : null;
-}
+type ImageDraft = { kind: 'upload'; file: File } | { kind: 'alt' | 'caption'; image: ProseMirrorNode };
 
 export function MenuBar({
   serviceLinks,
@@ -39,6 +41,7 @@ export function MenuBar({
   disabled = false,
   descriptionSections,
   onImageUploadingChange,
+  onPendingFieldsChange,
 }: MenuBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const editImageButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -53,7 +56,15 @@ export function MenuBar({
     controller: AbortController;
     onImageUploadingChange?: (uploading: boolean) => void;
   } | null>(null);
-  const toolbarDisabled = disabled || isUploading || imageDraft !== null || linkDraft !== null;
+  const hasPendingFields = imageDraft !== null || linkDraft !== null;
+  const toolbarDisabled = disabled || isUploading || hasPendingFields;
+  const reportPendingFields = useEffectEvent((pending: boolean) => onPendingFieldsChange?.(pending));
+
+  useEffect(() => {
+    if (!hasPendingFields) return;
+    reportPendingFields(true);
+    return () => reportPendingFields(false);
+  }, [hasPendingFields]);
 
   function openLinkEditor() {
     if (!modalOpen || toolbarDisabled || !editor.isEditable || activeUpload.current) return false;
@@ -99,7 +110,7 @@ export function MenuBar({
         event.metaKey ||
         !button ||
         button.disabled ||
-        !getSelectedImage(editor)
+        !getSelectedImage(editor.state.selection)
       ) {
         return;
       }
@@ -152,6 +163,7 @@ export function MenuBar({
     if (imageDraft?.kind === 'upload' && imageInsertionKey.getState(editor.state)) {
       editor.commands.setMeta(imageInsertionKey, null);
     }
+    if (imageEditKey.getState(editor.state)) editor.commands.setMeta(imageEditKey, null);
     setImageDraft(null);
     if (!disabled && editor.isEditable) editor.commands.focus();
   }
@@ -168,23 +180,46 @@ export function MenuBar({
     return editor.isEditable ? imageInsertionKey.getState(editor.state) : null;
   }
 
-  function updateImage(selection: NodeSelection, attributes: { alt: string } | ImageCaption) {
+  function openImageFields(kind: 'alt' | 'caption') {
+    const selection = getSelectedImage(editor.state.selection);
+    if (!selection) return;
+    editor.commands.setMeta(imageEditKey, { position: selection.from, choosing: false });
+    setImageDraft({ kind, image: selection.node });
+  }
+
+  function requestImageChoice() {
+    const { tr } = editor.state;
+    // Selecting an already selected image sends no transaction, so the choice has to start without one.
+    const selected = getSelectedImage(tr.selection);
+    if (selected) moveCaretAfterImage(tr, selected.from);
+    editor.view.dispatch(tr.setMeta(imageEditKey, { position: null, choosing: true }));
+    notifications.show({
+      message:
+        '본문이 바뀌어 설명을 넣을 이미지를 확인하지 못했습니다. 입력한 내용은 남아 있으니 본문에서 이미지를 선택한 뒤 적용해 주세요.',
+      color: 'red',
+    });
+  }
+
+  function updateImage(attributes: { alt: string } | ImageCaption) {
     if (disabled || !editor.isEditable || activeUpload.current) return;
-    if (editor.state.doc !== selection.$from.doc) {
-      notifications.show({
-        message: '본문에서 이미지를 다시 선택해 주세요.',
-        color: 'red',
-      });
-    } else {
-      editor.chain().setNodeSelection(selection.from).updateAttributes('image', attributes).run();
-    }
+    const position = imageEditKey.getState(editor.state)?.position ?? null;
+    if (position === null) return requestImageChoice();
+    editor
+      .chain()
+      .setNodeSelection(position)
+      .updateAttributes('image', attributes)
+      .command(({ tr }) => {
+        moveCaretAfterImage(tr, position);
+        return true;
+      })
+      .run();
     closeImageFields();
   }
 
   const confirmImage = async (alt: string) => {
     if (disabled || !editor.isEditable || !imageDraft || activeUpload.current) return;
 
-    if (imageDraft.kind === 'alt') return updateImage(imageDraft.selection, { alt });
+    if (imageDraft.kind === 'alt') return updateImage({ alt });
     if (imageDraft.kind !== 'upload') return;
 
     if (!getEditableImageInsertion()) {
@@ -252,7 +287,7 @@ export function MenuBar({
   const activeFormats = useEditorState({
     editor,
     selector: () => ({
-      imageSelected: getSelectedImage(editor) !== null,
+      imageSelected: getSelectedImage(editor.state.selection) !== null,
       linkEditable: getLinkSelection(editor) !== null,
       link: editor.isActive('link'),
       bold: editor.isActive('bold'),
@@ -374,10 +409,7 @@ export function MenuBar({
           type="button"
           className={menuItemVariants()}
           disabled={toolbarDisabled || !activeFormats.imageSelected}
-          onClick={() => {
-            const selection = getSelectedImage(editor);
-            if (selection) setImageDraft({ kind: 'caption', selection });
-          }}
+          onClick={() => openImageFields('caption')}
         >
           이미지 캡션·출처 편집
         </button>
@@ -386,10 +418,7 @@ export function MenuBar({
           className={menuItemVariants()}
           ref={editImageButtonRef}
           disabled={toolbarDisabled || !activeFormats.imageSelected}
-          onClick={() => {
-            const selection = getSelectedImage(editor);
-            if (selection) setImageDraft({ kind: 'alt', selection });
-          }}
+          onClick={() => openImageFields('alt')}
         >
           이미지 대체 텍스트 수정
         </button>
@@ -415,16 +444,16 @@ export function MenuBar({
       )}
       {imageDraft?.kind === 'caption' && (
         <ImageCaptionFields
-          initial={imageDraft.selection.node.attrs as ImageCaption}
+          initial={imageDraft.image.attrs as ImageCaption}
           disabled={disabled}
-          onApply={attributes => updateImage(imageDraft.selection, attributes)}
+          onApply={updateImage}
           onCancel={closeImageFields}
         />
       )}
       {imageDraft && imageDraft.kind !== 'caption' && (
         <ImageAltFields
           adding={imageDraft.kind === 'upload'}
-          initialAlt={imageDraft.kind === 'alt' ? (imageDraft.selection.node.attrs.alt as string | null) : null}
+          initialAlt={imageDraft.kind === 'alt' ? (imageDraft.image.attrs.alt as string | null) : null}
           disabled={disabled || isUploading}
           onConfirm={confirmImage}
           onCancel={closeImageFields}

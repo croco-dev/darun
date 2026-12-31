@@ -5,6 +5,7 @@ import { type MouseEvent, useEffect, useState } from 'react';
 import { createAdminEditorExtensions } from './extensions';
 import { imageInsertionKey } from './imageInsertion';
 import { MenuBar, type ServiceLinks } from './MenuBar';
+import { PastedImageNotice, usePastedImages } from './pastedImages';
 import { getEditorTableError, getEditorTablePasteError } from './tableLimits';
 
 type EditorProps = {
@@ -13,6 +14,8 @@ type EditorProps = {
   defaultValue?: string;
   onChange?: (content: string) => void;
   onImageUploadingChange?: (uploading: boolean) => void;
+  /** Link, caption or alt text fields are open, so `value` does not contain what the author typed in them yet. */
+  onPendingFieldsChange?: (pending: boolean) => void;
   editable?: boolean;
   disabled?: boolean;
   descriptionSections?: boolean;
@@ -30,6 +33,7 @@ export function Editor({
   defaultValue,
   onChange,
   onImageUploadingChange,
+  onPendingFieldsChange,
   editable = true,
   disabled = false,
   descriptionSections = false,
@@ -52,6 +56,7 @@ export function Editor({
   };
   const rejectedTableError = rejectedTable.error;
   const contentError = getEditorTableError(initialContent);
+  const { pastedImages, tracker, dismissOmitted } = usePastedImages();
   const isEditable = editable && !disabled && !contentError;
   const editor = useEditor(
     {
@@ -59,13 +64,24 @@ export function Editor({
       content: contentError ? '' : initialContent,
       editable: isEditable,
       editorProps: {
+        transformPastedHTML: tracker.readHtml,
+        handleDrop: (view, _event, slice) => {
+          tracker.record(view, slice);
+          return false;
+        },
         handlePaste: (view, _event, slice) => {
           const error = getEditorTablePasteError(view.state, slice);
-          if (!error) return false;
+          if (!error) {
+            tracker.record(view, slice);
+            return false;
+          }
+          tracker.discard();
           reportTableError(error);
           return true;
         },
         handleDOMEvents: {
+          copy: tracker.rememberOwnImages,
+          cut: tracker.rememberOwnImages,
           paste: (_view, event) => {
             const error = getEditorTableError(event.clipboardData?.getData('text/html') ?? '');
             if (!error) return false;
@@ -148,6 +164,13 @@ export function Editor({
         disabled={!isEditable}
         descriptionSections={descriptionSections}
         onImageUploadingChange={onImageUploadingChange}
+        onPendingFieldsChange={onPendingFieldsChange}
+      />
+      <PastedImageNotice
+        editor={editor}
+        images={pastedImages}
+        disabled={!isEditable}
+        onDismissOmitted={dismissOmitted}
       />
       <EditorContent
         editor={editor}

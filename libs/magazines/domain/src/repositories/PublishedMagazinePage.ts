@@ -1,5 +1,5 @@
 import type { Magazine } from '../entities/Magazine';
-import { magazineInvalidArgs } from '../errors/magazineError';
+import { magazineInvalidArgs, magazineInvalidCursor } from '../errors/magazineError';
 
 export interface PublishedMagazineCursor {
   publishedAt: string;
@@ -39,6 +39,6 @@ export function validatePublishedMagazinePage(first: number, after?: PublishedMa
       !Number.isFinite(Date.parse(`${after.publishedAt}Z`)) ||
       new Date(`${after.publishedAt}Z`).toISOString().slice(0, 19) !== after.publishedAt.slice(0, 19))
   ) {
-    throw magazineInvalidArgs('Invalid magazine cursor');
+    throw magazineInvalidCursor();
   }
 }

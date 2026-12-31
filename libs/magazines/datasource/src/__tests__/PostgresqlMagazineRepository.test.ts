@@ -113,8 +113,8 @@ describe('PostgresqlMagazineRepository', () => {
 });
 
 describe('매거진 편집 revision', () => {
-  function fixture() {
-    const row = makeSchema({ revision: 4 });
+  function fixture(content: string | null = null) {
+    const row = { ...makeSchema({ revision: 4 }), content };
     const returning = vi.fn(async () => [row]);
     const set = vi.fn((values: object) => {
       Object.assign(row, values);
@@ -161,6 +161,12 @@ describe('매거진 편집 revision', () => {
     expect(modifier).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
     expect(row.title).toBe('테스트 매거진');
+  });
+
+  it('저장된 본문이 비어 있으면 발행을 쓰지 않는다', async () => {
+    const { repository, set } = fixture('<p></p>');
+    await expect(repository.publishById('mag-1', 4)).rejects.toMatchObject({ code: 'magazine/invalid-args' });
+    expect(set).not.toHaveBeenCalled();
   });
 
   it('검토 이후 바뀐 글의 발행은 쓰지 않는다', async () => {

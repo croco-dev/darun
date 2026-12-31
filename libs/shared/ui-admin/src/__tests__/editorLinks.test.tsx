@@ -319,3 +319,105 @@ it('allows insertion when the caret has explicitly disabled the surrounding inli
   expect(editor.view.dom.querySelector('a')?.textContent).toBe('설치 가이드');
   expect(editor.view.dom.querySelector('a')?.closest('code')).toBeNull();
 });
+
+function type(editor: Editor, text: string) {
+  act(() => {
+    for (const character of text) editor.view.dispatch(editor.state.tr.insertText(character));
+  });
+}
+
+function readLinks(editor: Editor) {
+  return [...editor.view.dom.querySelectorAll('a')].map(link => [link.textContent, link.getAttribute('href')]);
+}
+
+it.each([
+  ['https://www.notion.so/help에서 확인', 'https://www.notion.so/help', 'https://www.notion.so/help'],
+  ['https://www.notion.so/은 메모 앱이다', 'https://www.notion.so/', 'https://www.notion.so/'],
+  ['https://www.notion.so/help 확인', 'https://www.notion.so/help', 'https://www.notion.so/help'],
+  [
+    'https://ko.wikipedia.org/wiki/한글 문서',
+    'https://ko.wikipedia.org/wiki/한글',
+    'https://ko.wikipedia.org/wiki/한글',
+  ],
+])('주소 뒤에 붙여 쓴 조사는 링크에서 뺀다 (%s)', (text, label, href) => {
+  const { editor } = setup('<p></p>', 1);
+  type(editor, text);
+  expect(readLinks(editor)).toEqual([[label, href]]);
+  expect(editor.getText()).toBe(text);
+});
+
+it.each([
+  ['https://namu.wiki/w/iOS앱', ''],
+  ['https://example.com/v2안내', ''],
+  ['https://example.com/v2안내에서', ''],
+  ['https://example.com/search?q=iOS앱', ''],
+  ['https://example.com/#v2안내', ''],
+  ['https://namu.wiki/w/에도', ''],
+  ['https://namu.wiki/w/하고', ''],
+  ['https://example.com/search?q=100만', ''],
+  ['https://example.com/help라는', ''],
+  ['https://example.한국', ''],
+  ['https://example.한국/help', '에서는'],
+  ['https://www.notion.so/', '에서는'],
+  ['https://www.notion.so/', '에는'],
+  ['https://www.notion.so/', '으로는'],
+  ['https://www.notion.so/', '에서도'],
+  ['https://react.dev/learn/', '에서'],
+  ['https://docs.python.org/3/', '에서는'],
+  ['https://react.dev/learn/', '으로'],
+  ['https://react.dev/learn/', '입니다'],
+  ['https://www.notion.so/help', '에서부터'],
+  ['https://www.notion.so/help', '까지만'],
+  ['https://www.notion.so/help', '입니다'],
+  ['https://www.notion.so/help', '만'],
+  ['https://example.com/', '에서'],
+  ['https://example.com/', '만'],
+  ['https://example.com/v2', '에서만'],
+  ...['나', '이나', '랑', '이랑', '하고', '마다', '밖에', '라도', '이라도'].map(attached => [
+    'https://www.notion.so/help',
+    attached,
+  ]),
+  ['https://notion.so', '입니다'],
+  ['https://notion.so', '에서는'],
+])('직접 입력한 %s 뒤의 「%s」만 링크에서 빼고 주소에 든 한글은 남긴다', (address, attached) => {
+  const { editor } = setup('<p></p>', 1);
+  type(editor, `${address}${attached} 참고`);
+  expect(readLinks(editor)).toEqual([[address, address]]);
+  expect(editor.getText()).toBe(`${address}${attached} 참고`);
+});
+
+it('조사를 붙인 주소에서 줄을 바꿔도 조사는 링크에서 뺀다', () => {
+  const { editor } = setup('<p></p>', 1);
+  type(editor, 'https://www.notion.so/help에서');
+  act(() => void editor.commands.splitBlock());
+  expect(readLinks(editor)).toEqual([['https://www.notion.so/help', 'https://www.notion.so/help']]);
+});
+
+it('링크 끝에서 이어 쓴 글은 링크 밖에 두고 가운데를 고치면 링크를 유지한다', () => {
+  const { editor } = setup(`<p><a href="${firstUrl}">노션</a></p>`, 3);
+  type(editor, '은 메모 앱이다');
+  expect(readLinks(editor)).toEqual([['노션', firstUrl]]);
+  expect(editor.getText()).toBe('노션은 메모 앱이다');
+
+  act(() => void editor.commands.setTextSelection(2));
+  type(editor, '트');
+  expect(readLinks(editor)).toEqual([['노트션', firstUrl]]);
+});
+
+it.each(['https://example.com/wiki/한글', 'https://example.com/v2안내', 'https://example.com/v2안내 '])(
+  '한글 경로가 있는 주소를 붙여넣으면 주소 전체를 유지한다 (%s)',
+  address => {
+    const { editor } = setup('<p></p>', 1);
+    act(() => void editor.view.pasteText(address, new Event('paste') as ClipboardEvent));
+    type(editor, ' 참고');
+    expect(readLinks(editor)).toEqual([[address.trim(), address.trim()]]);
+  }
+);
+
+it('한글 조사까지 링크로 저장된 글은 열고 고쳐도 기존 링크를 바꾸지 않는다', () => {
+  const { editor } = setup('<p><a href="https://example.com/help에서">https://example.com/help에서</a> 확인</p>', 1);
+  const saved = editor.getHTML();
+  act(() => void editor.commands.setTextSelection(editor.state.doc.content.size - 1));
+  type(editor, '함 ');
+  expect(editor.getHTML()).toBe(saved.replace('확인', '확인함 '));
+});

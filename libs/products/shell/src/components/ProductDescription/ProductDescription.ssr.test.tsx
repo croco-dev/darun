@@ -24,3 +24,8 @@ it('renders sanitized sections on the server without browser globals', () => {
   expect(html).toContain('</ul></div></div><div><p>Outside</p>');
   expect(html).not.toContain('<script>');
 });
+
+it('renders the lines of a plain text description on the server', () => {
+  const html = renderToString(<ProductDescription.ViewComponent description={'첫 문단\n\n+ 항목 하나\n+ 항목 둘'} />);
+  expect(html).toContain('<p>첫 문단</p><p>+ 항목 하나<br>+ 항목 둘</p>');
+});
