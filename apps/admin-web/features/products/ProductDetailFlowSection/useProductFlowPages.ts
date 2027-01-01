@@ -2,6 +2,7 @@ import { gql } from '@apollo/client';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   DeleteProductFlowOnDetailSectionDocument,
+  GetFlowWritesOnDetailSectionDocument,
   GetProductFlowsOnDetailSectionDocument,
   type GetProductFlowsOnDetailSectionQuery,
 } from '@darun/provider-graphql';
@@ -22,6 +23,10 @@ gql`
         endCursor
       }
     }
+  }
+
+  query GetFlowWritesOnDetailSection {
+    canCreateFlowBranches
   }
 
   fragment AdminProductFlowCard on AdminProductFlowSummary {
@@ -59,6 +64,8 @@ export function useProductFlowPages(slug: string) {
     fetchPolicy: 'network-only',
     nextFetchPolicy: 'cache-first',
   });
+  // Read apart from the list so that an API without this field still returns the flows.
+  const flowWrites = useQuery(GetFlowWritesOnDetailSectionDocument, { fetchPolicy: 'cache-and-network' });
   const [mutate] = useMutation(DeleteProductFlowOnDetailSectionDocument);
   const [pages, setPages] = useState<LoadedPage[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -145,6 +152,7 @@ export function useProductFlowPages(slug: string) {
 
   return {
     ids,
+    writesDisabled: flowWrites.data?.canCreateFlowBranches === false,
     loading,
     error,
     refetch,

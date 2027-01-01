@@ -28,13 +28,14 @@ const screenshots = ['첫 화면', '둘째 화면', '추가 화면'].map((title,
   platform: 'WEB',
 }));
 
-function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false) {
+function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false, writesEnabled = true) {
   const reads: Array<{
     succeed: (shots: Array<Omit<(typeof screenshots)[number], 'platform'> & { platform: string | null }>) => void;
     fail: (kind: 'graphql' | 'transport') => void;
   }> = [];
   const writes: Record<string, unknown>[] = [];
   const onSaved = vi.fn();
+  const onCancel = vi.fn();
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -45,8 +46,8 @@ function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false)
               succeed: shots => {
                 observer.next({
                   data: {
-                    canCreateFlowBranches: true,
-                    canCreateFlowStudies: true,
+                    canCreateFlowBranches: writesEnabled,
+                    canCreateFlowStudies: writesEnabled,
                     tempProductBySlug: {
                       __typename: 'Product',
                       id: 'product',
@@ -116,11 +117,11 @@ function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false)
         slug="fixture-product"
         flowId={mode === 'update' ? 'flow' : undefined}
         onSaved={onSaved}
-        onCancel={vi.fn()}
+        onCancel={onCancel}
       />
     </ApolloProvider>
   );
-  return { reads, writes, onSaved };
+  return { reads, writes, onSaved, onCancel };
 }
 
 it.each(['create', 'edit'])('분기 필드가 없는 API에서도 %s 화면은 열리고 분기 설정은 제공하지 않는다', async mode => {
@@ -194,6 +195,30 @@ it.each(['create', 'edit'])('분기 필드가 없는 API에서도 %s 화면은 �
   expect(screen.queryByLabelText('단계 1 분기 화면')).toBeNull();
   expect(screen.getByRole('button', { name: mode === 'edit' ? '저장' : '추가' }).matches(':disabled')).toBe(false);
 });
+
+it.each(['create', 'update'] as const)(
+  '플로 저장이 꺼져 있으면 %s 화면을 열자마자 알리고, 내용은 읽되 입력과 저장은 막는다',
+  async mode => {
+    const { reads, writes, onCancel } = renderScreenshotRecovery(mode, false, false);
+    const title = await screen.findByLabelText<HTMLInputElement>('제목');
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await act(async () => reads[0].succeed(screenshots));
+
+    expect(screen.getByText(/지금은 플로 저장이 꺼져 있습니다/)).toBeTruthy();
+    expect(title.matches(':disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '단계 추가' }).matches(':disabled')).toBe(true);
+    if (mode === 'update') {
+      expect(title.value).toBe('기존 제목');
+      expect(screen.getByLabelText<HTMLInputElement>('단계 2 설명').value).toBe('원래 설명 2');
+    }
+    const save = screen.getByRole('button', { name: mode === 'create' ? '추가' : '저장' });
+    expect(save.matches(':disabled')).toBe(true);
+    fireEvent.click(save);
+    expect(writes).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  }
+);
 
 it('분기를 지원하는 API에서는 새 플로에 조건과 대체 화면을 저장한다', async () => {
   const { reads, writes } = renderScreenshotRecovery('create');
@@ -524,6 +549,42 @@ it.each(['success', 'response lost'] as const)(
     const { requestId, ...draft } = writes[0];
     expect(requestId).toEqual(expect.any(String));
     expect(writes[1]).toEqual(draft);
+  }
+);
+
+const writesDisabledRejection = () =>
+  Response.json({
+    data: null,
+    errors: [
+      {
+        message: '플로 저장이 꺼져 있습니다.',
+        path: ['createProductFlow'],
+        extensions: { code: 'product-flow/writes-disabled' },
+      },
+    ],
+  });
+
+it.each(['새', '이전'])(
+  '작성하는 동안 저장이 꺼지면 %s API에서도 입력 문제가 아니라고 알리고, 다시 켜지면 남은 내용으로 저장한다',
+  async api => {
+    let enabled = false;
+    const { onSaved, save, writes } = await prepareCreate(input => {
+      if (api === '이전' && input.requestId) return oldSchemaRejection();
+      return enabled ? createdFlow('flow-1') : writesDisabledRejection();
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(notifications.show).toHaveBeenCalledOnce());
+    const { message } = vi.mocked(notifications.show).mock.calls[0][0];
+    expect(message).toContain('플로 저장이 꺼져 있습니다');
+    expect(message).not.toContain('입력 내용을 확인');
+    expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('저장할 제목');
+    expect(screen.getByLabelText('단계 2 설명')).toBeTruthy();
+    expect(writes).toHaveLength(api === '이전' ? 2 : 1);
+
+    enabled = true;
+    await waitFor(() => expect(save.matches(':disabled')).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith('flow-1'));
   }
 );
 

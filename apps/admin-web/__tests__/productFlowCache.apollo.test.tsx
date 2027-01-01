@@ -65,10 +65,12 @@ function setup({
   failSavedList = false,
   extraFlows = 0,
   pageFailures = [],
+  writesEnabled = true,
 }: {
   failSavedList?: boolean;
   extraFlows?: number;
   pageFailures?: number[];
+  writesEnabled?: boolean | 'unsupported';
 } = {}) {
   const flows = [
     makeFlow('flow-alpha', 'alpha'),
@@ -90,7 +92,21 @@ function setup({
           const name = operation.operationName ?? '';
           requests.push(name);
           let data;
-          if (name === 'GetProductFlowsOnDetailSection') {
+          if (name === 'GetFlowWritesOnDetailSection') {
+            if (writesEnabled === 'unsupported') {
+              observer.next({
+                errors: [
+                  {
+                    message: 'Cannot query field "canCreateFlowBranches" on type "Query".',
+                    extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+                  },
+                ],
+              });
+              observer.complete();
+              return;
+            }
+            data = { canCreateFlowBranches: writesEnabled };
+          } else if (name === 'GetProductFlowsOnDetailSection') {
             const after: string | null = operation.variables.after ?? null;
             pageRequests.push(after);
             if (pageFailures.includes(pageRequests.length)) {
@@ -218,6 +234,22 @@ function blocksLeaving() {
   window.dispatchEvent(event);
   return event.defaultPrevented;
 }
+
+it('플로 저장이 꺼져 있으면 상품 상세의 플로 목록에도 알린다', async () => {
+  const { Harness } = setup({ writesEnabled: false });
+  render(<Harness />);
+  await screen.findByText('alpha 기존 플로');
+  expect(await screen.findByText(/지금은 플로 저장이 꺼져 있습니다/)).toBeTruthy();
+});
+
+it('저장 가능 여부를 알려 주지 않는 API에서는 안내 없이 플로 목록을 그대로 보여 준다', async () => {
+  const { Harness, requests } = setup({ writesEnabled: 'unsupported' });
+  render(<Harness />);
+  await screen.findByText('alpha 기존 플로');
+  await waitFor(() => expect(requests).toContain('GetFlowWritesOnDetailSection'));
+  expect(screen.queryByText(/플로 저장이 꺼져 있습니다/)).toBeNull();
+  expect(screen.getByRole('link', { name: '플로 추가' })).toBeTruthy();
+});
 
 it('opens the saved flow, then refreshes the previously unmounted list once', async () => {
   const { Harness, requests } = setup();

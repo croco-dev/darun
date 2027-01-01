@@ -29,6 +29,7 @@ import { getMissingGraphQLFields, withoutGraphQLFields } from '@darun/utils-apol
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { FlowWritesDisabledNotice } from '../FlowWritesDisabledNotice';
 
 gql`
   query GetProductScreenshotsOnFlowEditor($slug: String!) {
@@ -191,6 +192,9 @@ function rejectsFlowRequestIdBeforeExecution(error: unknown) {
   );
 }
 
+const hasErrorCode = (error: unknown, code: string) =>
+  CombinedGraphQLErrors.is(error) && error.errors.some(item => item.extensions?.code === code);
+
 function StepImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = Boolean(src && failedSrc === src);
@@ -254,6 +258,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     }
   );
   const flowResult = legacy ? legacyFlow : currentFlow;
+  const writesDisabled = screenshotsResult.data?.canCreateFlowBranches === false;
   const canBranch = isEdit ? !missingBranches : screenshotsResult.data?.canCreateFlowBranches === true;
   const canStudy = isEdit ? !legacy : currentScreenshots.data?.canCreateFlowStudies === true;
 
@@ -415,6 +420,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     (!isEdit || matchesProduct) &&
     hydratedFromServer &&
     !saving &&
+    !writesDisabled &&
     !legacyCreateUnconfirmed &&
     title.trim().length > 0 &&
     steps.length >= MIN_STEPS &&
@@ -422,23 +428,25 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     !incompleteStudy &&
     !branchErrors.some(Boolean);
 
-  const reportSaveFailure = (message: string, error?: unknown) => {
+  const reportSaveFailure = (fallback: string, error?: unknown) => {
+    const rejectedAsDisabled = hasErrorCode(error, 'product-flow/writes-disabled');
     if (legacyCreateSent.current) {
-      setLegacyCreateUnconfirmed(true);
-      return;
+      if (!rejectedAsDisabled) {
+        setLegacyCreateUnconfirmed(true);
+        return;
+      }
+      // The API rejects a disabled write before saving anything, so the next attempt starts over.
+      legacyCreateSent.current = false;
+      createRequestId.current = null;
     }
 
-    const registrationConflict =
-      !isEdit &&
-      CombinedGraphQLErrors.is(error) &&
-      error.errors.some(item => item.extensions?.code === 'IDEMPOTENCY_KEY_CONFLICT');
-    const notificationId = notifications.show({
-      title: '저장 실패',
-      message: registrationConflict
-        ? '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.'
-        : message,
-      color: 'red',
-    });
+    let message = fallback;
+    if (rejectedAsDisabled) {
+      message = '지금은 플로 저장이 꺼져 있습니다. 작성한 내용은 그대로 두었으니 저장이 켜지면 다시 시도해 주세요.';
+    } else if (!isEdit && hasErrorCode(error, 'IDEMPOTENCY_KEY_CONFLICT')) {
+      message = '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.';
+    }
+    const notificationId = notifications.show({ title: '저장 실패', message, color: 'red' });
     if (!isEdit) createFailureNotification.current = notificationId;
   };
 
@@ -602,8 +610,9 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const pendingRemovedCount = pendingPlatform ? steps.length - stepsOnPlatform(pendingPlatform).length : 0;
 
   return (
-    <>
-      <fieldset disabled={saving} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
+      {writesDisabled && <FlowWritesDisabledNotice />}
+      <fieldset disabled={saving || writesDisabled} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-muted/40 p-4">
           <AdminField label="제목">
             <AdminInput
@@ -877,33 +886,32 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             })}
           </ol>
         </div>
-
-        {legacyCreateUnconfirmed && (
-          <p role="alert" className="text-sm text-destructive">
-            플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
-          </p>
-        )}
-        <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="contained" color="secondary" onClick={onCancel} disabled={saving}>
-            취소
-          </Button>
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            onClick={handleSave}
-            disabled={!canSave}
-            className="flex items-center gap-1.5 motion-reduce:transform-none"
-          >
-            {saving ? (
-              <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
-            ) : (
-              <Check size={16} className="shrink-0" aria-hidden="true" />
-            )}
-            {isEdit ? '저장' : '추가'}
-          </Button>
-        </div>
       </fieldset>
+      {legacyCreateUnconfirmed && (
+        <p role="alert" className="text-sm text-destructive">
+          플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
+        </p>
+      )}
+      <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+        <Button type="button" variant="contained" color="secondary" onClick={onCancel} disabled={saving}>
+          취소
+        </Button>
+        <Button
+          type="button"
+          variant="contained"
+          color="primary"
+          onClick={handleSave}
+          disabled={!canSave}
+          className="flex items-center gap-1.5 motion-reduce:transform-none"
+        >
+          {saving ? (
+            <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
+          ) : (
+            <Check size={16} className="shrink-0" aria-hidden="true" />
+          )}
+          {isEdit ? '저장' : '추가'}
+        </Button>
+      </div>
       <AdminConfirmDialog
         opened={pendingPlatform !== null}
         title={`${pendingPlatformLabel ?? ''} 플랫폼으로 바꿀까요?`}
@@ -918,6 +926,6 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
         </p>
       </AdminConfirmDialog>
       {leaveGuard}
-    </>
+    </div>
   );
 };
