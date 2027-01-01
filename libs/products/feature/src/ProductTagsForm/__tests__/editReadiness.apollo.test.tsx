@@ -159,3 +159,30 @@ it.each(['tags', 'alternatives'] as const)('%s 저장 뒤 재조회만 실패하
   expect(fixture.writes).toHaveLength(1);
   expect(vi.mocked(notifications.show).mock.lastCall?.[0]).toMatchObject({ color: 'teal' });
 });
+
+it('100자를 넘는 태그 옆에 이유를 알리고 줄일 때까지 저장을 보내지 않는다', async () => {
+  const fixture = setup('tags');
+  await act(async () => fixture.reads.shift()!.resolve(fixture.product));
+  const longest = '😀'.repeat(100);
+  fireEvent.click(screen.getByRole('button', { name: '태그 추가' }));
+  const input = screen.getByRole<HTMLInputElement>('textbox', { name: '태그 2' });
+
+  fireEvent.change(input, { target: { value: `${longest}가` } });
+  const reason = screen.getByText('태그 이름은 100자 이하로 입력해주세요.');
+  expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(reason.id);
+  expect(screen.getByRole('textbox', { name: '태그 1' }).getAttribute('aria-invalid')).toBeNull();
+  fixture.submit();
+  await act(async () => {});
+  expect(fixture.writes).toHaveLength(0);
+  expect(input.value).toBe(`${longest}가`);
+
+  fireEvent.change(input, { target: { value: `${longest} ` } });
+  expect(screen.queryByText('태그 이름은 100자 이하로 입력해주세요.')).toBeNull();
+  fixture.submit();
+  await waitFor(() => expect(fixture.writes).toHaveLength(1));
+  expect(fixture.writes[0]?.variables).toEqual({
+    slug: 'fixture-a',
+    input: { tagNames: ['핀테크', `${longest} `], trimUnmatchedNames: true },
+  });
+  await act(async () => fixture.reads.shift()!.resolve(fixture.product));
+});

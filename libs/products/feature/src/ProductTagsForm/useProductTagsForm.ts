@@ -2,6 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
+import { getProductTagNameLengthError } from '@darun/products-domain/info';
 import {
   TempProductBySlugOnProductTagsFormDocument,
   UpdateProductTagsOnProductTagFormDocument,
@@ -55,6 +56,9 @@ export function useProductTagsForm({ slug }: ProductTagsFormProps) {
   const fetchedTags = data?.tempProductBySlug?.tags?.map(tag => tag.name) ?? [];
   const currentTags = draft?.slug === slug ? draft.value : fetchedTags;
 
+  // Surrounding spaces are removed on save, so they do not count toward the limit.
+  const tagErrors = currentTags.map(tag => getProductTagNameLengthError(tag.trim()));
+
   const [updateProductTags, { loading: isSaving }] = useMutation(UpdateProductTagsOnProductTagFormDocument, {
     refetchQueries: [TempProductBySlugOnProductTagsFormDocument],
     onError: error => {
@@ -88,7 +92,7 @@ export function useProductTagsForm({ slug }: ProductTagsFormProps) {
   };
 
   const applyTags = async () => {
-    if (isSaving || !isReady) return;
+    if (isSaving || !isReady || tagErrors.some(Boolean)) return;
     try {
       const tagNames = [...new Set(currentTags.filter(tag => tag.trim()))];
       const trimUnmatchedNames = tagNames.some(tag => tag !== tag.trim());
@@ -108,6 +112,7 @@ export function useProductTagsForm({ slug }: ProductTagsFormProps) {
 
   return {
     tags: currentTags,
+    tagErrors,
     changeTag,
     addTag,
     removeTag,
