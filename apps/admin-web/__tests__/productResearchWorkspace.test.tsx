@@ -2107,7 +2107,7 @@ describe('admin research workspace flow', () => {
         selector: 'blockquote',
       })
     ).toBeTruthy();
-    const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
+    const holds = screen.getByRole('region', { name: '확인이 필요한 기능' });
     expect(within(holds).queryByRole('checkbox')).toBeNull();
     const comparison = within(holds).getByRole('region', { name: '출처별 설명 비교' });
     expect(within(comparison).getByText(firstPrice)).toBeTruthy();
@@ -2126,6 +2126,46 @@ describe('admin research workspace flow', () => {
     expect(scenario.materializeVars[0]).toMatchObject({
       input: { features: [{ name: '검색', summary: proposals[2]!.summary }] },
     });
+  });
+
+  it('요금제 조건으로 보류한 기능을 출시 확인이 필요한 기능이라고 하지 않는다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const released = 'CSV 내보내기를 출시했습니다.';
+    const condition = '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다.';
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v6',
+          heldFeatures: [
+            {
+              ...completedJob.result.features[0],
+              name: 'CSV 내보내기',
+              summary: released,
+              anchors: [{ sourceId: 's1', excerpt: released, productScope: 'TARGET' }],
+              scopeAnchors: [{ sourceId: 's1', excerpt: condition, productScope: 'TARGET' }],
+              sourceComparisons: [],
+              availability: {
+                stage: 'REVIEW_REQUIRED',
+                anchor: { sourceId: 's1', excerpt: released },
+                historicalAnchors: null,
+              },
+            },
+          ],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const held = (await screen.findByText('CSV 내보내기 근거', { exact: true })).closest('section')!;
+    expect(within(held).getByText(condition)).toBeTruthy();
+    expect(within(held).getByText('제공 상태 확인 필요')).toBeTruthy();
+    expect(within(held).getByRole('heading', { level: 3 }).textContent).toBe('확인이 필요한 기능');
   });
 
   it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {
