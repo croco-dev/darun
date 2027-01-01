@@ -50,7 +50,8 @@ const NUMERAL = '[일이삼사오육칠팔구]';
 const SPELLED_NUMBER = `${NUMERAL}*[십백천](?:${NUMERAL}|[십백천])*`;
 // `만` also means "only", as in `Windows 11만 지원`. `회의`, `개선` and `원대한` are other words.
 const WORD_END = '[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다';
-const KOREAN_COUNTER = String.raw`여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=${WORD_END}|짜리|씩|대(?![한하회]))`;
+// Apart from the number, `원인` is "cause" and `개인` is "individual".
+const KOREAN_COUNTER = String.raw`(?:여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=${WORD_END}|짜리|씩|대(?![한하회])|만(?![가-힣])|보다|가량|쯤|밖에)|(?:여?(?:명|원|건|곳|개|회|달러)| 명)인(?![가-힣]))`;
 const MORE_DIGITS = `(?:[십백천만억조]|${NUMERAL}+(?=[십백천])| ?${NUMBER}(?=[십백천만억조]|${KOREAN_COUNTER})| ${SPELLED_NUMBER}(?=[\\d만억조]|${KOREAN_COUNTER}))`;
 /** Everything that reads as one number, so a part that cannot be read keeps the rest from being converted. */
 const KOREAN_AMOUNT = new RegExp(`${NUMBER}${MORE_DIGITS}*?[만억조]${MORE_DIGITS}*`);
@@ -194,12 +195,17 @@ function hasClearUnit(korean: string, before: string, after: string): boolean {
   );
 }
 
+/** `2만 3명까지` may be "only plan 2, up to 3 people". Money is said in full, as in `1만 50원`. */
+function mayBeTwoNumbers(korean: string, after: string): boolean {
+  return /[만억조] \d{1,3}$/.test(korean) && !/^여? ?(?:원|달러)/.test(after);
+}
+
 /** `1억 2,000만` is "120 million": Korean groups digits by ten thousand, so the digits alone mislead. */
 function englishAmount(korean: string, preceding: string, following: string): string | undefined {
   const before = preceding.slice(-LOOKAHEAD).replace(ENTITY, ' ');
   const after = following.slice(0, LOOKAHEAD).replace(ENTITY, ' ');
   if (NUMBER_BEFORE.test(before) || NUMBER_AFTER.test(after)) return undefined;
-  if (!hasClearUnit(korean, before, after)) return undefined;
+  if (!hasClearUnit(korean, before, after) || mayBeTwoNumbers(korean, after)) return undefined;
   const amount = readKoreanAmount(korean);
   if (amount === undefined) return undefined;
   const [, digits, multiplier] = RANGE_START.exec(before) ?? [];
