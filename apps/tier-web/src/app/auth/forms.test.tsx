@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForgotPasswordForm } from './forgot-password/ForgotPasswordForm';
+import ForgotPasswordPage from './forgot-password/page';
 import { SignInForm } from './signin/SignInForm';
 import SignUpPage from './signup/page';
 
@@ -110,13 +111,32 @@ it('로그인은 돌아갈 경로를 함께 보내고, 회원가입 대신 비�
   await submit();
   expect(login.mock.calls[0][1].get('next')).toBe('/admin?filter=all');
   const links = [...container.querySelectorAll('a')].map(link => link.getAttribute('href'));
-  expect(links).toEqual(['/auth/forgot-password']);
+  expect(links).toEqual(['/auth/forgot-password?next=%2Fadmin%3Ffilter%3Dall']);
+});
+
+describe('비밀번호 찾기에서 로그인으로 돌아가기', () => {
+  const signInHref = async (next?: string | string[]) => {
+    const page = await ForgotPasswordPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ next }) });
+    await act(async () => root.render(page));
+    return container.querySelector('a')?.getAttribute('href');
+  };
+
+  it('처음 열려던 주소를 그대로 들고 간다', async () => {
+    expect(await signInHref('/admin?filter=all')).toBe('/auth/signin?next=%2Fadmin%3Ffilter%3Dall');
+  });
+
+  it.each([undefined, 'https://evil.test/admin', '//evil.test'])(
+    '열려던 주소가 없거나 다른 사이트면 잇지 않는다: %s',
+    async next => {
+      expect(await signInHref(next)).toBe('/auth/signin');
+    }
+  );
 });
 
 it('비밀번호 재설정 요청은 계정 존재를 드러내지 않는 안내를 보이고 이메일을 유지한다', async () => {
   const message = '가입한 이메일이면 비밀번호 재설정 링크를 보냈습니다.';
   requestPasswordReset.mockResolvedValue({ message });
-  await act(async () => root.render(<ForgotPasswordForm />));
+  await act(async () => root.render(<ForgotPasswordForm next="/" />));
   await fill('email', 'reader@example.invalid');
   await submit();
   expect(requestPasswordReset.mock.calls[0][1].get('email')).toBe('reader@example.invalid');

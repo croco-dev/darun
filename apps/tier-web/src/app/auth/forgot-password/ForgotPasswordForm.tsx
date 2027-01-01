@@ -4,6 +4,7 @@ import { requestPasswordReset } from '@/app/login/actions';
 import { AuthFormShell } from '@/components/AuthFormShell';
 import { Notice } from '@/components/Notice';
 import { inputClassName, labelClassName, textLinkClassName } from '@/components/styles';
+import { buildSignInHref } from '@/utils/auth-redirect';
 import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useActionState, useState } from 'react';
@@ -13,7 +14,7 @@ const initialState = {
   message: '',
 };
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ next }: { next: string }) {
   const [email, setEmail] = useState('');
   const [state, formAction, isPending] = useActionState(requestPasswordReset, initialState);
 
@@ -21,7 +22,7 @@ export function ForgotPasswordForm() {
     <AuthFormShell
       title="비밀번호 재설정"
       footer={
-        <Link href="/auth/signin" className={textLinkClassName}>
+        <Link href={buildSignInHref(next)} className={textLinkClassName}>
           로그인으로 돌아가기
         </Link>
       }

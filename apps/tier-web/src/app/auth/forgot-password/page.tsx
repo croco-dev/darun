@@ -1,3 +1,4 @@
+import { getSafeRedirectPath } from '@/utils/auth-redirect';
 import type { Metadata } from 'next';
 import { ForgotPasswordForm } from './ForgotPasswordForm';
 
@@ -6,6 +7,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function ForgotPasswordPage() {
-  return <ForgotPasswordForm />;
+export default async function ForgotPasswordPage({ searchParams }: PageProps<'/auth/forgot-password'>) {
+  const { next } = await searchParams;
+  return <ForgotPasswordForm next={getSafeRedirectPath(Array.isArray(next) ? next[0] : next)} />;
 }
