@@ -211,6 +211,37 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it('고친 영어 교정문은 편집을 취소하기 전에 버릴지 묻고, 고치지 않았으면 바로 닫는다', async () => {
+    const { client } = clientReplyingData(() => ({ adminProductTranslationReview: [manualTranslation] }));
+    render(
+      <ApolloProvider client={client}>
+        <ProductTranslationReview productId="product-1" />
+      </ApolloProvider>
+    );
+    const editor = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: '요약 영어 교정문' });
+    const edit = () => fireEvent.click(screen.getByRole('button', { name: '요약 교정하기' }));
+    const cancel = () => fireEvent.click(screen.getByRole('button', { name: '편집 취소' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+    await screen.findByRole('button', { name: '요약 교정하기' });
+    edit();
+    cancel();
+    expect(editor()).toBeNull();
+
+    edit();
+    fireEvent.change(editor()!, { target: { value: 'Rewritten summary' } });
+    cancel();
+    answerDiscard('계속 수정');
+    expect(editor()?.value).toBe('Rewritten summary');
+    cancel();
+    answerDiscard('변경 내용 버리기');
+    expect(editor()).toBeNull();
+    expect(blocksLeaving()).toBe(false);
+    edit();
+    expect(editor()?.value).toBe(manualTranslation.manualValue);
+    client.stop();
+  });
+
   describe('LLM 설정 저장으로 지워지는 키', () => {
     const llmSetting = {
       __typename: 'LlmSetting',

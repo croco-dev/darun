@@ -11,7 +11,7 @@ import {
   type ProductTranslationReviewOnAdminQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea, useUnsavedChangesGuard } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea, useDiscardConfirmation } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
 
 gql`
@@ -63,7 +63,9 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   const editorId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const activeField = draft?.field;
-  const leaveGuard = useUnsavedChangesGuard(draft !== undefined && draft.value !== draft.initialValue);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
+    draft !== undefined && draft.value !== draft.initialValue
+  );
   useEffect(() => {
     if (open && activeField) editor.current?.focus();
   }, [open, activeField]);
@@ -295,10 +297,12 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                           variant="text"
                           size="sm"
                           disabled={busy}
-                          onClick={() => {
-                            setDraft(undefined);
-                            setNotification(undefined);
-                          }}
+                          onClick={() =>
+                            confirmDiscard(() => {
+                              setDraft(undefined);
+                              setNotification(undefined);
+                            })
+                          }
                         >
                           편집 취소
                         </Button>
@@ -363,7 +367,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           {removing?.manualValue}
         </blockquote>
       </AdminConfirmDialog>
-      {leaveGuard}
+      {discardGuard}
     </>
   );
 }
