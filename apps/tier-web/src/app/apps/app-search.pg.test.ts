@@ -28,6 +28,8 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     ['under_score', 'underXscore'],
     ['mix \\"quoted", (value)%_', 'mix quoted valueXX'],
     ['x),name.not.is.null', 'unrelated application'],
+    ['*', 'unrelated application'],
+    ['A*9', 'App 19'],
   ])('finds literal %s in either field without matching %s', async (term, decoy) => {
     await sql`insert into apps (app_store_id, name, description) values
       ('name', ${`Prefix ${term} suffix`}, null),

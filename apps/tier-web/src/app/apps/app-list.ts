@@ -55,11 +55,9 @@ export function normalizeAppsSearchTerm(value: string) {
   return value.normalize('NFC').trim();
 }
 
-export function escapeAppsSearchQuery(value: string) {
-  return value
-    .replaceAll('\\', String.raw`\\`)
-    .replaceAll('%', String.raw`\%`)
-    .replaceAll('_', String.raw`\_`);
+/** A pattern for `imatch`; PostgREST reads `*` as a wildcard in `ilike` and has no escape for it. */
+export function escapeSearchPattern(value: string) {
+  return value.replace(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`);
 }
 
 /** One condition per word; an app is found when every word is in its name, however it is spaced, or its description. */
@@ -67,14 +65,9 @@ export function buildAppsSearchFilters(searchTerm: string) {
   const words = searchTerm.split(/\s+/).filter(Boolean);
   return words.map(word => {
     // Escape pattern literals first, then quote the whole pattern for PostgREST's OR grammar.
-    const namePattern = Array.from(word, escapeRegexCharacter).join(String.raw`\s*`);
-    const descriptionPattern = `%${escapeAppsSearchQuery(word)}%`;
-    return `name.imatch.${quotePostgrestValue(namePattern)},description.ilike.${quotePostgrestValue(descriptionPattern)}`;
+    const namePattern = Array.from(word, escapeSearchPattern).join(String.raw`\s*`);
+    return `name.imatch.${quotePostgrestValue(namePattern)},description.imatch.${quotePostgrestValue(escapeSearchPattern(word))}`;
   });
-}
-
-function escapeRegexCharacter(character: string) {
-  return character.replace(/[\\^$.*+?()[\]{}|]/, String.raw`\$&`);
 }
 
 function quotePostgrestValue(value: string) {

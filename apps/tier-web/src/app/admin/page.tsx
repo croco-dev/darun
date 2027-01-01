@@ -9,13 +9,12 @@ import { getTierLabel, RANKED_TIERS } from '@/utils/tier';
 import { Button, cn, ContentArea, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { redirect } from 'next/navigation';
-import { filterByTier, selectWithTierFilter } from '../apps/app-list';
+import { escapeSearchPattern, filterByTier, selectWithTierFilter } from '../apps/app-list';
 import {
   type AdminPageSearchParams,
   type AdminPageState,
   type AdminTierFilter,
   buildAdminPageHref,
-  escapeAdminSearchQuery,
   getAdminTierQuery,
   getAdminPageRange,
   getAdminPaginationMeta,
@@ -59,7 +58,7 @@ async function redirectIfPageOutOfRange(supabase: Awaited<ReturnType<typeof crea
     tier
   );
   if (pageState.query) {
-    query = query.ilike('name', `%${escapeAdminSearchQuery(pageState.query)}%`);
+    query = query.regexIMatch('name', escapeSearchPattern(pageState.query));
   }
   const { count, error } = await query;
   if (error) throw new Error(error.message);
@@ -114,7 +113,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   );
 
   if (pageState.query) {
-    queryBuilder = queryBuilder.ilike('name', `%${escapeAdminSearchQuery(pageState.query)}%`);
+    queryBuilder = queryBuilder.regexIMatch('name', escapeSearchPattern(pageState.query));
   }
   if (pageState.sort === 'recent') {
     // Older rows may lack created_at; they go last so newly added apps open at the top.
