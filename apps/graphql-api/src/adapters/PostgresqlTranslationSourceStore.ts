@@ -21,7 +21,7 @@ import {
   type TranslationCommitResult,
 } from '@darun/translation-domain';
 import { JOB_COMMIT_MARGIN_MS } from '@darun/utils-llm';
-import { and, asc, desc, DrizzleQueryError, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, DrizzleQueryError, eq, gt, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazines } from '../../../../libs/magazines/datasource/src/entities/MagazineSchema';
 import { productContentSyncIntents } from '../../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
@@ -441,7 +441,7 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
             eq(translationJobs.id, job.id),
             eq(translationJobs.leaseToken, input.leaseToken),
             eq(translationJobs.status, 'in_progress'),
-            sql`${translationJobs.leaseUntil} > clock_timestamp()`,
+            gt(translationJobs.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`),
             input.deadline ? sql`clock_timestamp() < ${input.deadline.toISOString()}::timestamptz` : undefined
           )
         )
