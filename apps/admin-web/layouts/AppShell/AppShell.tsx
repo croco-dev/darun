@@ -3,7 +3,8 @@
 import { Logo } from '@darun/ui-admin';
 import { ChevronDown } from '@darun/ui/icons';
 import { Link, usePathname } from '@darun/utils-router';
-import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { releaseAutoRedirect } from '../../features/auth/loginRedirect';
 import { Navbar } from '../Navbar';
 
 const adminNavigationId = 'admin-navigation';
@@ -12,6 +13,8 @@ function AdminLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggleRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(releaseAutoRedirect, []);
 
   function closeMenu(focusTarget: 'toggle' | 'main') {
     if (!menuOpen) return;
