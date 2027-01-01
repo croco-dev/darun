@@ -147,6 +147,30 @@ suite('관리자 서비스·기업·매거진 목록의 검색·필터·정렬 (
     expect((await list(productsQuery, { query: 'notion', status: 'PUBLISHED' })).totalCount).toBe(1);
   });
 
+  it('서비스: 띄어쓰기가 달라도 이름으로 찾고 전체 건수와 다음 쪽에도 같은 조건을 쓴다', async () => {
+    await sql`insert into products (id, slug, name, summary, logo_url, created_at)
+      values
+        ('p-map', 'naver-map', '네이버 지도 (Naver Map)', '', '', '2026-01-01'),
+        ('p-bank', 'kakao-bank', '카카오뱅크 (Kakao Bank)', '', '', '2026-01-02'),
+        ('p-beta', 'naver-map-beta', '네이버지도 베타', '', '', '2026-01-03'),
+        ('p-naver', 'naver', '네이버', '', '', '2026-01-04'),
+        ('p-literal', 'literal', '할인 100 %_ 도구', '', '', '2026-01-05')`;
+
+    for (const query of ['네이버지도', '네이버 지도', '네 이버지 도']) {
+      const first = await list(productsQuery, { query, first: 1 });
+      expect(first.totalCount).toBe(2);
+      expect(ids(first)).toEqual(['p-beta']);
+      const second = await list(productsQuery, { query, first: 1, after: first.pageInfo.endCursor });
+      expect(second.totalCount).toBe(2);
+      expect(ids(second)).toEqual(['p-map']);
+      expect(second.pageInfo.hasNextPage).toBe(false);
+    }
+    expect(ids(await list(productsQuery, { query: '카카오 뱅크' }))).toEqual(['p-bank']);
+    expect(ids(await list(productsQuery, { query: '지도 네이버' }))).toEqual([]);
+    expect(ids(await list(productsQuery, { query: '100%_' }))).toEqual(['p-literal']);
+    expect(ids(await list(productsQuery, { query: '%' }))).toEqual(['p-literal']);
+  });
+
   it('서비스: 최근 수정순은 마이크로초까지 같은 시각을 ID로 이어 붙여 중복·누락 없이 순회한다', async () => {
     await sql`insert into products (id, slug, name, summary, logo_url, created_at, updated_at)
       select 'p-' || lpad(i::text, 3, '0'), 'service-' || i, 'Service ' || i, '', '',
