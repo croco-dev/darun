@@ -1187,6 +1187,56 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     );
   });
 
+  it.each(
+    ['Asia/Seoul', 'America/Los_Angeles'].flatMap(TimeZone =>
+      (['검색 결과', '보충 검색', '보충 답변'] as const).map(saved => ({ TimeZone, saved }))
+    )
+  )('DB session 시간대가 $TimeZone여도 유효한 조사만 $saved 저장을 받는다', async ({ TimeZone, saved }) => {
+    const zoned = postgres(databaseUrl!, { max: 1, prepare: false, connection: { TimeZone } });
+    const repository = new PostgresqlProductResearchJobRepository(drizzle(zoned) as never);
+    const leaseToken = randomUUID();
+    const claim = async () => {
+      const { id } =
+        saved === '검색 결과'
+          ? await create('research')
+          : await requestSupplement((await insertSupplementParent()).id, '공식 이용 조건을 알려 주세요');
+      const claimed = await research.claimJob({ jobId: id, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      expect(claimed.claimed).toBe(true);
+      return id;
+    };
+    const save = async (jobId: string) => {
+      const lease = { jobId, leaseToken };
+      if (saved === '검색 결과')
+        return repository.saveSearchSnapshot({
+          ...lease,
+          snapshot: { sources: [], hash: 'snapshot', partialSearchFailure: false },
+        });
+      if (saved === '보충 검색') return repository.saveSupplementSearches({ ...lease, searches: [[]] });
+      const completed = await repository.completeJob({
+        ...lease,
+        result: { answer: null, unresolvedReason: '확인하지 못했습니다.', anchors: [], sources: [] },
+        sourceSnapshotHash: 'snapshot',
+        promptVersion: 'prompt',
+        model: 'model',
+      });
+      return completed !== null;
+    };
+    try {
+      expect(await save(await claim())).toBe(true);
+
+      const expired = await claim();
+      await db
+        .update(productResearchJobs)
+        .set({ leaseUntil: new Date(Date.now() - 1000) })
+        .where(eq(productResearchJobs.id, expired));
+      const before = await research.findById(expired);
+      expect(await save(expired)).toBe(false);
+      expect(await research.findById(expired)).toEqual(before);
+    } finally {
+      await zoned.end({ timeout: 5 });
+    }
+  });
+
   it.each(['research', 'supplement', 'translation'] as const)(
     '%s 실패 처리가 행 잠금을 기다리다 만료되면 새 소유자만 실패를 기록한다',
     async kind => {
