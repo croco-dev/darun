@@ -1,10 +1,11 @@
 'use client';
 
+import { useApolloClient } from '@apollo/client/react';
 import { Button, ContentArea, PageHeading } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import * as Sentry from '@sentry/nextjs';
 import { useTranslations } from 'next-intl';
-import { useEffect, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { Link } from '../../i18n/navigation';
 
 // Route error boundaries share one page: a heading, a retry of the failed segment, and a way home.
@@ -22,7 +23,35 @@ export function RouteErrorView({
   testId?: string;
 }) {
   const common = useTranslations('Common');
-  const [isRetrying, startRetry] = useTransition();
+  const client = useApolloClient();
+  const [isRefetching, setIsRefetching] = useState(false);
+  const [isRestoring, startRestoring] = useTransition();
+  const isRetrying = isRefetching || isRestoring;
+  const refetchStarted = useRef(false);
+  const isShown = useRef(false);
+
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+
+  const retryRoute = async () => {
+    if (refetchStarted.current) return;
+    const failedQueries = [...client.getObservableQueries()].filter(query => query.getCurrentResult().error);
+    if (failedQueries.length > 0) {
+      refetchStarted.current = true;
+      setIsRefetching(true);
+      // Apollo keeps a failed suspense query for 30 seconds, so the page would throw the same error again.
+      await Promise.allSettled(failedQueries.map(query => query.refetch()));
+      // Next's retry refreshes the current route, which is another page once the visitor has left this one.
+      if (!isShown.current) return;
+      refetchStarted.current = false;
+      setIsRefetching(false);
+    }
+    startRestoring(retry);
+  };
 
   useEffect(() => {
     Sentry.captureException(error);
@@ -36,7 +65,7 @@ export function RouteErrorView({
             <PageHeading size="sm" title={title} subtitle={description} />
             <div className="flex flex-wrap items-center gap-3">
               <Button
-                onClick={() => startRetry(retry)}
+                onClick={retryRoute}
                 disabled={isRetrying}
                 aria-busy={isRetrying}
                 variant="shadow"

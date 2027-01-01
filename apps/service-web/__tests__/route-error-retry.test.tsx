@@ -2,10 +2,20 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { SearchProductPage } from '@darun/pages-shell';
-import { SearchProductsOnSearchProductListDocument } from '@darun/provider-graphql';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  CategoryProductSection,
+  ProductDescription,
+  ProductInformation,
+  RankedProductList,
+} from '@darun/products-shell';
+import {
+  RankedProductsOnRankedProductListDocument,
+  SearchProductsOnSearchProductListDocument,
+} from '@darun/provider-graphql';
+import { ToastProvider } from '@darun/ui';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { Component, Suspense, type ReactNode } from 'react';
+import { Component, startTransition, Suspense, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SearchProductList } from '../../../libs/search/shell/src/components/SearchProductList/SearchProductList';
 import LocaleError from '../app/[locale]/error';
@@ -71,7 +81,9 @@ describe('route error recovery', () => {
     const retry = vi.fn();
     render(
       <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en}>
-        <LocaleError error={new Error('server unavailable')} retry={retry} />
+        <ApolloProvider client={new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() })}>
+          <LocaleError error={new Error('server unavailable')} retry={retry} />
+        </ApolloProvider>
       </NextIntlClientProvider>
     );
     fireEvent.click(
@@ -358,6 +370,202 @@ describe('route error recovery', () => {
       unrelated.forEach(subscription => subscription.unsubscribe());
       client.stop();
     }
+  });
+});
+
+class PageBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  retry = () => startTransition(() => this.setState({ error: null }));
+  render() {
+    return this.state.error ? <LocaleError error={this.state.error} retry={this.retry} /> : this.props.children;
+  }
+}
+
+describe('화면 전체 오류의 다시 시도', () => {
+  const product = {
+    __typename: 'Product',
+    id: 'notion',
+    name: 'Notion',
+    slug: 'notion',
+    logoUrl: null,
+    summary: '문서 도구',
+    description: '<p>팀 문서를 함께 씁니다.</p>',
+    publishedAt: null,
+    voteCount: 1,
+    tags: [],
+  };
+  const data = {
+    rankedProducts: [product],
+    productBySlug: product,
+    productsByCategory: {
+      totalCount: 1,
+      edges: [{ node: product }],
+      pageInfo: { endCursor: '1', hasNextPage: false },
+    },
+    categoryBySlug: { __typename: 'Category', id: 'docs', slug: 'docs', labelKo: '문서', labelEn: 'Docs' },
+  };
+  const clients: ApolloClient[] = [];
+
+  afterEach(() => {
+    cleanup();
+    clients.splice(0).forEach(client => client.stop());
+  });
+
+  function createServer() {
+    const requests: string[] = [];
+    const waiting: ((available: boolean) => void)[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        ({ operationName = '' }) =>
+          new Observable(observer => {
+            requests.push(operationName);
+            waiting.push(available => {
+              observer.next(available ? { data } : { errors: [{ message: 'temporary failure' }] });
+              observer.complete();
+            });
+          })
+      ),
+    });
+    clients.push(client);
+    const answer = (available: boolean) => act(async () => waiting.splice(0).forEach(respond => respond(available)));
+    return { client, requests, succeed: () => answer(true), fail: () => answer(false) };
+  }
+
+  const renderWith = (client: ApolloClient, page: ReactNode, locale = 'ko') =>
+    act(async () =>
+      render(
+        <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en}>
+          <ApolloProvider client={client}>
+            <ToastProvider>{page}</ToastProvider>
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+
+  async function open(page: ReactNode, locale?: string) {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = createServer();
+    await renderWith(
+      server.client,
+      <PageBoundary>
+        <Suspense fallback={<p>loading</p>}>{page}</Suspense>
+      </PageBoundary>,
+      locale
+    );
+    return server;
+  }
+
+  const clickRetry = (name = '다시 시도') => act(async () => fireEvent.click(screen.getByRole('button', { name })));
+
+  const detailPage = (
+    <>
+      <ProductInformation slug="notion" />
+      <ProductDescription slug="notion" />
+    </>
+  );
+
+  it.each([
+    ['ko', '다시 시도'],
+    ['en', 'Try again'],
+  ])('%s 랭킹은 한 번 누르면 새 요청으로 회복한다', async (locale, retryName) => {
+    const server = await open(<RankedProductList />, locale);
+    await server.fail();
+
+    await clickRetry(retryName);
+
+    expect(server.requests).toEqual(Array(2).fill('RankedProductsOnRankedProductList'));
+    expect(screen.getByRole('button', { name: retryName }).getAttribute('aria-busy')).toBe('true');
+    await server.succeed();
+    expect(screen.getByText('Notion')).toBeTruthy();
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('카테고리 목록은 한 번 누르면 새 요청으로 회복한다', async () => {
+    const server = await open(<CategoryProductSection slug="docs" />);
+    await server.fail();
+
+    await clickRetry();
+    await server.succeed();
+
+    expect(screen.getByText('Notion')).toBeTruthy();
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('서비스 상세의 조회가 둘 다 실패해도 한 번 누르면 모두 회복한다', async () => {
+    const server = await open(detailPage);
+    await waitFor(() => expect(server.requests).toHaveLength(2));
+    await server.fail();
+
+    await clickRetry();
+    await server.succeed();
+
+    expect(screen.getByRole('heading', { name: 'Notion' })).toBeTruthy();
+    expect(screen.getByText('팀 문서를 함께 씁니다.')).toBeTruthy();
+    expect(server.requests.toSorted()).toEqual([
+      ...Array(2).fill('ProductBySlugOnProductInformation'),
+      ...Array(2).fill('ProductBySlugOnProductSummary'),
+    ]);
+  });
+
+  it('다시 실패하면 오류 안내와 버튼을 유지하고 다음에 누를 때 회복한다', async () => {
+    const server = await open(<RankedProductList />);
+    await server.fail();
+
+    await clickRetry();
+    await server.fail();
+
+    expect(screen.getByText(ko.ErrorPage.title)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '다시 시도' }).getAttribute('aria-busy')).toBe('false');
+    await clickRetry();
+    await server.succeed();
+    expect(screen.getByText('Notion')).toBeTruthy();
+    expect(server.requests).toHaveLength(3);
+  });
+
+  it('잇달아 눌러도 요청을 한 번만 보내고 회복한다', async () => {
+    const server = await open(<RankedProductList />);
+    await server.fail();
+    const button = screen.getByRole('button', { name: '다시 시도' });
+
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    await server.succeed();
+
+    expect(screen.getByText('Notion')).toBeTruthy();
+    expect(server.requests).toHaveLength(2);
+  });
+
+  it('다시 조회하는 동안 화면을 떠나면 옮겨 간 화면을 새로 고치지 않는다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = createServer();
+    server.client
+      .watchQuery({ query: RankedProductsOnRankedProductListDocument, variables: { locale: 'ko' } })
+      .subscribe({});
+    await server.fail();
+    const retry = vi.fn();
+    await renderWith(server.client, <LocaleError error={new Error('temporary failure')} retry={retry} />);
+
+    await clickRetry();
+    expect(server.requests).toHaveLength(2);
+    cleanup();
+    await server.succeed();
+
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it('실패가 없는 화면은 조회마다 한 번만 요청한다', async () => {
+    const server = await open(detailPage);
+    await waitFor(() => expect(server.requests).toHaveLength(2));
+    await server.succeed();
+
+    expect(screen.getByText('팀 문서를 함께 씁니다.')).toBeTruthy();
+    expect(server.requests.toSorted()).toEqual(['ProductBySlugOnProductInformation', 'ProductBySlugOnProductSummary']);
   });
 });
 
