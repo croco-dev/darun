@@ -2391,7 +2391,7 @@ export class ProductResearchService {
           : undefined);
       const snapshot = savedSnapshot && readSearchSnapshot(savedSnapshot, normalized.hostname);
       const supplementalQueries = supplement
-        ? ProductResearchService.supplementQueries(normalized.hostname, supplement.question)
+        ? ProductResearchService.supplementQueries(normalized.hostname, normalized.url, supplement.question)
         : null;
       const queries =
         supplementalQueries?.queries ?? ProductResearchService.buildQueries(normalized.hostname, normalized.url);
@@ -2747,17 +2747,19 @@ export class ProductResearchService {
     ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
 
-  private static supplementQueries(hostname: string, question: string) {
+  private static supplementQueries(hostname: string, officialUrl: string, question: string) {
     const host = hostnameWithoutWww(hostname);
-    const scoped = `site:${host} `;
+    const appId = storeAppId(new URL(officialUrl));
+    const app = appId ? `${appId} ` : '';
+    const scoped = `site:${host} ${app}`;
     const room = BRAVE_SEARCH_MAX_QUERY_LENGTH - scoped.length;
     if (question.length <= room) {
-      return { queries: [scoped + question, `${host} ${question}`], incomplete: false };
+      return { queries: [scoped + question, `${host} ${app}${question}`], incomplete: false };
     }
     const head = question.slice(0, room).replace(/[\uD800-\uDBFF]$/u, '');
-    const tail = question.slice(-BRAVE_SEARCH_MAX_QUERY_LENGTH).replace(/^[\uDC00-\uDFFF]/u, '');
+    const tail = question.slice(app.length - BRAVE_SEARCH_MAX_QUERY_LENGTH).replace(/^[\uDC00-\uDFFF]/u, '');
     return {
-      queries: [scoped + head, tail],
+      queries: [scoped + head, app + tail],
       incomplete: head.length + tail.length < question.length,
     };
   }
