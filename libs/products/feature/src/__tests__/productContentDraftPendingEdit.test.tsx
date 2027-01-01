@@ -1,9 +1,10 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductContentDraftEditor } from '../ProductContentDraft';
+import { descriptionWithImageAndLink, fillPendingFields, pendingFields } from './fixtures/pendingFields';
 
 vi.mock('@darun/utils-image-upload', () => ({ useImageUpload: () => ({ upload: vi.fn() }) }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
@@ -13,7 +14,7 @@ type DraftState = ComponentProps<typeof ProductContentDraftEditor>['state'];
 const content = {
   name: '메모 앱',
   summary: '',
-  description: '<img src="/screen.png"><p>먼저 <a href="https://example.com/old">안내</a>를 읽으세요.</p>',
+  description: descriptionWithImageAndLink,
   usageConditionsHtml: '',
 };
 const state: DraftState = {
@@ -52,7 +53,7 @@ async function openDraft() {
     ),
   });
   clients.push(client);
-  const view = render(
+  render(
     <ApolloProvider client={client}>
       <ProductContentDraftEditor
         state={state}
@@ -65,58 +66,15 @@ async function openDraft() {
     </ApolloProvider>
   );
   await screen.findByRole('toolbar', { name: '서식 도구 모음' });
-  const { editor } = view.container.querySelector<
-    HTMLElement & {
-      editor: { commands: { setTextSelection: (at: number) => void; setNodeSelection: (at: number) => void } };
-    }
-  >('.ProseMirror')!;
-  return {
-    saved,
-    openFields: (field: PendingField) => {
-      act(() => {
-        if (field.target === 'link') editor.commands.setTextSelection(6);
-        else editor.commands.setNodeSelection(0);
-      });
-      fireEvent.click(screen.getByRole('button', { name: field.open }));
-      fireEvent.change(screen.getByLabelText(field.label), { target: { value: field.value } });
-    },
-  };
+  return saved;
 }
 
 const review = () => screen.getByRole<HTMLButtonElement>('button', { name: '공개할 변경 검토' });
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: '수정본 저장' });
 
-const pendingFields = [
-  {
-    target: 'link',
-    open: '본문 링크 편집',
-    label: '링크 주소',
-    value: 'https://example.com/new',
-    apply: '링크 적용',
-    cancel: '링크 편집 취소',
-  },
-  {
-    target: 'image',
-    open: '이미지 캡션·출처 편집',
-    label: '캡션',
-    value: '첫 화면',
-    apply: '캡션·출처 적용',
-    cancel: '캡션·출처 편집 취소',
-  },
-  {
-    target: 'image',
-    open: '이미지 대체 텍스트 수정',
-    label: '대체 텍스트',
-    value: '첫 화면',
-    apply: '대체 텍스트 적용',
-    cancel: '이미지 편집 취소',
-  },
-] as const;
-type PendingField = (typeof pendingFields)[number];
-
 it.each(pendingFields)('$label 입력을 적용하기 전에는 저장하거나 검토하지 않고 입력을 지킨다', async field => {
-  const { saved, openFields } = await openDraft();
-  openFields(field);
+  const saved = await openDraft();
+  fillPendingFields(field);
 
   expect(review().disabled).toBe(true);
   expect(save().disabled).toBe(true);
@@ -132,8 +90,8 @@ it.each(pendingFields)('$label 입력을 적용하기 전에는 저장하거나 
 });
 
 it.each(pendingFields)('$label 입력을 적용하면 수정본을 다시 저장한 뒤 검토한다', async field => {
-  const { saved, openFields } = await openDraft();
-  openFields(field);
+  const saved = await openDraft();
+  fillPendingFields(field);
   fireEvent.click(screen.getByRole('button', { name: field.apply }));
 
   expect(review().disabled).toBe(true);
