@@ -34,6 +34,14 @@ export function describeUnsavedDrafts() {
     .join('와 ');
 }
 
+/** Asks before the page changes under unsaved input, without dropping it. */
+export function confirmLosingDrafts() {
+  const drafts = describeUnsavedDrafts();
+  return (
+    !drafts || window.confirm(`저장하지 않은 ${drafts}가 있습니다. 이동하면 입력한 내용이 사라집니다. 이동할까요?`)
+  );
+}
+
 export function discardUnsavedDrafts() {
   if (memoAppIds.size === 0 && tierReasonAppIds.size === 0) return;
   memoAppIds.clear();

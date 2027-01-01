@@ -2,15 +2,11 @@
 
 import { setPopStateInterceptor } from '@/utils/popstate-interceptor';
 import { useEffect, useRef } from 'react';
-import { describeUnsavedDrafts, discardUnsavedDrafts } from './unsaved-memos';
+import { confirmLosingDrafts, describeUnsavedDrafts, discardUnsavedDrafts } from './unsaved-memos';
 
 /** Asks before unsaved input is dropped, and drops it when the admin agrees to leave. */
 function confirmLeaving() {
-  const drafts = describeUnsavedDrafts();
-  if (!drafts) return true;
-  if (!window.confirm(`저장하지 않은 ${drafts}가 있습니다. 이동하면 입력한 내용이 사라집니다. 이동할까요?`)) {
-    return false;
-  }
+  if (!confirmLosingDrafts()) return false;
   discardUnsavedDrafts();
   return true;
 }
