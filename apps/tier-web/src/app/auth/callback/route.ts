@@ -1,3 +1,4 @@
+import { isAuthUnavailable } from '@/app/login/auth-errors';
 import { buildProfileSyncHref, getAuthRedirect, PASSWORD_RESET_DESTINATION } from '@/utils/auth-redirect';
 import { ensureUserProfile } from '@/utils/ensure-user-profile';
 import { createClient } from '@/utils/supabase/server';
@@ -7,6 +8,8 @@ export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
   const next = searchParams.get('next') ?? '/';
+  const failure = new URL('/auth/auth-code-error', origin);
+  if (next !== PASSWORD_RESET_DESTINATION) failure.searchParams.set('link', 'signup');
 
   if (code) {
     const supabase = await createClient();
@@ -17,8 +20,8 @@ export async function GET(request: Request) {
       }
       return NextResponse.redirect(getAuthRedirect(next, origin));
     }
+    if (isAuthUnavailable(error)) failure.searchParams.set('reason', 'unavailable');
   }
 
-  const errorPath = next === PASSWORD_RESET_DESTINATION ? '/auth/auth-code-error' : '/auth/auth-code-error?link=signup';
-  return NextResponse.redirect(`${origin}${errorPath}`);
+  return NextResponse.redirect(failure);
 }

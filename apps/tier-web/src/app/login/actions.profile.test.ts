@@ -287,6 +287,18 @@ describe('authentication and application profile recovery', () => {
     }
   });
 
+  it.each([
+    ['is overloaded', 429],
+    ['is down', 503],
+    ['cannot be reached', 0],
+  ])('does not call a mail link expired when the provider %s', async (_label, status) => {
+    authStatus = status;
+    const openLink = async (query: string) =>
+      (await GET(new Request(`http://localhost:3003/auth/callback?code=fixture-code${query}`))).headers.get('location');
+    expect(await openLink('&next=/settings')).toBe('http://localhost:3003/auth/auth-code-error?reason=unavailable');
+    expect(await openLink('')).toBe('http://localhost:3003/auth/auth-code-error?link=signup&reason=unavailable');
+  });
+
   it('tells a new member which browser should open the confirmation link', async () => {
     expect((await signup({}, form())).message).toContain('이 브라우저에서 열어 주세요');
   });

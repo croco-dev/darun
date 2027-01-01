@@ -146,8 +146,8 @@ it('비밀번호 재설정 요청은 계정 존재를 드러내지 않는 안내
 });
 
 describe('메일의 링크를 열지 못한 화면', () => {
-  const open = async (link?: string) => {
-    const page = await AuthCodeError({ params: Promise.resolve({}), searchParams: Promise.resolve({ link }) });
+  const open = async (link?: string, reason?: string) => {
+    const page = await AuthCodeError({ params: Promise.resolve({}), searchParams: Promise.resolve({ link, reason }) });
     await act(async () => root.render(page));
     return [...container.querySelectorAll('a')].map(anchor => anchor.getAttribute('href'));
   };
@@ -162,5 +162,17 @@ describe('메일의 링크를 열지 못한 화면', () => {
     expect(await open()).toEqual(['/auth/signin', '/auth/forgot-password']);
     expect(container.textContent).toContain('비밀번호 재설정 링크는 요청한 브라우저에서 열어야 합니다.');
     expect(container.textContent).toContain('재설정 링크 다시 받기');
+  });
+
+  it('로그인 서버가 응답하지 않았으면 만료라고 하지 않고 잠시 후 할 일을 알린다', async () => {
+    expect(await open(undefined, 'unavailable')).toEqual(['/auth/signin', '/auth/forgot-password']);
+    expect(container.textContent).toContain('로그인 서버가 응답하지 않습니다');
+    expect(container.textContent).toContain('잠시 후 재설정 링크를 다시 받아');
+    expect(container.textContent).not.toContain('만료');
+
+    expect(await open('signup', 'unavailable')).toEqual(['/auth/signin']);
+    expect(container.textContent).toContain('로그인 서버가 응답하지 않습니다');
+    expect(container.textContent).toContain('잠시 후 가입한 이메일과 비밀번호로 로그인');
+    expect(container.textContent).not.toContain('재설정');
   });
 });
