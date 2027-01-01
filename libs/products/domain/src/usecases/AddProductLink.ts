@@ -27,7 +27,7 @@ export class AddProductLink {
     productId: string;
     role?: ProductLinkRole | null;
   }) {
-    assertProductLinkInput({ link, displayLink });
+    assertProductLinkInput({ title, link, displayLink });
     await this.productLinkRepository.insert(new ProductLink({ iconUrl, link, displayLink, title, productId, role }));
   }
 }

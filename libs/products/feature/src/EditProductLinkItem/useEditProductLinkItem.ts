@@ -90,6 +90,7 @@ export function useEditProductLinkItem({ slug, link, onSubmit, onCancel }: EditP
         }
         return getProductLinkLengthError('link', value?.trim() ?? '');
       },
+      title: value => getProductLinkLengthError('title', value?.trim() ?? ''),
     },
   });
 
@@ -138,6 +139,7 @@ export function useEditProductLinkItem({ slug, link, onSubmit, onCancel }: EditP
       return;
     }
     const lengthError =
+      getProductLinkLengthError('title', input.title ?? '') ??
       getProductLinkLengthError('link', input.link ?? '') ??
       getProductLinkLengthError('displayLink', input.displayLink ?? '');
     if (lengthError) {

@@ -73,7 +73,10 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
         if (!isProductLinkUrl(value.trim())) return '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.';
         return getProductLinkLengthError('link', value.trim());
       },
-      title: (value, values) => (!value?.trim() && !values.role ? '이름을 입력하거나 링크 역할을 선택해주세요.' : null),
+      title: (value, values) =>
+        !value?.trim() && !values.role
+          ? '이름을 입력하거나 링크 역할을 선택해주세요.'
+          : getProductLinkLengthError('title', value?.trim() ?? ''),
       iconUrl: value => (!value ? '아이콘을 선택해주세요.' : null),
     },
   });
@@ -102,9 +105,11 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
       form.setFieldError('link', '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.');
       return;
     }
+    const titleLengthError = getProductLinkLengthError('title', title);
     const linkLengthError = getProductLinkLengthError('link', link);
     const displayLinkLengthError = getProductLinkLengthError('displayLink', displayLink);
-    if (linkLengthError || displayLinkLengthError) {
+    if (titleLengthError || linkLengthError || displayLinkLengthError) {
+      form.setFieldError('title', titleLengthError);
       form.setFieldError('link', linkLengthError);
       form.setFieldError('displayLink', displayLinkLengthError);
       return;
