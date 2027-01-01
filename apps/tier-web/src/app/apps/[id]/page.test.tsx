@@ -70,6 +70,38 @@ it.each([
   expect(JSON.stringify(metadata)).not.toContain('티어 없음');
 });
 
+const artwork = 'https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/0f/fc/9e/AppIcon-0-0-85-220.png';
+it.each([
+  [`${artwork}/128x128ia-75.webp`, { url: `${artwork}/512x512ia-75.webp`, width: 512, height: 512, alt: 'Example' }],
+  [`${artwork}/200x200bb-75.webp`, { url: `${artwork}/512x512bb-75.webp`, width: 512, height: 512, alt: 'Example' }],
+  [`${artwork}/512x512bb.jpg`, { url: `${artwork}/512x512bb.jpg`, width: 512, height: 512, alt: 'Example' }],
+  [`${artwork}/100x100bb.jpg`, { url: `${artwork}/100x100bb.jpg`, alt: 'Example' }],
+  ['https://example.com/512x512/icon.png', { url: 'https://example.com/512x512/icon.png', alt: 'Example' }],
+])('아이콘 %s의 공유 이미지는 실제 크기와 같은 크기만 알린다', async (icon_url, image) => {
+  query.mockResolvedValue({ error: null, data: { ...row, icon_url } });
+  const metadata = await generateMetadata(params());
+  expect(metadata.openGraph?.images).toEqual([image]);
+  expect(metadata.twitter?.images).toEqual([image.url]);
+});
+
+it('아이콘이 없는 앱은 기본 공유 이미지를 쓴다', async () => {
+  query.mockResolvedValue({ error: null, data: { ...row, icon_url: null } });
+  expect((await generateMetadata(params())).openGraph?.images).toEqual([
+    expect.objectContaining({ url: '/apple-touch-icon.png' }),
+  ]);
+});
+
+it('검색과 공유에는 짧은 요약을 쓰고 본문에는 설명 전문을 남긴다', async () => {
+  const description = '날씨를 알려 드려요. '.repeat(300).trim();
+  query.mockResolvedValue({ error: null, data: { ...row, description } });
+  const metadata = await generateMetadata(params());
+  expect(metadata.description!.length).toBeLessThan(200);
+  expect(metadata.description).toMatch(/^날씨를 알려 드려요\. .*…$/);
+  expect(metadata.openGraph?.description).toBe(metadata.description);
+  expect(metadata.twitter?.description).toBe(metadata.description);
+  expect(renderToStaticMarkup(await AppDetailPage(params()))).toContain(`>${description}</p>`);
+});
+
 describe('app detail and metadata read classification', () => {
   it('treats a successful empty read as missing in both consumers', async () => {
     query.mockResolvedValue({ data: null, error: null });

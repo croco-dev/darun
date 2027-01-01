@@ -2,24 +2,27 @@
 
 import { discardUnsavedMemos, useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
 import { inputClassName } from '@/components/styles';
+import { useLinkDestination } from '@/utils/use-link-destination';
 import { Button, Search } from '@darun/ui';
 import { usePathname, useRouter, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
 import { normalizeAppsSearchTerm } from '../apps/app-list';
+import type { AdminPageState } from './admin-page-state';
 
 interface AdminSearchInputProps {
-  initialQuery: string;
+  pageState: AdminPageState;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
+export function AdminSearchInput({ pageState }: AdminSearchInputProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [value, setValue] = useState(initialQuery);
+  const [value, setValue] = useState(pageState.query);
   const pendingQueryRef = useRef<string | null>(null);
   const unsavedMemoCount = useUnsavedMemoCount();
+  const linkDestination = useLinkDestination(pageState);
 
   const currentQuery = searchParams.get('query') ?? '';
 
@@ -39,7 +42,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     const normalizedValue = normalizeAppsSearchTerm(value);
     const normalizedCurrentQuery = normalizeAppsSearchTerm(currentQuery);
 
-    if (normalizedValue === normalizedCurrentQuery || unsavedMemoCount > 0) {
+    if (normalizedValue === normalizedCurrentQuery || unsavedMemoCount > 0 || linkDestination) {
       return;
     }
 
@@ -63,7 +66,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [currentQuery, pathname, router, searchParams, unsavedMemoCount, value]);
+  }, [currentQuery, linkDestination, pathname, router, searchParams, unsavedMemoCount, value]);
 
   const searchBlocked =
     unsavedMemoCount > 0 && normalizeAppsSearchTerm(value) !== normalizeAppsSearchTerm(currentQuery);

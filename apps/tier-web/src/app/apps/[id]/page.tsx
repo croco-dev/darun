@@ -8,6 +8,7 @@ import { TierBadge } from '@/components/TierBadge';
 import { TierHistory } from '@/components/TierHistory';
 import { supabase } from '@/lib/supabase';
 import { getAppStoreUrl } from '@/utils/app-store';
+import { summarizeDescription } from '@/utils/description';
 import { getHighResImage } from '@/utils/image';
 import {
   formatTierParam,
@@ -22,7 +23,7 @@ import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
-import { buildShareMetadata } from '../../share-metadata';
+import { buildShareMetadata, getIconShareImage } from '../../share-metadata';
 import type { AppListRow } from '../app-list';
 
 interface AppDetail {
@@ -94,7 +95,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 
   const title = getAppDetailTitle(app.name, app.tier);
-  const description = app.description || `${app.name} 앱의 티어 랭킹 정보를 확인하세요.`;
+  const description = summarizeDescription(app.description) ?? `${app.name} 앱의 티어 랭킹 정보를 확인하세요.`;
 
   return {
     title,
@@ -103,7 +104,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       title,
       description,
       path: `/apps/${id}`,
-      image: app.iconUrl ? { url: app.iconUrl, width: 512, height: 512, alt: app.name } : undefined,
+      image: app.iconUrl ? getIconShareImage(app.iconUrl, app.name) : undefined,
     }),
   };
 }

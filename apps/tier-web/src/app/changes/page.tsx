@@ -1,3 +1,4 @@
+import { AppDetailLink } from '@/components/AppDetailLink';
 import { AppIcon } from '@/components/AppIcon';
 import { TierTransition } from '@/components/TierHistory';
 import { supabase } from '@/lib/supabase';
@@ -7,15 +8,36 @@ import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { buildShareMetadata } from '../share-metadata';
 
-export const metadata: Metadata = {
-  title: '티어 변경 내역',
-  description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
-  ...buildShareMetadata({
-    title: '티어 변경 내역 - 다른티어',
-    description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
-    path: '/changes',
-  }),
-};
+interface ChangesPageProps {
+  readonly searchParams: Promise<{ month?: string; before?: string }>;
+}
+
+function getCurrentMonth() {
+  return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
+}
+
+/** A month that can be opened, or `null` when the address names none and the current month is shown. */
+function parseMonth(value: unknown) {
+  return typeof value === 'string' && /^20\d\d-(0[1-9]|1[012])$/.test(value) && value <= getCurrentMonth()
+    ? value
+    : null;
+}
+
+export async function generateMetadata({ searchParams }: ChangesPageProps): Promise<Metadata> {
+  const month = parseMonth((await searchParams).month);
+  const [year, number] = month?.split('-').map(Number) ?? [];
+  const title = month ? `${year}년 ${number}월 티어 변경 내역` : '티어 변경 내역';
+  const description = month
+    ? `${year}년 ${number}월에 다른티어에서 티어가 바뀐 앱과 변경 이유를 확인하세요.`
+    : '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.';
+  const path = month ? `/changes?month=${month}` : '/changes';
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    ...buildShareMetadata({ title: `${title} - 다른티어`, description, path }),
+  };
+}
 
 type Change = {
   id: string;
@@ -42,17 +64,10 @@ function parseCursor(value: unknown) {
   return Number.isFinite(Date.parse(time)) ? { time, id } : null;
 }
 
-export default async function ChangesPage({
-  searchParams,
-}: {
-  readonly searchParams: Promise<{ month?: string; before?: string }>;
-}) {
+export default async function ChangesPage({ searchParams }: ChangesPageProps) {
   const params = await searchParams;
-  const current = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
-  const month =
-    typeof params.month === 'string' && /^20\d\d-(0[1-9]|1[012])$/.test(params.month) && params.month <= current
-      ? params.month
-      : current;
+  const current = getCurrentMonth();
+  const month = parseMonth(params.month) ?? current;
   const cursor = parseCursor(params.before);
   const [year, number] = month.split('-').map(Number);
   const adjacent = (delta: number) => new Date(Date.UTC(year, number - 1 + delta, 1)).toISOString().slice(0, 7);
@@ -104,20 +119,22 @@ export default async function ChangesPage({
       {changes.length === 0 ? (
         <EmptyState
           titleAs="p"
-          title={`${number}월에 티어가 바뀐 앱이 없습니다.`}
+          title={cursor ? `${number}월의 남은 변경 내역이 없습니다.` : `${number}월에 티어가 바뀐 앱이 없습니다.`}
           className="mt-6 rounded-2xl bg-muted"
           action={
-            <Button as={Link} href="/" variant="shadow" color="secondary" size="sm" className="min-h-10">
-              티어 랭킹 보기
-            </Button>
+            !cursor && (
+              <Button as={Link} href="/" variant="shadow" color="secondary" size="sm" className="min-h-10">
+                티어 랭킹 보기
+              </Button>
+            )
           }
         />
       ) : (
         <ul className="divide-y divide-border">
           {changes.slice(0, pageSize).map(change => (
             <li key={change.id}>
-              <Link
-                href={'/apps/' + change.app_id}
+              <AppDetailLink
+                appId={change.app_id}
                 className={'flex gap-3 rounded-md py-5 hover:bg-muted/40 ' + focusRingClassName}
               >
                 <AppIcon
@@ -131,12 +148,12 @@ export default async function ChangesPage({
                     <h3 className="font-semibold wrap-anywhere">{change.apps.name}</h3>
                     <TierTransition previous={change.previous_tier} next={change.next_tier} />
                   </div>
-                  <p className="text-sm wrap-anywhere">{change.reason}</p>
+                  <p className="whitespace-pre-wrap text-sm wrap-anywhere">{change.reason}</p>
                   <time dateTime={change.changed_at} className="block text-xs text-muted-foreground">
                     {dateFormat.format(new Date(change.changed_at))}
                   </time>
                 </div>
-              </Link>
+              </AppDetailLink>
             </li>
           ))}
         </ul>

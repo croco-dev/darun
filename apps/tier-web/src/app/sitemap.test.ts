@@ -82,13 +82,13 @@ describe('Tier sitemap Supabase transport', () => {
     await expect(sitemap()).rejects.toThrow();
   });
 
-  it('returns static and numbered tier URLs for a genuinely empty catalog, leaving out the tierless tab', async () => {
+  it('returns static and tier URLs for a genuinely empty catalog, leaving out the home tier and the tierless tab', async () => {
     fixture.fetch.mockResolvedValue(response([]));
     const entries = await sitemap();
-    expect(entries).toHaveLength(5);
+    expect(entries).toHaveLength(4);
     expect(
       entries.filter(entry => entry.url.includes('?tier=')).map(entry => new URL(entry.url).searchParams.get('tier'))
-    ).toEqual(['1', '2', '3']);
+    ).toEqual(['2', '3']);
   });
 
   it('rejects a page that does not advance the cursor', async () => {

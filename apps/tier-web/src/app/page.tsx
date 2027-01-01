@@ -1,14 +1,14 @@
 import { inputClassName, textLinkClassName } from '@/components/styles';
 import { TierTabs } from '@/components/TierTabs';
 import { supabase } from '@/lib/supabase';
-import { getTierDescription, TIER_CRITERIA_URL } from '@/utils/tier';
+import { getTierDescription, getTierLabel, TIER_CRITERIA_URL } from '@/utils/tier';
 import { ContentArea, ExternalLink, PageHeading, Search } from '@darun/ui';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
 import Form from 'next/form';
 import { type AppListItem, type AppsCursor, fetchAppsPage, fetchTierCounts, type TierCounts } from './apps/app-list';
 import { APPS_SEARCH_PARAM } from './apps/search-param';
-import { normalizeHomeTier } from './home-app-list';
+import { DEFAULT_HOME_TIER, normalizeHomeTier } from './home-app-list';
 import HomeAppsClient from './HomeAppsClient';
 import { buildShareMetadata } from './share-metadata';
 
@@ -16,16 +16,27 @@ interface HomePageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
-export const metadata: Metadata = {
-  title: 'iOS 26 Liquid Glass 대응 앱 랭킹',
-  description:
-    '다른티어에 등록된 iOS 앱의 Liquid Glass 대응 분류를 확인하세요. 티어는 Croco 팀의 분류 기준에 따른 참고 정보입니다.',
-  ...buildShareMetadata({
-    title: '다른티어 - iOS 26 Liquid Glass 대응 앱 분류',
-    description: 'iOS 26 Liquid Glass를 대응하는 앱들을 티어별로 확인하세요. Croco 팀이 직접 분류합니다.',
-    path: '/',
-  }),
-};
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+  const tier = normalizeHomeTier((await searchParams).tier);
+  if (tier === DEFAULT_HOME_TIER) {
+    return {
+      title: 'iOS 26 Liquid Glass 대응 앱 랭킹',
+      description:
+        '다른티어에 등록된 iOS 앱의 Liquid Glass 대응 분류를 확인하세요. 티어는 Croco 팀의 분류 기준에 따른 참고 정보입니다.',
+      alternates: { canonical: '/' },
+      ...buildShareMetadata({
+        title: '다른티어 - iOS 26 Liquid Glass 대응 앱 분류',
+        description: 'iOS 26 Liquid Glass를 대응하는 앱들을 티어별로 확인하세요. Croco 팀이 직접 분류합니다.',
+        path: '/',
+      }),
+    };
+  }
+
+  const path = `/?tier=${tier}`;
+  const title = `${getTierLabel(tier)} - iOS 26 Liquid Glass 대응 앱`;
+  const description = `${getTierDescription(tier)} 티어는 Croco 팀의 분류 기준에 따른 참고 정보입니다.`;
+  return { title, description, alternates: { canonical: path }, ...buildShareMetadata({ title, description, path }) };
+}
 
 export const revalidate = 3600;
 

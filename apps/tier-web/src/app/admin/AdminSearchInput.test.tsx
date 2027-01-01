@@ -3,6 +3,7 @@ import { discardUnsavedMemos, setMemoDirty } from '@/components/admin/unsaved-me
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeAdminPageState } from './admin-page-state';
 import { AdminSearchInput } from './AdminSearchInput';
 
 const navigation = vi.hoisted(() => ({ params: new URLSearchParams(), replace: vi.fn() }));
@@ -35,7 +36,8 @@ afterEach(async () => {
 
 async function navigate(search: string) {
   navigation.params = new URLSearchParams(search);
-  await act(async () => root.render(<AdminSearchInput initialQuery={navigation.params.get('query') ?? ''} />));
+  const pageState = normalizeAdminPageState(Object.fromEntries(navigation.params));
+  await act(async () => root.render(<AdminSearchInput pageState={pageState} />));
 }
 
 async function type(value: string) {
@@ -113,5 +115,44 @@ describe('관리자 검색어와 URL 복원', () => {
     await debounce();
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?query=beta');
     discardUnsavedMemos();
+  });
+
+  it.each(['입력한 뒤', '입력하기 전'] as const)(
+    '검색어를 %s 티어 상태를 누르면 그 상태가 열린 다음 검색한다',
+    async order => {
+      const link = document.createElement('a');
+      link.href = '/admin?filter=all';
+      // Next cancels the browser's own navigation and keeps the old address until the new page arrives.
+      link.addEventListener('click', event => event.preventDefault());
+      document.body.append(link);
+      await navigate('');
+      if (order === '입력한 뒤') await type('beta');
+      await act(async () => link.click());
+      link.remove();
+      if (order === '입력하기 전') await type('beta');
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(navigation.replace).not.toHaveBeenCalled();
+
+      window.history.pushState(null, '', '/admin?filter=all');
+      await navigate('filter=all');
+      await debounce();
+      expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?filter=all&query=beta');
+      window.history.replaceState(null, '', '/');
+    }
+  );
+
+  it('누른 이동이 같은 주소를 새로 여는 것으로 바뀌어도 그 뒤에 쓴 검색어로 검색한다', async () => {
+    const link = document.createElement('a');
+    link.href = '/admin?filter=all';
+    link.addEventListener('click', event => event.preventDefault());
+    document.body.append(link);
+    await navigate('sort=recent');
+    await act(async () => link.click());
+    link.remove();
+
+    await navigate('sort=recent');
+    await type('beta');
+    await debounce();
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?sort=recent&query=beta');
   });
 });

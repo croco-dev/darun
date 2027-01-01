@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/client';
 import { Button, EmptyState, Loader2 } from '@darun/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage } from './apps/app-list';
+import { useListPosition } from './apps/use-list-position';
 
 const LOAD_MORE_ROOT_MARGIN = '320px 0px';
 
@@ -120,6 +121,14 @@ export default function HomeAppsClient({
     }
   }, [nextCursor, readFailed, tier]);
 
+  useListPosition({
+    listKey: String(tier),
+    apps,
+    hasNextPage,
+    isReady: !readFailed && !isLoadingMore && !loadMoreError,
+    loadMore,
+  });
+
   useEffect(() => {
     const triggerElement = loadMoreTriggerRef.current;
 
@@ -158,6 +167,7 @@ export default function HomeAppsClient({
             description={app.description}
             iconUrl={app.iconUrl}
             tier={app.tier}
+            loadedCount={apps.length}
             showTier={false}
           />
         ))}

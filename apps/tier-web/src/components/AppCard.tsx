@@ -1,10 +1,9 @@
 'use client';
 
 import { getHighResImage } from '@/utils/image';
-import { saveListReturn } from '@/utils/list-return';
 import type { TierValue } from '@/utils/tier';
 import { focusRingClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { AppDetailLink } from './AppDetailLink';
 import { AppIcon } from './AppIcon';
 import { TierBadge } from './TierBadge';
 
@@ -35,16 +34,16 @@ interface AppCardProps {
   /** Off in a single-tier list, where every card would repeat the selected tab. */
   showTier?: boolean;
   addedAt?: string | null;
+  loadedCount?: number;
 }
 
-export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt }: AppCardProps) {
-  const cleanDescription = description?.replace(/\s+/g, ' ').trim();
+export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt, loadedCount }: AppCardProps) {
   const addedDate = addedAt ? formatAddedDate(addedAt) : null;
 
   return (
-    <Link
-      href={`/apps/${id}`}
-      onClick={() => saveListReturn(id, `${window.location.pathname}${window.location.search}`)}
+    <AppDetailLink
+      appId={id}
+      loadedCount={loadedCount}
       className={`flex h-full min-w-0 items-center gap-3 rounded-card border border-border bg-background p-4 transition-colors hover:border-border-strong hover:bg-muted/40 motion-reduce:transition-none ${focusRingClassName}`}
     >
       <AppIcon src={iconUrl ? getHighResImage(iconUrl, 120) : null} name={name} lazy />
@@ -55,7 +54,7 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
           {showTier && <TierBadge tier={tier} />}
         </div>
         <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
-          {cleanDescription || '설명이 아직 등록되지 않았습니다.'}
+          {description || '설명이 아직 등록되지 않았습니다.'}
         </p>
         {addedAt && addedDate && (
           <p className="mt-1 text-xs text-muted-foreground">
@@ -63,6 +62,6 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
           </p>
         )}
       </div>
-    </Link>
+    </AppDetailLink>
   );
 }

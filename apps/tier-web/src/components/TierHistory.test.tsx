@@ -33,6 +33,23 @@ it('shows the direction, the reason and the Korean date of each change', async (
   expect(markup).toContain('2026. 12. 13.');
 });
 
+it('여러 줄로 쓴 변경 이유는 줄이 나뉘어 보인다', async () => {
+  read.mockResolvedValue({
+    data: [
+      {
+        id: '1',
+        changed_at: '2026-12-12T15:30:00Z',
+        previous_tier: 2,
+        next_tier: 3,
+        reason: '탭 막대가 이전 모양\n설정 화면도 이전 모양',
+      },
+    ],
+    error: null,
+  });
+  const markup = renderToStaticMarkup(await TierHistory({ appId: 'airbnb' }));
+  expect(markup).toMatch(/<p class="[^"]*whitespace-pre-wrap[^"]*">탭 막대가 이전 모양\n설정 화면도 이전 모양<\/p>/);
+});
+
 it('says the changes could not be read instead of looking unchanged', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   read.mockResolvedValue({ data: null, error: { message: 'secret detail' } });

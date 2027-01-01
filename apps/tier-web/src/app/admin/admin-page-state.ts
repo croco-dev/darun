@@ -142,10 +142,6 @@ export function buildAdminPageHref({
   return queryString ? `${ADMIN_BASE_PATH}?${queryString}` : ADMIN_BASE_PATH;
 }
 
-export function escapeAdminSearchQuery(value: string) {
-  return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
-}
-
 /** The tier filter for the app list query; `undefined` applies none. */
 export function getAdminTierQuery(tier: AdminTierFilter): TierValue | undefined {
   return tier === 'all' ? undefined : tier;

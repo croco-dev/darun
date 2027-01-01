@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { formatTierParam, parseTierParam } from '@/utils/tier';
+import { parseTierParam } from '@/utils/tier';
 import { ContentArea } from '@darun/ui';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
@@ -8,7 +8,7 @@ import { fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import AppsClient from './AppsClient';
 import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
 
-const getCatalogFirstPage = unstable_cache(() => fetchAppsPage(supabase), ['tier-apps-first-page-assigned-first'], {
+const getCatalogFirstPage = unstable_cache(() => fetchAppsPage(supabase), ['tier-apps-first-page-summaries'], {
   revalidate: 3600,
 });
 
@@ -39,7 +39,6 @@ export default async function AllAppsPage({ searchParams }: PageProps<'/apps'>) 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <AppsClient
-        key={tier === undefined ? 'all' : formatTierParam(tier)}
         tier={tier}
         initialSearchTerm={searchTerm}
         initialApps={firstPage.apps}

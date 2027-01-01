@@ -28,6 +28,8 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     ['under_score', 'underXscore'],
     ['mix \\"quoted", (value)%_', 'mix quoted valueXX'],
     ['x),name.not.is.null', 'unrelated application'],
+    ['*', 'unrelated application'],
+    ['A*9', 'App 19'],
   ])('finds literal %s in either field without matching %s', async (term, decoy) => {
     await sql`insert into apps (app_store_id, name, description) values
       ('name', ${`Prefix ${term} suffix`}, null),
@@ -39,6 +41,45 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     expect(page.totalCount).toBe(3);
     expect(page.nextCursor).toBeNull();
     expect(page.apps.map(app => app.name).sort()).toEqual(['Description match', `Prefix ${term} suffix`, term].sort());
+  });
+
+  it.each([
+    ['네이버 지도', ['네이버지도']],
+    ['네이버지도', ['네이버지도']],
+    ['카카오뱅크', ['카카오 뱅크']],
+    ['카카 오뱅크', ['카카오 뱅크']],
+    ['뱅크 카카오', ['카카오 뱅크']],
+    ['29 cm', ['29CM']],
+    ['네이버 길찾기', ['네이버지도']],
+    ['a+ (b)', ['A+(B) Notes']],
+    ['a.b', []],
+    ['네이버 은행', []],
+  ])('「%s」로 검색하면 띄어쓰기와 상관없이 단어가 모두 들어 있는 앱 %j을 찾는다', async (searchTerm, expected) => {
+    await sql`insert into apps (app_store_id, name, description) values
+      ('map', '네이버지도', '대중교통 길찾기'),
+      ('bank', '카카오 뱅크', '모바일 은행'),
+      ('shop', '29CM', null),
+      ('notes', 'A+(B) Notes', null)`;
+    const page = await fetchAppsPage(client, { searchTerm });
+    expect(page.apps.map(app => app.name)).toEqual(expected);
+    expect(page.totalCount).toBe(expected.length);
+  });
+
+  it('띄어 쓴 검색 결과를 이어 읽어도 앱이 빠지거나 겹치지 않는다', async () => {
+    await sql`insert into apps (app_store_id, name)
+      select i::text, case when i % 2 = 0 then '네이버지도 ' else '네이버 지도 ' end || lpad(i::text, 2, '0')
+      from generate_series(0, 59) i`;
+    await sql`insert into apps (app_store_id, name) values ('decoy', '네이버 웹툰')`;
+    const ids: string[] = [];
+    let after: Awaited<ReturnType<typeof fetchAppsPage>>['nextCursor'] = null;
+    do {
+      const page = await fetchAppsPage(client, { searchTerm: '네이버 지도', after });
+      expect(page.totalCount).toBe(60);
+      ids.push(...page.apps.map(app => app.id));
+      after = page.nextCursor;
+    } while (after && ids.length < 100);
+    expect(ids).toHaveLength(60);
+    expect(new Set(ids).size).toBe(60);
   });
 
   it.each(['insert', 'delete'] as const)('continues the full list after an earlier app %s', async mutation => {
