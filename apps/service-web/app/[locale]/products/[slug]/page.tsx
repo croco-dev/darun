@@ -6,7 +6,13 @@ import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense } from 'react';
 import { JsonLd } from '../../../../lib/seo/json-ld';
-import { buildShareMetadata, defaultShareImages, getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
+import {
+  buildShareMetadata,
+  defaultShareImages,
+  getOgLocale,
+  getSiteName,
+  productMetaDescription,
+} from '../../../../lib/seo/metadata';
 import { buildProductStructuredData } from '../../../../lib/seo/product-structured-data';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
@@ -116,15 +122,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const name = product.name;
-  const summary = product.summary;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const pageTitle = `${name} - ${titleSuffix}`;
-  const defaultDesc =
-    currentLocale === 'en'
-      ? `Discover features, company info, and alternatives for ${name} on Darun.`
-      : `${name}의 주요 기능, 회사 정보, 대안 서비스를 다른(darun)에서 확인해보세요.`;
-  const description = summary || defaultDesc;
+  const description = productMetaDescription(product, currentLocale);
 
   const alternates = buildAlternates({
     locale: currentLocale,
