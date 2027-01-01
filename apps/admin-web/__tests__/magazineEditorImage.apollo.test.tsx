@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Editor as CoreEditor } from '@tiptap/core';
 import React from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
 
@@ -18,6 +19,7 @@ vi.mock('@darun/utils-router', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 const clients: ApolloClient[] = [];
+afterAll(waitForEditorTeardown);
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach(client => client.stop());

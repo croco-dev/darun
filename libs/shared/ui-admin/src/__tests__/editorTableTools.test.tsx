@@ -1,12 +1,14 @@
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import type { Editor as CoreEditor } from '@tiptap/core';
 import { cellAround } from '@tiptap/pm/tables';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '../Editor/Editor';
 
 vi.mock('@darun/utils-image-upload', () => ({
   useImageUpload: () => ({ upload: vi.fn() }),
 }));
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 
 async function openEditor(value = '', onChange = vi.fn()) {

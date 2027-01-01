@@ -1,13 +1,15 @@
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Editor as CoreEditor } from '@tiptap/core';
 import { tableEditingKey } from '@tiptap/pm/tables';
 import { renderToString } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '../Editor/Editor';
 
 vi.mock('@darun/utils-image-upload', () => ({
   useImageUpload: () => ({ upload: vi.fn() }),
 }));
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 const oversized = '<table><tr><td colspan="600">A</td><td colspan="401">B</td></tr></table>';
 

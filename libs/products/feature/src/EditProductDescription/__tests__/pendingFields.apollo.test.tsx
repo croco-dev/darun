@@ -1,7 +1,8 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { descriptionWithImageAndLink, fillPendingFields, pendingFields } from '../../__tests__/fixtures/pendingFields';
 import { EditProductDescription } from '../EditProductDescription';
@@ -11,6 +12,7 @@ vi.mock('@darun/utils-image-upload', () => ({ useImageUpload: () => ({ upload: v
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
 const clients: ApolloClient[] = [];
+afterAll(waitForEditorTeardown);
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach(client => client.stop());

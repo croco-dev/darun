@@ -1,8 +1,9 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { EditProductDescription } from '../EditProductDescription';
 import { ProductContentDraftEditor } from '../ProductContentDraft';
@@ -16,6 +17,7 @@ const opened = '<p>토스는 금융 앱입니다.</p><p>[자산]<br>+ 계좌를 
 const html = '<h2>주요 기능</h2><p>첫 줄 둘째 줄</p><ul><li><p>항목</p></li></ul>';
 
 const clients: ApolloClient[] = [];
+afterAll(waitForEditorTeardown);
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach(client => client.stop());
