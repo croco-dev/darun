@@ -5,6 +5,7 @@ import { useNavigate } from '@darun/utils-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnceVisible } from '../perf/useOnceVisible';
 import { LoginPromptDialog } from './LoginPromptDialog';
+import { savesTabHref } from './savesTabHref';
 import { useVisualSaveButton } from './useVisualSaveButton';
 
 type VisualSaveButtonProps = {
@@ -93,10 +94,17 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
       addToast(
         goal ? `${withObjectParticle(kindLabel)} 저장함에 저장했어요.` : `${kindLabel} 저장을 해제했어요.`,
         'success',
-        goal ? { action: { label: '저장함 보기', onClick: () => navigate('/saves') } } : undefined
+        goal
+          ? {
+              action: {
+                label: '저장함 보기',
+                onClick: () => navigate(savesTabHref(kind === 'flow' ? 'flows' : 'screenshots')),
+              },
+            }
+          : undefined
       );
     }
-  }, [isToggling, toggleError, saved, isCard, kindLabel, addToast, retrySave, navigate]);
+  }, [isToggling, toggleError, saved, isCard, kind, kindLabel, addToast, retrySave, navigate]);
 
   const ready = status === 'ready';
   const busy = !needsLogin && (status === 'loading' || isToggling);

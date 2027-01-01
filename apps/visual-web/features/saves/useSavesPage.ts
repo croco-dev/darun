@@ -19,6 +19,7 @@ import type { FlowCard } from '../flows/useFlowExplorer';
 import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
 import { isUnauthorized } from './isUnauthorized';
 import { VISUAL_SAVES_PAGE_SIZE } from './saveDocuments';
+import { savesTabHref } from './savesTabHref';
 import { useVisualAccount } from './useVisualAccount';
 
 export type SavesTab = 'screenshots' | 'flows';
@@ -245,7 +246,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     const isDiscarded = pageAfter.current !== null && pageAfter.current === discardedAfter.current;
     const currentAfter = isDiscarded ? null : pageAfter.current;
     if (isDiscarded) {
-      navigate(pageTab.current === 'screenshots' ? '/saves' : `/saves?tab=${pageTab.current}`, {
+      navigate(savesTabHref(pageTab.current), {
         replace: true,
         preventScrollReset: true,
       });
@@ -272,7 +273,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
 
   const onTabChange = useCallback(
     (next: SavesTab) => {
-      navigate(next === 'screenshots' ? '/saves' : `/saves?tab=${next}`, { preventScrollReset: true });
+      navigate(savesTabHref(next), { preventScrollReset: true });
     },
     [navigate]
   );
