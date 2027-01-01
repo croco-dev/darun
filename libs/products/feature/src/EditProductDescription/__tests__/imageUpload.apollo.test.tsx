@@ -114,7 +114,7 @@ describe('본문 이미지 업로드와 상품 소개 저장', () => {
       await act(async () => fail(''));
       expect(screen.getByText('첫 상품의 소개')).toBeTruthy();
       expect(f.view.container.querySelector('img')).toBeNull();
-      expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
       expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
       const retry = deferredUpload();
       expect(
