@@ -1263,6 +1263,22 @@ it.each(['save', 'publish'] as const)(
   }
 );
 
+it('저장한 뒤 다시 고치면 저장했다는 안내를 거둔다', async () => {
+  const fixture = setup();
+  const query = await fixture.take('MagazineOnAdminEditor');
+  await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+  const title = screen.getByLabelText('글 제목');
+  fireEvent.change(title, { target: { value: '새 제목' } });
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  const save = await fixture.take('EditMagazineOnAdminEditor');
+  await flush(() => save.resolve({ editMagazine: { magazine: { ...draft, revision: 1, title: '새 제목' } } }));
+  expect(screen.getByText('매거진을 저장했습니다.')).toBeTruthy();
+
+  fireEvent.change(title, { target: { value: '더 고친 제목' } });
+  expect(screen.getByText(/저장하지 않은 변경사항이 있습니다/)).toBeTruthy();
+  expect(screen.queryByText('매거진을 저장했습니다.')).toBeNull();
+});
+
 it('다른 탭에서 발행한 상태를 확인하고 내 본문을 명시적으로 다시 저장한다', async () => {
   const fixture = setup();
   const query = await fixture.take('MagazineOnAdminEditor');
@@ -1287,6 +1303,7 @@ it('다른 탭에서 발행한 상태를 확인하고 내 본문을 명시적으
   fireEvent.click(latest.getByRole('button', { name: '최신 버전을 기준으로 내 초안 유지' }));
   expect(fixture.requests).toHaveLength(0);
   expect(screen.getByText('발행됨')).toBeTruthy();
+  expect(screen.getByText('편집 기준을 최신 저장본으로 바꿨습니다.')).toBeTruthy();
   expect(body.value).toBe('<p>내 초안</p>');
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   const save = await fixture.take('EditMagazineOnAdminEditor');
