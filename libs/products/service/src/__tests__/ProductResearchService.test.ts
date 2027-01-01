@@ -8060,6 +8060,20 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
         otherApp: 'https://chromewebstore.google.com/detail/toss/abcdefghijklmnopabcdefghijklmnop',
         noApp: 'https://chromewebstore.google.com/category/extensions',
       },
+      {
+        store: 'App Store',
+        app: 'https://apps.apple.com/kr/app/toss/id839333328',
+        sameApp: 'https://apps.apple.com/us/app/id839333328',
+        otherApp: 'https://apps.apple.com/kr/app/toss/id1258016944',
+        noApp: 'https://apps.apple.com/kr/charts',
+      },
+      {
+        store: 'Microsoft Store',
+        app: 'https://apps.microsoft.com/detail/9ncbcszsjrsb',
+        sameApp: 'https://apps.microsoft.com/store/detail/toss/9NCBCSZSJRSB',
+        otherApp: 'https://apps.microsoft.com/detail/9wzdncrfj3tj',
+        noApp: 'https://apps.microsoft.com/home',
+      },
     ])('$store의 앱', ({ app, sameApp, otherApp, noApp }) => {
       const scopeOfPages = (name: string, identityUrl: string, pages: string[]) =>
         productScopes({
@@ -8785,7 +8799,8 @@ describe('ProductResearchService.executeResearch', () => {
     ['https://www.musinsa.com/main/musinsa/recommend', 'musinsa.com'],
     ['https://ridibooks.com/comics/ebook', 'ridibooks.com'],
     ['https://example.com/ko/랭킹', 'example.com'],
-    ['https://apps.apple.com/kr/app/toss/id839333328', 'apps.apple.com'],
+    ['https://apps.apple.com/kr/charts', 'apps.apple.com'],
+    ['https://apps.microsoft.com/home', 'apps.microsoft.com'],
     ['https://play.google.com/store/apps/details', 'play.google.com'],
   ])('%s의 검색어에는 경로 조각을 붙이지 않는다', (url, host) => {
     expect(ProductResearchService.buildQueries(new URL(url).hostname, url)).toEqual([
@@ -8804,6 +8819,12 @@ describe('ProductResearchService.executeResearch', () => {
       'chromewebstore.google.com',
       'ddkjiahejlhfcafbddmgiahcphecmpfh',
     ],
+    ['https://apps.apple.com/kr/app/toss/id839333328', 'apps.apple.com', 'id839333328'],
+    ['https://apps.apple.com/app/id839333328', 'apps.apple.com', 'id839333328'],
+    ['https://itunes.apple.com/us/app/slack/id618783545', 'itunes.apple.com', 'id618783545'],
+    ['https://apps.microsoft.com/detail/9ncbcszsjrsb', 'apps.microsoft.com', '9NCBCSZSJRSB'],
+    ['https://apps.microsoft.com/store/detail/spotify/9NCBCSZSJRSB', 'apps.microsoft.com', '9NCBCSZSJRSB'],
+    ['https://apps.microsoft.com/detail/xp8bt8dw290mpq', 'apps.microsoft.com', 'XP8BT8DW290MPQ'],
   ])('%s의 모든 검색어가 스토어가 아니라 그 앱을 가리킨다', (url, host, appId) => {
     expect(ProductResearchService.buildQueries(host, url)).toEqual([
       `${host} ${appId} 공식 사이트`,
