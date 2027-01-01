@@ -1,4 +1,5 @@
 import { PostgresqlCompanionProducts } from '@darun/products-datasource';
+import { isCompanionProductTextTooLong } from '@darun/products-domain/companion-text';
 import { AuthRole } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import { Arg, Authorized, Field, ID, InputType, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
@@ -65,9 +66,13 @@ export class CompanionProductsResolver {
     validateId(input.companionProductId);
     if (input.productId === input.companionProductId) badInput('A product cannot be its own companion');
     const context = input.context.trim();
-    if (!context || context.length > 255 || /[\r\n\0]/.test(context)) badInput('Invalid context');
+    if (!context || isCompanionProductTextTooLong('context', context) || /[\r\n\0]/.test(context))
+      badInput('Invalid context');
     const integrationDetails = input.integrationDetails?.trim() || null;
-    if (integrationDetails && (integrationDetails.length > 5000 || integrationDetails.includes('\0'))) {
+    if (
+      integrationDetails &&
+      (isCompanionProductTextTooLong('integrationDetails', integrationDetails) || integrationDetails.includes('\0'))
+    ) {
       badInput('Invalid integration details');
     }
     const { productId, companionProductId } = input;

@@ -122,7 +122,7 @@ export function ProductResearchSupplements({
   const [replacement, setReplacement] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pendingRequest = useRef<{ requestId: string; question: string } | null>(null);
+  const pendingRequest = useRef<{ requestId: string; question: string; knownIds?: string[] } | null>(null);
   const busy = useRef(false);
   const [request] = useMutation(REQUEST_SUPPLEMENT);
   const [setAcceptance] = useMutation(SET_ACCEPTANCE);
@@ -152,11 +152,22 @@ export function ProductResearchSupplements({
     if (!trimmedQuestion || questionTooLong) return;
     await update(async () => {
       const previous = pendingRequest.current;
-      const input =
-        previous?.question === trimmedQuestion ? previous : { question: trimmedQuestion, requestId: newRequestId() };
-      pendingRequest.current = input;
+      const recordIds = supplements.records.filter(item => item.question === trimmedQuestion).map(item => item.id);
+      // 응답을 받지 못했어도 그 뒤에 같은 질문의 조사가 생겼으면 접수된 요청이라, 같은 키로는 그 조사만 돌려받는다.
+      const received = previous?.knownIds && recordIds.some(id => !previous.knownIds?.includes(id));
+      const pending =
+        previous?.question === trimmedQuestion && !received
+          ? previous
+          : {
+              question: trimmedQuestion,
+              requestId: newRequestId(),
+              knownIds: supplements.ready ? recordIds : undefined,
+            };
+      pendingRequest.current = pending;
       onQuestionSending(trimmedQuestion);
-      await request({ variables: { input: { parentJobId, ...input } } });
+      await request({
+        variables: { input: { parentJobId, question: trimmedQuestion, requestId: pending.requestId } },
+      });
       pendingRequest.current = null;
       onQuestionSent(parentJobId, trimmedQuestion);
     });

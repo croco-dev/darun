@@ -361,6 +361,29 @@ describe('ModelSelectModal', () => {
     expect(screen.getByRole('button', { name: /vendor\/unknown/ })).toBeDefined();
   });
 
+  it('이름이 비슷한 Gemini Pro와 MiniMax를 빠른 모델로 보이지 않는다', async () => {
+    const fast = [
+      'google/gemini-2.5-flash',
+      'google/gemini-2.0-flash-001',
+      'openai/gpt-4o-mini',
+      'openai/gpt-4o-mini:free',
+      'x-ai/grok-4-fast',
+      'mistralai/ministral-8b',
+      'meta-llama/llama-3.3-70b-instruct',
+    ];
+    const others = ['google/gemini-2.5-pro', 'minimax/minimax-m1', 'openai/gpt-5'];
+    global.fetch = vi.fn(async () => Response.json({ data: [...others, ...fast].map(id => ({ id })) }));
+    render(modal());
+    await act(() => vi.runOnlyPendingTimersAsync());
+    const shown = () => [...others, ...fast].filter(id => screen.queryByText(id));
+    expect(shown()).toEqual([...others, ...fast]);
+    expect(screen.getAllByText('빠른 응답')).toHaveLength(fast.length);
+
+    fireEvent.click(screen.getByRole('button', { name: '빠른 추천' }));
+    expect(shown()).toEqual(fast);
+    expect(screen.getAllByText('빠른 응답')).toHaveLength(fast.length);
+  });
+
   it.each([
     ['unsupported', []],
     ['absent', undefined],

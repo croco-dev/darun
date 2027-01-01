@@ -214,7 +214,7 @@ export function HeldResearchFeatures({
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-3">
       <h3 id={id} className="font-semibold">
-        출시 확인이 필요한 기능
+        확인이 필요한 기능
       </h3>
       <ul className="grid gap-3">
         {features.map((feature, index) => {

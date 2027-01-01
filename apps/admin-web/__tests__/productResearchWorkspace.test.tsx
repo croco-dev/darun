@@ -124,7 +124,12 @@ type Scenario = {
   retryInputs: unknown[];
   supplementRecords?: Array<Record<string, unknown>>;
   supplementLookupGate?: Promise<void>;
-  supplementRequests?: Array<{ parentJobId: string; question: string; settle: (error?: Error) => void }>;
+  supplementRequests?: Array<{
+    parentJobId: string;
+    question: string;
+    requestId: string;
+    settle: (error?: Error) => void;
+  }>;
   supplementAcceptanceGate?: Promise<void>;
 };
 
@@ -239,10 +244,11 @@ function makeClient(scenario: Scenario) {
           });
           return;
         } else if (name === 'RequestProductResearchSupplementWorkspace' && scenario.supplementRequests) {
-          const { parentJobId, question } = operation.variables.input;
+          const { parentJobId, question, requestId } = operation.variables.input;
           scenario.supplementRequests.push({
             parentJobId,
             question,
+            requestId,
             settle: error => {
               if (error) return observer.error(error);
               observer.next({ data: { requestProductResearchSupplement: { id: 'supplement-new' } } });
@@ -1562,6 +1568,38 @@ describe('admin research workspace flow', () => {
       await waitFor(async () => expect((await question()).value).toBe(''));
     });
 
+    it.each(['completed', 'failed'])(
+      '접수된 것을 확인한 질문(%s)을 다시 보내면 이전 조사를 돌려받지 않고 새로 조사한다',
+      async status => {
+        const { workspace, requests, scenario } = openJob('job-1');
+        render(workspace);
+        const send = async (count: number) => {
+          fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+          await waitFor(() => expect(requests).toHaveLength(count));
+        };
+        await screen.findByText('실패한 질문');
+        await write('다시 물을 질문');
+        await send(1);
+        await act(async () => requests[0]!.settle(new Error('연결 실패')));
+        await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+        await send(2);
+        await act(async () => requests[1]!.settle(new Error('연결 실패')));
+        await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+        expect(requests[1]!.requestId).toBe(requests[0]!.requestId);
+
+        scenario.supplementRecords = [
+          failedSupplement,
+          { ...failedSupplement, id: 'received', question: '다시 물을 질문', status },
+        ];
+        fireEvent.click(screen.getByRole('button', { name: '보충 조사 새로고침' }));
+        await screen.findByText('다시 물을 질문', { selector: 'summary' });
+        await write('');
+        await write('다시 물을 질문');
+        await send(3);
+        expect(requests[2]!.requestId).not.toBe(requests[0]!.requestId);
+      }
+    );
+
     it('보낸 뒤 다른 조사를 열어도 그 조사의 질문은 두고 보낸 질문만 비운다', async () => {
       const first = openJob('job-1');
       first.scenario.jobResponses = [completedJob, { ...completedJob, id: 'job-2' }];
@@ -2128,7 +2166,7 @@ describe('admin research workspace flow', () => {
         selector: 'blockquote',
       })
     ).toBeTruthy();
-    const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
+    const holds = screen.getByRole('region', { name: '확인이 필요한 기능' });
     expect(within(holds).queryByRole('checkbox')).toBeNull();
     const comparison = within(holds).getByRole('region', { name: '출처별 설명 비교' });
     expect(within(comparison).getByText(firstPrice)).toBeTruthy();
@@ -2147,6 +2185,46 @@ describe('admin research workspace flow', () => {
     expect(scenario.materializeVars[0]).toMatchObject({
       input: { features: [{ name: '검색', summary: proposals[2]!.summary }] },
     });
+  });
+
+  it('요금제 조건으로 보류한 기능을 출시 확인이 필요한 기능이라고 하지 않는다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const released = 'CSV 내보내기를 출시했습니다.';
+    const condition = '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다.';
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v6',
+          heldFeatures: [
+            {
+              ...completedJob.result.features[0],
+              name: 'CSV 내보내기',
+              summary: released,
+              anchors: [{ sourceId: 's1', excerpt: released, productScope: 'TARGET' }],
+              scopeAnchors: [{ sourceId: 's1', excerpt: condition, productScope: 'TARGET' }],
+              sourceComparisons: [],
+              availability: {
+                stage: 'REVIEW_REQUIRED',
+                anchor: { sourceId: 's1', excerpt: released },
+                historicalAnchors: null,
+              },
+            },
+          ],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const held = (await screen.findByText('CSV 내보내기 근거', { exact: true })).closest('section')!;
+    expect(within(held).getByText(condition)).toBeTruthy();
+    expect(within(held).getByText('제공 상태 확인 필요')).toBeTruthy();
+    expect(within(held).getByRole('heading', { level: 3 }).textContent).toBe('확인이 필요한 기능');
   });
 
   it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {

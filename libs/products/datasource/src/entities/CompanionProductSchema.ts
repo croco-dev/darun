@@ -1,3 +1,4 @@
+import { COMPANION_PRODUCT_TEXT_LIMITS } from '@darun/products-domain/companion-text';
 import { sql } from 'drizzle-orm';
 import { check, pgTable, primaryKey, varchar, text } from 'drizzle-orm/pg-core';
 import { products } from './ProductSchema';
@@ -11,7 +12,7 @@ export const companionProducts = pgTable(
     companionProductId: varchar('companion_product_id', { length: 26 })
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
-    context: varchar('context', { length: 255 }).notNull(),
+    context: varchar('context', { length: COMPANION_PRODUCT_TEXT_LIMITS.context }).notNull(),
     integrationDetails: text('integration_details'),
   },
   table => [

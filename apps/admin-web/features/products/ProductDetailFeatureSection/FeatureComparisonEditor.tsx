@@ -88,6 +88,11 @@ export function ComparisonDictionaryDialog({ onClose }: { onClose: () => void })
       definitionEn: text('definitionEn'),
     };
 
+    if (Object.values(input).some(value => !value.trim())) {
+      setFailure('이름과 정의를 모두 입력해 주세요. 공백만 넣을 수는 없습니다.');
+      return;
+    }
+
     setFailure('');
     setSaving(true);
     try {

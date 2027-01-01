@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductFlowEditor } from '../features/products/ProductFlowEditor/ProductFlowEditor';
+import { blocksLeaving } from './fixtures/discardPrompt';
 
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn(), hide: vi.fn() } }));
 vi.mock('@darun/utils-router', () => ({
@@ -792,4 +793,37 @@ it.each([
     await act(async () => completions[1](true));
   }
   expect(onSaved).toHaveBeenCalledExactlyOnceWith('flow');
+});
+
+it('고친 플로를 취소할 때만 저장하지 않고 나갈지 묻고, 계속 수정하면 입력을 남긴다', async () => {
+  const fixture = renderScreenshotRecovery('update');
+  await waitFor(() => expect(fixture.reads).toHaveLength(1));
+  await act(async () => fixture.reads[0]!.succeed(screenshots));
+  const description = await screen.findByDisplayValue<HTMLTextAreaElement>('기존 설명');
+  const cancel = () => fireEvent.click(screen.getByRole('button', { name: '취소' }));
+  const answer = (name: string) =>
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '저장하지 않고 나갈까요?' })).getByRole('button', { name })
+    );
+
+  cancel();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(fixture.onCancel).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(description, { target: { value: '새로 쓴 설명' } });
+  cancel();
+  answer('계속 수정');
+  expect(fixture.onCancel).toHaveBeenCalledTimes(1);
+  expect(description.value).toBe('새로 쓴 설명');
+
+  cancel();
+  answer('저장하지 않고 나가기');
+  expect(fixture.onCancel).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(fixture.onSaved).toHaveBeenCalledWith('flow'));
+  expect(blocksLeaving()).toBe(false);
+  cancel();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(fixture.onCancel).toHaveBeenCalledTimes(3);
 });

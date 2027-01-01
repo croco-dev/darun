@@ -207,3 +207,35 @@ it('allows removing an unpublished existing companion', async () => {
   );
   await waitFor(() => expect(apollo.refetch).toHaveBeenCalled());
 });
+
+it('사용 맥락과 연동 설명이 길이 제한을 넘으면 저장하기 전에 몇 자까지인지 알린다', async () => {
+  setQueries([{ id: 'other-id', name: '함께 쓰는 서비스', slug: 'other' }]);
+  apollo.add.mockResolvedValue({ data: { addCompanionProduct: true } });
+  render(<ProductDetailCompanionSection slug="base" />);
+  fireEvent.change(screen.getByRole('searchbox', { name: '서비스 검색' }), { target: { value: '서비스' } });
+  fireEvent.click(await screen.findByRole('button', { name: /함께 쓰는 서비스 \(other\)/ }));
+  const context = screen.getByRole('textbox', { name: '사용 맥락' });
+  const integration = screen.getByRole('textbox', { name: /연동 설명/ });
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: '함께 쓰는 서비스 연결' });
+  const write = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+
+  write(context, '맥'.repeat(256));
+  expect(screen.getByRole('alert').textContent).toBe('사용 맥락은 255자 이내로 입력해 주세요.');
+  expect(context.getAttribute('aria-invalid')).toBe('true');
+  expect(save.disabled).toBe(true);
+
+  write(context, ` 🙂${'맥'.repeat(254)} `);
+  expect(screen.queryByRole('alert')).toBeNull();
+  write(integration, '연'.repeat(5001));
+  expect(screen.getByRole('alert').textContent).toBe('연동 설명은 5000자 이내로 입력해 주세요.');
+  expect(save.disabled).toBe(true);
+
+  write(integration, `🙂${'연'.repeat(4999)}`);
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(save);
+  await waitFor(() => expect(apollo.add).toHaveBeenCalledOnce());
+  expect(apollo.add.mock.calls[0]![0].variables.input).toMatchObject({
+    context: `🙂${'맥'.repeat(254)}`,
+    integrationDetails: `🙂${'연'.repeat(4999)}`,
+  });
+});
