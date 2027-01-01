@@ -16,7 +16,7 @@ it.skipIf(!url)(
     try {
       expect(await sql`select table_name from information_schema.tables where table_schema='public'`).toHaveLength(0);
       expect(
-        await sql`select proname from pg_proc where pronamespace='public'::regnamespace and proname='assign_app_tier'`
+        await sql`select proname from pg_proc where pronamespace='public'::regnamespace and proname in ('assign_app_tier', 'delete_confirmed_app')`
       ).toHaveLength(0);
       owns = true;
       const migrations = readMigrationFiles({
@@ -65,10 +65,12 @@ it.skipIf(!url)(
       expect((await history())[1]).toEqual({ previous_tier: 1, next_tier: 2, reason: '지원 범위 축소' });
     } finally {
       try {
-        if (owns)
+        if (owns) {
+          await sql`drop function if exists public.delete_confirmed_app(uuid,uuid,jsonb)`;
           await sql.unsafe(
             'DROP FUNCTION IF EXISTS public.assign_app_tier(uuid,uuid,integer,integer,timestamp,text); DROP TABLE IF EXISTS tier_changes,memos,tiers,apps,users CASCADE;'
           );
+        }
       } finally {
         await sql.end();
       }

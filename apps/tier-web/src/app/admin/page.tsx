@@ -266,7 +266,16 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       <MemoEditor appId={app.id} appName={app.name} memo={app.memo} />
                     </td>
                     <td role="cell" className="md:px-4 md:py-4 md:align-top">
-                      <DeleteAppButton appId={app.id} appName={app.name} />
+                      <DeleteAppButton
+                        appId={app.id}
+                        appName={app.name}
+                        snapshot={{
+                          tier: app.tier,
+                          assignedAt: app.assignment?.assigned_at ?? null,
+                          memo: app.memo?.content ?? null,
+                          updatedAt: app.memo?.updated_at ?? null,
+                        }}
+                      />
                     </td>
                   </tr>
                 ))}

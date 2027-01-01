@@ -36,6 +36,13 @@
       "when": 1797104317215,
       "tag": "0004_tier_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798839242139,
+      "tag": "0005_confirmed_app_delete",
+      "breakpoints": true
     }
   ]
 }

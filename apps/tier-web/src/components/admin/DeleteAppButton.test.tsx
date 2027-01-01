@@ -11,6 +11,7 @@ vi.mock('@darun/ui', async importOriginal => ({
   useToast: () => ({ addToast }),
 }));
 
+const snapshot = { tier: 2, assignedAt: '2026-12-01T11:22:33.456789', memo: '기존 메모', updatedAt: null };
 let container: HTMLDivElement;
 let root: Root;
 
@@ -36,7 +37,7 @@ beforeEach(async () => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root.render(<DeleteAppButton appId="calendar-app" appName="Calendar" />));
+  await act(async () => root.render(<DeleteAppButton appId="calendar-app" appName="Calendar" snapshot={snapshot} />));
 });
 
 afterEach(async () => {
@@ -62,6 +63,8 @@ describe('앱 삭제 확인', () => {
     expect(dialog().open).toBe(true);
     expect(dialog().textContent).toContain('‘Calendar’ 앱을 삭제할까요?');
     expect(dialog().textContent).toContain('되돌릴 수 없습니다');
+    expect(dialog().textContent).toContain('2티어');
+    expect(dialog().textContent).toContain('기존 메모');
     expect(document.activeElement?.textContent).toBe('취소');
 
     await act(async () => button('취소').click());
@@ -98,11 +101,38 @@ describe('앱 삭제 확인', () => {
     expect(addToast).not.toHaveBeenCalled();
   });
 
+  it('확인 중 목록이 바뀌어도 처음 본 값으로 요청하고 충돌하면 최신 값으로 다시 확인받는다', async () => {
+    const current = { ...snapshot, tier: 0, memo: '새 메모' };
+    deleteApp.mockResolvedValueOnce({ status: 'conflict', current }).mockResolvedValueOnce({ status: 'deleted' });
+    await open();
+    await act(async () => root.render(<DeleteAppButton appId="calendar-app" appName="Calendar" snapshot={current} />));
+    await act(async () => button('삭제').click());
+    expect(deleteApp).toHaveBeenCalledExactlyOnceWith('calendar-app', snapshot);
+    expect(dialog().open).toBe(true);
+    expect(dialog().textContent).toContain('티어 없음');
+    expect(dialog().textContent).toContain('새 메모');
+    expect(addToast).not.toHaveBeenCalled();
+    await act(async () => button('변경된 앱 삭제').click());
+    expect(deleteApp).toHaveBeenLastCalledWith('calendar-app', current);
+    expect(dialog().open).toBe(false);
+  });
+
+  it('다른 곳에서 삭제한 앱은 성공을 알리거나 다시 삭제하지 않는다', async () => {
+    deleteApp.mockResolvedValueOnce({ status: 'missing' });
+    await open();
+    await act(async () => button('삭제').click());
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('이미 삭제');
+    expect(button('삭제')).toBeUndefined();
+    expect(addToast).not.toHaveBeenCalled();
+    await act(async () => button('닫기').click());
+    expect(dialog().open).toBe(false);
+  });
+
   it('삭제에 성공하면 대화상자를 닫고 앱 이름으로 알린다', async () => {
     deleteApp.mockResolvedValueOnce({ status: 'deleted' });
     await open();
     await act(async () => button('삭제').click());
-    expect(deleteApp).toHaveBeenCalledExactlyOnceWith('calendar-app');
+    expect(deleteApp).toHaveBeenCalledExactlyOnceWith('calendar-app', snapshot);
     expect(dialog().open).toBe(false);
     expect(addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 삭제했습니다.', 'success');
   });
