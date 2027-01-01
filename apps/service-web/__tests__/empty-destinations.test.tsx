@@ -410,6 +410,31 @@ describe('empty destinations offer a next step', () => {
   });
 });
 
+describe('product links', () => {
+  const open = async (locale: string, role: string, title: string) => {
+    serve({
+      productActionLinks: () => ({
+        links: [{ id: 'link', productName: 'Melon', title, url: 'https://example.com/start' }],
+        nextAfter: null,
+      }),
+    });
+    return renderToStaticMarkup(
+      await ActionDiscoveryPage({ params: Promise.resolve({ locale }), searchParams: Promise.resolve({ role }) })
+    );
+  };
+
+  it.each([
+    ['en', 'documentation', '문서', 'Read official docs · Documentation'],
+    ['en', 'download', '앱스토어', 'Download · App Store'],
+    ['en', 'download', 'Mac (Apple Silicon)', 'Download · Mac (Apple Silicon)'],
+    ['en', 'download', ' ', 'Download'],
+    ['ko', 'documentation', '문서', '공식 문서 읽기 · 문서'],
+    ['ko', 'download', '앱스토어', '다운로드 · 앱스토어'],
+  ])('names a %s %s link titled "%s" in the language of the page', async (locale, role, title, label) => {
+    expect(await open(locale, role, title)).toContain(`>${label}</span>`);
+  });
+});
+
 describe('feature discovery chips', () => {
   const criteria = [
     {

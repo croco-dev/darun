@@ -94,11 +94,10 @@ type Props = {
   params: Promise<{ locale: string; slug1: string; slug2: string }>;
 };
 
+type ComparedProducts = { product1?: ProductData; product2?: ProductData };
+
 const getCompareProducts = cache(async (slug1: string, slug2: string, locale: string) => {
-  const { data } = await getClient().query<{
-    product1?: ProductData;
-    product2?: ProductData;
-  }>({
+  const { data } = await getClient().query<ComparedProducts>({
     query: productsQuery,
     variables: { slug1, slug2, locale },
   });
@@ -108,10 +107,20 @@ const getCompareProducts = cache(async (slug1: string, slug2: string, locale: st
 // A previous address leads to the same service, so the services are told apart by id rather than by slug.
 const isSameProduct = (product1: ProductData, product2?: ProductData) => product1.id === product2?.id;
 
+/** The page has nothing to show when neither service is registered, or when it would have to repeat free text. */
+function isMissingComparison(
+  data: ComparedProducts | undefined,
+  { slug1, slug2 }: Readonly<{ slug1: string; slug2: string }>
+): boolean {
+  if (!data?.product1 && !data?.product2) return true;
+  return (!data.product1 && !isShowableSlug(slug1)) || (!data.product2 && !isShowableSlug(slug2));
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
   const data = await getCompareProducts(resolvedParams.slug1, resolvedParams.slug2, currentLocale);
+  if (isMissingComparison(data, resolvedParams)) return notFound();
 
   const name1 = data?.product1?.name ?? resolvedParams.slug1;
   const name2 = data?.product2?.name ?? resolvedParams.slug2;
@@ -151,11 +160,10 @@ export default async function ComparePage({ params }: Props) {
   );
 
   const locale = normalizeLocale(resolvedParams.locale);
-  if (!data?.product1 && !data?.product2) return notFound();
+  if (!data || isMissingComparison(data, resolvedParams)) return notFound();
   if (!data.product1 || !data.product2) {
     const known = (data.product1 ?? data.product2)!;
     const missingSlug = data.product1 ? resolvedParams.slug2 : resolvedParams.slug1;
-    if (!isShowableSlug(missingSlug)) return notFound();
     return <PartnerlessComparison locale={locale} known={known} missingSlug={missingSlug} />;
   }
   if (isSameProduct(data.product1, data.product2))

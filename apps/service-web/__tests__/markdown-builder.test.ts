@@ -276,6 +276,21 @@ describe('markdown-builder helpers', () => {
       expect(rendered).toBe('<h3><code>&lt;img src=x onerror=alert(1)&gt;</code></h3>\n');
     });
 
+    it.each([
+      ['<p>앞<br>===</p>', '<p>앞<br>\n===</p>'],
+      ['<p>앞<br> = </p>', '<p>앞<br>\n=</p>'],
+      ['<blockquote><p>앞<br>=====</p></blockquote>', '<p>앞<br>\n=====</p>'],
+      ['<ul><li>앞<br>===</li></ul>', '<li>앞<br>\n===</li>'],
+    ])('줄바꿈 뒤의 등호 줄을 제목 표시가 아닌 글자로 남긴다: %s', (html, expected) => {
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html));
+      expect(rendered).toContain(expected);
+      expect(rendered).not.toContain('<h1>');
+    });
+
+    it('글 중간의 등호는 그대로 둔다', () => {
+      expect(htmlToMarkdown('<p>a=b, c == d</p>')).toBe('a=b, c == d');
+    });
+
     it('제목 안의 줄바꿈이 제목을 끊지 않는다', () => {
       const rendered = new MarkdownIt().render(
         htmlToMarkdown('<h2>빠르게<br><strong>시작<br>하기</strong></h2><p>본문</p>')
@@ -322,6 +337,10 @@ describe('markdown-builder helpers', () => {
     });
   });
 });
+
+const plainDescription = '음악 서비스입니다.\n\n[멜론 차트] - 유명한 차트\n\n[이런 분께 추천해요]\n+ K-POP\n- 팟캐스트';
+const plainDescriptionHtml =
+  '<p>음악 서비스입니다.</p>\n<p>[멜론 차트] - 유명한 차트</p>\n<p>[이런 분께 추천해요]<br>\n+ K-POP<br>\n- 팟캐스트</p>';
 
 describe('buildProductMarkdown', () => {
   it('회사·상품 외부 링크는 괄호와 쿼리를 포함한 주소 및 표시 문구를 보존한다', () => {
@@ -389,6 +408,12 @@ describe('buildProductMarkdown', () => {
     const product = { name: '토스', slug: 'toss', links: [{ title, url: 'https://toss.example/', role }] };
     expect(buildProductMarkdown({ locale: 'en', product })).toContain(`- [${label}](https://toss.example/)`);
     expect(buildProductMarkdown({ locale: 'ko', product })).toContain(`- [${title}](https://toss.example/)`);
+  });
+
+  it('줄바꿈으로 쓴 소개를 화면처럼 문단과 줄로 나눈다', () => {
+    const product = { name: '멜론', slug: 'melon', description: plainDescription };
+    const rendered = new MarkdownIt().render(buildProductMarkdown({ locale: 'ko', product }));
+    expect(rendered).toContain(`<h2>서비스 소개</h2>\n${plainDescriptionHtml}`);
   });
 
   it('treats localized product names and summaries as text', () => {
@@ -592,6 +617,16 @@ describe('buildCompareMarkdown', () => {
     expect(md).toContain('https://www.darun.io/ko/products/figma');
     expect(md).not.toContain('기능 비교');
     expect(md).not.toContain('불러오지 못했습니다');
+  });
+
+  it('두 서비스의 줄바꿈으로 쓴 소개를 문단과 줄로 나눈다', () => {
+    const { product1, product2, ...rest } = comparison('ko');
+    const md = buildCompareMarkdown({
+      ...rest,
+      product1: { ...product1, description: plainDescription },
+      product2: { ...product2, description: plainDescription },
+    });
+    expect(new MarkdownIt().render(md).split(plainDescriptionHtml)).toHaveLength(3);
   });
 
   it('비교 기준이 없어도 어울리는 경우와 아쉬운 점, 등록된 기능을 화면처럼 나란히 싣는다', () => {

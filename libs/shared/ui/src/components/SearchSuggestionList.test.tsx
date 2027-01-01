@@ -4,7 +4,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { SearchSuggestionsStatus } from '../lib/useSearchSuggestions';
 import { SearchSuggestionList } from './SearchSuggestionList';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 const onSelect = vi.fn();
 const onReopen = vi.fn();
@@ -46,6 +49,29 @@ it('never opens a suggestion of the previous query with the keyboard', () => {
   press('Enter');
   expect(onSelect).not.toHaveBeenCalled();
   expect(screen.getByRole('option')).toHaveAttribute('aria-selected', 'false');
+});
+
+it('새 제안을 기다리는 동안 마우스가 옛 제안 위에서 움직여도 Enter는 입력한 말로 검색한다', () => {
+  const { rerender } = render(<Search status="done" suggestions={[trello]} />);
+  rerender(<Search status="searching" suggestions={[trello]} />);
+  fireEvent.mouseMove(screen.getByRole('option'));
+  expect(screen.getByRole('option')).toHaveAttribute('aria-selected', 'false');
+  // The form submits the typed text only when nothing cancels the Enter key.
+  expect(press('Enter')).toBe(true);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('답이 온 뒤에는 마우스가 놓인 제안을 Enter로 연다', () => {
+  render(<Search status="done" suggestions={[trello]} />);
+  fireEvent.mouseMove(screen.getByRole('option'));
+  expect(press('Enter')).toBe(false);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(trello);
+});
+
+it('새 제안을 기다리는 동안에도 직접 누른 옛 제안은 연다', () => {
+  render(<Search status="searching" suggestions={[trello]} />);
+  fireEvent.mouseDown(screen.getByRole('option'));
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(trello);
 });
 
 it('announces how the lookup ended', () => {
