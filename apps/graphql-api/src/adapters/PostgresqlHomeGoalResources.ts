@@ -59,8 +59,9 @@ export class PostgresqlHomeGoalResources {
   }
 
   async listPublic(goal: HomeDiscoveryGoal, locale: 'ko' | 'en') {
-    return (await this.list(goal, true)).map(({ kind, slug, title, reasonKo, reasonEn }) => ({
+    return (await this.list(goal, true)).map(({ kind, reference, slug, title, reasonKo, reasonEn }) => ({
       kind,
+      reference,
       slug,
       title,
       reason: locale === 'en' ? reasonEn : reasonKo,

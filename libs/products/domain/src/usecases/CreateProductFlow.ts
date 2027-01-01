@@ -5,6 +5,7 @@ import { productFlowInvalidArgs } from '../errors/productFlowError';
 import { flowBranchRanges } from '../flow-branches/flowBranchRanges';
 import type { ProductFlowRepository } from '../repositories/ProductFlowRepository';
 import { ProductFlowRepositoryToken } from '../repositories/ProductFlowRepository';
+import { isVisualTextTooLong } from '../visual-text/VisualTextLimits';
 import {
   FLOW_MAX_STEPS,
   FLOW_MIN_STEPS,
@@ -82,7 +83,7 @@ export function buildFlowDraft(
     const branchLabel = branch?.branchLabel?.trim();
     const target = branch?.branchTargetScreenshotId;
     if (branch?.branchLabel == null && target == null) return normalized;
-    if (!branchLabel || branchLabel.length > 100 || !target)
+    if (!branchLabel || isVisualTextTooLong('flowBranchLabel', branchLabel) || !target)
       throw productFlowInvalidArgs('분기 조건은 1~100자로 입력하고 대상 화면을 선택해 주세요.');
     return { ...normalized, branchLabel, branchTargetScreenshotId: target };
   });

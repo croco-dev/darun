@@ -5,7 +5,6 @@ import type { ProductRepository, PublishedCandidate } from '../repositories/Prod
 import { ProductRepositoryToken } from '../repositories/ProductRepository';
 import type { RankedProductVoteRepository } from '../repositories/RankedProductVoteRepository';
 import { RankedProductVoteRepositoryToken } from '../repositories/RankedProductVoteRepository';
-import { RankingCache } from '../services/RankingCache';
 import { RankingService } from '../services/RankingService';
 import { SystemClock } from '../services/SystemClock';
 
@@ -24,8 +23,7 @@ export class GetRankedProducts {
     @Inject(ProductRepositoryToken)
     private readonly productRepository: ProductRepository,
     private readonly clock: SystemClock = new SystemClock(),
-    private readonly rankingService: RankingService = new RankingService(clock),
-    private readonly rankingCache: RankingCache = new RankingCache(clock)
+    private readonly rankingService: RankingService = new RankingService(clock)
   ) {}
 
   async execute({ limit }: { limit: number }): Promise<Product[]> {
@@ -106,23 +104,10 @@ export class GetRankedProducts {
     return rankedProducts.filter(product => product !== null);
   }
 
-  invalidateProduct(productId: string): void {
-    this.rankingCache.invalidate(productId);
-  }
-
   private score(product: PublishedCandidate, votes: number, now: Date): number {
     const publishedAt = product.publishedAt ?? now;
     const ageHours = Math.max(0, now.getTime() - publishedAt.getTime()) / MILLISECONDS_PER_HOUR;
-    const ageBucket = Math.floor(ageHours * 12);
 
-    const cachedScore = this.rankingCache.get(product.id, votes, ageBucket);
-    if (cachedScore !== undefined) {
-      return cachedScore;
-    }
-
-    const score = this.rankingService.calculateScore(votes, ageHours, publishedAt);
-    this.rankingCache.set(product.id, votes, ageBucket, score);
-
-    return score;
+    return this.rankingService.calculateScore(votes, ageHours, publishedAt);
   }
 }

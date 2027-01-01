@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import type { ApolloServer } from '@apollo/server';
+import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
+import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -45,12 +47,17 @@ const guide = {
 suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
   let sql: Sql;
   let server: ApolloServer;
+  let translations: PostgresqlTranslationRepository;
 
   beforeAll(async () => {
     sql = openTestDatabase(url!, 'darun_home_goal_resources');
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
-    const resolver = new HomeGoalResourcesResolver(new PostgresqlHomeGoalResources(db));
+    translations = new PostgresqlTranslationRepository(db);
+    const resolver = new HomeGoalResourcesResolver(
+      new PostgresqlHomeGoalResources(db),
+      new TranslationService(translations)
+    );
     server = createServer({
       options: {
         resolvers: [HomeGoalResourcesResolver],
@@ -64,6 +71,7 @@ suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
 
   beforeEach(async () => {
     await sql`delete from home_goal_resources`;
+    await sql`delete from translations where entity_id = 'product-wiki'`;
     await sql`delete from visual_guides`;
     await sql`delete from product_screenshots`;
     await sql`delete from magazines`;
@@ -121,6 +129,34 @@ suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
     });
     expect(await read()).toMatchObject({ publicHomeGoalResources: [{ kind: 'MAGAZINE' }, { kind: 'VISUAL_GUIDE' }] });
     expect(await read(otherGoal)).toMatchObject({ publicHomeGoalResources: [{ kind: 'SERVICE' }] });
+  });
+
+  it('영어 목록은 지금 이름의 번역이 있는 서비스를 영어 이름으로 보이고, 번역이 없거나 낡았으면 원래 이름으로 보인다', async () => {
+    await save(service);
+    await save({ ...service, slug: 'guide-tool' });
+    await save(magazine);
+    await translations.upsert({
+      entityType: 'Product',
+      entityId: 'product-wiki',
+      locale: 'en',
+      field: 'name',
+      value: 'Team Wiki Tool',
+      sourceHash: computeSourceHash('팀 위키 도구', 'name'),
+      model: 'fixture',
+      promptVersion: 'fixture',
+    });
+    const titles = (...[untranslated, wiki, article]: string[]) => ({
+      publicHomeGoalResources: [
+        { slug: 'guide-tool', title: untranslated },
+        { slug: 'wiki-tool', title: wiki },
+        { slug: 'wiki-writing', title: article },
+      ],
+    });
+    expect(await read(goal, 'en')).toMatchObject(titles('자료집 도구', 'Team Wiki Tool', '팀 위키를 시작하는 법'));
+    expect(await read()).toMatchObject(titles('자료집 도구', '팀 위키 도구', '팀 위키를 시작하는 법'));
+
+    await sql`update products set name = '새 위키 도구' where id = 'product-wiki'`;
+    expect(await read(goal, 'en')).toMatchObject(titles('자료집 도구', '새 위키 도구', '팀 위키를 시작하는 법'));
   });
 
   it('삭제·공개 중지·이미지 교체를 바로 반영하고 나머지 유형의 자료는 유지한다', async () => {

@@ -240,6 +240,57 @@ it('선택한 전환에 질문과 해설을 모두 입력해야 다음 화면 ID
   );
 });
 
+it('이모지가 든 플로 문구를 안내한 글자 수까지 저장하고, 넘은 칸에는 이유를 알리고 저장을 막는다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('update', true);
+  await screen.findByLabelText('단계 1 분기 조건');
+  await act(async () => reads[0].succeed(screenshots));
+  fireEvent.click(screen.getByRole('checkbox', { name: /1단계에서 2단계/ }));
+  fireEvent.change(screen.getByLabelText('1단계 질문'), { target: { value: '다음은?' } });
+  fireEvent.change(screen.getByLabelText('1단계 해설'), { target: { value: '결제합니다.' } });
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+  expect(save.disabled).toBe(false);
+  const withEmoji = (length: number) => '🚀' + '가'.repeat(length - 1);
+
+  for (const [label, limit] of [
+    ['제목', 100],
+    ['설명 선택', 2000],
+    ['단계 1 설명', 300],
+    ['1단계 질문', 300],
+    ['1단계 해설', 1000],
+    ['단계 1 분기 조건', 100],
+  ] as const) {
+    const input = screen.getByLabelText<HTMLInputElement>(label);
+    expect(input.maxLength, label).toBe(-1);
+    fireEvent.change(input, { target: { value: withEmoji(limit + 1) } });
+    const error = screen.getByText(`${limit}자 이하로 입력해 주세요.`);
+    expect(input.getAttribute('aria-describedby'), label).toBe(error.id);
+    expect(save.disabled, label).toBe(true);
+    fireEvent.change(input, { target: { value: withEmoji(limit) } });
+    expect(screen.queryByText(/자 이하로 입력해 주세요/), label).toBeNull();
+    expect(save.disabled, label).toBe(false);
+  }
+
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: {
+        title: withEmoji(100),
+        description: withEmoji(2000),
+        steps: [
+          {
+            caption: withEmoji(300),
+            studyQuestion: withEmoji(300),
+            studyExplanation: withEmoji(1000),
+            branchLabel: withEmoji(100),
+          },
+          {},
+          {},
+        ],
+      },
+    })
+  );
+});
+
 it('기존 분기를 해제하면 두 필드를 명시적으로 비워 저장한다', async () => {
   const { reads, writes } = renderScreenshotRecovery('update', true);
   await screen.findByLabelText('단계 1 분기 조건');
