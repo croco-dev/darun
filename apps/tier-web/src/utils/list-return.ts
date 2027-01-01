@@ -17,8 +17,6 @@ interface ListReturn {
   readonly appId: string;
   readonly href: string;
   readonly position?: ListPosition;
-  /** Set while the link back is opening the list, so the same list opened any other way starts at the top. */
-  readonly isReturning?: boolean;
 }
 
 function isListPosition(value: unknown): value is ListPosition {
@@ -44,7 +42,6 @@ function readSaved(): ListReturn | null {
       appId,
       href,
       position: 'position' in saved && isListPosition(saved.position) ? saved.position : undefined,
-      isReturning: 'isReturning' in saved && saved.isReturning === true,
     };
   } catch {
     return null;
@@ -80,20 +77,15 @@ export function readListReturn(appId: string): string {
   return LIST_PATHS.has(new URL(saved.href, window.location.origin).pathname) ? saved.href : DEFAULT_LIST_HREF;
 }
 
-/** Called when the detail page leads back to the list through a new history entry. */
-export function requestListRestore(appId: string) {
+/** Hands the position to the page that replaced the detail page, if it is the list the app was opened from. */
+export function carryListPosition(appId: string) {
   const saved = readSaved();
-  if (saved?.appId === appId && saved.position) save({ ...saved, isReturning: true });
+  if (saved?.appId !== appId || !saved.position) return;
+  if (saved.href === `${window.location.pathname}${window.location.search}`) keepInHistory(saved.position);
 }
 
 /** The position to restore in the list that is open now, or `null` when it was opened anew. */
 export function readListPosition(): ListPosition | null {
-  const saved = readSaved();
-  if (saved?.isReturning) {
-    save({ ...saved, isReturning: false });
-    const isSameList = saved.href === `${window.location.pathname}${window.location.search}`;
-    if (isSameList && saved.position) keepInHistory(saved.position);
-  }
   const position: unknown = window.history.state?.[HISTORY_KEY];
   return isListPosition(position) ? position : null;
 }

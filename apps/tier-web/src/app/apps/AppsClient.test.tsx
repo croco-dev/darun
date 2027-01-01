@@ -1,4 +1,4 @@
-import { requestListRestore } from '@/utils/list-return';
+import { carryListPosition } from '@/utils/list-return';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -941,8 +941,8 @@ describe('앱 상세에서 전체 앱으로 돌아오면', () => {
   test('「앱 목록으로」로 새로 연 같은 목록도 보던 자리에 보인다', async () => {
     window.history.replaceState(null, '', '/apps?q=App');
     await openThirteenthApp('App');
-    requestListRestore('app-13');
     window.history.pushState(null, '', '/apps?q=App');
+    carryListPosition('app-13');
     const list = await mountList('App');
     expect(list.names()).toHaveLength(15);
     expect(scrollBy).toHaveBeenCalledOnce();
