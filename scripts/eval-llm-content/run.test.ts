@@ -13,6 +13,8 @@ const fixtures: TranslationFixture[] = JSON.parse(
   readFileSync(resolve(__dirname, 'fixtures/translation-fixtures.json'), 'utf8')
 );
 
+const noOmissions = { paragraphs: 0, recommendations: 0, links: 0 };
+
 async function captureReports(run: () => Promise<number>) {
   const messages: string[] = [];
   const original = console.log;
@@ -250,6 +252,7 @@ test('description writer/reviewer outputs and validation failures remain human-c
         intro: { ...backed, text: '  합성 소개  ' },
       }),
       status: 'PASSED',
+      omissions: noOmissions,
     });
     assert.deepEqual(report.reviewerResponse, {
       rawContent: JSON.stringify({
@@ -257,6 +260,7 @@ test('description writer/reviewer outputs and validation failures remain human-c
         intro: { ...backed, text: '합성 최종 Reviewer 출력' },
       }),
       status: 'PASSED',
+      omissions: noOmissions,
     });
     assert.equal(report.failureStage, null);
     assert.equal(report.formatStatus, 'PASSED');
@@ -340,7 +344,7 @@ for (const stage of ['writer', 'reviewer'] as const) {
           stage === 'writer' ? report.reviewerResponse : report.writerResponse,
           stage === 'writer'
             ? { rawContent: null, status: 'NOT_EXECUTED' }
-            : { rawContent: writerRaw, status: 'PASSED' }
+            : { rawContent: writerRaw, status: 'PASSED', omissions: noOmissions }
         );
       }
     });

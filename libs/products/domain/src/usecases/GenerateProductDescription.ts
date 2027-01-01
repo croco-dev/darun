@@ -1,5 +1,6 @@
 import { Inject, Service } from 'typedi';
 import { ProductError } from '../errors/productError';
+import type { ProductDescriptionOmissions } from '../info/ProductDescriptionOmissions';
 import type { ProductDescriptionDocument } from '../services/ProductDescriptionDocument';
 import {
   type IProductDescriptionEvidenceAssembler,
@@ -29,6 +30,7 @@ export type GenerateProductDescriptionCandidateResult = {
   writerPromptVersion: string;
   reviewerPromptVersion: string;
   rendererVersion: string;
+  omissions: ProductDescriptionOmissions;
 };
 
 @Service()
@@ -101,6 +103,7 @@ export class GenerateProductDescriptionCandidate {
       writerPromptVersion: generationResult.writerPromptVersion,
       reviewerPromptVersion: generationResult.reviewerPromptVersion,
       rendererVersion: generationResult.rendererVersion,
+      omissions: generationResult.omissions,
     };
   }
 }

@@ -14,6 +14,8 @@ export {
   getProductPreviousNamesError,
   normalizeProductPreviousNames,
 } from './info/ProductPreviousNames';
+export { describeCompletedProductDescription } from './info/ProductDescriptionOmissions';
+export type { ProductDescriptionOmissions } from './info/ProductDescriptionOmissions';
 export {
   escapeHtml,
   normalizeProductUsageConditions,

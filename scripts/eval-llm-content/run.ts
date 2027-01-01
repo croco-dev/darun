@@ -32,6 +32,7 @@ import {
 } from '../../libs/products/datasource/src/prompts/productDescriptionPrompt';
 import { createProductDescriptionResponseFormat } from '../../libs/products/datasource/src/prompts/productDescriptionSchema';
 import { validateProductDescriptionDocument } from '../../libs/products/datasource/src/validators/productDescriptionDocumentValidator';
+import type { ProductDescriptionOmissions } from '../../libs/products/domain/src/info/ProductDescriptionOmissions';
 import type { ProductDescriptionEvidence } from '../../libs/products/domain/src/services/ProductDescriptionEvidenceProjector';
 import {
   assertDocumentStructure,
@@ -169,6 +170,7 @@ type DescriptionResponseStatus =
 interface DescriptionResponseReport {
   rawContent: string | null;
   status: DescriptionResponseStatus;
+  omissions?: ProductDescriptionOmissions;
 }
 
 export async function runLiveDescriptionEvaluations(client: Pick<LlmClient, 'getConfig' | 'completion'>) {
@@ -216,7 +218,8 @@ export async function runLiveDescriptionEvaluations(client: Pick<LlmClient, 'get
         stageReport.status = 'JSON_PARSE_FAILED';
         const parsed: unknown = JSON.parse(response.content);
         stageReport.status = 'DOCUMENT_VALIDATION_FAILED';
-        const document = validateProductDescriptionDocument(parsed, evidence);
+        const { document, omissions } = validateProductDescriptionDocument(parsed, evidence);
+        stageReport.omissions = omissions;
         stageReport.status = 'PASSED';
         return document;
       };
@@ -373,7 +376,7 @@ function runDeterministicEvaluations() {
       },
     };
 
-    const validated = validateProductDescriptionDocument(compliantDoc, evidenceObj);
+    const { document: validated } = validateProductDescriptionDocument(compliantDoc, evidenceObj);
     if (validated.limitations.length !== 0) {
       throw new Error(`[FAIL] ${fixture.id}: Validated document has non-empty limitations!`);
     }

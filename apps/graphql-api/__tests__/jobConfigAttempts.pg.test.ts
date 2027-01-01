@@ -1885,6 +1885,8 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       rendererVersion: 'renderer-v1',
     };
 
+    const generated = { ...candidate, omissions: { paragraphs: 0, recommendations: 0, links: 0 } };
+
     function serviceFor(generate: { execute: ReturnType<typeof vi.fn> }) {
       return new ProductDescriptionJobService(
         new GetProduct(new PostgresqlProductRepository(db as never)),
@@ -1897,7 +1899,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     it('같은 job의 503 후 성공은 후보와 error=null을 저장하고 단건·목록 GraphQL로 반환한다', async () => {
       const job = await description.createJob({ productId: product.id });
       const generate = {
-        execute: vi.fn().mockRejectedValueOnce(new RetryableError('synthetic 503', 503)).mockResolvedValue(candidate),
+        execute: vi.fn().mockRejectedValueOnce(new RetryableError('synthetic 503', 503)).mockResolvedValue(generated),
       };
       const service = serviceFor(generate);
       await service.executeJob(job.id, product.id, {
@@ -1975,7 +1977,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       });
       const retry = await service.retryProductDescriptionJob(job.id);
       expect(retry).toMatchObject({ status: 'pending', retryOfJobId: job.id });
-      generate.execute.mockResolvedValue(candidate);
+      generate.execute.mockResolvedValue(generated);
       await service.executeJob(retry.id, product.id);
       expect(await description.findJobById(retry.id)).toMatchObject({
         status: 'completed',
@@ -2039,7 +2041,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
               })
               .where(eq(productDescriptionJobs.id, job.id));
             before = await description.findJobById(job.id);
-            return candidate;
+            return generated;
           }),
         });
         await service.executeJob(job.id, product.id, {
