@@ -501,6 +501,63 @@ describe('Document placeholder fidelity', () => {
     expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
   });
 
+  describe('만·억 단위로 쓴 수', () => {
+    it.each([
+      ['500만 명이 씁니다.', '5 million'],
+      ['500만명', '5 million'],
+      ['500만여 명', '5 million'],
+      ['1만 원', '10,000'],
+      ['1.5만 건의 리뷰', '15,000'],
+      ['3만 5천 원을 냅니다', '35,000'],
+      ['3만 5,000원', '35,000'],
+      ['5천만 달러', '50 million'],
+      ['1,250만 회', '12.5 million'],
+      ['1억 명', '100 million'],
+      ['1억 2,000만 명', '120 million'],
+      ['12억 3,456만 원', '1,234,560,000'],
+      ['30억 개', '3 billion'],
+      ['1조 원', '1 trillion'],
+      ['누적 2억 다운로드', '200 million'],
+      ['500만 개가 등록됐습니다', '5 million'],
+      ['100만 회가 넘는 실행', '1 million'],
+      ['1만 달러로 시작', '10,000'],
+      ['2만 달러가 듭니다', '20,000'],
+    ])('%s의 수를 영어 단위로 바꿔 한 덩어리로 지킨다', (source, english) => {
+      const encoded = encodeHtml(source);
+      expect([...encoded.placeholders.values()]).toEqual([english]);
+      expect(decodeHtml(withTokens(encoded, `It has {${english}} of them.`), encoded)).toBe(
+        `It has ${english} of them.`
+      );
+      for (const wrong of ['It has 500 million of them.', `It has ${english} of them.`])
+        expect(() => decodeHtml(wrong, encoded)).toThrow(/placeholder/);
+    });
+
+    it('범위의 양쪽 수를 각각 바꾼다', () => {
+      const encoded = encodeHtml('<p>500만~1000만 명</p>');
+      expect(decodeHtml(withTokens(encoded, '{<p>}{5 million} to {10 million} people{</p>}'), encoded)).toBe(
+        '<p>5 million to 10 million people</p>'
+      );
+    });
+
+    it.each([
+      ['Windows 11만 지원합니다', ['Windows', '11']],
+      ['iOS 16만 명확히 지원', ['iOS', '16']],
+      ['버전 11만 개선했습니다', ['11']],
+      ['버전 16만 회원에게', ['16']],
+      ['버전 16만 회의를 지원', ['16']],
+      ['버전 11만 원본을 유지', ['11']],
+      ['버전 11만 원가를 공개', ['11']],
+      ['버전 11만 회로를 지원', ['11']],
+      ['할인율 50%만 개별 적용', ['50%']],
+      ['만 14세 이상 5명', ['14', '5']],
+      ['약관 제1조', ['1']],
+      ['3~5만 명', ['3', '5']],
+      ['3개만 명시', ['3']],
+    ])('단위가 아니거나 값을 정할 수 없는 %s는 원문 숫자를 그대로 지킨다', (source, numbers) => {
+      expect([...encodeHtml(source).placeholders.values()].filter(value => /[\dA-Za-z]/.test(value))).toEqual(numbers);
+    });
+  });
+
   it('통화 기호와 단위가 붙은 금액은 한 덩어리로 옮겨 단위를 맞바꿀 수 없다', () => {
     const source = '매출은 $5M이고 가치는 $1.2B입니다.';
     const encoded = encodeHtml(source);

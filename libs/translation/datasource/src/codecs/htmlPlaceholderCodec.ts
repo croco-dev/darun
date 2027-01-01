@@ -45,6 +45,24 @@ const FIXED_TEXT =
 const MONTH =
   /(?<!\d)(?<!\d[.,:/%~～∼〜-])((?:(?:1[0-2]|0?[1-9])(?: ?[~～∼〜·ㆍ・‧] ?|[–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
 const AMOUNT = /[$€£¥₩]?\d+(?:[.,:/%-]\d+)*%?/;
+const KOREAN_NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[십백천]?`;
+const KOREAN_UNITS =
+  `${KOREAN_NUMBER}조(?: ?${KOREAN_NUMBER}억)?(?: ?${KOREAN_NUMBER}만)?|` +
+  `${KOREAN_NUMBER}억(?: ?${KOREAN_NUMBER}만)?|${KOREAN_NUMBER}만`;
+// `만` also means "only", as in `Windows 11만 지원`, so a counter has to follow it. `회의` and `개선` are other words.
+const KOREAN_COUNTER = String.raw`여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다)`;
+const KOREAN_AMOUNT = new RegExp(
+  // In `3~5만` the first number has no unit of its own, so neither value is certain.
+  String.raw`(?<!\d ?[~～∼〜–,·ㆍ/-] ?|[\d.,:/%])(?:` +
+    `(?:${KOREAN_UNITS})(?: ?${KOREAN_NUMBER})?(?=${KOREAN_COUNTER}| ?[~～∼〜–-] ?(?:${KOREAN_UNITS})${KOREAN_COUNTER})` +
+    `|${KOREAN_NUMBER}억(?! ?\\d))`
+);
+const KOREAN_SCALES: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 1e4, 억: 1e8, 조: 1e12 };
+const ENGLISH_SCALES = [
+  { name: 'trillion', size: 1e12 },
+  { name: 'billion', size: 1e9 },
+  { name: 'million', size: 1e6 },
+];
 const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[A-Za-z\d]+)*/;
 // A multi-word name or a number with its unit is one token, so reordering cannot split it.
 const MOVABLE_TEXT = new RegExp(
@@ -52,7 +70,7 @@ const MOVABLE_TEXT = new RegExp(
 );
 const SENTENCE_STOP = /[.!?。…]+/;
 const TEXT_PARTS = new RegExp(
-  `(${FIXED_TEXT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_STOP.source}`,
+  `(${FIXED_TEXT.source})|(${KOREAN_AMOUNT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_STOP.source}`,
   'g'
 );
 const ENTITY = /&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);/g;
@@ -93,6 +111,19 @@ const DAY = new RegExp(`^${LISTED_NUMBERS.source}일`);
 const SHORT_YEAR = /^\d\u2060*\d[\s\u2060]*년/;
 const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}월`);
 const LOOKAHEAD = 120;
+
+/** `1억 2,000만` is "120 million": Korean groups digits by ten thousand, so the digits alone mislead. */
+function englishAmount(korean: string): string {
+  const parts = korean.replace(/,/g, '').matchAll(/(\d+(?:\.\d+)?)([십백천]?)([만억조]?)/g);
+  const amount = Array.from(parts, ([, digits, multiplier, unit]) =>
+    Math.round(Number(digits) * (KOREAN_SCALES[multiplier!] ?? 1) * (KOREAN_SCALES[unit!] ?? 1))
+  ).reduce((sum, part) => sum + part, 0);
+  for (const { name, size } of ENGLISH_SCALES) {
+    const scaled = Number((amount / size).toFixed(2));
+    if (scaled >= 1 && scaled < 1000 && Math.round(scaled * size) === amount) return `${scaled} ${name}`;
+  }
+  return amount.toLocaleString('en-US');
+}
 
 function countKind(number: string, following: string): Count | undefined {
   if (!DAY_SIZED.test(number)) return undefined;
@@ -389,26 +420,34 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   const protectText = (text: string, { container, format }: EditableSpan, following: string) => {
     const stops = sentenceStops(text);
     let region = openRegion(container);
-    return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string, offset = 0) => {
-      if (fixed !== undefined) {
-        // Alternative text is escaped as a whole when it is decoded.
-        const token = protect(fixed === '<' && !format ? '&lt;' : fixed);
-        if (stops.has(fixed.startsWith('\\') ? offset + 1 : offset)) sentence++;
-        region = openRegion(container);
-        return token;
+    return text.replace(
+      TEXT_PARTS,
+      (part, fixed?: string, koreanAmount?: string, month?: string, movable?: string, offset = 0) => {
+        if (fixed !== undefined) {
+          // Alternative text is escaped as a whole when it is decoded.
+          const token = protect(fixed === '<' && !format ? '&lt;' : fixed);
+          if (stops.has(fixed.startsWith('\\') ? offset + 1 : offset)) sentence++;
+          region = openRegion(container);
+          return token;
+        }
+        if (koreanAmount !== undefined) {
+          const token = addToken(englishAmount(koreanAmount), '_TEXT');
+          movableTokens.set(token, { container, sentence });
+          return token;
+        }
+        if (movable !== undefined) {
+          const token = addToken(movable, '_TEXT');
+          const end = offset + part.length;
+          const count = countKind(movable, text.slice(end, end + LOOKAHEAD) + following);
+          movableTokens.set(token, { container, sentence, count });
+          return token;
+        }
+        if (month !== undefined)
+          months.push(...monthNumbers(month).map(number => ({ container, sentence, month: number })));
+        else if (stops.has(offset)) region.lastSentence = ++sentence;
+        return part;
       }
-      if (movable !== undefined) {
-        const token = addToken(movable, '_TEXT');
-        const end = offset + part.length;
-        const count = countKind(movable, text.slice(end, end + LOOKAHEAD) + following);
-        movableTokens.set(token, { container, sentence, count });
-        return token;
-      }
-      if (month !== undefined)
-        months.push(...monthNumbers(month).map(number => ({ container, sentence, month: number })));
-      else if (stops.has(offset)) region.lastSentence = ++sentence;
-      return part;
-    });
+    );
   };
   let cursor = 0;
   let encodedText = '';
