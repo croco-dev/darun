@@ -169,6 +169,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writes }: SaveDialog
   const memoToStore = normalizeCollectionMemo(memo);
   const isMemoBlank = memoToStore === '';
   const isMemoStored = savedHere.size > 0 && [...savedHere.values()].every(stored => stored === memoToStore);
+  const hasUnstoredMemo = !isMemoBlank && !isMemoStored;
   const errorMessage = [
     ...(storageError
       ? [storageError]
@@ -177,7 +178,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writes }: SaveDialog
           memoRefused && '메모를 저장하지 못했습니다.',
           (memoRefused || itemError === ALREADY_SAVED) && '‘컬렉션 보기’에서 메모를 수정해 주세요.',
         ]),
-    closeRefused && !isMemoBlank && !isMemoStored && '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.',
+    closeRefused && hasUnstoredMemo && '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.',
   ]
     .filter(Boolean)
     .join(' ');
@@ -275,13 +276,18 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writes }: SaveDialog
     if (hasStale || writes.isSavingMemo()) writes.saveMemo(storeMemo, { discarded: closeRefused });
   };
 
-  /** Waits for unfinished writes and stays open when one is refused. Asking again closes the dialog either way. */
+  /** Stays open when a write is refused or a refused item leaves its memo behind. Asking again closes it either way. */
   const close = async () => {
     applyMemo();
     const unfinished = writes.unfinished();
-    if (!unfinished || closeAttemptRef.current) {
+    const losesRefusedMemo = itemError !== null && hasUnstoredMemo;
+    if (closeAttemptRef.current || closeRefused || (!unfinished && !losesRefusedMemo)) {
       closeAttemptRef.current = null;
       onClose();
+      return;
+    }
+    if (!unfinished) {
+      setCloseRefused(true);
       return;
     }
     closeAttemptRef.current = unfinished;

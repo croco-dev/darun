@@ -945,6 +945,21 @@ describe('담기 창의 메모 저장', () => {
       }
     );
 
+    it.each(cases)('닫기 전에 이미 나온 $write 결과($result)에도 쓴 메모를 잃을 때만 먼저 알린다', async scenario => {
+      const release = await begin[scenario.write]();
+      scenario.meanwhile();
+      await release();
+      expect(screen.queryByRole('alert')?.textContent ?? null).toBe(scenario.notice);
+      await pressEscape();
+      if (scenario.losesMemo) {
+        expect(screen.getByRole('alert').textContent).toBe(`${scenario.notice} ${LOSES_MEMO}`);
+        expect(memoField()).toHaveProperty('value', MINE);
+        await pressEscape();
+      }
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(storedMemos()).toEqual(scenario.memos);
+    });
+
     it.each(['담기', '만들기', '빼기', '메모 저장'] as const)(
       '%s 쓰기가 끝나지 않아도 처음 창과 다시 연 창을 두 번 닫으면 나갈 수 있다',
       async write => {
