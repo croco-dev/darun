@@ -36,7 +36,7 @@ function isAppendedWhileTyping(transaction: Transaction) {
 
 // A bare name cannot be told apart from a file ("회의록.zip") or a sentence end ("사용합니다.한국").
 function isWrittenAsAddress(text: string) {
-  return /^(?:https?:\/\/|www\.|mailto:)|^[^\s/?#]+@[^\s/?#]+$/i.test(text);
+  return /^(?:https?:\/\/|www\.|mailto:)|^[^\s/?#@]+@[^\s/?#@]+$/i.test(text);
 }
 
 function linkOnlyPastedAddress(plugin: Plugin) {
