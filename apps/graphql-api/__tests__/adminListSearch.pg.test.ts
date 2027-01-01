@@ -171,6 +171,14 @@ suite('관리자 서비스·기업·매거진 목록의 검색·필터·정렬 (
     expect(ids(await list(productsQuery, { query: '%' }))).toEqual(['p-literal']);
   });
 
+  it('서비스: 줄바꿈하지 않는 공백으로 등록된 이름도 찾는다', async () => {
+    await sql`insert into products (id, slug, name, summary, logo_url)
+      values ('p-map', 'naver-map', ${'네이버\u00a0지도'}, '', '')`;
+    for (const query of ['네이버\u00a0지도', '네이버 지도', '네이버지도']) {
+      expect(ids(await list(productsQuery, { query })), query).toEqual(['p-map']);
+    }
+  });
+
   it('서비스: 최근 수정순은 마이크로초까지 같은 시각을 ID로 이어 붙여 중복·누락 없이 순회한다', async () => {
     await sql`insert into products (id, slug, name, summary, logo_url, created_at, updated_at)
       select 'p-' || lpad(i::text, 3, '0'), 'service-' || i, 'Service ' || i, '', '',

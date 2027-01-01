@@ -6,6 +6,7 @@ import {
   Drizzle,
   DrizzleToken,
   timestampPosition,
+  withoutSpaces,
 } from '@darun/provider-database';
 import DataLoader from 'dataloader';
 import {
@@ -38,7 +39,7 @@ function withoutLegalForm(name: string) {
 }
 
 function storedWithoutLegalForm(name: Column) {
-  return sql`regexp_replace(regexp_replace(${name}, '\\s+', '', 'g'), ${LEGAL_FORMS}, '', 'g')`;
+  return sql`regexp_replace(${withoutSpaces(name)}, ${LEGAL_FORMS}, '', 'g')`;
 }
 
 /** The query as typed still counts, so a legal form on its own or half typed finds the names that contain it. */

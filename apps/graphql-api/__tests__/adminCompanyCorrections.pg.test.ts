@@ -514,6 +514,13 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     expect(await searchNames(query)).toEqual(['(주)비바리퍼블리카']);
   });
 
+  it('줄바꿈하지 않는 공백으로 등록된 회사도 찾는다', async () => {
+    await addCompanies(['주식회사\u00a0비바\u00a0리퍼블리카']);
+    for (const query of ['㈜비바리퍼블리카', '비바 리퍼블리카', '비바\u00a0리퍼블리카']) {
+      expect(await searchNames(query), query).toEqual(['주식회사\u00a0비바\u00a0리퍼블리카']);
+    }
+  });
+
   it('입력과 똑같은 이름, 법인 표기를 뺀 이름이 같은 회사, 일부만 같은 회사 순으로 보여 준다', async () => {
     await addCompanies(['네이버파이낸셜 주식회사', '(주)네이버클라우드', '네이버(주)']);
     const partial = await searchNames('네이버 주식회사');
