@@ -19,6 +19,7 @@ import {
   productScreenshotTextChanged,
   productInvalidArgs,
   productUpdateFailed,
+  seoulToday,
 } from '@darun/products-domain';
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
@@ -131,7 +132,7 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   if (filter.capturePeriod === 'UNKNOWN') {
     conditions.push(isNull(productScreenshots.capturedOn));
   } else if (filter.capturePeriod) {
-    const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date`;
+    const today = sql`${seoulToday()}::date`;
     const start = filter.capturePeriod === 'LAST_YEAR' ? sql`${today} - INTERVAL '1 year'` : sql`${today} - 29`;
     conditions.push(sql`${productScreenshots.capturedOn} BETWEEN ${start} AND ${today}`);
   }
