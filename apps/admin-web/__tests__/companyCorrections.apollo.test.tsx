@@ -550,6 +550,56 @@ it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서
   expect(screen.getByLabelText('설립일')).toHaveValue('1995-10-03');
 });
 
+it('정정 이력에서 한국 자정과 UTC 자정으로 저장된 설립일을 모두 입력한 날짜로 표시한다', async () => {
+  const previous = {
+    __typename: 'AdminCompanyCorrectionValues',
+    name: '기존 회사',
+    type: '주식회사',
+    address: '서울',
+    startAt: '2008-12-31T15:00:00.000Z',
+  };
+  const current = { ...previous, startAt: '2009-01-02T00:00:00.000Z' };
+  const id = 'company';
+  render(
+    <MockedProvider
+      mocks={[
+        unmergedCompany(id),
+        {
+          request: { query: AdminCompanyDetailOnCompanyDetailDocument, variables: { id } },
+          result: {
+            data: {
+              adminCompanyDetail: {
+                __typename: 'AdminCompanyDetail',
+                company: { ...current, __typename: 'Company', id },
+                version: 1,
+                linkedProductRevision: 'current',
+                linkedProducts: [],
+                corrections: [
+                  {
+                    __typename: 'AdminCompanyCorrection',
+                    version: 1,
+                    actorId: 'fixture-admin',
+                    memo: null,
+                    referenceUrl: null,
+                    correctedAt: '2026-11-02T00:00:00.000Z',
+                    previous,
+                    current,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      ]}
+    >
+      <CompanyDetail id={id} />
+    </MockedProvider>
+  );
+  expect(await screen.findByText('변경 전 2009. 01. 01.')).toBeVisible();
+  expect(screen.getByText('변경 후 2009. 01. 02.')).toBeVisible();
+  expect(screen.getByLabelText('설립일')).toHaveValue('2009-01-02');
+});
+
 it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
   '%s 수정 창은 한국 자정으로 저장된 설립일을 서울 날짜로 열고, 이름만 고쳐 저장하면 설립일을 보내지 않는다',
   async timeZone => {
