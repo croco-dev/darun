@@ -8,7 +8,7 @@ import { fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import AppsClient from './AppsClient';
 import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
 
-const getCatalogFirstPage = unstable_cache(() => fetchAppsPage(supabase), ['tier-apps-first-page-assigned-first'], {
+const getCatalogFirstPage = unstable_cache(() => fetchAppsPage(supabase), ['tier-apps-first-page-summaries'], {
   revalidate: 3600,
 });
 

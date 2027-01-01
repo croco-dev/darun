@@ -23,6 +23,13 @@ it('keeps an app without a tier row apart from an app reviewed as having no tier
   expect(mapAppListRow({ ...app, tiers: null }).tier).toBeNull();
 });
 
+it('목록 데이터에는 설명 전문 대신 짧은 요약만 담는다', () => {
+  const app = { id: 'app', name: 'Example', icon_url: null, tiers: null };
+  const { description } = mapAppListRow({ ...app, description: '아주 긴 설명 '.repeat(500) });
+  expect(description!.length).toBeLessThan(200);
+  expect(description).toMatch(/^아주 긴 설명 아주 긴 설명 .*…$/);
+});
+
 function recordingClient(count = 0) {
   const urls: URL[] = [];
   const client = createClient('http://localhost', 'fixture', {

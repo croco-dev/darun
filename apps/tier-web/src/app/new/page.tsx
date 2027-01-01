@@ -2,7 +2,7 @@ import { AppCard } from '@/components/AppCard';
 import { supabase } from '@/lib/supabase';
 import { ContentArea, EmptyState, PageHeading } from '@darun/ui';
 import type { Metadata } from 'next';
-import type { AppListRow } from '../apps/app-list';
+import { type AppListRow, mapAppListRow } from '../apps/app-list';
 import { buildShareMetadata } from '../share-metadata';
 
 export const metadata: Metadata = {
@@ -42,14 +42,7 @@ export default async function NewArrivalsPage() {
     throw new Error('새로운 앱을 불러오지 못했습니다. 다시 시도해 주세요.');
   }
 
-  const apps = (data ?? []).map(app => ({
-    id: app.id,
-    name: app.name,
-    description: app.description,
-    iconUrl: app.icon_url,
-    tier: app.tiers?.tier ?? null,
-    createdAt: app.created_at,
-  }));
+  const apps = (data ?? []).map(app => ({ ...mapAppListRow(app), createdAt: app.created_at }));
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">

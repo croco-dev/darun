@@ -8,6 +8,7 @@ import { TierBadge } from '@/components/TierBadge';
 import { TierHistory } from '@/components/TierHistory';
 import { supabase } from '@/lib/supabase';
 import { getAppStoreUrl } from '@/utils/app-store';
+import { summarizeDescription } from '@/utils/description';
 import { getHighResImage } from '@/utils/image';
 import {
   formatTierParam,
@@ -94,7 +95,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 
   const title = getAppDetailTitle(app.name, app.tier);
-  const description = app.description || `${app.name} 앱의 티어 랭킹 정보를 확인하세요.`;
+  const description = summarizeDescription(app.description) ?? `${app.name} 앱의 티어 랭킹 정보를 확인하세요.`;
 
   return {
     title,

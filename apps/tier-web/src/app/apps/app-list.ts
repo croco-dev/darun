@@ -1,3 +1,4 @@
+import { summarizeDescription } from '@/utils/description';
 import { RANKED_TIERS, type TierValue } from '@/utils/tier';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -29,6 +30,7 @@ export type AppListRow = {
 export type AppListItem = {
   id: string;
   name: string;
+  /** A short summary; the full text stays on the detail page. */
   description: string | null;
   iconUrl: string | null;
   tier: TierValue;
@@ -43,7 +45,7 @@ export function mapAppListRow(app: AppListRow): AppListItem {
   return {
     id: app.id,
     name: app.name,
-    description: app.description,
+    description: summarizeDescription(app.description),
     iconUrl: app.icon_url,
     tier: app.tiers?.tier ?? null,
   };

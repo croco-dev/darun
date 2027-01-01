@@ -37,7 +37,6 @@ interface AppCardProps {
 }
 
 export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt }: AppCardProps) {
-  const cleanDescription = description?.replace(/\s+/g, ' ').trim();
   const addedDate = addedAt ? formatAddedDate(addedAt) : null;
 
   return (
@@ -53,7 +52,7 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
           {showTier && <TierBadge tier={tier} />}
         </div>
         <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">
-          {cleanDescription || '설명이 아직 등록되지 않았습니다.'}
+          {description || '설명이 아직 등록되지 않았습니다.'}
         </p>
         {addedAt && addedDate && (
           <p className="mt-1 text-xs text-muted-foreground">
