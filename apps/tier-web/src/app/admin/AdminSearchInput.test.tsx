@@ -3,6 +3,7 @@ import { discardUnsavedMemos, setMemoDirty } from '@/components/admin/unsaved-me
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeAdminPageState } from './admin-page-state';
 import { AdminSearchInput } from './AdminSearchInput';
 
 const navigation = vi.hoisted(() => ({ params: new URLSearchParams(), replace: vi.fn() }));
@@ -35,7 +36,8 @@ afterEach(async () => {
 
 async function navigate(search: string) {
   navigation.params = new URLSearchParams(search);
-  await act(async () => root.render(<AdminSearchInput initialQuery={navigation.params.get('query') ?? ''} />));
+  const pageState = normalizeAdminPageState(Object.fromEntries(navigation.params));
+  await act(async () => root.render(<AdminSearchInput pageState={pageState} />));
 }
 
 async function type(value: string) {
@@ -138,4 +140,19 @@ describe('관리자 검색어와 URL 복원', () => {
       window.history.replaceState(null, '', '/');
     }
   );
+
+  it('누른 이동이 같은 주소를 새로 여는 것으로 바뀌어도 그 뒤에 쓴 검색어로 검색한다', async () => {
+    const link = document.createElement('a');
+    link.href = '/admin?filter=all';
+    link.addEventListener('click', event => event.preventDefault());
+    document.body.append(link);
+    await navigate('sort=recent');
+    await act(async () => link.click());
+    link.remove();
+
+    await navigate('sort=recent');
+    await type('beta');
+    await debounce();
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?sort=recent&query=beta');
+  });
 });

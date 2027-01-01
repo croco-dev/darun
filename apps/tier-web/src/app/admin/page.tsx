@@ -170,7 +170,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       <div className="space-y-4 pt-6 md:pt-8">
         <section aria-label="앱 검색" className={`${cardClassName} space-y-3 p-4 md:p-5`}>
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
-            <AdminSearchInput initialQuery={pageState.query} />
+            <AdminSearchInput pageState={pageState} />
             <div className="space-y-1 text-sm text-muted-foreground md:text-right">
               <p className="font-semibold text-foreground">총 {totalCount}개 앱</p>
               <p>

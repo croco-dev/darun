@@ -1241,6 +1241,7 @@ describe('검색어 입력과 링크 이동이 겹치면', () => {
   test('누른 티어가 열리기 전에 보던 목록을 다시 누르면 검색은 그 목록에서 계속된다', async () => {
     await clickLink('1티어');
     await clickLink('전체');
+    await renderPage();
     await type('토스');
     await wait(250);
     expect(readAddress()).toBe('/apps?q=토스');

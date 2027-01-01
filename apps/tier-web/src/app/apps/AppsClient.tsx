@@ -54,7 +54,7 @@ export default function AppsClient({
   initialNextCursor,
 }: Readonly<AppsClientProps>) {
   const urlSearchTerm = readSearchTerm(useSearchParams());
-  const linkDestination = useLinkDestination();
+  const linkDestination = useLinkDestination(initialApps);
   const [apps, setApps] = useState<AppListItem[]>(initialApps);
   const [draft, setDraft] = useState({ value: initialSearchTerm, urlTerm: initialSearchTerm });
   const [composition, setComposition] = useState<'idle' | 'active' | 'cancelled'>('idle');

@@ -7,21 +7,22 @@ import { Button, Search } from '@darun/ui';
 import { usePathname, useRouter, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
 import { normalizeAppsSearchTerm } from '../apps/app-list';
+import type { AdminPageState } from './admin-page-state';
 
 interface AdminSearchInputProps {
-  initialQuery: string;
+  pageState: AdminPageState;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
+export function AdminSearchInput({ pageState }: AdminSearchInputProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [value, setValue] = useState(initialQuery);
+  const [value, setValue] = useState(pageState.query);
   const pendingQueryRef = useRef<string | null>(null);
   const unsavedMemoCount = useUnsavedMemoCount();
-  const linkDestination = useLinkDestination();
+  const linkDestination = useLinkDestination(pageState);
 
   const currentQuery = searchParams.get('query') ?? '';
 
