@@ -7291,7 +7291,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       expect(draft.features[0].summary).toBe(summary);
       expect(review.validateReviewedInput({ ...input, features: draft.features }).features[0].summary).toBe(summary);
     } else {
-      expect(build()).toMatchObject({ features: [], warnings: expect.arrayContaining(['OMITTED_FEATURE:1']) });
+      expect(build).toThrow('조사한 기능 1개가 모두 검증을 통과하지 못했습니다.');
       expect(() => review.validateReviewedInput(input)).toThrow(/기능 1.*255.*초과/);
     }
   });

@@ -306,6 +306,57 @@ describe('조사 인용문 교정', () => {
     }
   );
 
+  it.each([
+    ['새 조사', '출처에 없는 인용문', { anchors: [{ sourceId: 's1', excerpt: '출처에 없는 기능' }] }, 2],
+    ['기능 재조사', '출처에 없는 인용문', { anchors: [{ sourceId: 's1', excerpt: '출처에 없는 기능' }] }, 2],
+    ['새 조사', '너무 긴 요약', { summary: '가'.repeat(256) }, 1],
+    ['기능 재조사', '너무 긴 요약', { summary: '가'.repeat(256) }, 1],
+  ])(
+    '%s에서 모든 기능이 %s 때문에 빠지면 같은 근거로 재시도할 수 있게 실패로 끝낸다',
+    async (kind, _reason, broken, calls) => {
+      const { payload, job, deps, complete, run } = fixture();
+      if (kind === '기능 재조사') Object.assign(job, { refreshProductId: 'product-1' });
+      const features = payload.features.map(feature => ({ ...feature, ...broken }));
+      complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, features }));
+
+      await run();
+
+      expect(complete).toHaveBeenCalledTimes(calls);
+      expect(deps.jobRepository.failJob).toHaveBeenCalledExactlyOnceWith({
+        jobId: 'anchor-job',
+        leaseToken: '11111111-1111-4111-8111-111111111111',
+        errorCode: 'INVALID_GENERATION',
+        errorMessage: '조사한 기능 5개가 모두 검증을 통과하지 못했습니다.',
+      });
+      expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
+    }
+  );
+
+  it('모델이 기능을 찾지 못했다고 답하면 기능 없이 완료한다', async () => {
+    const { payload, deps, complete, run } = fixture();
+    complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, features: [] }));
+
+    expect(await run()).toMatchObject({ features: [], warnings: expect.arrayContaining(['SPARSE_FACTS']) });
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it('빠지지 않은 기능이 모두 보류되면 보류 목록과 함께 완료한다', async () => {
+    const { payload, deps, complete, run } = fixture();
+    const [first, second] = payload.features;
+    const features = [
+      { ...first, sourceComparisons: [{ kind: 'UNKNOWN', anchors: [], featurePhrase: null }] },
+      { ...second, summary: '가'.repeat(256) },
+    ];
+    complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, features }));
+
+    expect(await run()).toMatchObject({
+      features: [],
+      heldFeatures: [{ name: first!.name }],
+      warnings: expect.arrayContaining(['OMITTED_FEATURE:1']),
+    });
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
   it('교정 후에도 이름의 인용문이 출처에 없으면 실패하며 원문을 오류에 포함하지 않는다', async () => {
     const { payload, deps, complete, run } = fixture();
     payload.nameAnchors = [{ sourceId: 's1', excerpt: '출처에 없는 이름' }];

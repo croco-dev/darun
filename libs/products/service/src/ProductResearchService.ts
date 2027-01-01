@@ -1531,6 +1531,10 @@ export class ProductResearchService {
       const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(name)) || name;
       proposalsByLabel.set(key, [...(proposalsByLabel.get(key) ?? []), candidate]);
     }
+    const omittedFeatures = omittedCounts.get('FEATURE') ?? 0;
+    if (omittedFeatures > 0 && proposalsByLabel.size === 0) {
+      throw new Error(`조사한 기능 ${omittedFeatures}개가 모두 검증을 통과하지 못했습니다.`);
+    }
     const isOfficialPrimary = (anchor: FeatureCandidate['availabilityAnchors'][number]) => {
       const source = sourceById.get(anchor.sourceId);
       return (
