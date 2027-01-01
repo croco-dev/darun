@@ -1664,6 +1664,31 @@ describe('독자 질문 검토', () => {
       expect(field('세 번째 원문', '발행한 답변 글의 주소').value).toBe('third-answer');
     });
 
+    it('둘째 페이지에서 저장 요청이 실패하면 입력을 버리게 되는 첫 목록 대신 같은 버튼으로 확인하게 한다', async () => {
+      const fixture = await openInbox();
+      const list = await fixture.take('MagazineQuestionInbox');
+      await flush(() => list.resolve(inbox(true, question)));
+      fireEvent.click(screen.getByRole('button', { name: '다음 질문' }));
+      const next = await fixture.take('MagazineQuestionInbox');
+      await flush(() => next.resolve(inbox(false, second)));
+      fill('두 번째 원문', '두 번째 질문', 'second-answer');
+      fireEvent.click(submit('두 번째 원문'));
+      await flush((await fixture.take('ReviewReaderQuestion')).fail);
+
+      const alert = form('두 번째 원문').getByRole('alert');
+      expect(alert.textContent).toContain('연결 상태를 확인하지 못했습니다.');
+      expect(alert.textContent).toContain('같은 버튼을 다시 누르면');
+      expect(alert.textContent).not.toContain('최신 목록을 불러와');
+
+      fireEvent.click(submit('두 번째 원문'));
+      await flush((await fixture.take('ReviewReaderQuestion')).conflict);
+      const latest = await fixture.take('MagazineQuestionInbox');
+      expect(latest.variables).toMatchObject({ before: 'question-2' });
+      const saved = { ...second, publicQuestion: '두 번째 질문', answerSlug: 'second-answer', revision: 1 };
+      await flush(() => latest.resolve(inbox(false, saved)));
+      await form('두 번째 원문').findByText('저장했습니다.');
+    });
+
     it('답변 주소로 같은 글을 넣어 거절되면 다른 관리자가 바꿨다고 하지 않고 주소를 확인하게 한다', async () => {
       const fixture = await openInbox();
       const list = await fixture.take('MagazineQuestionInbox');
