@@ -2972,6 +2972,103 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     }
   });
 
+  describe('자동 번역이 실패한 뒤 새로 요청한 번역', () => {
+    async function failAutomaticTranslation() {
+      const product = await seed();
+      await repository.updateById(product.id, value => {
+        value.update({ summary: '자동 번역이 실패한 요약' });
+        return value;
+      });
+      const rows = await intents(product.id);
+      const failedJobId = rows.find(row => row.kind === 'translation')!.translationJobId!;
+      await db
+        .update(productContentSyncIntents)
+        .set({ status: 'failed', attemptCount: JOB_MAX_ATTEMPTS, error: 'SEARCH_WRITE_FAILED' })
+        .where(eq(productContentSyncIntents.id, rows.find(row => row.kind === 'search')!.id));
+      failTranslation = true;
+      try {
+        await runTranslation(failedJobId, product.id);
+      } finally {
+        failTranslation = false;
+      }
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        searchStatus: 'failed',
+        translationIntent: { status: 'failed', translationJobId: failedJobId },
+      });
+      return { product, failedJobId };
+    }
+    const jobStatus = async (id: string) =>
+      (await db.select().from(translationJobs).where(eq(translationJobs.id, id)))[0]?.status;
+
+    it('서비스 전체 번역이 끝나면 번역 실패만 완료로 바꾸고 검색 실패와 실패한 작업 기록은 남긴다', async () => {
+      const { product, failedJobId } = await failAutomaticTranslation();
+      const requestedId = await requestTranslation(product);
+      expect(requestedId).not.toBe(failedJobId);
+      await runTranslation(requestedId, product.id);
+
+      const latest = await sync.latestStatus(product.slug);
+      expect(latest).toMatchObject({
+        searchStatus: 'failed',
+        translationIntent: { status: 'completed', translationJobId: requestedId },
+        translationJobId: requestedId,
+        translationJobStatus: 'completed',
+      });
+      expect(latest.translationIntent?.error).toBeUndefined();
+      expect(await jobStatus(failedJobId)).toBe('failed');
+
+      await sync.retry(product.slug);
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        searchStatus: 'pending',
+        translationIntent: { status: 'completed', translationJobId: requestedId },
+      });
+    });
+
+    it('일부 항목만 번역했으면 번역 실패를 남긴다', async () => {
+      const { product, failedJobId } = await failAutomaticTranslation();
+      const jobs = new PostgresqlTranslationJobRepository(db as never);
+      const partial = await jobs.createJob({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+      const leaseToken = randomUUID();
+      await jobs.claimJobLease({ jobId: partial.id, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      const store = new PostgresqlTranslationSourceStore(db as never);
+      const snapshot = await store.read({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+      const model = 'offline-fixture';
+      const promptVersion = 'sync-test';
+      const rows = snapshot.values.map(source => ({
+        ...source,
+        locale: 'en',
+        value: 'English name',
+        sourceHash: '',
+        model,
+        promptVersion,
+      }));
+      expect(await store.commit({ jobId: partial.id, leaseToken, snapshot, rows, model, promptVersion })).toBe(
+        'completed'
+      );
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        translationIntent: { status: 'failed', translationJobId: failedJobId },
+      });
+    });
+
+    it('번역하는 동안 원문이 바뀌었으면 번역 실패를 남긴다', async () => {
+      const { product, failedJobId } = await failAutomaticTranslation();
+      const requestedId = await requestTranslation(product);
+      const translate = provider.translateProductBundle.bind(provider);
+      const editing = vi.spyOn(provider, 'translateProductBundle').mockImplementationOnce(async (...args) => {
+        await db.update(products).set({ summary: '번역 중 바꾼 요약' }).where(eq(products.id, product.id));
+        return translate(...args);
+      });
+      try {
+        await runTranslation(requestedId, product.id);
+      } finally {
+        editing.mockRestore();
+      }
+      expect(await jobStatus(requestedId)).toBe('superseded');
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        translationIntent: { status: 'failed', translationJobId: failedJobId },
+      });
+    });
+  });
+
   it.each(['색인 완료', '색인 실패', '재시도한 색인 실패', '새 revision 등록', '같은 revision 재요청'] as const)(
     '전송 응답을 기다리는 동안 생긴 %s 결과를 늦은 전송 오류가 덮지 않는다',
     async outcome => {
