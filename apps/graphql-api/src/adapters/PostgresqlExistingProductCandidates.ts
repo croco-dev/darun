@@ -2,13 +2,13 @@ import { companies } from '@darun/companies-datasource';
 import { productInvalidArgs } from '@darun/products-domain';
 import { normalizeResearchRequestUrl } from '@darun/products-domain/research';
 import { databaseReadFailed, Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { isIP } from 'node:net';
 import { productLinks } from '../../../../libs/products/datasource/src/entities/ProductLinksSchema';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
 import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
-import { isRegisteredName } from '../../../../libs/products/datasource/src/repositories/registeredName';
+import { comparableName, isRegisteredName } from '../../../../libs/products/datasource/src/repositories/registeredName';
 import { officialUrlSuggestions as suggestions } from './SearchCandidatesSchema';
 
 const candidateLimit = 10;
@@ -30,8 +30,16 @@ type Candidate = {
 type QueryExecutor = Pick<Drizzle, 'execute'>;
 type CatalogLink = { id: string; linkId: string; link: string; byName: boolean };
 
+/** People type "Claude (클로드)" for a service registered as "Claude", so each part is looked up on its own. */
+function enteredNames(name: string) {
+  const whole = name.normalize('NFC').replace(/\s+/g, '');
+  const [, outside, inside] = /^(.*)\(([^()]*)\)$/.exec(whole) ?? [];
+  return [whole, outside, inside].filter(part => !!part);
+}
+
 function candidateNameMatches(name: string | null) {
-  return isRegisteredName(sql`p.name`, name);
+  const matches = enteredNames(name ?? '').map(part => isRegisteredName(sql`p.name`, part, comparableName));
+  return or(...matches) ?? sql`false`;
 }
 
 function comparableUrl(value: string) {
