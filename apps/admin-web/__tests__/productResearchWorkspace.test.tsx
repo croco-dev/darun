@@ -124,7 +124,12 @@ type Scenario = {
   retryInputs: unknown[];
   supplementRecords?: Array<Record<string, unknown>>;
   supplementLookupGate?: Promise<void>;
-  supplementRequests?: Array<{ parentJobId: string; question: string; settle: (error?: Error) => void }>;
+  supplementRequests?: Array<{
+    parentJobId: string;
+    question: string;
+    requestId: string;
+    settle: (error?: Error) => void;
+  }>;
   supplementAcceptanceGate?: Promise<void>;
 };
 
@@ -239,10 +244,11 @@ function makeClient(scenario: Scenario) {
           });
           return;
         } else if (name === 'RequestProductResearchSupplementWorkspace' && scenario.supplementRequests) {
-          const { parentJobId, question } = operation.variables.input;
+          const { parentJobId, question, requestId } = operation.variables.input;
           scenario.supplementRequests.push({
             parentJobId,
             question,
+            requestId,
             settle: error => {
               if (error) return observer.error(error);
               observer.next({ data: { requestProductResearchSupplement: { id: 'supplement-new' } } });
@@ -1561,6 +1567,38 @@ describe('admin research workspace flow', () => {
       open([answered, { ...answered, id: 'received' }]);
       await waitFor(async () => expect((await question()).value).toBe(''));
     });
+
+    it.each(['completed', 'failed'])(
+      '접수된 것을 확인한 질문(%s)을 다시 보내면 이전 조사를 돌려받지 않고 새로 조사한다',
+      async status => {
+        const { workspace, requests, scenario } = openJob('job-1');
+        render(workspace);
+        const send = async (count: number) => {
+          fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+          await waitFor(() => expect(requests).toHaveLength(count));
+        };
+        await screen.findByText('실패한 질문');
+        await write('다시 물을 질문');
+        await send(1);
+        await act(async () => requests[0]!.settle(new Error('연결 실패')));
+        await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+        await send(2);
+        await act(async () => requests[1]!.settle(new Error('연결 실패')));
+        await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+        expect(requests[1]!.requestId).toBe(requests[0]!.requestId);
+
+        scenario.supplementRecords = [
+          failedSupplement,
+          { ...failedSupplement, id: 'received', question: '다시 물을 질문', status },
+        ];
+        fireEvent.click(screen.getByRole('button', { name: '보충 조사 새로고침' }));
+        await screen.findByText('다시 물을 질문', { selector: 'summary' });
+        await write('');
+        await write('다시 물을 질문');
+        await send(3);
+        expect(requests[2]!.requestId).not.toBe(requests[0]!.requestId);
+      }
+    );
 
     it('보낸 뒤 다른 조사를 열어도 그 조사의 질문은 두고 보낸 질문만 비운다', async () => {
       const first = openJob('job-1');
