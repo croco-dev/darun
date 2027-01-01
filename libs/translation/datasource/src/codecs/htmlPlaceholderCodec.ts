@@ -38,7 +38,9 @@ type Span = { start: number; end: number };
 type EditableSpan = Span & { container: number; format?: 'html' | 'markdown'; unquoted?: boolean; text?: string };
 const markdown = unified().use(remarkParse);
 
-const FIXED_TEXT = /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
+// `<이름>` is text because no tag starts with Hangul, but its translation `<name>` would be a tag.
+const FIXED_TEXT =
+  /⟦[^⟧]*⟧|<(?=[가-힣][^<>]*>)|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
 // A range or list can name `월` only once, as in `8~9월`.
 const MONTH =
   /(?<!\d)(?<!\d[.,:/%~～∼〜-])((?:(?:1[0-2]|0?[1-9])(?: ?[~～∼〜·ㆍ・‧] ?|[–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
@@ -384,12 +386,13 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   };
   // Syntax comes from parser offsets, not a tag regex (which fails on quoted '>').
   // Entities, literal token-shaped text, URLs, existing Latin names/codes and numbers are immutable.
-  const protectText = (text: string, container: number, following: string) => {
+  const protectText = (text: string, { container, format }: EditableSpan, following: string) => {
     const stops = sentenceStops(text);
     let region = openRegion(container);
     return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string, offset = 0) => {
       if (fixed !== undefined) {
-        const token = protect(fixed);
+        // Alternative text is escaped as a whole when it is decoded.
+        const token = protect(fixed === '<' && !format ? '&lt;' : fixed);
         if (stops.has(fixed.startsWith('\\') ? offset + 1 : offset)) sentence++;
         region = openRegion(container);
         return token;
@@ -415,7 +418,7 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
     const start = span.format ? protect(span.unquoted ? '"' : '', true) : '';
     encodedText += start;
     const following = span.format ? '' : source.slice(span.end, span.end + LOOKAHEAD);
-    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span.container, following);
+    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span, following);
     if (span.format) {
       const end = protect(span.unquoted ? '"' : '', true);
       encodedText += end;

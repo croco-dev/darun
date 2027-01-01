@@ -769,6 +769,34 @@ describe('Document placeholder fidelity', () => {
     });
 
     it.each([
+      ['<p><code><이름></code>을 씁니다.</p>', '<p><code>&lt;name></code> is used.</p>'],
+      ['<p><code>&lt;이름&gt;</code>을 씁니다.</p>', '<p><code>&lt;name&gt;</code> is used.</p>'],
+      ['메신저 <code><이름></code>을 씁니다.', 'Messenger <code>&lt;name></code> is used.'],
+      ['<p><이름>을 씁니다.</p>', '<p>&lt;name> is used.</p>'],
+      ['<p><img src="/a.png" alt="<이름> 입력"></p>', '<p><img src="/a.png" alt="&lt;name&gt; input"></p>'],
+    ])('꺾쇠로 감싼 한글 %s을 번역해도 꺾쇠를 글자로 남긴다', (source, expected) => {
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(
+        encoded.encodedText
+          .replace('이름', 'name')
+          .replace('을 씁니다', ' is used')
+          .replace('메신저', 'Messenger')
+          .replace('입력', 'input'),
+        encoded
+      );
+      expect(translated).toBe(expected);
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each(['<b>name</b>', '<name>'])('꺾쇠로 감싼 한글을 태그 %s로 바꾼 번역은 거절한다', tag => {
+      const source = '<p><code><이름></code></p>';
+      const encoded = encodeHtml(source, koreanCode);
+      expect(() => decodeHtml(encoded.encodedText.replace('이름', tag), encoded)).toThrow(/introduced HTML/);
+      expect(() => assertProductTranslationDocument(source, `<p><code>${tag}</code></p>`)).toThrow(/structure/);
+    });
+
+    it.each([
       ['이미지 설명', '<img src="/a.png" alt="화면">'],
       ['꺾쇠가 든 이미지 설명', 'npm <img src="/a.png" alt="홈 > 화면">'],
       ['꺾쇠가 든 속성', '<b title="홈 > 화면">npm</b>'],
