@@ -68,7 +68,7 @@ export function SearchSuggestionList<T extends { id: string }>({
     callbacksRef.current = { onSelect, onClose, onReopen };
   }, [onSelect, onClose, onReopen]);
 
-  // While a newer query is running the list still answers the previous one, so the keyboard drops its choice.
+  // While a newer query is running the list still answers the previous one, so Enter has no choice to open.
   const suggestionsRef = useRef(suggestions);
   const statusRef = useRef(status);
   useEffect(() => {
@@ -230,7 +230,9 @@ export function SearchSuggestionList<T extends { id: string }>({
                 'flex min-h-11 cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-sm text-foreground select-none transition-colors hover:bg-muted motion-reduce:transition-none',
                 index === activeIndex && 'bg-muted'
               )}
-              onMouseMove={() => setActiveIndex(index)}
+              onMouseMove={() => {
+                if (status !== 'searching') setActiveIndex(index);
+              }}
               onMouseDown={event => {
                 event.preventDefault();
                 if (event.button !== 0) return;
