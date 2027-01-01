@@ -36,12 +36,17 @@ export async function updateSession(request: NextRequest) {
     error,
   } = await supabase.auth.getUser();
 
+  // A rejected refresh token comes back as a provider error, but the client clears the session cookies with it.
+  const changedCookies = supabaseResponse.cookies.getAll();
+  const sessionCleared = changedCookies.length > 0 && changedCookies.every(({ value }) => value === '');
+  const signedOut = !user && (!error || isAuthSessionMissingError(error) || sessionCleared);
+
   // Only a confirmed missing session goes to sign-in; provider failures reach the page, which shows a retry.
   // Server actions (POST) keep their own permission checks instead of being redirected.
   const { pathname, search } = request.nextUrl;
-  if (!user && (!error || isAuthSessionMissingError(error)) && request.method === 'GET' && requiresSignIn(pathname)) {
+  if (signedOut && request.method === 'GET' && requiresSignIn(pathname)) {
     const redirectResponse = NextResponse.redirect(new URL(buildSignInHref(`${pathname}${search}`), request.url));
-    supabaseResponse.cookies.getAll().forEach(cookie => redirectResponse.cookies.set(cookie));
+    changedCookies.forEach(cookie => redirectResponse.cookies.set(cookie));
     return redirectResponse;
   }
 
