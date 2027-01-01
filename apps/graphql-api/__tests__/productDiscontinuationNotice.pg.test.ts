@@ -168,7 +168,7 @@ suite('종료 안내의 공개·철회 경계', () => {
     } | null;
   }
 
-  it('명시적으로 공개한 안내만 익명 주소와 이름 검색에 표시하고 철회하면 숨긴다', async () => {
+  it('명시적으로 공개한 안내만 익명 주소와 띄어쓰기가 다른 이름 검색에도 표시하고 철회하면 숨긴다', async () => {
     expect(await readPublic('paused', '종료 서비스')).toEqual({ detail: null, matches: [] });
     const before = await adminState('paused');
     expect(before).toMatchObject({ published: false, canPublish: true, canWithdraw: false });
@@ -201,6 +201,16 @@ suite('종료 안내의 공개·철회 경계', () => {
     expect((await execute(noticeSearchQuery, { query: '종료 서비스' })).data).toEqual({
       searchProductDiscontinuationNotices: [{ slug: 'paused', name: notice.name }],
     });
+    for (const query of ['종료서비스', '종료  서비스', '종료 서비스공개이름']) {
+      expect((await execute(noticeSearchQuery, { query })).data, query).toEqual({
+        searchProductDiscontinuationNotices: [{ slug: 'paused', name: notice.name }],
+      });
+    }
+    for (const query of ['서비스 종료', '종료%이름', '종료_서비스']) {
+      expect((await execute(noticeSearchQuery, { query })).data, query).toEqual({
+        searchProductDiscontinuationNotices: [],
+      });
+    }
     expect((await execute(noticeSearchQuery, { query: '바뀐 상품 이름' })).data).toEqual({
       searchProductDiscontinuationNotices: [],
     });
