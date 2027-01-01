@@ -261,6 +261,8 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   }, [account, loadPage, navigate]);
 
   useEffect(() => {
+    // Once the URL has left the discarded cursor, its owner can come back and open that page again.
+    if (after !== discardedAfter.current) discardedAfter.current = null;
     if (!account || loadedAfter.current[tab] === undefined || loadedAfter.current[tab] === after) return;
     // The previous account's cursor is being replaced by the first page; reading it would fail.
     if (after !== null && after === discardedAfter.current) return;

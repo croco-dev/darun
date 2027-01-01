@@ -502,6 +502,50 @@ describe('saved account state', () => {
     );
   });
 
+  it('opens the next page again for an account that came back after another one', async () => {
+    const pages = ['', '-page-2', '-page-3'];
+    let account = 'A';
+    mocks.query.mockImplementation(async ({ variables }) => {
+      const page = pages.findIndex(suffix => `${account}${suffix}` === (variables.after ?? account));
+      if (page < 0) throw new Error('the cursor belongs to another account');
+      const id = `${account} 계정 ${page + 1}쪽`;
+      return {
+        data: {
+          myVisualSavedScreenshots: {
+            edges: [{ node: { id, title: id, imageUrl: '/fixture.svg', product: { id: 'product' } } }],
+            totalCount: 3,
+            pageInfo: { hasNextPage: page < 2, endCursor: page < 2 ? `${account}${pages[page + 1]}` : null },
+          },
+        },
+      };
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const current = await mount(() => useSavesPage());
+    const loaded = () => {
+      const state = current();
+      if (state.status !== 'loaded') throw new Error(`expected loaded, got ${state.status}`);
+      return state;
+    };
+    const switchTo = async (next: string) => {
+      account = next;
+      await signIn(next);
+    };
+    const openNext = async () => act(async () => navigate(loaded().pagination.nextHref!));
+
+    await switchTo('A');
+    await openNext();
+    const secondPage = `/saves?${mocks.params}`;
+    await openNext();
+    expect(loaded().screenshotCards.map(card => card.title)).toEqual(['A 계정 3쪽']);
+    await switchTo('B');
+    await act(async () => navigate(secondPage));
+    await switchTo('A');
+    expect(loaded().screenshotCards.map(card => card.title)).toEqual(['A 계정 1쪽']);
+
+    await openNext();
+    expect(loaded().screenshotCards.map(card => card.title)).toEqual(['A 계정 2쪽']);
+  });
+
   it('starts from the first page when the account seen first comes back after another account paged on', async () => {
     mocks.query.mockResolvedValue(connection('screenshots', true, 30));
     mocks.params = new URLSearchParams();
