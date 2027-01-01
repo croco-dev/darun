@@ -8,15 +8,36 @@ import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { buildShareMetadata } from '../share-metadata';
 
-export const metadata: Metadata = {
-  title: '티어 변경 내역',
-  description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
-  ...buildShareMetadata({
-    title: '티어 변경 내역 - 다른티어',
-    description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
-    path: '/changes',
-  }),
-};
+interface ChangesPageProps {
+  readonly searchParams: Promise<{ month?: string; before?: string }>;
+}
+
+function getCurrentMonth() {
+  return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
+}
+
+/** A month that can be opened, or `null` when the address names none and the current month is shown. */
+function parseMonth(value: unknown) {
+  return typeof value === 'string' && /^20\d\d-(0[1-9]|1[012])$/.test(value) && value <= getCurrentMonth()
+    ? value
+    : null;
+}
+
+export async function generateMetadata({ searchParams }: ChangesPageProps): Promise<Metadata> {
+  const month = parseMonth((await searchParams).month);
+  const [year, number] = month?.split('-').map(Number) ?? [];
+  const title = month ? `${year}년 ${number}월 티어 변경 내역` : '티어 변경 내역';
+  const description = month
+    ? `${year}년 ${number}월에 다른티어에서 티어가 바뀐 앱과 변경 이유를 확인하세요.`
+    : '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.';
+  const path = month ? `/changes?month=${month}` : '/changes';
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    ...buildShareMetadata({ title: `${title} - 다른티어`, description, path }),
+  };
+}
 
 type Change = {
   id: string;
@@ -43,17 +64,10 @@ function parseCursor(value: unknown) {
   return Number.isFinite(Date.parse(time)) ? { time, id } : null;
 }
 
-export default async function ChangesPage({
-  searchParams,
-}: {
-  readonly searchParams: Promise<{ month?: string; before?: string }>;
-}) {
+export default async function ChangesPage({ searchParams }: ChangesPageProps) {
   const params = await searchParams;
-  const current = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
-  const month =
-    typeof params.month === 'string' && /^20\d\d-(0[1-9]|1[012])$/.test(params.month) && params.month <= current
-      ? params.month
-      : current;
+  const current = getCurrentMonth();
+  const month = parseMonth(params.month) ?? current;
   const cursor = parseCursor(params.before);
   const [year, number] = month.split('-').map(Number);
   const adjacent = (delta: number) => new Date(Date.UTC(year, number - 1 + delta, 1)).toISOString().slice(0, 7);
