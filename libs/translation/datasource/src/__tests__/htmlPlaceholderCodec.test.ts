@@ -443,6 +443,11 @@ describe('Document placeholder fidelity', () => {
     ['8월에 5개 출시', 'Launched {5} August.'],
     ['8월 3주차', 'August {3}'],
     ['3년 만에 8월 출시', 'Launched August {3}'],
+    ['8월&nbsp;5개 출시', 'August{&nbsp;}{5} launches'],
+    ['8월&#160;5개 출시', 'August{&#160;}{5}'],
+    ['8월 &nbsp;5개 출시', 'August {&nbsp;}{5}'],
+    ['8,&nbsp;9월', '{8}{&nbsp;}September'],
+    ['<p>8월&nbsp;5개 출시</p>', '{<p>}August{&nbsp;}{5}{</p>}'],
   ])('날짜가 아닌 숫자를 달 이름에 붙여 날짜로 만들면 거절한다: %s → %s', (source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
@@ -483,6 +488,14 @@ describe('Document placeholder fidelity', () => {
     ['버전 5, 8월 출시', 'Version {5}, August release'],
     ['앱 10 - 12월 인기', 'Top {10} apps - popular in December'],
     ['앱 10 - 12월 인기', 'App {10} - December hits'],
+    ['8월&nbsp;15일', 'August{&nbsp;}{15}'],
+    ['15일&nbsp;8월', '{15}{&nbsp;}August'],
+    ['2024년&nbsp;8월', '{2024}{&nbsp;}August'],
+    ['8월에&nbsp;5명이 씁니다', 'In August,{&nbsp;}{5} people use it'],
+    ['8월&nbsp;3주 챌린지', 'August{&nbsp;}{3}-week challenge'],
+    ['5개의&nbsp;8월 행사', '{5}{&nbsp;}August events'],
+    ['8월 &amp; 5개 행사', 'August {&amp;} {5} events'],
+    ['<p>8월</p><p>5명이 씁니다</p>', '{<p>}August{</p><p>}{5} people use it{</p>}'],
   ])('날과 연도, 달과 떨어진 숫자는 자연스러운 번역 그대로 받는다: %s → %s', (source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();

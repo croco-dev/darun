@@ -520,9 +520,18 @@ function assertMonths(encodedText: string, { movableTokens, regions, months }: H
   }
 }
 
+function isEncodedSpace(value = ''): boolean {
+  if (!new RegExp(`^${ENTITY.source}$`).test(value)) return false;
+  const node = parseFragment(value).childNodes[0];
+  return !!node && 'value' in node && /^\s+$/.test(node.value);
+}
+
 /** `8, 9월` must not become "September 8", whatever separator the source uses. */
 function assertDates(encodedText: string, { movableTokens, placeholders }: HtmlCodecResult): void {
-  const parts = encodedText.split(/(⟦HTML_[^⟧]*⟧)/);
+  const readable = encodedText.replace(/⟦HTML_[^⟧]*⟧/g, token =>
+    isEncodedSpace(placeholders.get(token)) ? ' ' : token
+  );
+  const parts = readable.split(/(⟦HTML_[^⟧]*⟧)/);
   const place = (token: string) => {
     const { container, sentence } = movableTokens.get(token)!;
     return `${container}:${sentence}:${placeholders.get(token)}`;
