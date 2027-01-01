@@ -8,11 +8,15 @@ import {
 } from '@darun/products-domain';
 import { getProductInfoLengthError, splitProductUsageConditions } from '@darun/products-domain/info';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
 import { productContentDrafts } from '../entities/ProductContentDraftSchema';
-import { productContentSnapshot, type ProductContentSnapshot } from '../entities/ProductContentHistorySchema';
+import {
+  productContentHistory,
+  productContentSnapshot,
+  type ProductContentSnapshot,
+} from '../entities/ProductContentHistorySchema';
 import { products } from '../entities/ProductSchema';
 import { appendProtectedBlock } from './PostgresqlProductContentHistory';
 import { productDescriptionCandidateReader } from './PostgresqlProductDescriptionApplyStore';
@@ -23,6 +27,21 @@ type DraftTarget = { productId: string; expectedDraftVersion: string | null };
 type DraftEdit = DraftTarget & { expectedRevision: bigint; editorId: string };
 type DraftRow = typeof productContentDrafts.$inferSelect;
 type ProductRow = typeof products.$inferSelect;
+
+/** Links or screenshots also raise the content revision, but leave the text a draft was based on. */
+async function draftOnCurrentText(
+  db: Drizzle | ProductSourceTransaction,
+  product: ProductRow,
+  draft: DraftRow
+): Promise<DraftRow> {
+  if (draft.baseRevision === product.contentRevision) return draft;
+  const [textChange] = await db
+    .select({ revision: productContentHistory.revision })
+    .from(productContentHistory)
+    .where(and(eq(productContentHistory.productId, product.id), gt(productContentHistory.revision, draft.baseRevision)))
+    .limit(1);
+  return textChange ? draft : { ...draft, baseRevision: product.contentRevision };
+}
 
 function editableContent(product: ProductContentSnapshot) {
   const { body, block } = splitProductUsageConditions(product.description ?? '');
@@ -58,7 +77,7 @@ async function lockDraft(tx: ProductSourceTransaction, target: DraftTarget) {
   if (!product.publishedAt) throw productInvalidArgs('발행된 상품의 수정본만 관리할 수 있습니다.');
   const [draft] = await tx.select().from(productContentDrafts).where(eq(productContentDrafts.productId, product.id));
   if ((draft?.draftVersion ?? null) !== target.expectedDraftVersion) throw productContentDraftConflict();
-  return { product, draft };
+  return { product, draft: draft && (await draftOnCurrentText(tx, product, draft)) };
 }
 
 async function saveDraft(
@@ -99,12 +118,13 @@ export class PostgresqlProductContentDraft {
       .leftJoin(productContentDrafts, eq(productContentDrafts.productId, products.id))
       .where(eq(products.slug, slug));
     if (!row) return null;
+    const { product, draft } = row;
     return {
-      productId: row.product.id,
-      enabled: row.product.publishedAt !== null,
-      revision: row.product.contentRevision,
-      current: editableContent(row.product),
-      draft: row.draft ? draftView(row.product, row.draft) : null,
+      productId: product.id,
+      enabled: product.publishedAt !== null,
+      revision: product.contentRevision,
+      current: editableContent(product),
+      draft: draft && draftView(product, await draftOnCurrentText(this.db, product, draft)),
     };
   }
 
