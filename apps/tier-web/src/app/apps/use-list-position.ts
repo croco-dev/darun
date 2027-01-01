@@ -1,5 +1,5 @@
 import { type ListPosition, readListPosition } from '@/utils/list-return';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { type AppListItem, APPS_PAGE_SIZE } from './app-list';
 
 interface ListPositionOptions {
@@ -14,14 +14,14 @@ interface ListPositionOptions {
 
 /** After returning from an app, loads pages until that app is listed again and puts it back where it was. */
 export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore }: ListPositionOptions) {
-  const [position, setPosition] = useState<ListPosition | null>(null);
+  const positionRef = useRef<ListPosition | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- The server cannot know this history entry's position.
-    setPosition(readListPosition());
+    positionRef.current = readListPosition();
   }, [listKey]);
 
   useEffect(() => {
+    const position = positionRef.current;
     if (!position || !isReady) return;
 
     const isListed = apps.some(app => app.id === position.appId);
@@ -33,7 +33,6 @@ export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore 
 
     const link = isListed && document.querySelector(`a[href="/apps/${position.appId}"]`);
     if (link) window.scrollBy({ top: link.getBoundingClientRect().top - position.top, behavior: 'instant' });
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Restoring ends once the app is on screen.
-    setPosition(null);
-  }, [position, apps, hasNextPage, isReady, loadMore]);
+    positionRef.current = null;
+  }, [listKey, apps, hasNextPage, isReady, loadMore]);
 }

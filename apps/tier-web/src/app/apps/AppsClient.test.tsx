@@ -886,6 +886,21 @@ async function mountList(initialSearchTerm = '') {
   );
   return {
     container,
+    openFirstTier: async (tierApps: AppListItem[]) => {
+      observeHistoryImmediately = false;
+      window.history.pushState(null, '', '/apps?tier=1');
+      await act(async () =>
+        root.render(
+          <AppsClient
+            tier={1}
+            initialSearchTerm=""
+            initialApps={tierApps}
+            initialTotalCount={25}
+            initialNextCursor={cursor('last')}
+          />
+        )
+      );
+    },
     names: () => [...container.querySelectorAll('h2')].map(node => node.textContent),
     link: (id: string) => container.querySelector<HTMLAnchorElement>(`a[href="/apps/${id}"]`),
     unmount: async () => {
@@ -986,6 +1001,22 @@ describe('앱 상세에서 전체 앱으로 돌아오면', () => {
     await act(async () => list.container.querySelector('button')!.click());
     expect(list.names()).toHaveLength(15);
     expect(scrollBy).toHaveBeenCalledOnce();
+    await list.unmount();
+  });
+
+  test.each([
+    ['있는', [app('app-13')]],
+    ['없는', [app('other')]],
+  ])('복원하다 실패한 채 보던 앱이 %s 티어를 누르면 그 티어의 첫 페이지에서 시작한다', async (_, tierApps) => {
+    await openThirteenthApp();
+    fetchPage.mockRejectedValueOnce(new Error('offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const list = await mountList();
+    fetchPage.mockClear();
+    await list.openFirstTier(tierApps);
+    expect(list.names()).toEqual(tierApps.map(item => item.name));
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(fetchPage).not.toHaveBeenCalled();
     await list.unmount();
   });
 
