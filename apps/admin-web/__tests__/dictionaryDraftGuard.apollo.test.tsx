@@ -106,6 +106,77 @@ it('고치던 동의어 그룹이 있을 때만 다른 그룹을 열거나 화�
   expect(document.activeElement).toBe(terms());
 });
 
+it('저장하지 않은 표현이 있으면 이전 표현으로 되돌리기 전에 묻고, 계속 수정하면 입력을 남긴다', async () => {
+  const group = {
+    __typename: 'AdminSearchSynonymGroup',
+    id: 'group-1',
+    version: 2,
+    terms: ['노션', 'Notion'],
+    previousTerms: ['노션', '놋션'] as string[] | null,
+  };
+  const dictionary = { __typename: 'AdminSearchSynonymDictionary', revision: 2, groups: [group] };
+  const restores: unknown[] = [];
+  mount(<SearchSynonymDictionary />, ({ operationName, variables }) => {
+    if (operationName !== 'RestoreAdminSearchSynonymGroup') return { adminSearchSynonymDictionary: dictionary };
+    restores.push(variables);
+    Object.assign(group, { terms: group.previousTerms, previousTerms: group.terms, version: group.version + 1 });
+    return { restoreAdminSearchSynonymGroup: dictionary };
+  });
+  const prompt = '저장하지 않고 되돌릴까요?';
+  const terms = () => screen.getByLabelText<HTMLTextAreaElement>('동의어').value;
+  const restore = () => fireEvent.click(screen.getByRole('button', { name: '이전 표현으로 되돌리기' }));
+
+  fireEvent.click(await screen.findByRole('button', { name: '노션 · Notion' }));
+  change('동의어', '노션\nNotion\n노숀');
+  restore();
+  answerDiscard('계속 수정', prompt);
+  expect(terms()).toBe('노션\nNotion\n노숀');
+  expect(restores).toEqual([]);
+
+  fireEvent.click(screen.getByRole('link', { name: '서비스 관리' }));
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  answerDiscard('계속 수정', '저장하지 않고 나갈까요?');
+
+  restore();
+  answerDiscard('변경 내용 버리기', prompt);
+  await waitFor(() => expect(terms()).toBe('노션\n놋션'));
+  expect(restores).toEqual([{ id: 'group-1', expectedVersion: 2 }]);
+
+  restore();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(terms()).toBe('노션\nNotion'));
+});
+
+it('다른 곳에서 삭제한 그룹을 되돌려 입력을 이어 쓸 때는 버릴지 묻지 않는다', async () => {
+  const group = {
+    __typename: 'AdminSearchSynonymGroup',
+    id: 'group-1',
+    version: 1,
+    terms: ['노션', 'Notion'],
+    previousTerms: null as string[] | null,
+  };
+  const dictionary = { __typename: 'AdminSearchSynonymDictionary', revision: 1, groups: [group] };
+  mount(<SearchSynonymDictionary />, ({ operationName }) => {
+    if (operationName === 'SaveAdminSearchSynonymGroup') {
+      Object.assign(group, { terms: [], previousTerms: ['노션', 'Notion'], version: 2 });
+      return new Error('CONFLICT');
+    }
+    if (operationName !== 'RestoreAdminSearchSynonymGroup') return { adminSearchSynonymDictionary: dictionary };
+    Object.assign(group, { terms: ['노션', 'Notion'], previousTerms: [], version: 3 });
+    return { restoreAdminSearchSynonymGroup: dictionary };
+  });
+
+  fireEvent.click(await screen.findByRole('button', { name: '노션 · Notion' }));
+  change('동의어', '노션\nNotion\n노숀');
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  fireEvent.click(await screen.findByRole('button', { name: '최신 사전 불러오기' }));
+  fireEvent.click(await screen.findByRole('button', { name: '이전 표현으로 되돌리기' }));
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await screen.findByText('이전 표현을 새 버전으로 저장했습니다.');
+  expect(screen.getByLabelText<HTMLTextAreaElement>('동의어').value).toBe('노션\nNotion\n노숀');
+});
+
 it.each(closeMethods)('입력한 카테고리 창을 %s(으)로 닫을 때만 버릴지 묻는다', async method => {
   const category = {
     __typename: 'AdminCategoryDictionaryEntry',
