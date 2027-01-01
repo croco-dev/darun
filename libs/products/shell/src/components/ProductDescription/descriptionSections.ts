@@ -141,6 +141,7 @@ function readTextLines(block: Element): string[] {
   const text = block.cloneNode(true) as Element;
   text.querySelectorAll('ul, ol').forEach(nested => nested.remove());
   text.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  text.querySelectorAll('p + p').forEach(paragraph => paragraph.before('\n'));
   return (text.textContent ?? '')
     .trim()
     .split('\n')

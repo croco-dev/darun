@@ -168,6 +168,12 @@ it.each([
     readToss.regret,
   ],
   [
+    '목록 항목 둘이 합쳐져 한 항목에 문단이 둘 있으면',
+    saved.replace('필요하다면</p><p>[고려', '필요하다면</p><ul><li><p>빠른 송금</p><p>새 항목</p></li></ul><p>[고려'),
+    [...readToss.recommend, '빠른 송금', '새 항목'],
+    readToss.regret,
+  ],
+  [
     '다음 항목 앞에서 Enter를 쳐서 문단이 나뉘면',
     saved.replace('<br>+ 자산', '<br></p><p>+ 자산'),
     readToss.recommend,
