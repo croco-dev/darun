@@ -70,20 +70,30 @@ function expectTier(tier: number) {
   expect(trigger().selectedOptions[0].textContent).toBe(tier === 0 ? '티어 없음' : `${tier}티어`);
 }
 
-async function choose(tier: number) {
+const reason = () => container.querySelector('textarea');
+const submitButton = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+const submit = () => act(async () => reason()!.form!.requestSubmit());
+
+async function pick(tier: number) {
   await act(async () => {
     trigger().value = String(tier);
     trigger().dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const reason = container.querySelector('textarea');
-  if (reason) {
-    const form = reason.form!;
-    expect(form.querySelector('button')!.disabled).toBe(true);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, '검색 개선');
-      reason.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => form.requestSubmit());
+}
+
+async function writeReason(value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason(), value);
+    reason()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function choose(tier: number) {
+  await pick(tier);
+  if (reason()) {
+    expect(submitButton().disabled).toBe(!reason()!.value);
+    await writeReason('검색 개선');
+    await submit();
   }
 }
 
@@ -184,6 +194,90 @@ describe('관리자 티어 선택값', () => {
     expect(status()).toBe('저장됨');
   });
 
+  it('티어만 바꿔 고르면 쓰던 이유를 그대로 둔다', async () => {
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await render(1);
+    await pick(2);
+    await writeReason('검색 개선');
+    await pick(3);
+    expect(reason()?.value).toBe('검색 개선');
+    await pick(1);
+    expect(reason()).toBeNull();
+    await pick(3);
+    expect(reason()?.value).toBe('검색 개선');
+    await submit();
+    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith(
+      'calendar-app',
+      3,
+      { tier: 1, assigned_at: null },
+      '검색 개선'
+    );
+  });
+
+  it('취소하거나 저장한 이유는 다음 변경에 다시 나오지 않는다', async () => {
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await render(1);
+    await pick(2);
+    await writeReason('취소할 이유');
+    await act(async () => submitButton().nextElementSibling!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await pick(2);
+    expect(reason()?.value).toBe('');
+
+    await writeReason('검색 개선');
+    await submit();
+    await render(2);
+    await pick(3);
+    expect(reason()?.value).toBe('');
+  });
+
+  it('다른 곳에서 먼저 바꿨으면 지금 티어를 알리고, 확인한 뒤 같은 이유로 저장한다', async () => {
+    const current = { tier: 2, assigned_at: '2026-12-30T01:02:03.456789' };
+    fixture.updateTier.mockResolvedValueOnce({ status: 'stale', current });
+    await render(1);
+    await choose(3);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('지금은 ‘2티어’입니다');
+    expect(reason()?.value).toBe('검색 개선');
+    expectTier(2);
+    expect(fixture.updateTier).toHaveBeenCalledTimes(1);
+
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await submit();
+    expect(fixture.updateTier).toHaveBeenLastCalledWith('calendar-app', 3, current, '검색 개선');
+    await render(3);
+    expectTier(3);
+    expect(status()).toBe('저장됨');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('먼저 바뀐 티어를 확인하고 취소해도 그 티어를 기준으로 다시 고른다', async () => {
+    const current = { tier: 2, assigned_at: '2026-12-30T01:02:03.456789' };
+    fixture.updateTier.mockResolvedValueOnce({ status: 'stale', current });
+    await render(1);
+    await choose(3);
+    await act(async () => submitButton().nextElementSibling!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expectTier(2);
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await choose(1);
+    expect(fixture.updateTier).toHaveBeenLastCalledWith('calendar-app', 1, current, '검색 개선');
+  });
+
+  it('고르는 동안 서버 티어가 바뀌면 다시 골라도 확인 없이 덮어쓰지 않는다', async () => {
+    fixture.updateTier.mockResolvedValueOnce({ status: 'stale', current: { tier: 0, assigned_at: null } });
+    await render(1);
+    await pick(2);
+    await writeReason('검색 개선');
+    await render(0);
+    await pick(3);
+    await submit();
+    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith(
+      'calendar-app',
+      3,
+      { tier: 1, assigned_at: null },
+      '검색 개선'
+    );
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('지금은 ‘티어 없음’입니다');
+  });
+
   it('일반 목록에서는 저장 성공을 행 안에만 표시하고 알림을 띄우지 않는다', async () => {
     fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
     await render(0);
@@ -219,6 +313,20 @@ describe('검토 전 목록', () => {
     await render(null, {});
     await choose(3);
     expect(fixture.addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 3티어로 정했습니다.', 'success');
+  });
+
+  it('검토 전에 고른 사이 다른 곳에서 먼저 정했으면 지금 티어를 알리고 공개 이유를 받는다', async () => {
+    const current = { tier: 2, assigned_at: '2026-12-30T01:02:03.456789' };
+    fixture.updateTier.mockResolvedValueOnce({ status: 'stale', current });
+    await render(null, {});
+    await pick(3);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('지금은 ‘2티어’입니다');
+    expect(submitButton().disabled).toBe(true);
+
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await writeReason('검색 개선');
+    await submit();
+    expect(fixture.updateTier).toHaveBeenLastCalledWith('calendar-app', 3, current, '검색 개선');
   });
 
   it('검토 전 앱은 선택할 수 없는 검토 전 값으로 보이고, 티어 없음도 판정으로 저장한다', async () => {

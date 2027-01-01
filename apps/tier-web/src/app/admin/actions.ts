@@ -20,12 +20,32 @@ function denialMessage(status: 'signed-out' | 'forbidden'): string {
     : '관리자만 할 수 있습니다. 관리자 계정으로 로그인했는지 확인해 주세요.';
 }
 
+export interface TierAssignment {
+  tier: number;
+  assigned_at: string | null;
+}
+
+/** Raised by `assign_app_tier` when the tier is no longer the one the admin was changing. */
+const STALE_TIER_ERROR = 'Stale tier';
+
+async function readTierAssignment(
+  supabase: Awaited<ReturnType<typeof createAdminClient>>,
+  appId: string
+): Promise<TierAssignment | null> {
+  const { data, error } = await supabase
+    .from('tiers')
+    .select('tier, assigned_at')
+    .eq('app_id', appId)
+    .maybeSingle<TierAssignment>();
+  return error ? null : data;
+}
+
 export async function updateTier(
   appId: string,
   tier: number,
-  previous: { tier: number; assigned_at: string | null } | null,
+  previous: TierAssignment | null,
   reason: string
-): Promise<{ status: 'saved' } | AdminDenied> {
+): Promise<{ status: 'saved' } | { status: 'stale'; current: TierAssignment } | AdminDenied> {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
     throw new Error('티어는 0부터 3까지의 정수여야 합니다.');
   }
@@ -44,7 +64,12 @@ export async function updateTier(
     p_assigned_at: previous?.assigned_at ?? null,
     p_reason: trimmed,
   });
-  if (error) throw new Error('티어를 저장하지 못했습니다.');
+  if (error) {
+    // The list is not revalidated here: in a filtered view the row would leave together with the written reason.
+    const current = error.message === STALE_TIER_ERROR ? await readTierAssignment(supabase, appId) : null;
+    if (current) return { status: 'stale', current };
+    throw new Error('티어를 저장하지 못했습니다.');
+  }
 
   revalidatePath('/sitemap.xml');
   revalidatePath('/admin');
