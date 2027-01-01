@@ -39,6 +39,8 @@ const WORKSPACE = gql`
         id
         status
         officialUrl
+        errorCode
+        errorMessage
         result {
           promptVersion
           features {
@@ -164,6 +166,8 @@ type Workspace = {
     id: string;
     status: string;
     officialUrl: string;
+    errorCode?: string | null;
+    errorMessage?: string | null;
     result: {
       promptVersion?: string;
       features: (FeatureText &
@@ -190,6 +194,25 @@ type ProposalChoice = { target: string; conditionsReviewed?: boolean; distinctFr
 
 function buildSources(sources: ResearchSource[], prefix: string) {
   return new Map(sources.map((source, index) => [source.id, { ...source, targetId: `${prefix}-${index}` }]));
+}
+
+const settingFailures = new Set([
+  'SEARCH_NOT_CONFIGURED',
+  'LLM_AUTHENTICATION_FAILED',
+  'LLM_INVALID_REQUEST',
+  'LLM_RESPONSE_INCOMPLETE',
+  'LLM_RESPONSE_REFUSED',
+  'LLM_STRUCTURED_OUTPUT_UNSUPPORTED',
+]);
+const addressFailures = new Set(['INVALID_URL', 'NO_USABLE_SOURCES']);
+
+function describeResearchFailure({ errorCode, errorMessage }: NonNullable<Workspace['job']>) {
+  const checkAddress = '공식 주소를 확인한 뒤 다시 요청할 수 있습니다.';
+  if (!errorMessage) return `조사를 완료하지 못했습니다. ${checkAddress}`;
+  if (errorCode && addressFailures.has(errorCode)) return `${errorMessage} ${checkAddress}`;
+  if (errorCode && settingFailures.has(errorCode))
+    return `${errorMessage} LLM 설정을 확인한 뒤 다시 요청할 수 있습니다.`;
+  return `${errorMessage} 같은 주소로 다시 요청할 수 있습니다.`;
 }
 
 function mutationError(error: unknown, fallback: string) {
@@ -674,7 +697,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
           {comparing && <p role="status">기능을 조사하고 있습니다.</p>}
           {job?.status === 'failed' && (
             <p role="alert" className="text-sm text-destructive">
-              조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.
+              {describeResearchFailure(job)}
             </p>
           )}
           {job?.status === 'completed' && !workspace.canApply && !applied && feedback?.text !== staleMessage && (

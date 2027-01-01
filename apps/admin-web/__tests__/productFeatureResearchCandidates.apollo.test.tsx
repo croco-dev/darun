@@ -800,3 +800,76 @@ describe('반영하지 않은 선택이 있을 때 새 조사 요청', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('실패한 기능 재조사', () => {
+  async function mountFailure(errorCode: string | null, errorMessage: string | null) {
+    client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (operation.operationName === 'AdminProductFeatureResearchWorkspace') {
+              observer.next({
+                data: {
+                  adminProductFeatureResearch: {
+                    productId: 'product',
+                    revision: 'rev-1',
+                    canApply: false,
+                    features,
+                    job: {
+                      id: 'job-1',
+                      status: 'failed',
+                      officialUrl: 'https://example.com',
+                      errorCode,
+                      errorMessage,
+                      result: null,
+                    },
+                    latestApplied: null,
+                  },
+                },
+              });
+              observer.complete();
+            } else observer.error(new Error('Unexpected operation: ' + operation.operationName));
+          })
+      ),
+    });
+    render(
+      <ApolloProvider client={client}>
+        <ProductFeatureResearchPanel slug="example" />
+      </ApolloProvider>
+    );
+    expect(await screen.findByRole('button', { name: '기능 재조사 요청' })).toHaveProperty('disabled', false);
+    return (await screen.findByRole('alert')).textContent;
+  }
+
+  it.each([
+    [
+      'LLM_STRUCTURED_OUTPUT_UNSUPPORTED',
+      '현재 LLM 모델은 구조화 응답을 지원하지 않습니다. 구조화 응답 지원 모델을 선택해 주세요.',
+    ],
+    ['LLM_AUTHENTICATION_FAILED', 'LLM 공급자의 인증 또는 접근 권한을 확인해 주세요.'],
+    ['SEARCH_NOT_CONFIGURED', 'Brave 검색 키가 설정되지 않았습니다.'],
+  ])('설정이 원인이면 이유를 보여 주고 주소 대신 설정을 확인하게 한다 (%s)', async (code, reason) => {
+    const text = await mountFailure(code, reason);
+    expect(text).toContain(reason);
+    expect(text).toContain('LLM 설정을 확인한 뒤');
+    expect(text).not.toContain('주소');
+  });
+
+  it('검색 근거를 찾지 못했으면 이유와 주소 확인 안내를 함께 보여 준다', async () => {
+    const text = await mountFailure('NO_USABLE_SOURCES', '사용 가능한 검색 근거를 찾지 못했습니다.');
+    expect(text).toContain('사용 가능한 검색 근거를 찾지 못했습니다.');
+    expect(text).toContain('공식 주소를 확인한 뒤 다시 요청할 수 있습니다.');
+  });
+
+  it('잠깐의 장애이면 이유를 보여 주고 같은 주소로 다시 요청하게 한다', async () => {
+    const text = await mountFailure('LLM_UNAVAILABLE', 'LLM 호출 중 일시적인 장애가 발생했습니다.');
+    expect(text).toBe('LLM 호출 중 일시적인 장애가 발생했습니다. 같은 주소로 다시 요청할 수 있습니다.');
+  });
+
+  it('이유가 저장되지 않은 작업은 지금까지의 안내를 보여 준다', async () => {
+    expect(await mountFailure(null, null)).toBe(
+      '조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.'
+    );
+  });
+});
