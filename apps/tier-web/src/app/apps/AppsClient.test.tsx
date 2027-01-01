@@ -653,7 +653,7 @@ test('keeps an edit made while the router is applying the previous committed sea
   }
 });
 
-test('does not send or store text while Korean IME composition is in progress', async () => {
+test('한글 조합을 끝내지 않아도 입력을 멈추면 검색하고, 뒤로 가기로 되돌린 조합은 되살리지 않는다', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   fetchPage.mockReset();
@@ -675,18 +675,19 @@ test('does not send or store text while Korean IME composition is in progress', 
       input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
       type('파');
     });
-    await act(async () => vi.advanceTimersByTimeAsync(300));
-    expect(input.value).toBe('파');
-    expect(window.location.search).toBe('');
+    await act(async () => vi.advanceTimersByTimeAsync(200));
     expect(fetchPage).not.toHaveBeenCalled();
+    await act(async () => type('파란'));
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(input.value).toBe('파란');
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('파란');
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith(client, { searchTerm: '파란' });
 
     await act(async () => {
-      type('파란');
       input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '파란' }));
     });
     await act(async () => vi.advanceTimersByTimeAsync(250));
-    expect(new URLSearchParams(window.location.search).get('q')).toBe('파란');
-    expect(fetchPage).toHaveBeenCalledExactlyOnceWith(client, { searchTerm: '파란' });
+    expect(fetchPage).toHaveBeenCalledOnce();
 
     await act(async () => {
       input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
@@ -711,6 +712,74 @@ test('does not send or store text while Korean IME composition is in progress', 
     await act(async () => vi.advanceTimersByTimeAsync(250));
     expect(new URLSearchParams(window.location.search).get('q')).toBe('new result');
     expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: 'new result' });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});
+
+test('한 검색어를 조합하다 멈춘 중간 글자는 뒤로 가기 단계로 남지 않고, 다음 검색어는 따로 남는다', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  fetchPage.mockResolvedValue({ apps: [], totalCount: 0, nextCursor: null });
+  const visited = [''];
+  const readTerm = () => new URLSearchParams(window.location.search).get('q') ?? '';
+  const replaceState = window.history.replaceState.bind(window.history);
+  vi.spyOn(window.history, 'pushState').mockImplementation((...args) => {
+    History.prototype.pushState.apply(window.history, args);
+    visited.push(readTerm());
+    window.dispatchEvent(new Event('search-params-changed'));
+  });
+  vi.spyOn(window.history, 'replaceState').mockImplementation((...args) => {
+    replaceState(...args);
+    visited.splice(-1, 1, readTerm());
+    window.dispatchEvent(new Event('search-params-changed'));
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(<AppsClient initialSearchTerm="" initialApps={[]} initialTotalCount={0} initialNextCursor={null} />)
+    );
+    const input = container.querySelector('input')!;
+    const dispatchComposition = (type: string) =>
+      input.dispatchEvent(new CompositionEvent(type, { bubbles: true, data: '' }));
+    const type = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    };
+    const pause = () => act(async () => vi.advanceTimersByTimeAsync(250));
+
+    await act(async () => {
+      dispatchComposition('compositionstart');
+      type('토');
+    });
+    await pause();
+    await act(async () => {
+      dispatchComposition('compositionend');
+      dispatchComposition('compositionstart');
+      type('토스');
+    });
+    await pause();
+    expect(input.value).toBe('토스');
+    expect(visited).toEqual(['', '토스']);
+
+    await act(async () => dispatchComposition('compositionend'));
+    await pause();
+    await act(async () => {
+      dispatchComposition('compositionstart');
+      type('토스 뱅');
+    });
+    await pause();
+    await act(async () => type('토스 뱅크'));
+    await pause();
+    expect(visited).toEqual(['', '토스', '토스 뱅크']);
+    expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: '토스 뱅크' });
   } finally {
     await act(async () => root.unmount());
     container.remove();

@@ -75,6 +75,9 @@ export default function AppsClient({
   const activeRequestIdRef = useRef(0);
   const isLoadingMoreRef = useRef(false);
   const hasUserScrolledRef = useRef(false);
+  // Korean input keeps the last letter composing until the next key, so a search can run on an unfinished word.
+  // The rest of that word then replaces its history entry instead of adding another one.
+  const isInterimSearchRef = useRef(false);
 
   if (
     urlSearchTerm !== requestedTerm ||
@@ -105,17 +108,24 @@ export default function AppsClient({
 
   useEffect(() => {
     const nextTerm = normalizeAppsSearchTerm(draft.value);
-    if (composition === 'active' || draft.urlTerm !== requestedTerm || nextTerm === requestedTerm) return;
+    const isComposing = composition === 'active';
+    if (draft.urlTerm !== requestedTerm || (isComposing && nextTerm === requestedTerm)) return;
 
     const currentHref = window.location.href;
     const timeoutId = window.setTimeout(() => {
+      if (nextTerm === requestedTerm) {
+        isInterimSearchRef.current = false;
+        return;
+      }
       const url = new URL(currentHref);
       if (window.location.href !== currentHref || readSearchTerm(url.searchParams) !== requestedTerm) return;
 
       if (nextTerm) url.searchParams.set(APPS_SEARCH_PARAM, nextTerm);
       else url.searchParams.delete(APPS_SEARCH_PARAM);
       setDraft(current => (current === draft ? { value: current.value, urlTerm: nextTerm } : current));
-      window.history.pushState(null, '', url);
+      if (isInterimSearchRef.current) window.history.replaceState(null, '', url);
+      else window.history.pushState(null, '', url);
+      isInterimSearchRef.current = isComposing;
     }, SEARCH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timeoutId);
@@ -124,6 +134,7 @@ export default function AppsClient({
   useEffect(() => {
     const restoreSearchTerm = () => {
       const term = readLocationSearchTerm();
+      isInterimSearchRef.current = false;
       setDraft({ value: term, urlTerm: term });
       setComposition(current => (current === 'active' ? 'cancelled' : current));
     };
