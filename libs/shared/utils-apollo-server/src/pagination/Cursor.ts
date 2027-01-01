@@ -1,8 +1,12 @@
+import { createDomainError } from '@darun/utils-error';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const CURSOR_DELIMITER = '__CURSOR_DELIMITER__';
 const KEY_DELIMITER = '__KEY_DELIMITER__';
 const SIGNATURE_DELIMITER = '__SIGNATURE_DELIMITER__';
+
+/** Callers that reject with their own code recognize this error by its message. */
+export const invalidCursorError = () => createDomainError('pagination/invalid-cursor', 'pagination/invalid-cursor');
 
 const getSecret = (): string => {
   const secret = process.env.CURSOR_SIGNATURE_SECRET;
@@ -19,7 +23,7 @@ const verifySignature = (cursor: string, signature: string): void => {
   const actualSignature = Buffer.from(signature);
 
   if (expectedSignature.length !== actualSignature.length || !timingSafeEqual(expectedSignature, actualSignature)) {
-    throw new Error('pagination/invalid-cursor');
+    throw invalidCursorError();
   }
 };
 
@@ -53,7 +57,7 @@ export class Cursor {
       // Unsigned legacy cursors are rejected by default. They bypass signature
       // verification, so only accept them when explicitly opted in.
       if (!allowLegacy) {
-        throw new Error('pagination/invalid-cursor');
+        throw invalidCursorError();
       }
       payload = decoded;
     } else {
