@@ -1144,7 +1144,10 @@ export const ProductResearchSection = () => {
       const logoUrl = await ensureUploadedLogo(isCurrent);
       if (!isCurrent()) return;
       if (!logoUrl) {
-        notifications.show({ message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.', color: 'red' });
+        // 고른 파일을 올리지 못한 이유는 업로드가 이미 알렸다.
+        if (logoSelection?.kind !== 'file') {
+          notifications.show({ message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.', color: 'red' });
+        }
         return;
       }
       const response = await materialize({

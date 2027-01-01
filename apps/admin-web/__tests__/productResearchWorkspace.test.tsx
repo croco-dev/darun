@@ -1686,6 +1686,30 @@ describe('admin research workspace flow', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      '연결이 끊기면',
+      '로고 업로드에 실패했습니다. 다시 시도해주세요.',
+      async () => Promise.reject(new Error('합성 업로드 실패')),
+    ],
+    [
+      '저장소가 거절하면',
+      '지원하지 않는 이미지입니다.',
+      async () => new Response(JSON.stringify({ error: { message: '지원하지 않는 이미지입니다.' } }), { status: 400 }),
+    ],
+  ])('로고를 올리다 %s 그 이유만 알리고 로고를 고르지 않았다고 하지 않는다', async (_failure, reason, respond) => {
+    vi.stubGlobal('fetch', vi.fn(respond));
+    const { materializations, form } = await renderSubmissionReview();
+    fireEvent.change(document.querySelector('[name="review-logo-file"]')!, {
+      target: { files: [new File(['logo'], 'logo.png', { type: 'image/png' })] },
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(notifications.show).toHaveBeenCalled());
+    await waitFor(() => expectReviewDisabled(form, false));
+    expect(vi.mocked(notifications.show).mock.calls.map(([notice]) => notice.message)).toEqual([reason]);
+    expect(materializations).toHaveLength(0);
+  });
+
   it('이전 API가 원문 조건 필드를 모르면 기존 조사 결과를 열 수 있다', async () => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const scenario = newScenario();
@@ -5311,11 +5335,11 @@ describe('review registration releases superseded lookup busy with real Apollo',
           await nextTurn();
         });
         expect(fetch).not.toHaveBeenCalled();
+        expect(notifications.show).toHaveBeenCalledWith({
+          message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.',
+          color: 'red',
+        });
       }
-      expect(notifications.show).toHaveBeenCalledWith({
-        message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.',
-        color: 'red',
-      });
       expect((screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }) as HTMLButtonElement).disabled).toBe(
         false
       );
