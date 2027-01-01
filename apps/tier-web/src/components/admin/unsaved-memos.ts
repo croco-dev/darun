@@ -21,6 +21,9 @@ export function setTierReasonDirty(appId: string, dirty: boolean) {
   setMember(tierReasonAppIds, appId, dirty);
 }
 
+/** Locks every row at once, for a change that replaces the whole list. */
+export const ALL_APPS = 'all';
+
 /** Stops new input for an app whose row is about to leave the list, where it would be lost without asking. */
 export function setDraftsLocked(appId: string, locked: boolean) {
   setMember(lockedAppIds, appId, locked);
@@ -76,7 +79,7 @@ export function useIsMemoDirty(appId: string) {
 export function useAreDraftsLocked(appId: string) {
   return useSyncExternalStore(
     subscribe,
-    () => lockedAppIds.has(appId),
+    () => lockedAppIds.has(appId) || lockedAppIds.has(ALL_APPS),
     () => false
   );
 }

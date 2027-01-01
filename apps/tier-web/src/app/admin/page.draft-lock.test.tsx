@@ -2,16 +2,22 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { updateTier } from './actions';
+import type { AddAppStoreAppsResult, updateTier } from './actions';
 import AdminPage from './page';
 
 type UpdateTierResult = Awaited<ReturnType<typeof updateTier>>;
 
 const fixture = vi.hoisted(() => ({
   updateTier: vi.fn(),
+  previewAppStoreApps: vi.fn(),
+  addAppStoreApps: vi.fn(),
   tier: null as number | null,
 }));
-vi.mock('./actions', () => ({ updateTier: fixture.updateTier }));
+vi.mock('./actions', () => ({
+  updateTier: fixture.updateTier,
+  previewAppStoreApps: fixture.previewAppStoreApps,
+  addAppStoreApps: fixture.addAppStoreApps,
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@darun/ui', async importOriginal => ({
   ...(await importOriginal<typeof import('@darun/ui')>()),
@@ -94,5 +100,44 @@ describe('티어를 저장하는 동안의 메모칸', () => {
     await pickTier('첫 앱', 2);
     expect(memo('첫 앱').disabled).toBe(false);
     await act(async () => request.resolve({ status: 'saved' }));
+  });
+});
+
+describe('앱을 추가하는 동안의 목록', () => {
+  const click = (element: HTMLElement) => act(async () => element.click());
+  const button = (label: string) =>
+    [...container.querySelectorAll('button')].find(element => element.textContent === label)!;
+  const reason = () => container.querySelector<HTMLTextAreaElement>('textarea[maxlength="160"]')!;
+
+  it('추가가 끝나면 목록이 바뀌므로 메모와 변경 이유를 잠그고, 추가하지 못하면 다시 연다', async () => {
+    fixture.tier = 1;
+    fixture.previewAppStoreApps.mockResolvedValueOnce({
+      status: 'results',
+      keyword: '앱',
+      apps: [{ app_store_id: 'id1', name: '새 앱', description: '', icon_url: '', registered: false }],
+    });
+    const added = Promise.withResolvers<AddAppStoreAppsResult>();
+    fixture.addAppStoreApps.mockReturnValueOnce(added.promise);
+    await open({ filter: '1' });
+    await pickTier('첫 앱', 2);
+    const keyword = container.querySelector<HTMLInputElement>('#app-store-keyword')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(keyword, '앱');
+      keyword.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => keyword.form!.requestSubmit());
+    await click(container.querySelector<HTMLElement>('#app-store-id1')!);
+    expect(reason().disabled).toBe(false);
+    await click(button('선택한 1개 추가'));
+
+    expect(memo('첫 앱').disabled).toBe(true);
+    expect(memo('둘째 앱').disabled).toBe(true);
+    expect(reason().disabled).toBe(true);
+    expect(container.textContent).toContain('추가하는 동안에는 아래 목록의 메모와 변경 이유를 쓸 수 없습니다.');
+
+    await act(async () => added.resolve({ status: 'error', message: '앱을 추가하지 못했습니다.' }));
+    expect(memo('첫 앱').disabled).toBe(false);
+    expect(memo('둘째 앱').disabled).toBe(false);
+    expect(reason().disabled).toBe(false);
   });
 });

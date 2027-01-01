@@ -1,6 +1,12 @@
 'use client';
 
-import { setDraftsLocked, setTierReasonDirty, useDiscardEpoch, useIsMemoDirty } from '@/components/admin/unsaved-memos';
+import {
+  setDraftsLocked,
+  setTierReasonDirty,
+  useAreDraftsLocked,
+  useDiscardEpoch,
+  useIsMemoDirty,
+} from '@/components/admin/unsaved-memos';
 import { selectClassName, textareaClassName } from '@/components/styles';
 import { getTierLabel, type TierValue } from '@/utils/tier';
 import { Button, Check, ChevronDown, cn, Loader2, useToast } from '@darun/ui';
@@ -51,6 +57,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
   const [failureMessage, setFailureMessage] = useState(SAVE_FAILED);
   const { addToast } = useToast();
   const hasUnsavedMemo = useIsMemoDirty(appId);
+  const isLocked = useAreDraftsLocked(appId);
   const blockedByMemo = leavesListOnSave && hasUnsavedMemo;
 
   const closeDraft = () => {
@@ -156,7 +163,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
             <textarea
               required
               maxLength={160}
-              disabled={isSaving}
+              disabled={isSaving || isLocked}
               className={cn(textareaClassName, 'mt-1 min-h-0')}
               rows={2}
               value={reason}

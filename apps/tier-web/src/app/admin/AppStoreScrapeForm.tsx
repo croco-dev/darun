@@ -1,11 +1,11 @@
 'use client';
 
-import { useUnsavedDrafts } from '@/components/admin/unsaved-memos';
+import { ALL_APPS, setDraftsLocked, useUnsavedDrafts } from '@/components/admin/unsaved-memos';
 import { AppIcon } from '@/components/AppIcon';
 import { cardClassName, inputClassName, labelClassName } from '@/components/styles';
 import { Button, Chip, cn } from '@darun/ui';
 import { useRouter } from '@darun/utils-router';
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useEffect, useState, useTransition } from 'react';
 import {
   type AddAppStoreAppsResult,
   addAppStoreApps,
@@ -51,6 +51,10 @@ export function AppStoreScrapeForm() {
   const isBusy = isSearching || isAdding;
   // Adding apps refreshes the list below, which would drop rows that still hold unsaved input.
   const unsavedDrafts = useUnsavedDrafts();
+  useEffect(() => {
+    setDraftsLocked(ALL_APPS, isAdding);
+    return () => setDraftsLocked(ALL_APPS, false);
+  }, [isAdding]);
 
   const toggle = (appStoreId: string) => {
     setSelectedIds(current => {
@@ -178,6 +182,11 @@ export function AppStoreScrapeForm() {
             <p role="status" className="text-sm text-warning">
               저장하지 않은 {unsavedDrafts}가 있어 추가를 멈췄습니다. 앱을 추가하면 아래 목록이 바뀌니 먼저 저장해
               주세요.
+            </p>
+          )}
+          {isAdding && (
+            <p role="status" className="text-sm text-muted-foreground">
+              추가하는 동안에는 아래 목록의 메모와 변경 이유를 쓸 수 없습니다.
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
