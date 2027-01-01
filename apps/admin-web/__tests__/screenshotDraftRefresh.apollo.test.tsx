@@ -314,6 +314,59 @@ it('화면 속 문구와 사례를 저장한 뒤에는 묻지 않고 편집 칸�
   expect(screen.queryByRole('region', { name: '화면 속 문구 수정' })).toBeNull();
 });
 
+it('교체할 이미지나 대체 텍스트를 넣었을 때만 취소하거나 떠나기 전에 묻고, 교체한 뒤에는 묻지 않는다', async () => {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:fixture');
+      static revokeObjectURL = vi.fn();
+    }
+  );
+  const fixture = mountSection();
+  await finishQuery(fixture.queries);
+  const title = '스크린샷 이미지 교체';
+  const open = async () => {
+    fireEvent.click(within(card('A')).getByRole('button', { name: '이미지 교체 및 기록' }));
+    await screen.findByLabelText('새 이미지 파일');
+  };
+  const cancel = () =>
+    fireEvent.click(within(screen.getByRole('form', { name: title })).getByRole('button', { name: '취소' }));
+  const choose = () =>
+    fireEvent.change(screen.getByLabelText('새 이미지 파일'), {
+      target: { files: [new File(['image'], 'replacement.png', { type: 'image/png' })] },
+    });
+  const alt = () => screen.getByLabelText<HTMLInputElement>('새 이미지 대체 텍스트');
+
+  await open();
+  expect(blocksLeaving()).toBe(false);
+  cancel();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('form', { name: title })).toBeNull();
+
+  await open();
+  choose();
+  expect(blocksLeaving()).toBe(true);
+  cancel();
+  answerDiscard('변경 내용 버리기');
+  expect(screen.queryByRole('form', { name: title })).toBeNull();
+
+  await open();
+  fireEvent.change(alt(), { target: { value: '결제 수단을 고르는 화면' } });
+  expect(blocksLeaving()).toBe(true);
+  cancel();
+  answerDiscard('계속 수정');
+  expect(alt().value).toBe('결제 수단을 고르는 화면');
+
+  choose();
+  fireEvent.click(within(screen.getByRole('form', { name: title })).getByRole('button', { name: '이미지 교체' }));
+  await waitFor(() => expect(fixture.queries).toHaveLength(1));
+  expect(screen.getByRole('form', { name: title })).toBeTruthy();
+  expect(blocksLeaving()).toBe(false);
+  await finishQuery(fixture.queries);
+  await waitFor(() => expect(screen.queryByRole('form', { name: title })).toBeNull());
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('clears the previous capture context after image replacement even when the gallery refresh fails', async () => {
   vi.stubGlobal(
     'URL',

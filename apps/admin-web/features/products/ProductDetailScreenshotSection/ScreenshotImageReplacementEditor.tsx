@@ -9,6 +9,7 @@ import {
   ScreenshotImageReplacementReviewOnDetailSectionDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
+import { useDiscardConfirmation } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { MAX_SCREENSHOT_BYTES } from '../NewProductScreenshotFormSection/screenshotRedaction';
@@ -103,6 +104,7 @@ export function ScreenshotImageReplacementEditor({
   const [redactedFile, setRedactedFile] = useState<File>();
   const [imageAlt, setImageAlt] = useState('');
   const [busy, setBusy] = useState(false);
+  const [replaced, setReplaced] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [message, setMessage] = useState('');
   const submitting = useRef(false);
@@ -110,6 +112,7 @@ export function ScreenshotImageReplacementEditor({
   const fileInput = useRef<HTMLInputElement>(null);
   const completedUpload = useRef<CompletedCreationUpload | null>(null);
   const uploadFile = redacting ? redactedFile : file;
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(!replaced && Boolean(file || imageAlt.trim()));
 
   useLayoutEffect(() => {
     formRef.current?.focus();
@@ -161,6 +164,7 @@ export function ScreenshotImageReplacementEditor({
         },
       });
       if (!result.data?.replaceProductScreenshotImage) throw new Error('Missing replacement confirmation');
+      setReplaced(true);
       await onSaved();
     } catch (failure) {
       if (
@@ -353,10 +357,11 @@ export function ScreenshotImageReplacementEditor({
             {busy ? '교체 중…' : '이미지 교체'}
           </Button>
         )}
-        <Button type="button" size="sm" variant="text" disabled={busy} onClick={onClose}>
+        <Button type="button" size="sm" variant="text" disabled={busy} onClick={() => confirmDiscard(onClose)}>
           취소
         </Button>
       </div>
+      {discardGuard}
     </form>
   );
 }
