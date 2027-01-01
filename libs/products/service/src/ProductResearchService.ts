@@ -632,7 +632,7 @@ function classifyLlmFailure(error: unknown): {
       retryable: false,
     };
   }
-  if (status !== undefined && status >= 400 && status < 500 && status !== 429) {
+  if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
     const unsupported =
       (status === 400 || status === 422) &&
       typeof error === 'object' &&

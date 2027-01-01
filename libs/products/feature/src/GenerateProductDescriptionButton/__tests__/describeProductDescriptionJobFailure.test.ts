@@ -10,6 +10,7 @@ it.each([
   ['상품 설명 검수 요청이 시간 초과되었습니다.', '제한 시간 안에'],
   ['저장된 LLM 설정을 읽지 못했습니다.', '잠시 후 다시 생성'],
   ['429 Rate limit exceeded', '잔액과 한도를 확인'],
+  ['408 Your request timed out', '잠시 후 다시 생성'],
   ['503 status code (no body)', '잠시 후 다시 생성'],
   ['LLM completion is empty for model: sample', '쓸 수 없는 답'],
   ['JSON 파싱 실패: Unexpected token', '쓸 수 없는 답'],

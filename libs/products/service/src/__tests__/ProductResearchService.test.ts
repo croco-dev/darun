@@ -9309,6 +9309,19 @@ describe('ProductResearchService.executeResearch', () => {
     expect(deps.llm.complete).toHaveBeenCalledTimes(1);
   });
 
+  it('LLM 공급자의 응답 시간 초과가 이어지면 조사를 끝내지 않고 일시 장애로 다음 attempt를 예약한다', async () => {
+    const deps = executeDeps(stableFixture(), {
+      complete: vi.fn().mockRejectedValue(new RetryableError('Your request timed out', 408)),
+    });
+    // @ts-expect-error focused dependency shape
+    await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+    expect(deps.jobRepository.retryJobLease).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ jobId: 'job-1', leaseToken: 'lease-1', errorCode: 'LLM_UNAVAILABLE' })
+    );
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+    expect(deps.llm.complete).toHaveBeenCalledTimes(2);
+  });
+
   it('ends with a typed failure for structured-output refusal', async () => {
     const fixture = stableFixture();
     const deps = executeDeps(fixture, {
