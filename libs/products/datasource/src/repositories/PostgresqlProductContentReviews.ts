@@ -6,6 +6,7 @@ import { productContentReviews } from '../entities/ProductContentReviewSchema';
 import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { lockProductSource } from './productSourceMutex';
+import { withoutSpaces } from './registeredName';
 
 const seoulDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Seoul',
@@ -157,7 +158,8 @@ export class PostgresqlProductContentReviews {
       CHANGED: sql`${latest.revision} <> ${products.contentRevision}`,
       DUE: due,
     };
-    const matches = query === undefined ? undefined : ilike(products.name, containsPattern(query));
+    const matches =
+      query === undefined ? undefined : ilike(withoutSpaces(products.name), containsPattern(query.replace(/\s+/g, '')));
     return { latest, due, condition: and(predicates[filter], matches) };
   }
 

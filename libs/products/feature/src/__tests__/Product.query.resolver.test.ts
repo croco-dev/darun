@@ -665,6 +665,51 @@ describe('ProductQueryResolver', () => {
         expect(mockedMethods(repository).findVisualApps).toHaveBeenCalledExactlyOnceWith({ limit: 5, query });
       }
     );
+
+    describe('when the index finds other visual apps', () => {
+      const app = (id: string, name: string) => new DomainProduct({ ...figma, id, slug: id, name });
+      const similar = [app('kakao-map', '카카오맵'), app('t-map', '티맵')];
+      const naverMap = app('naver-map', '네이버 지도 (Naver Map)');
+      const suggest = (registered: DomainProduct[] | Error, eligible: DomainProduct[], indexed = similar) => {
+        const repository = createProductRepository({
+          findVisualAppIds: vi.fn().mockResolvedValue(eligible.map(product => product.id)),
+          findVisualAppsByIds: vi.fn(async (ids: string[]) => eligible.filter(product => ids.includes(product.id))),
+          findPublishedByRegisteredName: vi.fn(async () => {
+            if (registered instanceof Error) throw registered;
+            return registered;
+          }),
+        });
+        const resolver = createProductQueryResolver({
+          productRepository: repository,
+          searchProductUseCase: searchProductUseCase(indexed),
+        });
+        return async (query: string, first = 8) =>
+          (await resolver.visualAppSuggestions(query, first)).map(product => product.slug);
+      };
+
+      it('띄어쓰기가 달라도 이름이 같은 앱을 맨 앞에 제안하고 개수 제한을 지킨다', async () => {
+        const suggestions = suggest([naverMap], [naverMap, ...similar]);
+        expect(await suggestions('네이버지도')).toEqual(['naver-map', 'kakao-map', 't-map']);
+        expect(await suggestions('네이버지도', 2)).toEqual(['naver-map', 'kakao-map']);
+      });
+
+      it('색인이 이미 찾은 앱은 한 번만 제안하고 색인 순서를 유지한다', async () => {
+        const suggestions = suggest([naverMap], [naverMap, ...similar], [similar[0], naverMap]);
+        expect(await suggestions('네이버지도')).toEqual(['kakao-map', 'naver-map']);
+      });
+
+      it('공개 화면이 없는 앱은 이름이 같아도 제안하지 않는다', async () => {
+        expect(await suggest([naverMap], similar)('네이버지도')).toEqual(['kakao-map', 't-map']);
+      });
+
+      it('이름을 조회하지 못하면 색인이 찾은 앱을 제안한다', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const suggestions = suggest(new Error('names of 네이버지도 unavailable'), similar);
+        expect(await suggestions('네이버지도')).toEqual(['kakao-map', 't-map']);
+        expect(logged).toHaveBeenCalledWith('Registered product name lookup failed', 'Error');
+        expect(JSON.stringify(logged.mock.calls)).not.toContain('네이버지도');
+      });
+    });
   });
 
   describe('features', () => {

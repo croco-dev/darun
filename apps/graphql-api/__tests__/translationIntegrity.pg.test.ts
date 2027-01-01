@@ -376,6 +376,12 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       .insert(translationOverrides)
       .values({ ...nameRow(corrected!, 'Hushed Path'), sourceRevision: 0n, revision: 1 });
     expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
+
+    await db
+      .update(translationOverrides)
+      .set({ value: 'Hushed\u00a0Path' })
+      .where(eq(translationOverrides.entityId, corrected!));
+    expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
   });
 
   it('finds public products only by the English name their page shows now', async () => {
