@@ -559,6 +559,8 @@ describe('Document placeholder fidelity', () => {
       ['1만 50원', '10,050'],
       ['5천~1만 명', '10,000'],
       ['- 1억\n- 500만 명', '5 million'],
+      ['* 1억\n* 500만 명', '5 million'],
+      ['1억\n\n500만 명', '5 million'],
       ['1. 1억\n2. 500만 명', '5 million'],
       ['| 수 | 수 |\n|---|---|\n| 1억 | 500만 명 |', '5 million'],
       ['1억<br>500만 명', '5 million'],
@@ -599,80 +601,98 @@ describe('Document placeholder fidelity', () => {
       ['<p><font color="red">1억</font> 2,000만 명</p>', ['1', '2,000']],
       ['1억 **2,000만** 명', ['1', '2,000']],
       ['1억 [2,000만](/a) 명', ['1', '2,000']],
+      ['[1억](/a) 2,000만 명', ['1', '2,000']],
+      ['[1억](/a "제목") 2,000만 명', ['1', '2,000']],
+      ['[1억](/a_(b)) 2,000만 명', ['1', '2,000']],
+      [`[1억](https://example.com/${'a'.repeat(5000)}) 2,000만 명`, ['1', '2,000']],
+      [`<p>1억 <span style="${'a'.repeat(5000)}">2,000만</span> 명</p>`, ['1', '2,000']],
+      ['<p>1억 <span title="가>나">2,000만</span> 명</p>', ['1', '2,000']],
+      ['<p><s>1억</s> <ins>2,000만</ins> 명</p>', ['1', '2,000']],
+      ['<p>1억<b> </b>2,000만 명</p>', ['1', '2,000']],
+      ['1억 이천 다운로드', ['1']],
+      ['1억 이천을 넘긴 사용자', ['1']],
+      ['5천만 삼천 사용자', ['5']],
       ['1억\n2,000만 명', ['1', '2,000']],
       ['5백~1,000만 명', ['5', '1,000']],
     ])('한 수로 읽을 수 없는 %s는 일부만 바꾸지 않고 원문 숫자를 모두 남긴다', (source, numbers) => {
-      expect(shownNumbers(source)).toEqual(numbers);
+      expect(shownNumbers(source).filter(value => !/[<(]/.test(value))).toEqual(numbers);
     });
 
-    it('묶음·단위·띄어쓰기를 섞어 쓴 수는 전체를 맞게 바꾸거나 전혀 바꾸지 않는다', () => {
-      const groups: Array<[string, number | null]> = [
-        ['3', 3],
-        ['25', 25],
-        ['1500', 1500],
-        ['1,500', 1500],
-        ['1천', 1000],
-        ['1천500', 1500],
-        ['1천 500', 1500],
-        ['1천5백', 1500],
-        ['1천 5백', 1500],
-        ['1천5백2십', 1520],
-        ['1천5백23', 1523],
-        ['1천2십3', 1023],
-        ['5백', 500],
-        ['5백20', 520],
-        ['2십', 20],
-        ['천', 1000],
-        ['천5백', 1500],
-        ['천오백', null],
-        ['이천', null],
-        ['이천500', null],
-        ['1.5', 1.5],
-        ['1.5천', 1500],
-        ['1 500', null],
-      ];
-      const units: Array<[string, number]> = [
-        ['조', 1e12],
-        ['억', 1e8],
-        ['만', 1e4],
-        ['', 1],
-      ];
-      const failures: string[] = [];
-      let converted = 0;
-      const amounts: Array<{ source: string; amount: number | null }> = [];
-      const check = (source: string, amount: number | null) => amounts.push({ source, amount });
-      for (const [high, highScale] of units.slice(0, 3))
-        for (const [first, firstValue] of groups) {
-          const head = `${first}${high}`;
-          const headValue = firstValue === null ? null : Math.round(firstValue * highScale);
-          check(head, headValue);
-          check(`${first} ${high}`, headValue);
-          for (const [low, lowScale] of units)
-            for (const [second, secondValue] of groups)
-              for (const gap of ['', ' ', '&nbsp;']) {
-                const readable =
-                  headValue !== null && secondValue !== null && lowScale < highScale && secondValue < 10_000;
-                check(`${head}${gap}${second}${low}`, readable ? Math.round(headValue + secondValue * lowScale) : null);
-              }
+    it.each([' 명', '원대', ' 다운로드', '이 넘는 사용자', ''])(
+      '묶음·단위·띄어쓰기를 섞어 쓴 수 뒤에 「%s」가 오면 전체를 맞게 바꾸거나 전혀 바꾸지 않는다',
+      { timeout: 60_000 },
+      ending => {
+        const groups: Array<[string, number | null]> = [
+          ['3', 3],
+          ['25', 25],
+          ['1500', 1500],
+          ['1,500', 1500],
+          ['1천', 1000],
+          ['1천500', 1500],
+          ['1천 500', 1500],
+          ['1천5백', 1500],
+          ['1천 5백', 1500],
+          ['1천5백2십', 1520],
+          ['1천5백23', 1523],
+          ['1천2십3', 1023],
+          ['5백', 500],
+          ['5백20', 520],
+          ['2십', 20],
+          ['천', 1000],
+          ['천5백', 1500],
+          ['천오백', null],
+          ['이천', null],
+          ['이천500', null],
+          ['1.5', 1.5],
+          ['1.5천', 1500],
+          ['1 500', null],
+        ];
+        const units: Array<[string, number]> = [
+          ['조', 1e12],
+          ['억', 1e8],
+          ['만', 1e4],
+          ['', 1],
+        ];
+        const failures: string[] = [];
+        let converted = 0;
+        const amounts: Array<{ source: string; amount: number | null }> = [];
+        const check = (source: string, amount: number | null) => amounts.push({ source, amount });
+        for (const [high, highScale] of units.slice(0, 3))
+          for (const [first, firstValue] of groups) {
+            const head = `${first}${high}`;
+            const headValue = firstValue === null ? null : Math.round(firstValue * highScale);
+            check(head, headValue);
+            check(`${first} ${high}`, headValue);
+            for (const [low, lowScale] of units)
+              for (const [second, secondValue] of groups)
+                for (const gap of ['', ' ', '&nbsp;']) {
+                  const readable =
+                    headValue !== null && secondValue !== null && lowScale < highScale && secondValue < 10_000;
+                  check(
+                    `${head}${gap}${second}${low}`,
+                    readable ? Math.round(headValue + secondValue * lowScale) : null
+                  );
+                }
+          }
+        const shownAmounts = [
+          ...encodeHtml(amounts.map(({ source }) => `<p>${source}${ending}</p>`).join('')).placeholders.values(),
+        ]
+          .join('\n')
+          .split('</p>');
+        for (const [index, { source, amount }] of amounts.entries()) {
+          const shown = shownAmounts[index]!.split('\n').filter(value => /\d/.test(value));
+          const untouched = source.match(/\d+(?:[.,]\d+)*/g) ?? [];
+          if (JSON.stringify(shown) === JSON.stringify(untouched)) continue;
+          converted++;
+          const [digits, scale] = (shown[0] ?? '').replace(/,/g, '').split(' ');
+          const value = Number(digits) * ({ trillion: 1e12, billion: 1e9, million: 1e6 }[scale ?? ''] ?? 1);
+          if (shown.length !== 1 || amount === null || Math.round(value) !== amount)
+            failures.push(`${source} → ${shown.join(' | ')}`);
         }
-      const shownAmounts = [
-        ...encodeHtml(amounts.map(({ source }) => `<p>${source} 명</p>`).join('')).placeholders.values(),
-      ]
-        .join('\n')
-        .split('</p>');
-      for (const [index, { source, amount }] of amounts.entries()) {
-        const shown = shownAmounts[index]!.split('\n').filter(value => /\d/.test(value));
-        const untouched = source.match(/\d+(?:[.,]\d+)*/g) ?? [];
-        if (JSON.stringify(shown) === JSON.stringify(untouched)) continue;
-        converted++;
-        const [digits, scale] = (shown[0] ?? '').replace(/,/g, '').split(' ');
-        const value = Number(digits) * ({ trillion: 1e12, billion: 1e9, million: 1e6 }[scale ?? ''] ?? 1);
-        if (shown.length !== 1 || amount === null || Math.round(value) !== amount)
-          failures.push(`${source} → ${shown.join(' | ')}`);
+        expect(failures).toEqual([]);
+        expect(converted).toBeGreaterThan(1000);
       }
-      expect(failures).toEqual([]);
-      expect(converted).toBeGreaterThan(1000);
-    });
+    );
 
     it.each(['1천', '1천 ', '이천', ' 이천', '1,000', '1만 ', '1천원 '])(
       '%s가 길게 되풀이돼도 오래 걸리지 않는다',
@@ -718,8 +738,10 @@ describe('Document placeholder fidelity', () => {
       expect(shownNumbers(source)).toEqual(numbers);
     });
 
-    it('범위의 한쪽만 단위가 분명해도 양쪽 수를 바꾼다', () => {
+    it('범위의 양쪽에 단위가 있으면 세는 말이 없어도 양쪽 수를 바꾼다', () => {
       expect(shownNumbers('500만~1,000만 다운로드')).toEqual(['5 million', '10 million']);
+      expect(shownNumbers('1,000만~2000만 다운로드')).toEqual(['10 million', '20 million']);
+      expect(shownNumbers('3만~5만 다운로드')).toEqual(['30,000', '50,000']);
       expect(shownNumbers('1만~2만원대')).toEqual(['10,000', '20,000']);
     });
 

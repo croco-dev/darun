@@ -36,8 +36,6 @@ interface MarkdownNode {
 }
 type Span = { start: number; end: number };
 type EditableSpan = Span & { container: number; format?: 'html' | 'markdown'; unquoted?: boolean; text?: string };
-/** Source text around an editable span, markup included. */
-type Context = { preceding: string; following: string };
 const markdown = unified().use(remarkParse);
 
 // `<이름>` is text because no tag starts with Hangul, but its translation `<name>` would be a tag.
@@ -51,7 +49,8 @@ const NUMBER = String.raw`\d+(?:[.,]\d+)*(?!\d)`;
 const NUMERAL = '[일이삼사오육칠팔구]';
 const SPELLED_NUMBER = `${NUMERAL}*[십백천](?:${NUMERAL}|[십백천])*`;
 // `만` also means "only", as in `Windows 11만 지원`. `회의`, `개선` and `원대한` are other words.
-const KOREAN_COUNTER = String.raw`여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다|짜리|씩|대(?![한하회]))`;
+const WORD_END = '[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다';
+const KOREAN_COUNTER = String.raw`여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=${WORD_END}|짜리|씩|대(?![한하회]))`;
 const MORE_DIGITS = `(?:[십백천만억조]|${NUMERAL}+(?=[십백천])| ?${NUMBER}(?=[십백천만억조]|${KOREAN_COUNTER})| ${SPELLED_NUMBER}(?=[\\d만억조]|${KOREAN_COUNTER}))`;
 /** Everything that reads as one number, so a part that cannot be read keeps the rest from being converted. */
 const KOREAN_AMOUNT = new RegExp(`${NUMBER}${MORE_DIGITS}*?[만억조]${MORE_DIGITS}*`);
@@ -62,13 +61,14 @@ const NUMBER_BEFORE = new RegExp(
   String.raw`\d ?[~～∼〜–,·ㆍ/-] ?$|[\d.,:/%십백천만억조제]$|(?:(?:\d|${NUMERAL}|[십백천]) ?|(?<![가-힣]))[십백천만억조]${NUMBER_GAP}$`
 );
 const NUMBER_AFTER = new RegExp(
-  String.raw`^(?:[^\S\n]*(?:\d|${SPELLED_NUMBER}(?:\d|${KOREAN_COUNTER}))|${NUMBER_GAP}(?:[\d.,십백천]|${NUMERAL})+[만억조])`
+  String.raw`^(?:[^\S\n]*(?:\d|${SPELLED_NUMBER}(?:\d|여|${WORD_END}|${KOREAN_COUNTER}))|${NUMBER_GAP}(?:[\d.,십백천]|${NUMERAL})+[만억조])`
 );
 const RANGE_START = new RegExp(String.raw`(\d+)([십백천]) ?${RANGE_MARK} ?$`);
 const COUNTER_AFTER = new RegExp(`^${KOREAN_COUNTER}`);
 // `만족` and `만큼` are other words.
-const UNIT_END = /^(?:[^가-힣]|$|[여이은는을를의에과와도]|까지|부터|으로|정도|입니다)/;
-const RANGE_END = new RegExp(`^ ?${RANGE_MARK} ?(${KOREAN_AMOUNT.source})`);
+const UNIT_END = new RegExp(`^(?:여|${WORD_END})`);
+const UNIT_RANGE_BEFORE = new RegExp(`[만억조] ?${RANGE_MARK} ?$`);
+const UNIT_RANGE_AFTER = new RegExp(`^ ?${RANGE_MARK} ?${KOREAN_AMOUNT.source}`);
 const KOREAN_SCALES: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 1e4, 억: 1e8, 조: 1e12 };
 const ENGLISH_SCALES = [
   { name: 'trillion', size: 1e12 },
@@ -116,8 +116,10 @@ const MONTH_BEFORE = new RegExp(`${MONTH_NAME}\\s*$`);
 const MONTH_AFTER = new RegExp(`^(st|nd|rd|th)?\\s*(of\\s+)?${MONTH_NAME}(\\s+[A-Za-z])?`);
 const DAY_SIZED = /^\d{1,2}(?:[.,/-]\d{1,2})*$/;
 // An inline mark becomes one FILLER (U+2060), which can stand between any two characters here.
-const INLINE_MARK = /<\/?(?:a|b|code|em|font|i|mark|small|span|strong|u)\b[^>]*>|\*+|__|~~/gi;
-const LINK_MARK = /\]\([^()\s]*\)|\]\[[^\]\n]*\]|\[/g;
+const INLINE_MARK =
+  /<\/?(?:a|b|code|del|em|font|i|ins|mark|s|small|span|strong|u)\b(?:"[^"]*"|'[^']*'|[^'">])*>|\*+|__|~~/gi;
+const LINK_MARK = /\](?:\([\s\S]*\)|\[[^\]]*\])|\[/g;
+const LIST_ITEM = /\n[ \t]*\*[ \t]/;
 const LISTED_NUMBERS =
   /(?:(?:\u2060*(?:[^\dA-Za-z가-힣\n\u2060]|부터|에서|과|와|및)){1,5}\u2060*\d(?:\u2060*\d)?){0,12}[\s\u2060]*/;
 const DAY = new RegExp(`^${LISTED_NUMBERS.source}일`);
@@ -165,24 +167,39 @@ function readKoreanAmount(korean: string): number | undefined {
   return Number.isSafeInteger(amount) ? amount : undefined;
 }
 
-function readableContext(source: string): string {
-  return source.replace(ENTITY, ' ').replace(INLINE_MARK, '').replace(LINK_MARK, '');
+/** Text beside a span, read across emphasis, links and inline tags but not into another block. */
+function adjacentText(source: string, spans: EditableSpan[], index: number, step: 1 | -1): string {
+  let text = '';
+  for (let current = index; text.length < LOOKAHEAD; current += step) {
+    const span = spans[current]!;
+    const next = spans[current + step];
+    const markup = step === 1 ? source.slice(span.end, next?.start) : source.slice(next?.end ?? 0, span.start);
+    const gap = LIST_ITEM.test(markup) ? markup : markup.replace(INLINE_MARK, '').replace(LINK_MARK, '');
+    const joined = next && !next.format && !gap.trim();
+    const neighbor = joined ? source.slice(next.start, next.end) : '';
+    text = step === 1 ? text + gap + neighbor : neighbor + gap + text;
+    if (!joined) break;
+  }
+  return text;
 }
 
-/** `500만 다운로드` stays ambiguous: `만` may be a unit or "only". The end of a range settles its start. */
-function hasClearUnit(korean: string, after: string): boolean {
-  if (korean.includes('억') || COUNTER_AFTER.test(after)) return true;
-  if (/[,십백천]/.test(korean) && UNIT_END.test(after)) return true;
-  const end = RANGE_END.exec(after);
-  return !!end && hasClearUnit(end[1]!, after.slice(end[0].length));
+/** `500만 다운로드` stays ambiguous: `만` may be a unit or "only". In a range with units it can only be a unit. */
+function hasClearUnit(korean: string, before: string, after: string): boolean {
+  return (
+    korean.includes('억') ||
+    COUNTER_AFTER.test(after) ||
+    UNIT_RANGE_BEFORE.test(before) ||
+    UNIT_RANGE_AFTER.test(after) ||
+    (/[,십백천]/.test(korean) && UNIT_END.test(after))
+  );
 }
 
 /** `1억 2,000만` is "120 million": Korean groups digits by ten thousand, so the digits alone mislead. */
 function englishAmount(korean: string, preceding: string, following: string): string | undefined {
-  const before = readableContext(preceding);
-  const after = readableContext(following);
+  const before = preceding.slice(-LOOKAHEAD).replace(ENTITY, ' ');
+  const after = following.slice(0, LOOKAHEAD).replace(ENTITY, ' ');
   if (NUMBER_BEFORE.test(before) || NUMBER_AFTER.test(after)) return undefined;
-  if (!hasClearUnit(korean, after)) return undefined;
+  if (!hasClearUnit(korean, before, after)) return undefined;
   const amount = readKoreanAmount(korean);
   if (amount === undefined) return undefined;
   const [, digits, multiplier] = RANGE_START.exec(before) ?? [];
@@ -488,14 +505,20 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   };
   // Syntax comes from parser offsets, not a tag regex (which fails on quoted '>').
   // Entities, literal token-shaped text, URLs, existing Latin names/codes and numbers are immutable.
-  const protectText = (text: string, { container, format }: EditableSpan, { preceding, following }: Context) => {
+  const spans = editableSpans(syntax);
+  const protectText = (text: string, span: EditableSpan, index: number) => {
+    const { container, format } = span;
+    const following = format ? '' : source.slice(span.end, span.end + LOOKAHEAD);
     const stops = sentenceStops(text);
     let region = openRegion(container);
-    const before = (offset: number) => (preceding + text.slice(0, offset)).slice(-LOOKAHEAD);
-    const after = (offset: number) => text.slice(offset, offset + LOOKAHEAD) + following;
     const protectMovable = (value: string, offset: number) => {
+      const end = offset + value.length;
       const token = addToken(value, '_TEXT');
-      movableTokens.set(token, { container, sentence, count: countKind(value, after(offset + value.length)) });
+      movableTokens.set(token, {
+        container,
+        sentence,
+        count: countKind(value, text.slice(end, end + LOOKAHEAD) + following),
+      });
       return token;
     };
     return text.replace(
@@ -509,10 +532,14 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
           return token;
         }
         if (koreanAmount !== undefined) {
-          const english = englishAmount(koreanAmount, before(offset), after(offset + part.length));
+          const english = englishAmount(
+            koreanAmount,
+            (format ? '' : adjacentText(source, spans, index, -1)) + text.slice(0, offset),
+            text.slice(offset + part.length) + (format ? '' : adjacentText(source, spans, index, 1))
+          );
           if (english === undefined)
-            return part.replace(new RegExp(AMOUNT.source, 'g'), (number, index: number) =>
-              protectMovable(number, offset + index)
+            return part.replace(new RegExp(AMOUNT.source, 'g'), (number, start: number) =>
+              protectMovable(number, offset + start)
             );
           const token = addToken(english, '_TEXT');
           movableTokens.set(token, { container, sentence });
@@ -528,16 +555,12 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   };
   let cursor = 0;
   let encodedText = '';
-  for (const span of editableSpans(syntax)) {
+  for (const [index, span] of spans.entries()) {
     if (span.start < cursor) continue;
     encodedText += protect(source.slice(cursor, span.start));
     const start = span.format ? protect(span.unquoted ? '"' : '', true) : '';
     encodedText += start;
-    const context = {
-      preceding: span.format ? '' : source.slice(Math.max(0, span.start - LOOKAHEAD), span.start),
-      following: span.format ? '' : source.slice(span.end, span.end + LOOKAHEAD),
-    };
-    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span, context);
+    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span, index);
     if (span.format) {
       const end = protect(span.unquoted ? '"' : '', true);
       encodedText += end;
