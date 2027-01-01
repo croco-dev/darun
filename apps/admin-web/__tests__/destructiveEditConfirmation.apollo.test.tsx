@@ -260,6 +260,20 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       client.stop();
     });
 
+    it('저장한 Brave Search 키가 없으면 등록됨 대신 환경변수를 쓴다고 알리고 삭제 버튼을 두지 않는다', async () => {
+      const { client } = clientReplyingData(() => ({ llmSetting: { ...llmSetting, braveApiKeyMasked: null } }));
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      expect((await screen.findByLabelText<HTMLInputElement>('Brave Search 키')).placeholder).toBe(
+        '비워두면 환경변수(BRAVE_API_KEY) 사용'
+      );
+      expect(screen.getAllByRole('button', { name: '등록된 키 삭제' })).toHaveLength(1);
+      client.stop();
+    });
+
     it('삭제를 선택한 Brave Search 키는 무엇이 지워지는지 확인한 뒤에만 지운다', async () => {
       const { client, saved } = renderLlmSetting();
       await screen.findByLabelText('Brave Search 키');
