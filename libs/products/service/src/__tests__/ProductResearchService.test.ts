@@ -8763,6 +8763,8 @@ describe('ProductResearchService.executeResearch', () => {
     ['https://workspace.google.com/products/calendar/', 'workspace.google.com', 'calendar'],
     ['https://www.example.com/ko-kr/project-planner/overview', 'example.com', 'project planner'],
     ['https://www.example.com/%EC%B9%B4%EC%B9%B4%EC%98%A4%ED%86%A1', 'example.com', '카카오톡'],
+    ['https://www.example.com/products/x', 'example.com', 'x'],
+    ['https://www.example.com/products/recommend', 'example.com', 'recommend'],
   ])('%s의 사이트 안 검색과 기능·요금 검색에 제품 이름을 넣는다', (url, host, product) => {
     expect(ProductResearchService.buildQueries(new URL(url).hostname, url)).toEqual([
       `${host} 공식 사이트`,
@@ -8779,6 +8781,10 @@ describe('ProductResearchService.executeResearch', () => {
     ['https://example.com/en/index.html', 'example.com'],
     ['https://example.com/products', 'example.com'],
     ['https://example.com/12345', 'example.com'],
+    ['https://map.naver.com/p', 'map.naver.com'],
+    ['https://www.musinsa.com/main/musinsa/recommend', 'musinsa.com'],
+    ['https://ridibooks.com/comics/ebook', 'ridibooks.com'],
+    ['https://example.com/ko/랭킹', 'example.com'],
     ['https://apps.apple.com/kr/app/toss/id839333328', 'apps.apple.com'],
     ['https://play.google.com/store/apps/details', 'play.google.com'],
   ])('%s의 검색어에는 경로 조각을 붙이지 않는다', (url, host) => {
