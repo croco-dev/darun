@@ -362,7 +362,11 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           void update(removing);
         }}
       >
-        <p>공개 영어 페이지가 자동 번역으로 돌아가고, 아래 교정본은 삭제됩니다.</p>
+        <p>
+          {removing?.machineStatus === 'current'
+            ? '공개 영어 페이지에 자동 번역이 나오고, 아래 교정본은 삭제됩니다.'
+            : '현재 원문에 맞는 자동 번역이 없어 공개 영어 페이지에 한국어 원문이 나오고, 아래 교정본은 삭제됩니다.'}
+        </p>
         <blockquote className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-100 p-3 text-dark-800 [overflow-wrap:anywhere]">
           {removing?.manualValue}
         </blockquote>

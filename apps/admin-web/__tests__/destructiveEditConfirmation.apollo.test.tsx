@@ -148,6 +148,30 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it.each([
+    ['current', 'Editing tool', '자동 번역', '한국어 원문'],
+    ['stale', 'Old editing tool', '한국어 원문', '자동 번역'],
+    ['missing', null, '한국어 원문', '자동 번역'],
+  ])(
+    '자동 번역이 %s이면 영어 수동 교정을 해제한 뒤 영어 페이지에 나올 내용을 알린다',
+    async (machineStatus, machineValue, shown, notShown) => {
+      const { client } = clientReplyingData(() => ({
+        adminProductTranslationReview: [{ ...manualTranslation, machineStatus, machineValue }],
+      }));
+      render(
+        <ApolloProvider client={client}>
+          <ProductTranslationReview productId="product-1" />
+        </ApolloProvider>
+      );
+      fireEvent.click(screen.getByText('영어 번역 확인 및 교정'));
+      fireEvent.click(await screen.findByRole('button', { name: '요약 수동 교정 해제' }));
+      const dialog = screen.getByRole('dialog', { name: '요약 수동 교정을 해제할까요?' });
+      expect(dialog.textContent).toContain(`공개 영어 페이지에 ${shown}이 나오고`);
+      expect(dialog.textContent).not.toContain(`${notShown}이 나오고`);
+      client.stop();
+    }
+  );
+
   it('영어 교정문을 실제로 고쳤을 때만 이동 전에 묻고, 저장에 실패하면 계속 보호하다가 성공하면 해제한다', async () => {
     const saves: unknown[] = [];
     const { client } = clientReplying((name, variables) => {
