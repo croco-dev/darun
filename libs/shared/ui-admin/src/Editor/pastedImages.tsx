@@ -48,7 +48,7 @@ function createPastedImageTracker(onChange: (update: (current: PastedImages) => 
       if (!omittedCount && !externalSources.length) return;
       onChange(current => ({
         externalSources: [...current.externalSources, ...externalSources],
-        omittedCount: omittedCount || current.omittedCount,
+        omittedCount: current.omittedCount + omittedCount,
       }));
     },
   };
