@@ -532,6 +532,159 @@ describe('Document placeholder fidelity', () => {
         expect(() => decodeHtml(wrong, encoded)).toThrow(/placeholder/);
     });
 
+    const shownNumbers = (source: string) =>
+      [...encodeHtml(source).placeholders.values()].filter(value => /\d/.test(value));
+
+    it.each([
+      ['1천500만 명', '15 million'],
+      ['1천5백만 명', '15 million'],
+      ['1천 5백만 명', '15 million'],
+      ['1천500만명', '15 million'],
+      ['2천5백3십만 명', '25.3 million'],
+      ['1천50만 명', '10.5 million'],
+      ['1천백만 명', '11 million'],
+      ['3백50만 원', '3.5 million'],
+      ['2십5만 원', '250,000'],
+      ['1.5천만 명', '15 million'],
+      ['1억 2천5백만 명', '125 million'],
+      ['1억2천500만 명', '125 million'],
+      ['1억 천만 명', '110 million'],
+      ['1억 5백만 명', '105 million'],
+      ['1조 2천5백억 원', '1.25 trillion'],
+      ['1조 2,000억 3천만 원', '1,200,030,000,000'],
+      ['3만 5천5백 원', '35,500'],
+      ['3만 5천 500원', '35,500'],
+      ['1억 2,345만 6,789명', '123,456,789'],
+      ['3만 천 원', '31,000'],
+      ['1만 50원', '10,050'],
+      ['5천~1만 명', '10,000'],
+      ['- 1억\n- 500만 명', '5 million'],
+      ['1. 1억\n2. 500만 명', '5 million'],
+      ['| 수 | 수 |\n|---|---|\n| 1억 | 500만 명 |', '5 million'],
+      ['1억<br>500만 명', '5 million'],
+      ['<b>500만</b> 명', '5 million'],
+      ['<b>500</b>만 명 중 1천<b>개</b>, 1천500만<b> 명</b>', '15 million'],
+    ])('%s는 천·백·십 묶음까지 한 수로 읽는다', (source, english) => {
+      expect(shownNumbers(source).slice(-1)).toEqual([english]);
+    });
+
+    it.each([
+      ['1천1500만 명', ['1', '1500']],
+      ['1억 20000만 명', ['1', '20000']],
+      ['1억 2.5만 명', ['1', '2.5']],
+      ['1.5억 3000만 명', ['1.5', '3000']],
+      ['1만 5천만 명', ['1', '5']],
+      ['1만 2억 명', ['1', '2']],
+      ['1.23456만 명', ['1.23456']],
+      ['1,2345만 명', ['1,2345']],
+      ['12,5천만 명', ['12,5']],
+      ['1 억 2000만 명', ['1', '2000']],
+      ['1억 2000 만 명', ['1', '2000']],
+      ['1억  2000만 명', ['1', '2000']],
+      ['1억&nbsp;2000만 명', ['1', '2000']],
+      ['1억 이천만 명', ['1']],
+      ['1억 이천500만 명', ['1', '500']],
+      ['1억2천삼백만 명', ['1', '2']],
+      ['이천500만 명', ['500']],
+      ['이천 500만 명', ['500']],
+      ['천5백만 명', ['5']],
+      ['천 500만 명', ['500']],
+      ['3만 이천 원', ['3']],
+      ['1억 5천 명', ['1', '5']],
+      ['1천~2천만 명', ['1', '2']],
+      ['1,000~2,000만 명', ['1,000', '2,000']],
+      ['제1조 1,000만 원', ['1', '1,000']],
+      ['<p>1억 <b>2,000만</b> 명</p>', ['1', '2,000']],
+      ['<p>1천<b>500만</b> 명</p>', ['1', '500']],
+      ['<p><font color="red">1억</font> 2,000만 명</p>', ['1', '2,000']],
+      ['1억 **2,000만** 명', ['1', '2,000']],
+      ['1억 [2,000만](/a) 명', ['1', '2,000']],
+      ['1억\n2,000만 명', ['1', '2,000']],
+      ['5백~1,000만 명', ['5', '1,000']],
+    ])('한 수로 읽을 수 없는 %s는 일부만 바꾸지 않고 원문 숫자를 모두 남긴다', (source, numbers) => {
+      expect(shownNumbers(source)).toEqual(numbers);
+    });
+
+    it('묶음·단위·띄어쓰기를 섞어 쓴 수는 전체를 맞게 바꾸거나 전혀 바꾸지 않는다', () => {
+      const groups: Array<[string, number | null]> = [
+        ['3', 3],
+        ['25', 25],
+        ['1500', 1500],
+        ['1,500', 1500],
+        ['1천', 1000],
+        ['1천500', 1500],
+        ['1천 500', 1500],
+        ['1천5백', 1500],
+        ['1천 5백', 1500],
+        ['1천5백2십', 1520],
+        ['1천5백23', 1523],
+        ['1천2십3', 1023],
+        ['5백', 500],
+        ['5백20', 520],
+        ['2십', 20],
+        ['천', 1000],
+        ['천5백', 1500],
+        ['천오백', null],
+        ['이천', null],
+        ['이천500', null],
+        ['1.5', 1.5],
+        ['1.5천', 1500],
+        ['1 500', null],
+      ];
+      const units: Array<[string, number]> = [
+        ['조', 1e12],
+        ['억', 1e8],
+        ['만', 1e4],
+        ['', 1],
+      ];
+      const failures: string[] = [];
+      let converted = 0;
+      const amounts: Array<{ source: string; amount: number | null }> = [];
+      const check = (source: string, amount: number | null) => amounts.push({ source, amount });
+      for (const [high, highScale] of units.slice(0, 3))
+        for (const [first, firstValue] of groups)
+          for (const unitGap of ['', ' ']) {
+            const head = `${first}${unitGap}${high}`;
+            check(head, firstValue === null ? null : Math.round(firstValue * highScale));
+            for (const [low, lowScale] of units)
+              for (const [second, secondValue] of groups)
+                for (const gap of ['', ' ', '&nbsp;']) {
+                  const valid =
+                    firstValue !== null && secondValue !== null && lowScale < highScale && secondValue < 10_000;
+                  check(
+                    `${head}${gap}${second}${low}`,
+                    valid ? Math.round(firstValue * highScale + secondValue * lowScale) : null
+                  );
+                }
+          }
+      const shownAmounts = [
+        ...encodeHtml(amounts.map(({ source }) => `<p>${source} 명</p>`).join('')).placeholders.values(),
+      ]
+        .join('\n')
+        .split('</p>');
+      for (const [index, { source, amount }] of amounts.entries()) {
+        const shown = shownAmounts[index]!.split('\n').filter(value => /\d/.test(value));
+        const untouched = source.match(/\d+(?:[.,]\d+)*/g) ?? [];
+        if (JSON.stringify(shown) === JSON.stringify(untouched)) continue;
+        converted++;
+        const [digits, scale] = (shown[0] ?? '').replace(/,/g, '').split(' ');
+        const value = Number(digits) * ({ trillion: 1e12, billion: 1e9, million: 1e6 }[scale ?? ''] ?? 1);
+        if (shown.length !== 1 || amount === null || Math.round(value) !== amount)
+          failures.push(`${source} → ${shown.join(' | ')}`);
+      }
+      expect(failures).toEqual([]);
+      expect(converted).toBeGreaterThan(1000);
+    });
+
+    it.each(['1천', '1천 ', '이천', ' 이천', '1,000', '1만 ', '1천원 '])(
+      '%s가 길게 되풀이돼도 오래 걸리지 않는다',
+      unit => {
+        const startedAt = performance.now();
+        encodeHtml(`1${unit.repeat(1000)}`);
+        expect(performance.now() - startedAt).toBeLessThan(2000);
+      }
+    );
+
     it('범위의 양쪽 수를 각각 바꾼다', () => {
       const encoded = encodeHtml('<p>500만~1000만 명</p>');
       expect(decodeHtml(withTokens(encoded, '{<p>}{5 million} to {10 million} people{</p>}'), encoded)).toBe(
