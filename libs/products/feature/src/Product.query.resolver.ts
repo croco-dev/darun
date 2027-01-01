@@ -481,18 +481,23 @@ export class ProductQueryResolver {
     const name = query.normalize('NFC').trim();
     if (!name) return indexed;
     const indexedIds = new Set(indexed.map(product => product.id));
-    const registered = await this.productRepository
-      .findPublishedByRegisteredName(name, MAX_SEARCH_RESULTS)
-      .catch((error: unknown) => {
-        console.error('Registered product name lookup failed', error instanceof Error ? error.name : typeof error);
-        return [];
-      });
-    const missing = registered.filter(product => !indexedIds.has(product.id));
+    const missing = (await this.findRegisteredNames(name)).filter(product => !indexedIds.has(product.id));
     if (missing.length === 0) return indexed;
     this.reportNamesMissedByIndex(missing, name);
+    return this.namedFirst([...missing, ...indexed], query).slice(0, MAX_SEARCH_RESULTS);
+  }
+
+  private findRegisteredNames(name: string): Promise<PublishedProduct[]> {
+    return this.productRepository.findPublishedByRegisteredName(name, MAX_SEARCH_RESULTS).catch((error: unknown) => {
+      console.error('Registered product name lookup failed', error instanceof Error ? error.name : typeof error);
+      return [];
+    });
+  }
+
+  private namedFirst(products: readonly PublishedProduct[], query: string): PublishedProduct[] {
     const named = ({ slug, name, previousNames }: PublishedProduct) =>
       matchRegisteredName([slug, name, ...previousNames], query);
-    return [...missing, ...indexed].sort((a, b) => named(b) - named(a)).slice(0, MAX_SEARCH_RESULTS);
+    return [...products].sort((a, b) => named(b) - named(a));
   }
 
   /**
@@ -899,12 +904,16 @@ export class ProductQueryResolver {
       return products;
     }
 
-    const apps = await this.productRepository.findVisualAppsByIds(matches.map(match => match.id));
+    const matchedIds = new Set(matches.map(match => match.id));
+    const eligibleIds = new Set(eligibleProductIds);
+    const missingIds = (await this.findRegisteredNames(normalized))
+      .map(product => product.id)
+      .filter(id => eligibleIds.has(id) && !matchedIds.has(id));
+    const ids = [...missingIds, ...matchedIds];
+    const apps = await this.productRepository.findVisualAppsByIds(ids);
     const eligibleApps = new Map(apps.map(app => [app.id, app]));
-    return matches.flatMap(({ id }) => {
-      const app = eligibleApps.get(id);
-      return app ? [app] : [];
-    });
+    const suggestions = ids.flatMap(id => eligibleApps.get(id) ?? []);
+    return missingIds.length === 0 ? suggestions : this.namedFirst(suggestions, normalized).slice(0, limit);
   }
 
   private productConnection(

@@ -3,6 +3,7 @@
 import { gql, type ApolloCache } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { getVisualTextLengthError } from '@darun/products-domain/visual-text';
 import { VISUAL_UI_ELEMENTS, VISUAL_UI_ELEMENTS_MAX_COUNT } from '@darun/products-domain/visual-ui-elements';
 import { queueProductScreenshotRefresh } from '@darun/products-feature';
 import {
@@ -403,7 +404,9 @@ function ScreenshotMetadataEditor({
 
   const trimmedAlt = draft.imageAlt.trim();
   const trimmedTitle = draft.title.trim();
-  const isSubmitDisabled = isSaving || trimmedAlt.length === 0 || trimmedAlt.length > 100 || trimmedTitle.length > 100;
+  const altError = getVisualTextLengthError('screenshotImageAlt', trimmedAlt);
+  const titleError = getVisualTextLengthError('screenshotTitle', trimmedTitle);
+  const isSubmitDisabled = isSaving || !trimmedAlt || Boolean(altError || titleError);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -460,7 +463,7 @@ function ScreenshotMetadataEditor({
       </div>
 
       <div className="grid gap-3.5 sm:grid-cols-2">
-        <AdminField label="이미지 alt">
+        <AdminField label="이미지 alt" error={altError}>
           <AdminInput
             value={draft.imageAlt}
             onChange={event => {
@@ -471,10 +474,9 @@ function ScreenshotMetadataEditor({
               }));
             }}
             disabled={isSaving}
-            maxLength={100}
           />
         </AdminField>
-        <AdminField label="제목">
+        <AdminField label="제목" error={titleError}>
           <AdminInput
             value={draft.title}
             onChange={event => {
@@ -485,7 +487,6 @@ function ScreenshotMetadataEditor({
               }));
             }}
             disabled={isSaving}
-            maxLength={100}
             placeholder="예: 회원가입 화면"
           />
         </AdminField>

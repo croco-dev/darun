@@ -1,6 +1,7 @@
 import Link from '@tiptap/extension-link';
 import { Plugin, type Transaction } from '@tiptap/pm/state';
 import { AddMarkStep } from '@tiptap/pm/transform';
+import { PasteRule } from '@tiptap/react';
 
 // Nothing but Hangul can follow the top-level domain of a bare host, so all of it is the sentence around the address.
 const koreanAfterHost = /(?<=[a-z0-9])[가-힣]+$/i;
@@ -33,12 +34,41 @@ function isAppendedWhileTyping(transaction: Transaction) {
   return source !== undefined && !source.getMeta('uiEvent');
 }
 
+// A bare name cannot be told apart from a file ("회의록.zip") or a sentence end ("사용합니다.한국").
+function isWrittenAsAddress(text: string) {
+  return /^(?:https?:\/\/|www\.|mailto:)|^[^\s/?#@]+@[^\s/?#@]+$/i.test(text);
+}
+
+function linkOnlyPastedAddress(plugin: Plugin) {
+  const { handlePaste } = plugin.props;
+  if (!handlePaste) return plugin;
+  return new Plugin({
+    ...plugin.spec,
+    props: {
+      ...plugin.props,
+      handlePaste(view, event, slice) {
+        if (!isWrittenAsAddress(slice.content.textBetween(0, slice.content.size))) return false;
+        return handlePaste.call(plugin, view, event, slice);
+      },
+    },
+  });
+}
+
 export const EditorLink = Link.extend({
   inclusive: false,
+  addPasteRules() {
+    return (this.parent?.() ?? []).map(
+      ({ find, handler }) =>
+        new PasteRule({
+          find,
+          handler: props => (isWrittenAsAddress(props.match[0]) ? handler(props) : null),
+        })
+    );
+  },
   addProseMirrorPlugins() {
     const { type } = this;
     return [
-      ...(this.parent?.() ?? []),
+      ...(this.parent?.() ?? []).map(linkOnlyPastedAddress),
       // Auto-linking takes everything up to the next space, so narrow the link it has just added.
       new Plugin({
         appendTransaction(transactions, _oldState, state) {
@@ -61,5 +91,6 @@ export const EditorLink = Link.extend({
   openOnClick: false,
   autolink: true,
   linkOnPaste: true,
+  shouldAutoLink: isWrittenAsAddress,
   HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' },
 });

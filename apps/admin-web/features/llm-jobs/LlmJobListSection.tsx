@@ -200,6 +200,18 @@ function notifyFollowUpJob(kind: '번역' | '소개', followUp: { id: string; st
   });
 }
 
+async function refreshLists(refreshes: (() => Promise<void>)[]) {
+  await Promise.all(
+    refreshes.map(async refresh => {
+      try {
+        await refresh();
+      } catch (error) {
+        console.error('Failed to refetch LLM jobs', error);
+      }
+    })
+  );
+}
+
 type JobHistory = { jobs: UnifiedLlmJob[]; hasMore: boolean };
 
 function compareNewestFirst(a: UnifiedLlmJob, b: UnifiedLlmJob) {
@@ -368,22 +380,17 @@ export function LlmJobListSection() {
     );
   };
 
-  const refetchAll = useCallback(async () => {
-    await Promise.all(
-      [translation.refresh, description.refresh].map(async refresh => {
-        try {
-          await refresh();
-        } catch (error) {
-          console.error('Failed to refetch LLM jobs', error);
-        }
-      })
-    );
-  }, [translation.refresh, description.refresh]);
+  const refetchAll = useCallback(
+    () => refreshLists([translation.refresh, description.refresh]),
+    [translation.refresh, description.refresh]
+  );
 
   const refreshAfterRetry = useRef(refetchAll);
   useLayoutEffect(() => {
-    refreshAfterRetry.current = refetchAll;
-  }, [refetchAll]);
+    // A read already in flight may have started before the retry was accepted.
+    refreshAfterRetry.current = () =>
+      refreshLists([translation.refreshAfterCurrentRead, description.refreshAfterCurrentRead]);
+  }, [translation.refreshAfterCurrentRead, description.refreshAfterCurrentRead]);
 
   // Auto-polling when active jobs exist
   const hasActiveJobs = jobs.some(j => j.status === 'pending' || j.status === 'in_progress');

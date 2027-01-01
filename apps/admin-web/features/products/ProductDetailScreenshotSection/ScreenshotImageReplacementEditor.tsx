@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
+import { getVisualTextLengthError } from '@darun/products-domain/visual-text';
 import { getReusableCreationUploadUrl, type CompletedCreationUpload } from '@darun/products-feature';
 import {
   ReplaceProductScreenshotImageOnDetailSectionDocument,
@@ -11,7 +12,7 @@ import {
 import { Button } from '@darun/ui';
 import { useDiscardConfirmation } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { MAX_SCREENSHOT_BYTES } from '../NewProductScreenshotFormSection/screenshotRedaction';
 import {
   LocalScreenshotPreview,
@@ -108,11 +109,13 @@ export function ScreenshotImageReplacementEditor({
   const [conflict, setConflict] = useState(false);
   const [message, setMessage] = useState('');
   const submitting = useRef(false);
+  const altErrorId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const completedUpload = useRef<CompletedCreationUpload | null>(null);
   const uploadFile = redacting ? redactedFile : file;
   const { confirmDiscard, discardGuard } = useDiscardConfirmation(!replaced && Boolean(file || imageAlt.trim()));
+  const altError = getVisualTextLengthError('screenshotImageAlt', imageAlt);
 
   useLayoutEffect(() => {
     formRef.current?.focus();
@@ -132,16 +135,7 @@ export function ScreenshotImageReplacementEditor({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const alt = imageAlt.trim();
-    if (
-      submitting.current ||
-      !review ||
-      !uploadFile ||
-      !alt ||
-      alt.length > 100 ||
-      conflict ||
-      loading ||
-      targetMissing
-    )
+    if (submitting.current || !review || !uploadFile || !alt || altError || conflict || loading || targetMissing)
       return;
     submitting.current = true;
     setBusy(true);
@@ -282,11 +276,17 @@ export function ScreenshotImageReplacementEditor({
               <input
                 className={inputClassName}
                 value={imageAlt}
-                maxLength={100}
+                aria-invalid={altError ? true : undefined}
+                aria-describedby={altError ? altErrorId : undefined}
                 required
                 onChange={event => setImageAlt(event.currentTarget.value)}
               />
             </label>
+            {altError && (
+              <p id={altErrorId} role="alert" className="text-xs text-destructive">
+                {altError}
+              </p>
+            )}
           </fieldset>
           <p className="text-xs text-dark-600">이미지를 교체하면 이전 캡처의 날짜, 앱 버전, 화면 언어가 지워집니다.</p>
           <div className="grid gap-1 break-words text-xs">
@@ -346,6 +346,7 @@ export function ScreenshotImageReplacementEditor({
             disabled={
               !uploadFile ||
               !imageAlt.trim() ||
+              !!altError ||
               !!configurationError ||
               busy ||
               conflict ||

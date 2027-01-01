@@ -121,6 +121,19 @@ describe('LlmClient real SDK synthetic transport', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['HTTP 408', () => Response.json({ error: { message: 'Your request timed out' } }, { status: 408 })],
+    ['200 본문의 오류 코드 408', () => Response.json({ error: { code: 408, message: 'Your request timed out' } })],
+  ])('공급자가 %s로 알린 응답 시간 초과는 다시 요청해 복구한다', async (_, timedOut) => {
+    const fetch = vi.fn().mockImplementationOnce(timedOut).mockImplementationOnce(success);
+    vi.stubGlobal('fetch', fetch);
+    const llm = client();
+    await expect(withRetry(() => llm.completion(messages), retryOptions)).resolves.toMatchObject({
+      content: 'Recovered',
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it.each([400, 401, 403, 422])('실제 SDK HTTP %s는 연결 장애로 재시도하지 않는다', async status => {
     const fetch = vi.fn(async () => Response.json({ error: { message: 'Synthetic rejection' } }, { status }));
     vi.stubGlobal('fetch', fetch);

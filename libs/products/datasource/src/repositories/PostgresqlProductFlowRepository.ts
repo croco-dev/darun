@@ -29,6 +29,7 @@ import { publicProduct } from './publicProduct';
 import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { searchWords } from './searchWords';
+import { appNameContains } from './visualAppName';
 import { writeVisualSave } from './writeVisualSave';
 
 type FlowRow = typeof productFlows.$inferSelect;
@@ -143,9 +144,7 @@ function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
     conditions.push(
       or(
         ilike(productFlows.title, pattern),
-        filter.titleOrCaptionOnly
-          ? undefined
-          : or(ilike(products.name, pattern), ilike(products.slug, pattern), ilike(productFlows.description, pattern)),
+        filter.titleOrCaptionOnly ? undefined : or(appNameContains(word), ilike(productFlows.description, pattern)),
         sql`${firstStepWhere(ilike(productFlowSteps.caption, pattern))} is not null`
       )!
     );

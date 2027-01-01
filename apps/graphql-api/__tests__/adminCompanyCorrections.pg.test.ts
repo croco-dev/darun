@@ -486,6 +486,73 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     ).toHaveLength(0);
   });
 
+  async function addCompanies(names: readonly string[]) {
+    await sql`insert into companies (id, name, address, type)
+      select left(md5(name), 26), name, '', '' from unnest(${names as string[]}::text[]) as name`;
+  }
+
+  async function searchNames(query: string) {
+    const result = await run<{ searchCompanies: { name: string }[] }>(
+      'query($query: String!) { searchCompanies(query: $query) { name } }',
+      { query }
+    );
+    expect(result.errors).toBeUndefined();
+    return result.data!.searchCompanies.map(company => company.name);
+  }
+
+  it.each([
+    '(주)비바리퍼블리카',
+    '㈜비바리퍼블리카',
+    '(주) 비바리퍼블리카',
+    '주식회사 비바리퍼블리카',
+    '비바리퍼블리카 주식회사',
+    '비바 리퍼블리카',
+    '유한회사 비바리퍼블리카',
+    '비바리퍼블리카(유)',
+  ])('법인 표기와 띄어쓰기가 달라도 등록된 회사를 찾는다: %s', async query => {
+    await addCompanies(['(주)비바리퍼블리카', '주식회사 카카오']);
+    expect(await searchNames(query)).toEqual(['(주)비바리퍼블리카']);
+  });
+
+  it('줄바꿈하지 않는 공백으로 등록된 회사도 찾는다', async () => {
+    await addCompanies(['주식회사\u00a0비바\u00a0리퍼블리카']);
+    for (const query of ['㈜비바리퍼블리카', '비바 리퍼블리카', '비바\u00a0리퍼블리카']) {
+      expect(await searchNames(query), query).toEqual(['주식회사\u00a0비바\u00a0리퍼블리카']);
+    }
+  });
+
+  it('입력과 똑같은 이름, 법인 표기를 뺀 이름이 같은 회사, 일부만 같은 회사 순으로 보여 준다', async () => {
+    await addCompanies(['네이버파이낸셜 주식회사', '(주)네이버클라우드', '네이버(주)']);
+    const partial = await searchNames('네이버 주식회사');
+    expect(partial[0]).toBe('네이버(주)');
+    expect(partial).toHaveLength(3);
+    await addCompanies(['네이버 주식회사']);
+    expect((await searchNames('네이버 주식회사')).slice(0, 2)).toEqual(['네이버 주식회사', '네이버(주)']);
+  });
+
+  it('법인 표기만 입력하거나 표기를 쓰는 중이면 그 글자가 이름에 든 회사만 찾는다', async () => {
+    await addCompanies(['주식회사 카카오', '네이버(주)', '구글코리아 유한회사', 'Notion Labs']);
+    expect(await searchNames('주식회사')).toEqual(['주식회사 카카오']);
+    expect(await searchNames('주식')).toEqual(['주식회사 카카오']);
+    expect(await searchNames('(주)')).toEqual(['네이버(주)']);
+    expect(await searchNames('(주')).toEqual(['네이버(주)']);
+    expect(await searchNames('㈜')).toEqual([]);
+  });
+
+  it('법인 표기를 뺀 검색어의 %와 _도 글자 그대로 찾는다', async () => {
+    await addCompanies(['(주)할인 100%_', '(주)할인 100점A']);
+    expect(await searchNames('주식회사 100%_')).toEqual(['(주)할인 100%_']);
+    expect(await searchNames('㈜%')).toEqual(['(주)할인 100%_']);
+  });
+
+  it('통합된 이전 회사 이름도 법인 표기를 무시하고 찾아 지금 회사를 먼저 보여 준다', async () => {
+    await sql`update companies set name = '(주)바다소프트' where id = ${id}`;
+    const merged = await run(mergeCompanies, { input: await prepareMerge() });
+    expect(merged.errors).toBeUndefined();
+    await addCompanies(['가나바다소프트웨어']);
+    expect(await searchNames('바다소프트 주식회사')).toEqual(['대표 회사', '가나바다소프트웨어']);
+  });
+
   it('사실이 먼저 정정되면 오래된 통합 확인을 거절한다', async () => {
     const mergeInput = await prepareMerge();
     const before = await relations();

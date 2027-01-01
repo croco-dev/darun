@@ -7258,8 +7258,14 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     expect(schema.properties.features.items.properties.summary.maxLength).toBe(255);
   });
 
-  it.each([255, 256, 300])('기능 요약 %i자의 생성과 검토 등록 경계가 일치한다', length => {
-    const summary = '가'.repeat(length);
+  it.each([
+    [255, '가'],
+    [256, '가'],
+    [300, '가'],
+    [255, '🚀'],
+    [256, '🚀'],
+  ])('기능 요약 %i자(%s)의 생성과 검토 등록 경계가 일치한다', (length, character) => {
+    const summary = character.repeat(length);
     const raw = {
       ...llmPayload(),
       features: [{ ...llmPayload().features[0], summary }],
@@ -9307,6 +9313,19 @@ describe('ProductResearchService.executeResearch', () => {
     expect(deps.jobRepository.retryJobLease).not.toHaveBeenCalled();
     expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
     expect(deps.llm.complete).toHaveBeenCalledTimes(1);
+  });
+
+  it('LLM 공급자의 응답 시간 초과가 이어지면 조사를 끝내지 않고 일시 장애로 다음 attempt를 예약한다', async () => {
+    const deps = executeDeps(stableFixture(), {
+      complete: vi.fn().mockRejectedValue(new RetryableError('Your request timed out', 408)),
+    });
+    // @ts-expect-error focused dependency shape
+    await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+    expect(deps.jobRepository.retryJobLease).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ jobId: 'job-1', leaseToken: 'lease-1', errorCode: 'LLM_UNAVAILABLE' })
+    );
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+    expect(deps.llm.complete).toHaveBeenCalledTimes(2);
   });
 
   it('ends with a typed failure for structured-output refusal', async () => {

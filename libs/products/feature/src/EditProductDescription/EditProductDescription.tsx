@@ -28,6 +28,8 @@ const EditProductDescriptionForm = bind(
     loading,
     imageUploading,
     onImageUploadingChange,
+    hasPendingFields,
+    onPendingFieldsChange,
     saveError,
     descriptionError,
     descriptionLoading,
@@ -54,6 +56,7 @@ const EditProductDescriptionForm = bind(
             disabled={loading}
             editable={!loading}
             onImageUploadingChange={onImageUploadingChange}
+            onPendingFieldsChange={onPendingFieldsChange}
           />
         ) : descriptionLoading ? (
           <AdminLoadingState title="설명을 불러오는 중..." />
@@ -84,6 +87,11 @@ const EditProductDescriptionForm = bind(
       {imageUploading && (
         <p role="status" className="mt-3 text-sm text-dark-600">
           본문 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.
+        </p>
+      )}
+      {hasPendingFields && !imageUploading && (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">
+          본문에서 편집 중인 링크나 이미지 내용을 적용하거나 취소하면 저장할 수 있습니다.
         </p>
       )}
       {(hasServerChange || conflictRefresh) && (
@@ -123,7 +131,7 @@ const EditProductDescriptionForm = bind(
                   variant="contained"
                   color="primary"
                   onClick={overwriteWithDraft}
-                  disabled={!descriptionReady || loading || imageUploading}
+                  disabled={!descriptionReady || loading || imageUploading || hasPendingFields}
                 >
                   초안으로 덮어쓰기
                 </Button>
@@ -163,6 +171,7 @@ const EditProductDescriptionForm = bind(
             !descriptionReady ||
             loading ||
             imageUploading ||
+            hasPendingFields ||
             hasServerChange ||
             verificationPending ||
             Boolean(verificationError)

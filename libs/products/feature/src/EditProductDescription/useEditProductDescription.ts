@@ -79,6 +79,7 @@ export function useEditProductDescription({ slug, onSaved, onSubmit, onCancel }:
   const savePending = useRef(false);
   const imageUploadPending = useRef(false);
   const [imageUploading, setImageUploading] = useState(false);
+  const [hasPendingFields, setHasPendingFields] = useState(false);
   const onImageUploadingChange = useCallback((uploading: boolean) => {
     imageUploadPending.current = uploading;
     setImageUploading(uploading);
@@ -180,7 +181,8 @@ export function useEditProductDescription({ slug, onSaved, onSubmit, onCancel }:
       verificationPending ||
       verificationError ||
       (conflictStatus && conflictStatus !== 'ready') ||
-      imageUploadPending.current
+      imageUploadPending.current ||
+      hasPendingFields
     ) {
       return;
     }
@@ -265,5 +267,7 @@ export function useEditProductDescription({ slug, onSaved, onSubmit, onCancel }:
     loading,
     imageUploading,
     onImageUploadingChange,
+    hasPendingFields,
+    onPendingFieldsChange: setHasPendingFields,
   };
 }

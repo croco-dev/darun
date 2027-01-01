@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { Product } from '../entities/Product';
 import type { ProductRepository } from '../repositories/ProductRepository';
 import type { RankedProductVoteRepository } from '../repositories/RankedProductVoteRepository';
-import { RankingCache } from '../services/RankingCache';
 import { RankingService } from '../services/RankingService';
 import { GetRankedProducts } from '../usecases/GetRankedProducts';
 import { createMockRepository } from './productRepositoryMock';
@@ -13,10 +12,6 @@ const NOW = new Date('2026-01-01T12:00:00.000Z');
 const clockAt = (getNow: () => Date) => ({
   now: getNow,
   nowMilliseconds: () => getNow().getTime(),
-});
-const millisecondClockAt = (getNow: () => number) => ({
-  now: () => new Date(getNow()),
-  nowMilliseconds: getNow,
 });
 
 describe('GetRankedProducts', () => {
@@ -237,6 +232,33 @@ describe('GetRankedProducts', () => {
       expect(home).toEqual(['tied-0', 'tied-1', 'tied-10', 'tied-11']);
       expect(home).toEqual(page.slice(0, 4));
     });
+  });
+
+  it('추천 수가 같은 두 서비스는 몇 분 간격으로 다시 조회해도 나중에 공개한 서비스가 늘 먼저 나온다', async () => {
+    const minutesAfter = (minutes: number) => new Date(now.getTime() + minutes * 60 * 1000);
+    const earlier = createProduct({ id: 'earlier', publishedAt: now });
+    const later = createProduct({ id: 'later', publishedAt: minutesAfter(2) });
+    const { voteRepository, productRepository } = createRepository({
+      votes: [
+        { targetId: earlier.id, count: 1 },
+        { targetId: later.id, count: 1 },
+      ],
+      products: [earlier, later],
+    });
+    let viewedAt = now;
+    const ranking = new GetRankedProducts(
+      voteRepository,
+      productRepository,
+      clockAt(() => viewedAt)
+    );
+
+    const orders: string[][] = [];
+    for (const minutes of [125.1, 128, 130.1, 133, 135.2]) {
+      viewedAt = minutesAfter(minutes);
+      orders.push((await ranking.execute({ limit: 2 })).map(product => product.id));
+    }
+
+    expect(orders).toEqual(Array.from({ length: 5 }, () => ['later', 'earlier']));
   });
 
   it('fills the list with published products when voted products are unpublished', async () => {
@@ -910,71 +932,5 @@ describe('RankingService golden fixtures', () => {
     const score = new RankingService(clockAt(() => NOW)).calculateScore(5, 24, createdAt);
 
     expect(score).toBeCloseTo(Math.log1p(5) / Math.pow(24 + 2, 0.6), 12);
-  });
-});
-
-describe('RankingCache', () => {
-  it('returns cached scores before the TTL expires', () => {
-    const cache = new RankingCache(millisecondClockAt(() => 1000));
-
-    cache.set('p1', 5, 10, 12);
-
-    expect(cache.get('p1', 5, 10)).toBe(12);
-  });
-
-  it('returns undefined after the TTL expires', () => {
-    let now = 1000;
-    const cache = new RankingCache(millisecondClockAt(() => now));
-
-    cache.set('p1', 5, 10, 12);
-    now += 300_001;
-
-    expect(cache.get('p1', 5, 10)).toBeUndefined();
-  });
-
-  it('invalidates scores by product id', () => {
-    const cache = new RankingCache(millisecondClockAt(() => 1000));
-
-    cache.set('p1', 5, 10, 12);
-    cache.invalidate('p1');
-
-    expect(cache.get('p1', 5, 10)).toBeUndefined();
-  });
-
-  it('does not reuse cached score when vote count changes for the same product', () => {
-    const cache = new RankingCache(millisecondClockAt(() => 1000));
-
-    cache.set('p1', 5, 10, 12);
-
-    expect(cache.get('p1', 6, 10)).toBeUndefined();
-  });
-
-  it('does not reuse cached score when age bucket changes for the same product', () => {
-    const cache = new RankingCache(millisecondClockAt(() => 1000));
-
-    cache.set('p1', 5, 10, 12);
-
-    expect(cache.get('p1', 5, 11)).toBeUndefined();
-  });
-
-  it('invalidates all composite keys for the same product id', () => {
-    const cache = new RankingCache(millisecondClockAt(() => 1000));
-
-    cache.set('p1', 5, 10, 12);
-    cache.set('p1', 6, 11, 13);
-    cache.invalidate('p1');
-
-    expect(cache.get('p1', 5, 10)).toBeUndefined();
-    expect(cache.get('p1', 6, 11)).toBeUndefined();
-  });
-
-  it('preserves other product entries when invalidating one product', () => {
-    const cache = new RankingCache(millisecondClockAt(() => 1000));
-
-    cache.set('p1', 5, 10, 12);
-    cache.set('p2', 3, 8, 9);
-    cache.invalidate('p1');
-
-    expect(cache.get('p2', 3, 8)).toBe(9);
   });
 });

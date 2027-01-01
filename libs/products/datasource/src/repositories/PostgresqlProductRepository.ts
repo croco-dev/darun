@@ -38,7 +38,6 @@ import {
   exists,
   gt,
   gte,
-  ilike,
   inArray,
   isNull,
   lt,
@@ -407,9 +406,8 @@ export class PostgresqlProductRepository implements ProductRepository {
   async findAdminPage({ first, after, query, status, sort }: AdminProductPageQuery): Promise<AdminProductPage> {
     const at =
       sort === 'RECENTLY_UPDATED' ? sql`coalesce(${products.updatedAt}, ${products.createdAt})` : products.createdAt;
-    const pattern = query === undefined ? undefined : containsPattern(query);
     const filter = and(
-      pattern ? or(ilike(products.name, pattern), ilike(products.slug, pattern)) : undefined,
+      query === undefined ? undefined : appNameContains(query.replace(/\s+/g, '')),
       status ? adminProductStatus[status] : undefined
     );
     const [rows, totals] = await Promise.all([

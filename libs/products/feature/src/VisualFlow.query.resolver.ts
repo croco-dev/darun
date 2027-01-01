@@ -8,7 +8,7 @@ import {
   GetVisualScreenshotFlows,
   productInvalidArgs,
 } from '@darun/products-domain';
-import { AuthRole, Cursor } from '@darun/utils-apollo-server';
+import { AuthRole, Cursor, invalidCursorError } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Int, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
 import { AdminProductFlowConnection } from './graphs/AdminProductFlowConnection';
@@ -138,7 +138,7 @@ export class VisualFlowQueryResolver {
     if (after !== undefined && after !== null && after !== '') {
       const decoded = Cursor.decode(after, ['id'] as const);
       if (!decoded.id || !ULID_PATTERN.test(decoded.id)) {
-        throw new Error('pagination/invalid-cursor');
+        throw invalidCursorError();
       }
       afterId = decoded.id;
     }

@@ -1486,6 +1486,22 @@ describe('독자 질문 검토', () => {
       });
     });
 
+    it('목록을 다시 읽는 중에 다른 질문이 충돌하면 그 뒤에 새로 읽은 내용과 비교한다', async () => {
+      const { fixture, reloaded } = await saveFirst();
+      fireEvent.click(submit('두 번째 원문'));
+      await flush((await fixture.take('ReviewReaderQuestion')).conflict);
+      const latest = await fixture.take('MagazineQuestionInbox');
+      await flush(() => reloaded.resolve(inbox(false, savedFirst, second)));
+      expect(form('두 번째 원문').queryByRole('alert')).toBeNull();
+      const changed = { ...second, publicQuestion: '먼저 저장된 질문', answerSlug: 'second-answer', revision: 2 };
+      await flush(() => latest.resolve(inbox(false, savedFirst, changed)));
+
+      const choice = within(await form('두 번째 원문').findByRole('group', { name: '공개할 질문 충돌' }));
+      expect(choice.getByText('먼저 저장된 질문')).toBeTruthy();
+      expect(form('두 번째 원문').getByRole('status').textContent).toContain('저장하지 않았습니다.');
+      expect(form('두 번째 원문').queryByRole('alert')).toBeNull();
+    });
+
     it('고치지 않은 질문의 연결 해제가 충돌하면 최신 내용으로 바꾸고 해제하지 않았다고 알린다', async () => {
       const fixture = await openInbox();
       const linked = { ...question, publicQuestion: '공개 질문', answerSlug: 'old-answer', revision: 1 };
@@ -1648,6 +1664,31 @@ describe('독자 질문 검토', () => {
       expect(field('세 번째 원문', '발행한 답변 글의 주소').value).toBe('third-answer');
     });
 
+    it('둘째 페이지에서 저장 요청이 실패하면 입력을 버리게 되는 첫 목록 대신 같은 버튼으로 확인하게 한다', async () => {
+      const fixture = await openInbox();
+      const list = await fixture.take('MagazineQuestionInbox');
+      await flush(() => list.resolve(inbox(true, question)));
+      fireEvent.click(screen.getByRole('button', { name: '다음 질문' }));
+      const next = await fixture.take('MagazineQuestionInbox');
+      await flush(() => next.resolve(inbox(false, second)));
+      fill('두 번째 원문', '두 번째 질문', 'second-answer');
+      fireEvent.click(submit('두 번째 원문'));
+      await flush((await fixture.take('ReviewReaderQuestion')).fail);
+
+      const alert = form('두 번째 원문').getByRole('alert');
+      expect(alert.textContent).toContain('연결 상태를 확인하지 못했습니다.');
+      expect(alert.textContent).toContain('같은 버튼을 다시 누르면');
+      expect(alert.textContent).not.toContain('최신 목록을 불러와');
+
+      fireEvent.click(submit('두 번째 원문'));
+      await flush((await fixture.take('ReviewReaderQuestion')).conflict);
+      const latest = await fixture.take('MagazineQuestionInbox');
+      expect(latest.variables).toMatchObject({ before: 'question-2' });
+      const saved = { ...second, publicQuestion: '두 번째 질문', answerSlug: 'second-answer', revision: 1 };
+      await flush(() => latest.resolve(inbox(false, saved)));
+      await form('두 번째 원문').findByText('저장했습니다.');
+    });
+
     it('답변 주소로 같은 글을 넣어 거절되면 다른 관리자가 바꿨다고 하지 않고 주소를 확인하게 한다', async () => {
       const fixture = await openInbox();
       const list = await fixture.take('MagazineQuestionInbox');
@@ -1678,6 +1719,27 @@ describe('독자 질문 검토', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(2);
       expect(field('비공개 원문', '공개할 질문').value).toBe('첫 질문');
       expect(field('비공개 원문', '공개할 질문').disabled).toBe(false);
+    });
+
+    it.each([
+      { result: '이 질문이 먼저 바뀌었으면 해제하지 않았다고', answerSlug: 'new-answer', text: '저장하지 않았습니다.' },
+      { result: '이미 해제돼 있으면 저장했다고', answerSlug: null, text: '저장했습니다.' },
+    ])('연결 해제가 충돌한 뒤 못 읽은 목록을 다시 불러와 $result 알린다', async ({ answerSlug, text }) => {
+      const fixture = await openInbox();
+      const linked = { ...question, publicQuestion: '공개 질문', answerSlug: 'old-answer', revision: 1 };
+      const list = await fixture.take('MagazineQuestionInbox');
+      await flush(() => list.resolve(inbox(false, linked)));
+      fireEvent.click(screen.getByRole('button', { name: '연결 해제' }));
+      await flush((await fixture.take('ReviewReaderQuestion')).conflict);
+      await flush((await fixture.take('MagazineQuestionInbox')).fail);
+      expect((await form('비공개 원문').findByRole('alert')).textContent).toContain('저장하지 않았습니다.');
+
+      reload();
+      const latest = await fixture.take('MagazineQuestionInbox');
+      await flush(() => latest.resolve(inbox(false, { ...linked, answerSlug, revision: 2 })));
+
+      await form('비공개 원문').findByText(answerSlug ? '연결됨 · new-answer' : '검토 대기');
+      expect(form('비공개 원문').getByRole('status').textContent).toContain(text);
     });
 
     it('응답을 받지 못한 저장이 반영돼 있으면 다시 불러와도 다른 관리자가 바꿨다고 알리지 않는다', async () => {

@@ -259,7 +259,6 @@ export {
   prepareProductDescriptionEvidence,
   normalizeProductDescriptionEvidenceSelection,
 } from './services/ProductDescriptionEvidenceProjector';
-export { RankingCache } from './services/RankingCache';
 export { RankingService } from './services/RankingService';
 export { SystemClock } from './services/SystemClock';
 export { AddProductLink } from './usecases/AddProductLink';

@@ -40,7 +40,7 @@ function mountReview(
   status: number,
   response: unknown,
   contentType = 'application/graphql-response+json',
-  reviewChanged = false
+  rejectedReviewToken?: string
 ) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -63,8 +63,8 @@ function mountReview(
           statusUnknown: false,
           loading: false,
           publishProduct,
-          reviewChanged,
-          clearReviewChanged: vi.fn(),
+          rejectedReviewToken,
+          clearRejectedReview: vi.fn(),
         },
       }),
     {
@@ -113,7 +113,7 @@ describe('발행 준비 상태 API 배포 호환성', () => {
       400,
       { errors: [missingReview] },
       'application/graphql-response+json',
-      true
+      'fixture-review-token'
     );
     await waitFor(() => expect(result.current.error).toBeDefined());
     expect(result.current.legacyApi).toBe(false);

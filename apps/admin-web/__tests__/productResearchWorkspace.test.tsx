@@ -2357,6 +2357,30 @@ describe('admin research workspace flow', () => {
     });
   });
 
+  it('이모지가 든 조사 기능은 저장할 수 있는 글자 수까지 오류 없이 고치고, 넘으면 넘은 글자 수를 알린다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [completedJob];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const summary = (await screen.findByRole('textbox', { name: '기능 1 설명' })) as HTMLTextAreaElement;
+    const name = screen.getByRole('textbox', { name: '기능 1 이름' }) as HTMLInputElement;
+    const emoji = screen.getByRole('textbox', { name: '기능 1 이모지' }) as HTMLInputElement;
+    expect(emoji.maxLength).toBe(-1);
+    fireEvent.change(name, { target: { value: '🚀' + '가'.repeat(99) } });
+    fireEvent.change(summary, { target: { value: '🚀'.repeat(4) + '가'.repeat(251) } });
+    fireEvent.change(emoji, { target: { value: '🚀'.repeat(30) } });
+    for (const field of [name, summary, emoji]) expect(field.getAttribute('aria-invalid')).not.toBe('true');
+
+    fireEvent.change(summary, { target: { value: '🚀'.repeat(4) + '가'.repeat(252) } });
+    expect(screen.getByText(/현재 256자, 1자 초과입니다/)).toBeTruthy();
+    fireEvent.change(emoji, { target: { value: '🚀'.repeat(31) } });
+    expect(emoji.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it.each([
     { excludeAll: false, expectedFeatures: [{ name: '이슈 추적', summary: '빠른 이슈 관리', emoji: '✨' }] },
     { excludeAll: true, expectedFeatures: [] },
