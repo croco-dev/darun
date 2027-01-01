@@ -8,13 +8,51 @@ import {
   timestampPosition,
 } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, count, desc, eq, exists, ilike, inArray, notExists, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  notExists,
+  or,
+  sql,
+  type Column,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { keyBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { companies, companyMerges } from '../entities/CompanySchema';
 
 const originalCompany = alias(companies, 'original_company');
+
+const LEGAL_FORMS = String.raw`\(주\)|㈜|주식회사|유한회사|\(유\)`;
+
+/** People write the same company as "(주)다런", "㈜ 다런" and "다런 주식회사". */
+function withoutLegalForm(name: string) {
+  return name.replace(/\s+/g, '').replace(new RegExp(LEGAL_FORMS, 'g'), '');
+}
+
+function storedWithoutLegalForm(name: Column) {
+  return sql`regexp_replace(regexp_replace(${name}, '\\s+', '', 'g'), ${LEGAL_FORMS}, '', 'g')`;
+}
+
+/** The query as typed still counts, so a legal form on its own or half typed finds the names that contain it. */
+function companyNameContains(name: Column, query: string) {
+  const bare = withoutLegalForm(query);
+  return or(
+    ilike(name, containsPattern(query)),
+    bare ? ilike(storedWithoutLegalForm(name), containsPattern(bare)) : undefined
+  )!;
+}
+
+function isCompanyName(name: Column, query: string) {
+  return sql`lower(${storedWithoutLegalForm(name)}) = lower(${withoutLegalForm(query)})`;
+}
 
 @Service(CompanyRepositoryToken)
 export class PostgresqlCompanyRepository implements CompanyRepository {
@@ -55,7 +93,6 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
   async findByName(name: string, first?: number | null): Promise<Company[]> {
     const { query, first: limit } = companySearchArgs({ query: name, first });
     if (!query) return [];
-    const pattern = containsPattern(query);
     const originalNames = (condition: SQL) =>
       this.db
         .select({ id: companyMerges.sourceId })
@@ -72,12 +109,18 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
       .where(
         and(
           notExists(archived),
-          or(ilike(companies.name, pattern), exists(originalNames(ilike(originalCompany.name, pattern))))
+          or(
+            companyNameContains(companies.name, query),
+            exists(originalNames(companyNameContains(originalCompany.name, query)))
+          )
         )
       )
       .orderBy(
         desc(exists(originalNames(sql`lower(${originalCompany.name}) = lower(${query})`))),
         desc(sql`lower(${companies.name}) = lower(${query})`),
+        desc(
+          or(isCompanyName(companies.name, query), exists(originalNames(isCompanyName(originalCompany.name, query))))!
+        ),
         asc(companies.name),
         asc(companies.id)
       )
@@ -86,7 +129,7 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
   }
 
   async findAdminPage({ first, after, query }: AdminCompanyPageQuery): Promise<AdminCompanyPage> {
-    const filter = query === undefined ? undefined : ilike(companies.name, containsPattern(query));
+    const filter = query === undefined ? undefined : companyNameContains(companies.name, query);
     const [rows, totals] = await Promise.all([
       this.db
         .select({ company: companies, position: timestampPosition(companies.createdAt) })

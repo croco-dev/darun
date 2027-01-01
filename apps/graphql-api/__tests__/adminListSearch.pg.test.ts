@@ -234,6 +234,22 @@ suite('관리자 서비스·기업·매거진 목록의 검색·필터·정렬 (
     expect(ids(await list(companiesQuery, { query: '토스_' }))).toEqual(['c-4']);
   });
 
+  it('기업: 법인 표기와 띄어쓰기가 달라도 찾고 전체 건수와 다음 쪽에도 같은 조건을 쓴다', async () => {
+    await sql`insert into companies (id, name, address, type, created_at)
+      values
+        ('c-1', '(주)비바리퍼블리카', '서울', '법인', '2026-01-01'),
+        ('c-2', '비바 리퍼블리카 유한회사', '서울', '법인', '2026-01-02'),
+        ('c-3', '주식회사 카카오', '제주', '법인', '2026-01-03')`;
+
+    for (const query of ['㈜비바리퍼블리카', '주식회사 비바리퍼블리카', '비바리퍼블리카 주식회사']) {
+      const first = await list(companiesQuery, { query, first: 1 });
+      expect(first.totalCount).toBe(2);
+      expect(ids(first)).toEqual(['c-2']);
+      expect(ids(await list(companiesQuery, { query, first: 1, after: first.pageInfo.endCursor }))).toEqual(['c-1']);
+    }
+    expect(ids(await list(companiesQuery, { query: '주식회사' }))).toEqual(['c-3']);
+  });
+
   it('매거진: 제목 검색과 발행 상태를 함께 적용하고 본문은 요청할 때만 읽는다', async () => {
     await sql`insert into magazines (id, slug, title, content, background_image_url, author_id, published_at, created_at)
       values
