@@ -3373,6 +3373,40 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     }
   );
 
+  it.each([
+    {
+      name: '시계가 빠른 복구 작업은 유효한 마지막 실행을 실패로 끝내지 않는다',
+      clock: 120_000,
+      lease: 60_000,
+      ended: false,
+    },
+    { name: '시계가 느린 복구 작업도 만료된 마지막 실행을 실패로 끝낸다', clock: -120_000, lease: -1_000, ended: true },
+  ])('검색 실행 권한: $name', async ({ clock, lease, ended }) => {
+    const product = await seed();
+    const { intentId } = await sync.requestSearch(product.slug);
+    const now = Date.now();
+    await db
+      .update(productContentSyncIntents)
+      .set({
+        status: 'in_progress',
+        attemptCount: 3,
+        leaseToken: randomUUID(),
+        leaseUntil: new Date(now + lease),
+      })
+      .where(eq(productContentSyncIntents.id, intentId));
+    vi.useFakeTimers({ toFake: ['Date'], now: now + clock });
+    try {
+      await sync.dispatchSearch();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await sync.status(intentId)).toMatchObject(
+      ended
+        ? { status: 'failed', attemptCount: 3, error: 'SEARCH_ATTEMPTS_EXHAUSTED' }
+        : { status: 'in_progress', attemptCount: 3 }
+    );
+  });
+
   it('duplicate pending reservations retain backoff and recovery never terminates completed or superseded intents', async () => {
     const product = await seed();
     const request = await sync.requestSearch(product.slug);

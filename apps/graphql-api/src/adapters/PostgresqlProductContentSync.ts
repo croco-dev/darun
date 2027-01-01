@@ -352,6 +352,10 @@ export class PostgresqlProductContentSync implements ProductContentSync {
     send = (intentId: string) => this.queue.sendIntent(intentId)
   ): Promise<{ recovered: number; queued: number; exhausted: number }> {
     const now = new Date();
+    const leaseExpired = or(
+      isNull(productContentSyncIntents.leaseUntil),
+      lte(productContentSyncIntents.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`)
+    );
     const exhausted = await this.db
       .update(productContentSyncIntents)
       .set({ status: 'failed', error: 'SEARCH_ATTEMPTS_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
@@ -360,7 +364,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           eq(productContentSyncIntents.kind, 'search'),
           eq(productContentSyncIntents.status, 'in_progress'),
           sql`${productContentSyncIntents.attemptCount} >= ${JOB_MAX_ATTEMPTS}`,
-          or(isNull(productContentSyncIntents.leaseUntil), lte(productContentSyncIntents.leaseUntil, now))
+          leaseExpired
         )
       )
       .returning({ id: productContentSyncIntents.id });
@@ -375,10 +379,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           lt(productContentSyncIntents.attemptCount, JOB_MAX_ATTEMPTS),
           or(
             inArray(productContentSyncIntents.status, ['pending', 'failed']),
-            and(
-              eq(productContentSyncIntents.status, 'in_progress'),
-              or(isNull(productContentSyncIntents.leaseUntil), lte(productContentSyncIntents.leaseUntil, now))
-            )
+            and(eq(productContentSyncIntents.status, 'in_progress'), leaseExpired)
           )
         )
       )
