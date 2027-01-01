@@ -276,6 +276,21 @@ describe('markdown-builder helpers', () => {
       expect(rendered).toBe('<h3><code>&lt;img src=x onerror=alert(1)&gt;</code></h3>\n');
     });
 
+    it.each([
+      ['<p>앞<br>===</p>', '<p>앞<br>\n===</p>'],
+      ['<p>앞<br> = </p>', '<p>앞<br>\n=</p>'],
+      ['<blockquote><p>앞<br>=====</p></blockquote>', '<p>앞<br>\n=====</p>'],
+      ['<ul><li>앞<br>===</li></ul>', '<li>앞<br>\n===</li>'],
+    ])('줄바꿈 뒤의 등호 줄을 제목 표시가 아닌 글자로 남긴다: %s', (html, expected) => {
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html));
+      expect(rendered).toContain(expected);
+      expect(rendered).not.toContain('<h1>');
+    });
+
+    it('글 중간의 등호는 그대로 둔다', () => {
+      expect(htmlToMarkdown('<p>a=b, c == d</p>')).toBe('a=b, c == d');
+    });
+
     it('제목 안의 줄바꿈이 제목을 끊지 않는다', () => {
       const rendered = new MarkdownIt().render(
         htmlToMarkdown('<h2>빠르게<br><strong>시작<br>하기</strong></h2><p>본문</p>')

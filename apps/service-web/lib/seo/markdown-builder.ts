@@ -79,6 +79,9 @@ const htmlBlockTags = new Set([
   'tr',
 ]);
 
+// A line of equals signs under a paragraph turns the paragraph into a top-level heading.
+const leadingEqualsSign = /^( ?)=/;
+
 function markdownText(text: string, { keepNonBreakingSpaces = false } = {}): string {
   return text
     .replace(keepNonBreakingSpaces ? /[\t\n\f\r ]+/g : /[\t\n\f\r \u00a0]+/g, ' ')
@@ -86,7 +89,8 @@ function markdownText(text: string, { keepNonBreakingSpaces = false } = {}): str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/^(\s*\d+)\./g, '$1\\.');
+    .replace(/^(\s*\d+)\./g, '$1\\.')
+    .replace(leadingEqualsSign, '$1\\=');
 }
 
 function attribute(element: HtmlElement, name: string): string | undefined {
