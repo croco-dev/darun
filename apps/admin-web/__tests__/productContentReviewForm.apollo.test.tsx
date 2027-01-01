@@ -138,4 +138,26 @@ describe('소개·기능 검토 기록 쓰기', () => {
     expect(blocksLeaving()).toBe(false);
     expect((await startReview()).value).toBe('');
   });
+
+  it('서버가 입력을 거절하면 고칠 내용을 알리고, 고친 뒤 저장할 수 있다', async () => {
+    const reason = '참고 링크는 띄어쓰기 없이 HTTP 또는 HTTPS 주소로 입력해 주세요.';
+    const saves = await openForm(rejected('BAD_USER_INPUT', reason));
+    write(/검토 메모/, '가격표와 대조했다');
+    write(/참고 링크/, 'https://example.com/요금 안내');
+    save();
+    await screen.findByText(reason);
+
+    write(/참고 링크/, 'https://example.com/요금안내');
+    save();
+    await screen.findByText('검토 기록을 저장했습니다.');
+    expect(saves).toHaveLength(2);
+  });
+
+  it('서버 오류로 저장하지 못하면 내부 오류 문구 대신 다시 시도하라고 알린다', async () => {
+    await openForm(rejected('INTERNAL_SERVER_ERROR', 'Internal server error'));
+    write(/검토 메모/, '가격표와 대조했다');
+    save();
+    await screen.findByText('검토 기록을 저장하지 못했습니다. 다시 시도해 주세요.');
+    expect(screen.queryByText('Internal server error')).toBeNull();
+  });
 });

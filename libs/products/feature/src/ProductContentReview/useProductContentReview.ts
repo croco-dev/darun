@@ -144,15 +144,15 @@ export function useProductContentReview({ slug }: { slug: string }) {
         variables: { input: { ...input, requestId: request.current.id } },
       });
     } catch (error) {
-      const changed =
-        CombinedGraphQLErrors.is(error) &&
-        error.errors.some(item => item.extensions?.['code'] === 'PRODUCT_CONTENT_REVIEW_STALE');
+      const problems = CombinedGraphQLErrors.is(error) ? error.errors : [];
+      const changed = problems.some(item => item.extensions?.['code'] === 'PRODUCT_CONTENT_REVIEW_STALE');
+      const invalidInput = problems.find(item => item.extensions?.['code'] === 'BAD_USER_INPUT');
       setStale(changed);
       if (changed) void detail.refetch().catch(() => {});
       setNotice(
         changed
           ? '검토 중 내용이 바뀌었습니다. 최신 내용을 다시 확인해 주세요.'
-          : '검토 기록을 저장하지 못했습니다. 다시 시도해 주세요.'
+          : (invalidInput?.message ?? '검토 기록을 저장하지 못했습니다. 다시 시도해 주세요.')
       );
       return;
     } finally {
