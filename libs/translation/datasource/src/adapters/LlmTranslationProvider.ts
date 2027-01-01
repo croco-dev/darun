@@ -33,7 +33,7 @@ function parseJson(raw: string): unknown {
 }
 
 const MIN_KOREAN_SENTENCE_WORDS = 2;
-const CODEC_TOKEN = /⟦[^⟧]*⟧/g;
+const CODEC_TOKEN = /⟦[^⟦⟧]*⟧/g;
 
 /** A short Korean name may stay as it is, so only text with several Korean words counts as untranslated. */
 function assertTranslated(source: string, answer: string, field: string): void {

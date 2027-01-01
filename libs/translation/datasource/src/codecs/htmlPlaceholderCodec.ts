@@ -168,6 +168,11 @@ function readKoreanAmount(korean: string): number | undefined {
   return Number.isSafeInteger(amount) ? amount : undefined;
 }
 
+/** For looking at the words around a number. The result is never written back to the document. */
+function withoutInlineMarks(source: string, filler = ''): string {
+  return source.split(INLINE_MARK).join(filler);
+}
+
 /** Text beside a span, read across emphasis, links and inline tags but not into another block. */
 function adjacentText(source: string, spans: EditableSpan[], index: number, step: 1 | -1): string {
   let text = '';
@@ -175,7 +180,7 @@ function adjacentText(source: string, spans: EditableSpan[], index: number, step
     const span = spans[current]!;
     const next = spans[current + step];
     const markup = step === 1 ? source.slice(span.end, next?.start) : source.slice(next?.end ?? 0, span.start);
-    const gap = LIST_ITEM.test(markup) ? markup : markup.replace(INLINE_MARK, '').replace(LINK_MARK, '');
+    const gap = LIST_ITEM.test(markup) ? markup : withoutInlineMarks(markup).replace(LINK_MARK, '');
     const joined = next && !next.format && !gap.trim();
     const neighbor = joined ? source.slice(next.start, next.end) : '';
     text = step === 1 ? text + gap + neighbor : neighbor + gap + text;
@@ -221,7 +226,7 @@ function englishAmount(korean: string, preceding: string, following: string): st
 
 function countKind(number: string, following: string): Count | undefined {
   if (!DAY_SIZED.test(number)) return undefined;
-  const readable = following.replace(ENTITY, ' ').replace(INLINE_MARK, FILLER);
+  const readable = withoutInlineMarks(following.replace(ENTITY, ' '), FILLER);
   if (DAY.test(readable) || SHORT_YEAR.test(number + readable)) return undefined;
   return LISTED_MONTH.test(readable) ? 'listed' : 'separate';
 }
