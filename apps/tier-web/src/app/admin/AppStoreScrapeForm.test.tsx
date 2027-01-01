@@ -147,3 +147,26 @@ it('keeps the selection when the add request itself is lost', async () => {
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('다시 시도');
   expect(push).not.toHaveBeenCalled();
 });
+
+it('names the app the App Store no longer finds, unselects only that app and adds the rest on request', async () => {
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  await act(async () => button('추가할 수 있는 앱 모두 선택').click());
+
+  addAppStoreApps.mockResolvedValueOnce({ status: 'missing', ids: ['id3'] });
+  await act(async () => button('선택한 2개 추가').click());
+  const alert = container.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain('‘Other app’');
+  expect(alert.textContent).not.toContain('New app');
+  expect(checkbox('id1').checked).toBe(true);
+  expect(checkbox('id3').checked).toBe(false);
+  expect(addAppStoreApps).toHaveBeenCalledTimes(1);
+  expect(push).not.toHaveBeenCalled();
+
+  addAppStoreApps.mockResolvedValueOnce({ status: 'success', added: 1, skipped: 0 });
+  await act(async () => button('선택한 1개 추가').click());
+  expect(addAppStoreApps).toHaveBeenLastCalledWith({ ids: ['id1'] });
+  expect(container.querySelector('output')?.textContent).toContain('1개를 추가했습니다.');
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});

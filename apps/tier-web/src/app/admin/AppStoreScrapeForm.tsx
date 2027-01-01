@@ -17,6 +17,13 @@ import { buildAdminPageHref } from './admin-page-state';
 
 const initialState: AppStorePreviewState = { status: 'idle' };
 
+function missingAppsMessage(names: string[], remainingCount: number) {
+  const missing = `App Store에서 다시 찾지 못해 선택에서 뺐습니다: ${names.map(name => `‘${name}’`).join(', ')}.`;
+  return remainingCount > 0
+    ? `${missing} 아직 추가한 앱은 없습니다. 나머지 ${remainingCount}개는 선택되어 있으니 확인한 뒤 다시 추가해 주세요.`
+    : `${missing} 추가한 앱은 없습니다.`;
+}
+
 export function AppStoreScrapeForm() {
   const [keyword, setKeyword] = useState('');
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -61,6 +68,14 @@ export function AppStoreScrapeForm() {
         console.error('Failed to add App Store apps:', error);
         return { status: 'error', message: '앱을 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
       });
+      if (result.status === 'missing') {
+        const missingIds = new Set(result.ids);
+        const remainingIds = ids.filter(id => !missingIds.has(id));
+        const missingNames = apps.filter(app => missingIds.has(app.app_store_id)).map(app => app.name);
+        setSelectedIds(new Set(remainingIds));
+        setAddResult({ status: 'error', message: missingAppsMessage(missingNames, remainingIds.length) });
+        return;
+      }
       setAddResult(result);
       if (result.status === 'success') {
         setDismissedPreview(preview);

@@ -126,6 +126,7 @@ export async function previewAppStoreApps(
 
 export type AddAppStoreAppsResult =
   | { status: 'success'; added: number; skipped: number }
+  | { status: 'missing'; ids: string[] }
   | { status: 'error'; message: string };
 
 export async function addAppStoreApps(request: unknown): Promise<AddAppStoreAppsResult> {
@@ -154,11 +155,10 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
       message: '앱 스토어에서 앱 정보를 다시 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     };
   }
-  const chosen = new Set(selection.ids);
-  const apps = found.filter(app => chosen.has(app.app_store_id));
-  if (apps.length !== chosen.size) {
-    return { status: 'error', message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.' };
-  }
+  const foundById = new Map(found.map(app => [app.app_store_id, app]));
+  const missingIds = selection.ids.filter(id => !foundById.has(id));
+  if (missingIds.length > 0) return { status: 'missing', ids: missingIds };
+  const apps = selection.ids.flatMap(id => foundById.get(id) ?? []);
 
   try {
     const supabase = await createAdminClient();
