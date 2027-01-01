@@ -60,7 +60,7 @@ function save(listReturn: ListReturn) {
 }
 
 /** Keeps the position on the list's own history entry, so only going back to that entry restores it. */
-function keepInHistory(position: ListPosition) {
+function keepInHistory(position: ListPosition | undefined) {
   window.history.replaceState({ ...window.history.state, [HISTORY_KEY]: position }, '');
 }
 
@@ -96,4 +96,9 @@ export function readListPosition(): ListPosition | null {
   }
   const position: unknown = window.history.state?.[HISTORY_KEY];
   return isListPosition(position) ? position : null;
+}
+
+/** Called once the reader has moved on from the restored position. */
+export function forgetListPosition() {
+  keepInHistory(undefined);
 }

@@ -17,13 +17,15 @@ export function AppDetailLink({ appId, loadedCount, className, children }: AppDe
   return (
     <Link
       href={`/apps/${appId}`}
-      onClick={event =>
+      onClick={event => {
+        // These open the app in another tab or window, which does not share this list.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         saveListReturn(
           appId,
           `${window.location.pathname}${window.location.search}`,
           loadedCount === undefined ? undefined : { loadedCount, top: event.currentTarget.getBoundingClientRect().top }
-        )
-      }
+        );
+      }}
       className={className}
     >
       {children}

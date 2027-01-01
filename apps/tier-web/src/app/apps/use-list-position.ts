@@ -1,4 +1,4 @@
-import { type ListPosition, readListPosition } from '@/utils/list-return';
+import { forgetListPosition, type ListPosition, readListPosition } from '@/utils/list-return';
 import { useEffect, useRef } from 'react';
 import { type AppListItem, APPS_PAGE_SIZE } from './app-list';
 
@@ -15,9 +15,11 @@ interface ListPositionOptions {
 /** After returning from an app, loads pages until that app is listed again and puts it back where it was. */
 export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore }: ListPositionOptions) {
   const positionRef = useRef<ListPosition | null>(null);
+  const restoredScrollRef = useRef<number | null>(null);
 
   useEffect(() => {
     positionRef.current = readListPosition();
+    restoredScrollRef.current = null;
   }, [listKey]);
 
   useEffect(() => {
@@ -34,5 +36,17 @@ export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore 
     const link = isListed && document.querySelector(`a[href="/apps/${position.appId}"]`);
     if (link) window.scrollBy({ top: link.getBoundingClientRect().top - position.top, behavior: 'instant' });
     positionRef.current = null;
+    restoredScrollRef.current = window.scrollY;
   }, [listKey, apps, hasNextPage, isReady, loadMore]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      // Restoring also fires a scroll event, one that ends where it left the page.
+      if (restoredScrollRef.current === null || window.scrollY === restoredScrollRef.current) return;
+      restoredScrollRef.current = null;
+      forgetListPosition();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 }

@@ -1020,6 +1020,29 @@ describe('앱 상세에서 전체 앱으로 돌아오면', () => {
     await list.unmount();
   });
 
+  test('돌아온 뒤 스크롤하지 않았으면 다시 와도 보던 자리이고, 스크롤했으면 옛 자리로 가지 않는다', async () => {
+    const scrollTo = (top: number) => {
+      vi.stubGlobal('scrollY', top);
+      window.dispatchEvent(new Event('scroll'));
+    };
+    scrollBy.mockImplementation(({ top }: ScrollToOptions) => scrollTo(window.scrollY + top!));
+    await openThirteenthApp();
+    const restored = await mountList();
+    await restored.unmount();
+    scrollTo(0);
+
+    const revisited = await mountList();
+    expect(revisited.names()).toHaveLength(15);
+    expect(scrollBy).toHaveBeenCalledTimes(2);
+    scrollTo(100);
+    await revisited.unmount();
+
+    const moved = await mountList();
+    expect(moved.names()).toHaveLength(LIST_PAGE_SIZE);
+    expect(scrollBy).toHaveBeenCalledTimes(2);
+    await moved.unmount();
+  });
+
   test.each(['/apps', '/apps?q=other'])('목록을 새로 연 %s는 첫 페이지에서 시작한다', async href => {
     await openThirteenthApp();
     window.history.pushState(null, '', href);
