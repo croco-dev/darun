@@ -35,6 +35,8 @@ type Item = Page['items'][number];
 type Draft = { publicQuestion: string; answerSlug: string };
 type Notice = 'saved' | 'rebased' | 'rejected' | 'outdated' | 'missing' | 'unread' | 'failed';
 
+const unresolvedConflicts: readonly (Notice | undefined)[] = ['outdated', 'missing', 'unread'];
+
 const MAX_OLDER_PAGE_READS = 5;
 
 const checkAnswer = '연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.';
@@ -113,6 +115,7 @@ function ReviewForm({
   const [draft, setDraft] = useState(() => toDraft(item));
   const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
   const [notice, setNotice] = useState<Notice>();
+  const [attempted, setAttempted] = useState<Draft>();
   const [refusal, setRefusal] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [save] = useMutation(ReviewReaderQuestionDocument);
@@ -135,8 +138,9 @@ function ReviewForm({
       ...new Set([...conflicts.filter(field => rebased.draft[field] !== latest[field]), ...rebased.conflicts]),
     ]);
     if (item.revision > base.revision) {
-      if (notice === 'outdated') setNotice('rejected');
-      else setNotice(edited && !isSameDraft(trimmed, latest) ? 'rebased' : undefined);
+      if (unresolvedConflicts.includes(notice)) {
+        setNotice(attempted && isSameDraft(attempted, latest) ? 'saved' : 'rejected');
+      } else setNotice(edited && !isSameDraft(trimmed, latest) ? 'rebased' : undefined);
     }
   }
 
@@ -161,6 +165,8 @@ function ReviewForm({
     setSaving(true);
     const publicQuestion = trimmed.publicQuestion || null;
     const answerSlug = unlink ? null : trimmed.answerSlug;
+    const attempt = { ...trimmed, answerSlug: answerSlug ?? '' };
+    setAttempted(attempt);
     try {
       const result = await save({
         variables: { input: { id: base.id, expectedRevision: base.revision, publicQuestion, answerSlug } },
@@ -180,7 +186,7 @@ function ReviewForm({
       }
       const latest = await findLatest(base.id);
       if (typeof latest === 'string') setNotice(latest);
-      else if (isSameDraft(toDraft(latest), { ...trimmed, answerSlug: answerSlug ?? '' })) showSaved(latest);
+      else if (isSameDraft(toDraft(latest), attempt)) showSaved(latest);
       else setNotice('outdated');
     } finally {
       setSaving(false);

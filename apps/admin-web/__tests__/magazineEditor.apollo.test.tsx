@@ -1680,6 +1680,27 @@ describe('독자 질문 검토', () => {
       expect(field('비공개 원문', '공개할 질문').disabled).toBe(false);
     });
 
+    it.each([
+      { result: '이 질문이 먼저 바뀌었으면 해제하지 않았다고', answerSlug: 'new-answer', text: '저장하지 않았습니다.' },
+      { result: '이미 해제돼 있으면 저장했다고', answerSlug: null, text: '저장했습니다.' },
+    ])('연결 해제가 충돌한 뒤 못 읽은 목록을 다시 불러와 $result 알린다', async ({ answerSlug, text }) => {
+      const fixture = await openInbox();
+      const linked = { ...question, publicQuestion: '공개 질문', answerSlug: 'old-answer', revision: 1 };
+      const list = await fixture.take('MagazineQuestionInbox');
+      await flush(() => list.resolve(inbox(false, linked)));
+      fireEvent.click(screen.getByRole('button', { name: '연결 해제' }));
+      await flush((await fixture.take('ReviewReaderQuestion')).conflict);
+      await flush((await fixture.take('MagazineQuestionInbox')).fail);
+      expect((await form('비공개 원문').findByRole('alert')).textContent).toContain('저장하지 않았습니다.');
+
+      reload();
+      const latest = await fixture.take('MagazineQuestionInbox');
+      await flush(() => latest.resolve(inbox(false, { ...linked, answerSlug, revision: 2 })));
+
+      await form('비공개 원문').findByText(answerSlug ? '연결됨 · new-answer' : '검토 대기');
+      expect(form('비공개 원문').getByRole('status').textContent).toContain(text);
+    });
+
     it('응답을 받지 못한 저장이 반영돼 있으면 다시 불러와도 다른 관리자가 바꿨다고 알리지 않는다', async () => {
       const fixture = await openInbox();
       const list = await fixture.take('MagazineQuestionInbox');
