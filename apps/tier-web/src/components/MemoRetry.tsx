@@ -1,7 +1,7 @@
 'use client';
 
 import { createClient } from '@/utils/supabase/client';
-import { Button } from '@darun/ui';
+import { Button, EmptyState } from '@darun/ui';
 import { useState } from 'react';
 import { MemoSection, MemoText } from './MemoSection';
 
@@ -37,22 +37,25 @@ export function MemoRetry({ appId }: { appId: string }) {
 
   return (
     <MemoSection>
-      {memo.status === 'failed' && (
-        <p role="alert" className="mt-1 text-sm text-destructive">
-          메모를 불러오지 못했습니다.
-        </p>
-      )}
-      <Button
-        type="button"
-        variant="contained"
-        color="secondary"
-        size="sm"
-        className="mt-2 min-h-10"
-        disabled={memo.status === 'loading'}
-        onClick={() => void reload()}
-      >
-        {memo.status === 'loading' ? '불러오는 중…' : '다시 시도'}
-      </Button>
+      <EmptyState
+        tone="error"
+        className="mt-1 border-0 p-0 sm:px-0"
+        // Emptied while loading so that another failure is announced again.
+        title={memo.status === 'failed' && '메모를 불러오지 못했습니다.'}
+        action={
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            size="sm"
+            className="min-h-10"
+            disabled={memo.status === 'loading'}
+            onClick={() => void reload()}
+          >
+            {memo.status === 'loading' ? '불러오는 중…' : '다시 시도'}
+          </Button>
+        }
+      />
     </MemoSection>
   );
 }
