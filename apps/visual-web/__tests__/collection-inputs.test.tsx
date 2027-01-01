@@ -707,6 +707,24 @@ describe('담기 창의 메모 저장', () => {
       expect(persisted()[0].items[0].memo).toBe('내 메모에 더 쓴 글');
     });
 
+    it('더 쓰고 다시 닫으면 마지막에 쓴 메모의 저장 결과로 닫을지 정한다', async () => {
+      fireEvent.change(memoField(), { target: { value: '내 메모' } });
+      await pressEscape();
+      fireEvent.change(memoField(), { target: { value: '내 메모에 더 쓴 글' } });
+      await pressEscape();
+      vi.restoreAllMocks();
+      const write = Storage.prototype.setItem.bind(localStorage);
+      vi.spyOn(Storage.prototype, 'setItem')
+        .mockImplementationOnce((key, value) => write(key, value))
+        .mockImplementation(() => {
+          throw new DOMException('synthetic quota', 'QuotaExceededError');
+        });
+      await release();
+      expect(memoField()).toHaveProperty('value', '내 메모에 더 쓴 글');
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(persisted()[0].items[0].memo).toBe('내 메모');
+    });
+
     it('한 번 더 닫으면 바로 닫고, 늦게 끝난 저장이 다시 연 창을 닫거나 메모를 지우지 않는다', async () => {
       fireEvent.change(memoField(), { target: { value: '내 메모' } });
       await pressEscape();

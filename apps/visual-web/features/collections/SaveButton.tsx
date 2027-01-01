@@ -97,7 +97,8 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   const savedHereRef = useRef(savedHere);
   const savingMemoRef = useRef<Promise<boolean> | null>(null);
-  const closeRequestedRef = useRef(false);
+  // The memo save that the latest attempt to close is waiting for, or was refused by. Writing more withdraws it.
+  const closeAttemptRef = useRef<Promise<boolean> | null>(null);
   // Unchecking a collection deletes the item's memo there, so checking it again before the dialog closes
   // puts the same item back where it was.
   const [removedHere, setRemovedHere] = useState<ReadonlyMap<string, RemovedItem>>(new Map());
@@ -220,14 +221,14 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
   /** Waits for the memo and stays open when it is refused. Asking again closes the dialog either way. */
   const close = async () => {
     const saving = applyMemo();
-    if (!saving || closeRequestedRef.current) {
-      closeRequestedRef.current = false;
+    if (!saving || closeAttemptRef.current) {
+      closeAttemptRef.current = null;
       onClose();
       return;
     }
-    closeRequestedRef.current = true;
+    closeAttemptRef.current = saving;
     const stored = await saving;
-    if (!closeRequestedRef.current) return;
+    if (closeAttemptRef.current !== saving) return;
     if (stored) onClose();
     else setSaveError(`${MEMO_NOT_SAVED} 한 번 더 닫으면 여기에 쓴 메모는 사라집니다.`);
   };
@@ -299,7 +300,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
             readOnly={writing}
             onChange={event => {
               setMemo(event.target.value);
-              closeRequestedRef.current = false;
+              closeAttemptRef.current = null;
             }}
             onBlur={() => void applyMemo()}
             aria-describedby={memoDescription || undefined}
