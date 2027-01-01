@@ -3,6 +3,7 @@ import { redirect } from '@darun/utils-router';
 import { ExplorerHeading } from '../../../features/explorer/ExplorerHeading';
 import { FlowComparison } from '../../../features/flows/FlowComparison';
 import { visualContainerClassName } from '../../../features/layout/visualContainer';
+import { buildPageMetadata } from '../../pageMetadata';
 import { VisualLayout } from '../../VisualLayout';
 
 type Props = Readonly<{
@@ -10,7 +11,7 @@ type Props = Readonly<{
 }>;
 
 export const metadata = {
-  title: 'UX 플로우 비교 — 다른 Visual',
+  ...buildPageMetadata({ title: 'UX 플로우 비교 — 다른 Visual', path: '/flows/compare' }),
   robots: { index: false, follow: true },
 };
 

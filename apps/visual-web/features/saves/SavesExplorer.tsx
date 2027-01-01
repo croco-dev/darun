@@ -16,6 +16,7 @@ import {
   isVisualPlatformValue,
   isVisualScreenTypeValue,
 } from '../screenshots/visualClassifications';
+import { savesTabHref } from './savesTabHref';
 import { useSavesPage, type SavesPageState, type SavesTab } from './useSavesPage';
 import { useVisualSignOut } from './useVisualSignOut';
 import { VisualLoginButton } from './VisualLoginButton';
@@ -173,7 +174,7 @@ export function SavesExplorer() {
             title="로그인하면 저장한 화면을 어느 기기에서든 볼 수 있어요."
             titleAs="p"
             className="rounded-2xl bg-muted"
-            action={<VisualLoginButton redirectTo={accountId ? null : '/saves'} />}
+            action={<VisualLoginButton redirectTo={accountId ? null : savesTabHref(state.tab)} />}
           />
         </div>
       </div>

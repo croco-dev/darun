@@ -5,6 +5,7 @@ import { useNavigate } from '@darun/utils-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOnceVisible } from '../perf/useOnceVisible';
 import { LoginPromptDialog } from './LoginPromptDialog';
+import { savesTabHref } from './savesTabHref';
 import { useVisualSaveButton } from './useVisualSaveButton';
 
 type VisualSaveButtonProps = {
@@ -81,9 +82,11 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
     pendingToast.current = null;
     if (toggleError) {
       if (isCard) {
-        addToast(`${withObjectParticle(kindLabel)} 저장하지 못했어요.`, 'error', {
-          action: { label: '다시 시도', onClick: () => retrySave(goal) },
-        });
+        addToast(
+          goal ? `${withObjectParticle(kindLabel)} 저장하지 못했어요.` : `${kindLabel} 저장을 해제하지 못했어요.`,
+          'error',
+          { action: { label: '다시 시도', onClick: () => retrySave(goal) } }
+        );
       }
       return;
     }
@@ -91,10 +94,17 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
       addToast(
         goal ? `${withObjectParticle(kindLabel)} 저장함에 저장했어요.` : `${kindLabel} 저장을 해제했어요.`,
         'success',
-        goal ? { action: { label: '저장함 보기', onClick: () => navigate('/saves') } } : undefined
+        goal
+          ? {
+              action: {
+                label: '저장함 보기',
+                onClick: () => navigate(savesTabHref(kind === 'flow' ? 'flows' : 'screenshots')),
+              },
+            }
+          : undefined
       );
     }
-  }, [isToggling, toggleError, saved, isCard, kindLabel, addToast, retrySave, navigate]);
+  }, [isToggling, toggleError, saved, isCard, kind, kindLabel, addToast, retrySave, navigate]);
 
   const ready = status === 'ready';
   const busy = !needsLogin && (status === 'loading' || isToggling);
@@ -159,7 +169,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
       )}
       {toggleError && (
         <div role="alert" className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-destructive">저장하지 못했어요.</span>
+          <span className="text-xs text-destructive">{saved ? '저장을 해제하지 못했어요.' : '저장하지 못했어요.'}</span>
           <Button type="button" variant="shadow" size="sm" onClick={() => retrySave(!saved)} className="min-h-11">
             다시 시도
           </Button>

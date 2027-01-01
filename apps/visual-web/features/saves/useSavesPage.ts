@@ -19,6 +19,7 @@ import type { FlowCard } from '../flows/useFlowExplorer';
 import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
 import { isUnauthorized } from './isUnauthorized';
 import { VISUAL_SAVES_PAGE_SIZE } from './saveDocuments';
+import { savesTabHref } from './savesTabHref';
 import { useVisualAccount } from './useVisualAccount';
 
 export type SavesTab = 'screenshots' | 'flows';
@@ -245,7 +246,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     const isDiscarded = pageAfter.current !== null && pageAfter.current === discardedAfter.current;
     const currentAfter = isDiscarded ? null : pageAfter.current;
     if (isDiscarded) {
-      navigate(pageTab.current === 'screenshots' ? '/saves' : `/saves?tab=${pageTab.current}`, {
+      navigate(savesTabHref(pageTab.current), {
         replace: true,
         preventScrollReset: true,
       });
@@ -260,6 +261,8 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   }, [account, loadPage, navigate]);
 
   useEffect(() => {
+    // Once the URL has left the discarded cursor, its owner can come back and open that page again.
+    if (after !== discardedAfter.current) discardedAfter.current = null;
     if (!account || loadedAfter.current[tab] === undefined || loadedAfter.current[tab] === after) return;
     // The previous account's cursor is being replaced by the first page; reading it would fail.
     if (after !== null && after === discardedAfter.current) return;
@@ -272,7 +275,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
 
   const onTabChange = useCallback(
     (next: SavesTab) => {
-      navigate(next === 'screenshots' ? '/saves' : `/saves?tab=${next}`, { preventScrollReset: true });
+      navigate(savesTabHref(next), { preventScrollReset: true });
     },
     [navigate]
   );
