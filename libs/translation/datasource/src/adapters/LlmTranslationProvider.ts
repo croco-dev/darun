@@ -32,6 +32,21 @@ function parseJson(raw: string): unknown {
   }
 }
 
+const MIN_KOREAN_SENTENCE_WORDS = 2;
+const CODEC_TOKEN = /⟦[^⟧]*⟧/g;
+
+/** A short Korean name may stay as it is, so only text with several Korean words counts as untranslated. */
+function assertTranslated(source: string, answer: string, field: string): void {
+  const normalize = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const koreanWords =
+    source
+      .normalize('NFC')
+      .replace(CODEC_TOKEN, ' ')
+      .match(/[가-힣]+/g) ?? [];
+  if (koreanWords.length >= MIN_KOREAN_SENTENCE_WORDS && normalize(source) === normalize(answer))
+    throw new Error(`번역 결과의 ${field}가 한국어 원문 그대로입니다.`);
+}
+
 @Service(TranslationProviderToken)
 export class LlmTranslationProvider implements TranslationProvider {
   constructor(@Inject(() => LlmClient) private readonly llmClient: LlmClient) {}
@@ -116,8 +131,11 @@ export class LlmTranslationProvider implements TranslationProvider {
         request.deadline
       );
     }
+    const translatedText = accept(candidate);
+    if (request.field === 'summary' || request.field === 'description')
+      acceptAnswer(() => assertTranslated(sourceText, candidate, request.field));
     return {
-      translatedText: accept(candidate),
+      translatedText,
       sourceHash: computeSourceHash(request.koreanText, request.field),
       model,
       promptVersion: TRANSLATION_PROMPT_VERSION,
@@ -149,8 +167,14 @@ export class LlmTranslationProvider implements TranslationProvider {
       request.deadline,
       120_000
     );
-    const decodeBundle = (raw: string) => {
+    const decodeBundle = (raw: string, { final }: { final: boolean }) => {
       const validated = validateProductBundleTranslation(encodedRequest, parseJson(raw));
+      if (final) {
+        assertTranslated(encodedRequest.summary, validated.product.summary, 'summary');
+        assertTranslated(encodedRequest.description, validated.product.description, 'description');
+        for (const [index, feature] of encodedRequest.features.entries())
+          assertTranslated(feature.summary, validated.features[index]!.summary, `기능(${feature.id}) summary`);
+      }
       const decoded = {
         name: validated.product.name,
         summary: validated.product.summary,
@@ -164,7 +188,8 @@ export class LlmTranslationProvider implements TranslationProvider {
       });
       return result;
     };
-    acceptAnswer(() => decodeBundle(writer));
+    // The reviewer may still translate what the writer left in Korean.
+    acceptAnswer(() => decodeBundle(writer, { final: false }));
     const reviewer = await this.completion(
       model,
       TRANSLATION_AUDIT_SYSTEM_PROMPT,
@@ -173,7 +198,7 @@ export class LlmTranslationProvider implements TranslationProvider {
       request.deadline,
       120_000
     );
-    const validated = acceptAnswer(() => decodeBundle(reviewer));
+    const validated = acceptAnswer(() => decodeBundle(reviewer, { final: true }));
     return {
       product: {
         ...validated.product,

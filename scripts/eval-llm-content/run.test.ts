@@ -116,6 +116,8 @@ test('default and explicit deterministic stay offline with keys; missing-key liv
 
 test('real translation provider uses local transport and emits final source/model/version pairs without a semantic pass', async () => {
   let completions = 0;
+  // An answer left entirely in Korean is rejected, so the stub changes one word of every source.
+  const translateOneWord = (text: string) => text.replace(/[가-힣]+/, 'Synthetic');
   const localClient = {
     getConfig: async () => ({ model: 'offline-transport-model' }),
     completion: async (_model: string, messages: Array<{ role: string; content: string }>) => {
@@ -129,7 +131,7 @@ test('real translation provider uses local transport and emits final source/mode
       return {
         content: reviewing
           ? text.replace('synthetic writer stage', 'synthetic reviewer stage')
-          : text.replace('현재는 한국어만 지원하며', 'synthetic writer stage'),
+          : translateOneWord(text.replace('현재는 한국어만 지원하며', 'synthetic writer stage')),
       };
     },
   };
@@ -152,7 +154,9 @@ test('real translation provider uses local transport and emits final source/mode
   for (const [index, fixture] of fixtures.entries()) {
     const report = reports[index];
     assert.equal(report.source, fixture.koreanText);
-    const expectedFinal = fixture.koreanText.replace('현재는 한국어만 지원하며', 'synthetic reviewer stage');
+    const expectedFinal = translateOneWord(
+      fixture.koreanText.replace('현재는 한국어만 지원하며', 'synthetic reviewer stage')
+    );
     assert.equal(report.finalTranslation, expectedFinal);
     assert.equal(report.model, 'offline-transport-model');
     assert.ok(report.promptVersion && report.promptVersion !== 'fallback-version');
