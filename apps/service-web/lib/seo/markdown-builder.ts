@@ -1,4 +1,5 @@
 import { productMentionHref } from '@darun/magazines-shell/mentions';
+import { markUpPlainProductDescription } from '@darun/products-shell/description-text';
 import { getLocalizedTag, getProductLinkLabel } from '@darun/products-shell/labels';
 import type { ProductLinkRole } from '@darun/provider-graphql';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
@@ -52,6 +53,10 @@ export function safeUrl(rawUrl: string | null | undefined): string | null {
 export function htmlToMarkdown(html: string, locale: PublicLocale = 'en'): string {
   if (!html) return '';
   return trimMarkdownBlock(renderMarkdownChildren(parseFragment(html), { locale }));
+}
+
+function productDescriptionToMarkdown(description: string, locale: PublicLocale): string {
+  return htmlToMarkdown(markUpPlainProductDescription(description), locale);
 }
 
 type HtmlNode = DefaultTreeAdapterTypes.ChildNode;
@@ -696,7 +701,12 @@ export function buildProductMarkdown(params: {
   }
 
   if (product.description) {
-    lines.push('', isKo ? '## 서비스 소개' : '## Overview', '', htmlToMarkdown(product.description, locale));
+    lines.push(
+      '',
+      isKo ? '## 서비스 소개' : '## Overview',
+      '',
+      productDescriptionToMarkdown(product.description, locale)
+    );
   }
 
   if (product.features && product.features.length > 0) {
@@ -908,13 +918,13 @@ export function buildCompareMarkdown(params: {
     '',
     product1.summary ? markdownText(product1.summary) : '',
     '',
-    product1.description ? htmlToMarkdown(product1.description, locale) : '',
+    product1.description ? productDescriptionToMarkdown(product1.description, locale) : '',
     '',
     `## 2. [${markdownText(product2.name)}](${absolutePublicUrl(locale, `/products/${product2.slug}`)})`,
     '',
     product2.summary ? markdownText(product2.summary) : '',
     '',
-    product2.description ? htmlToMarkdown(product2.description, locale) : '',
+    product2.description ? productDescriptionToMarkdown(product2.description, locale) : '',
   ];
 
   const isKo = locale === 'ko';
