@@ -337,7 +337,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     if (!citations) return;
     const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
       concept: concept.trim(),
-      slug,
+      slug: slug.trim(),
       articleId,
     }));
     const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
