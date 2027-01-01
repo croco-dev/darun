@@ -170,7 +170,7 @@ describe('관리자 권한 조회와 장애 복구', () => {
     await expect(updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편')).rejects.toThrow(
       '관리자 권한을 확인하지 못했습니다'
     );
-    await expect(updateAppMemo('app-1', '보존할 초안')).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
+    await expect(updateAppMemo('app-1', '보존할 초안', null)).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     await expect(deleteApp('app-1')).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     const form = new FormData();
     form.set('keyword', '보존할 검색어');

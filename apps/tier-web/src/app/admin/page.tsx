@@ -10,6 +10,7 @@ import { Button, cn, ContentArea, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { redirect } from 'next/navigation';
 import { filterByTier, selectWithTierFilter } from '../apps/app-list';
+import type { AppMemo } from './actions';
 import {
   type AdminPageSearchParams,
   type AdminPageState,
@@ -25,10 +26,6 @@ import { AdminSearchInput } from './AdminSearchInput';
 import { AppStoreAddPanel } from './AppStoreAddPanel';
 import { TierSelect } from './TierSelect';
 
-interface AdminMemoRecord {
-  content: string | null;
-}
-
 interface AdminAppRecord {
   id: string;
   name: string;
@@ -39,7 +36,7 @@ interface AdminAppRecord {
     assigned_at: string | null;
   } | null;
   // The schema cache can retain the previous to-many shape until it reloads.
-  memos: AdminMemoRecord | AdminMemoRecord[] | null;
+  memos: AppMemo | AppMemo[] | null;
 }
 
 interface AdminPageProps {
@@ -103,7 +100,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         tier, assigned_at
       ),
       memos (
-        content
+        content, updated_at
       )
     `,
         tier
@@ -156,7 +153,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       appStoreId: app.app_store_id,
       iconUrl: app.icon_url,
       tier: app.tiers?.tier ?? null,
-      memo: (Array.isArray(app.memos) ? app.memos[0]?.content : app.memos?.content) ?? '',
+      memo: (Array.isArray(app.memos) ? app.memos[0] : app.memos) ?? null,
     })) || [];
 
   const listState = { query: pageState.query, tier: pageState.tier, sort: pageState.sort };
@@ -267,7 +264,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       />
                     </td>
                     <td role="cell" className="order-last col-span-2 md:min-w-[240px] md:px-4 md:py-4 md:align-top">
-                      <MemoEditor appId={app.id} appName={app.name} initialContent={app.memo} />
+                      <MemoEditor appId={app.id} appName={app.name} memo={app.memo} />
                     </td>
                     <td role="cell" className="md:px-4 md:py-4 md:align-top">
                       <DeleteAppButton appId={app.id} appName={app.name} />

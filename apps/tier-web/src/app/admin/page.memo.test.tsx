@@ -3,8 +3,10 @@ import { MemoEditor } from '@/components/admin/MemoEditor';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UpdateAppMemoResult } from './actions';
 import AdminPage from './page';
 
+const memoUpdatedAt = '2026-12-30T01:02:03.456789';
 const { updateAppMemo, addToast } = vi.hoisted(() => ({ updateAppMemo: vi.fn(), addToast: vi.fn() }));
 
 vi.mock('./actions', () => ({ updateAppMemo }));
@@ -22,8 +24,18 @@ vi.mock('@/utils/supabase/server', () => ({
       range: () => query,
       overrideTypes: () => ({
         data: [
-          { id: 'first-app', name: 'First app', tiers: null, memos: { content: 'First saved memo' } },
-          { id: 'second-app', name: 'Second app', tiers: null, memos: { content: 'Second saved memo' } },
+          {
+            id: 'first-app',
+            name: 'First app',
+            tiers: null,
+            memos: { content: 'First saved memo', updated_at: memoUpdatedAt },
+          },
+          {
+            id: 'second-app',
+            name: 'Second app',
+            tiers: null,
+            memos: { content: 'Second saved memo', updated_at: memoUpdatedAt },
+          },
         ],
         count: 30,
         error: null,
@@ -45,7 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   updateAppMemo.mockImplementation(async (_appId: string, content: string) => ({
     status: 'saved',
-    content: content.trim(),
+    memo: { content: content.trim(), updated_at: '2026-12-31T00:00:00' },
   }));
   window.history.replaceState(null, '', '/admin?query=app&page=2');
   container = document.createElement('div');
@@ -73,19 +85,26 @@ describe('admin memo save navigation', () => {
     await act(async () => {
       root.render(
         <form onSubmit={submit}>
-          <MemoEditor appId="first-app" appName="First app" initialContent="Saved memo" />
+          <MemoEditor
+            appId="first-app"
+            appName="First app"
+            memo={{ content: 'Saved memo', updated_at: memoUpdatedAt }}
+          />
         </form>
       );
     });
     await editMemo(container.querySelector('textarea')!, 'Changed memo');
     await act(async () => container.querySelector('button')!.click());
 
-    expect(updateAppMemo).toHaveBeenCalledExactlyOnceWith('first-app', 'Changed memo');
+    expect(updateAppMemo).toHaveBeenCalledExactlyOnceWith('first-app', 'Changed memo', {
+      content: 'Saved memo',
+      updated_at: memoUpdatedAt,
+    });
     expect(submit).not.toHaveBeenCalled();
   });
 
   it.each(['success', 'failure'] as const)('keeps every draft and the URL through a delayed %s', async outcome => {
-    const request = Promise.withResolvers<{ status: 'saved'; content: string }>();
+    const request = Promise.withResolvers<UpdateAppMemoResult>();
     updateAppMemo.mockReturnValueOnce(request.promise);
     const submit = vi.fn((event: Event) => event.preventDefault());
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -98,7 +117,10 @@ describe('admin memo save navigation', () => {
     await editMemo(second, 'Second unsaved draft');
 
     await act(async () => save.click());
-    expect(updateAppMemo).toHaveBeenCalledExactlyOnceWith('first-app', 'First unsaved draft');
+    expect(updateAppMemo).toHaveBeenCalledExactlyOnceWith('first-app', 'First unsaved draft', {
+      content: 'First saved memo',
+      updated_at: memoUpdatedAt,
+    });
     expect(submit).not.toHaveBeenCalled();
     expect(save.disabled).toBe(true);
     expect(addToast).not.toHaveBeenCalled();
@@ -107,7 +129,8 @@ describe('admin memo save navigation', () => {
     expect(window.location.pathname + window.location.search).toBe('/admin?query=app&page=2');
 
     await act(async () => {
-      if (outcome === 'success') request.resolve({ status: 'saved', content: 'First unsaved draft' });
+      if (outcome === 'success')
+        request.resolve({ status: 'saved', memo: { content: 'First unsaved draft', updated_at: null } });
       else request.reject(new Error('Fixture save failure'));
     });
 

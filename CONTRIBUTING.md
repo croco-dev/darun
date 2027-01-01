@@ -711,9 +711,9 @@ VISUAL_FLOW_WRITES_ENABLED=false INFRA_ENV=prod RUNNING_ENV=prod pnpm --filter g
 
 Tier SQL은 trunk에 merge하면 배포 workflow가 새 웹보다 먼저 운영 DB에 적용합니다. 새 SQL은 지금 운영 중인 웹이 그대로 동작하는 변경이어야 합니다.
 이력이 없는 수동 적용 DB에서는 자동 배포가 멈추며, [Tier DB 이력 등록 절차](apps/tier-web/README.md#처음-한-번-수동-적용-이력-등록)로 한 번 등록합니다. `drizzle-kit migrate`로 초기 DDL을 다시 실행하지 않습니다.
-`memos.app_id`의 유일 제약과 app ID 기준 upsert로 병렬 최초 저장도 한 행으로 수렴합니다.
+`memos.app_id`의 유일 제약으로 병렬 최초 저장은 먼저 저장한 메모만 남습니다.
 관리자 목록은 단일 객체인 메모 응답을 읽으며, PostgREST schema cache 갱신 전의 배열 응답도 보존해서 표시합니다.
-같은 앱의 다른 내용은 DB가 쓰기를 처리한 순서대로 반영하며, 빈 내용은 해당 앱의 메모를 삭제합니다.
+수정과 삭제는 편집을 시작한 메모의 `updated_at`이 그대로일 때만 DB가 반영합니다. 그 사이 메모가 바뀌었으면 저장하지 않고 입력과 최신 메모를 함께 보여 주며, 다시 저장하면 그 최신 메모를 기준으로 반영합니다. 빈 내용은 해당 앱의 메모를 삭제합니다.
 기존 중복 메모가 있으면 migration은 자료를 보존한 채 `Duplicate app memos` 오류로 중단합니다.
 중복 본문을 보존·대조해 명시적으로 정리한 뒤 다시 적용하며 자동 삭제나 병합은 하지 않습니다.
 수동 스키마 복구도 같은 유일 제약을 확인하고 중복 자료를 임의로 지우지 않습니다.

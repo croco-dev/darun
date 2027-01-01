@@ -213,33 +213,80 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
   }
 }
 
-export type UpdateAppMemoResult = { status: 'saved'; content: string } | AdminDenied;
+export interface AppMemo {
+  content: string;
+  updated_at: string | null;
+}
 
-export async function updateAppMemo(appId: string, content: string): Promise<UpdateAppMemoResult> {
+export type UpdateAppMemoResult =
+  | { status: 'saved'; memo: AppMemo | null }
+  | { status: 'conflict'; current: AppMemo | null }
+  | AdminDenied;
+
+const MEMO_COLUMNS = 'content, updated_at';
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * Writes only over the memo the admin started from, or only when there was none. Returns the rows it touched, so an
+ * empty list means another memo was in the way.
+ */
+async function writeMemo(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  appId: string,
+  content: string,
+  previous: AppMemo | null
+): Promise<AppMemo[]> {
+  const memos = supabase.from('memos');
+  const values = { content, updated_at: new Date().toISOString() };
+
+  if (!previous) {
+    if (!content) return [];
+    const { data, error } = await memos.insert({ app_id: appId, ...values }).select(MEMO_COLUMNS);
+    if (error?.code === UNIQUE_VIOLATION) return [];
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  const { data, error } = await (content ? memos.update(values) : memos.delete())
+    .eq('app_id', appId)
+    .filter('updated_at', previous.updated_at === null ? 'is' : 'eq', previous.updated_at)
+    .select(MEMO_COLUMNS);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateAppMemo(
+  appId: string,
+  content: string,
+  previous: AppMemo | null
+): Promise<UpdateAppMemoResult> {
   const denial = await getAdminDenial();
   if (denial) return { status: 'denied', message: denial };
   const supabase = await createClient();
   const trimmedContent = content.trim();
 
-  const { error } = trimmedContent
-    ? await supabase.from('memos').upsert(
-        {
-          app_id: appId,
-          content: trimmedContent,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'app_id' }
-      )
-    : await supabase.from('memos').delete().eq('app_id', appId);
+  const [written] = await writeMemo(supabase, appId, trimmedContent, previous);
+  let memo = trimmedContent ? written : null;
 
-  if (error) {
-    throw new Error(error.message);
+  if (!written) {
+    const { data: current, error } = await supabase
+      .from('memos')
+      .select(MEMO_COLUMNS)
+      .eq('app_id', appId)
+      .maybeSingle<AppMemo>();
+    if (error) throw new Error(error.message);
+    if ((current?.content ?? '') !== trimmedContent) {
+      // The expected memo is still there, so the write was refused for another reason than an edit by someone else.
+      if (previous && current?.updated_at === previous.updated_at) throw new Error('메모를 저장하지 못했습니다.');
+      return { status: 'conflict', current };
+    }
+    memo = current;
   }
 
   revalidatePath('/apps/[id]', 'page');
   revalidatePath('/admin');
   revalidatePath('/admin/tiers');
-  return { status: 'saved', content: trimmedContent };
+  return { status: 'saved', memo };
 }
 
 export async function deleteApp(appId: string): Promise<{ status: 'deleted' } | AdminDenied> {
