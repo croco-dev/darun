@@ -26,6 +26,40 @@ const richDoc: ProductDescriptionDocument = {
   closing: { text: '일상 금융 업무를 돕는 서비스입니다.', evidenceRefs: ['product:summary'] },
 };
 
+function typeInto(editor: Editor, text: string) {
+  const { view } = editor;
+  for (const character of text) {
+    const { from, to } = view.state.selection;
+    const replaced = view.someProp('handleTextInput', handle => handle(view, from, to, character, () => view.state.tr));
+    if (!replaced) view.dispatch(view.state.tr.insertText(character));
+  }
+}
+
+describe('직접 입력한 글자의 자동 바꿈', () => {
+  it.each(['1/2 부터 3/4 까지 1/4 만', 'npm run dev --watch 옵션', '약관 (c) 항목과 (r) 항목, (tm) 표기'])(
+    '날짜와 명령 옵션, 괄호 항목은 입력한 그대로 둔다 (%s)',
+    text => {
+      const editor = new Editor({ extensions: createAdminEditorExtensions() });
+      try {
+        typeInto(editor, text);
+        expect(editor.getHTML()).toBe(`<p>${text}</p>`);
+      } finally {
+        editor.destroy();
+      }
+    }
+  );
+
+  it('따옴표·말줄임표·화살표·곱하기 기호는 바꾼다', () => {
+    const editor = new Editor({ extensions: createAdminEditorExtensions() });
+    try {
+      typeInto(editor, '"메모" 앱... -> 2x3 ');
+      expect(editor.getText()).toBe('“메모” 앱… → 2×3 ');
+    } finally {
+      editor.destroy();
+    }
+  });
+});
+
 describe('admin editor rich schema round-trip', () => {
   it('preserves h2/list/link/blockquote semantics for rendered candidate HTML', () => {
     const html = renderProductDescriptionDocument(richDoc, new Date('2026-09-27T12:00:00Z'));

@@ -1,6 +1,6 @@
-export const PRODUCT_LINK_MAX_LENGTH = { link: 255, displayLink: 100 } as const;
+export const PRODUCT_LINK_MAX_LENGTH = { title: 255, link: 255, displayLink: 100 } as const;
 
-const fieldTopics = { link: '링크는', displayLink: '표시 링크는' } as const;
+const fieldTopics = { title: '이름은', link: '링크는', displayLink: '표시 링크는' } as const;
 
 export function getProductLinkLengthError(field: keyof typeof PRODUCT_LINK_MAX_LENGTH, value: string): string | null {
   const limit = PRODUCT_LINK_MAX_LENGTH[field];

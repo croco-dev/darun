@@ -153,4 +153,23 @@ describe('useNewProductLinkForm', () => {
     );
     expect(mutateFn).not.toHaveBeenCalled();
   });
+
+  it('저장할 수 없는 길이의 링크 이름은 이름 칸에 알리고 보내지 않는다', async () => {
+    const { result } = renderHook(() => useNewProductLinkForm(defaultProps));
+
+    await act(async () => {
+      await result.current.submit({
+        title: '이'.repeat(256),
+        link: 'https://example.com',
+        displayLink: 'Example Display',
+        iconUrl: 'https://example.com/icon.png',
+      });
+    });
+
+    expect(mockForm.setFieldError).toHaveBeenCalledWith(
+      'title',
+      '이름은 255자까지 입력할 수 있습니다. 지금은 256자입니다.'
+    );
+    expect(mutateFn).not.toHaveBeenCalled();
+  });
 });

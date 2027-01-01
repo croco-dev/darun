@@ -25,6 +25,7 @@ const sourceMutations = new Set([
 const sourceQueries = new Set([
   'AdminProductContentReviewDetail',
   'AdminProductContentDraftState',
+  'AdminProductPublishReviewOnProductPublishReview',
   'ProductContentSyncStatusOnIndexProductButton',
 ]);
 const visibilityMutations = new Set([

@@ -332,8 +332,8 @@ export function ProductDiscontinuationNoticeControl({ slug }: { slug: string }) 
             )}
             {withdrawn ? (
               <p role="alert" className="text-destructive">
-                다른 관리자가 종료 안내를 철회했습니다. 작성하던 내용은 남아 있습니다. 그래도 공개하려면 ‘다시 공개’를
-                눌러 주세요.
+                그사이 종료 안내가 비공개로 바뀌었습니다. 다른 관리자가 안내를 철회했거나 서비스를 다시 공개했다가
+                중지했을 수 있습니다. 작성하던 내용은 남아 있습니다. 그래도 공개하려면 ‘다시 공개’를 눌러 주세요.
               </p>
             ) : (
               message && <p role="status">{message}</p>

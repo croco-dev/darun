@@ -102,7 +102,10 @@ it.each(['success', 'reject', 'empty'] as const)(
           'https://fixture.invalid/figure.png'
         )
       );
-    else expect(view.container.querySelector('.ProseMirror img')).toBeNull();
+    else {
+      expect(view.container.querySelector('.ProseMirror img')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '이미지 편집 취소' }));
+    }
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -164,6 +167,45 @@ function publishedEditor(content: string, ids: string[] = []) {
     );
   return { show, writes };
 }
+
+it.each(['링크', '캡션'] as const)(
+  '본문의 %s 입력을 적용하거나 취소하기 전에는 매거진을 저장하지 않는다',
+  async kind => {
+    const { show, writes } = publishedEditor(
+      '<img src="/screen.png"><p>먼저 <a href="https://example.com/old">안내</a>를 읽으세요.</p>'
+    );
+    const view = show();
+    const { editor } = await waitFor(() => {
+      const node = view.container.querySelector<HTMLDivElement & { editor: CoreEditor }>('.ProseMirror');
+      if (!node) throw new Error('Editor did not mount');
+      return node;
+    });
+    fireEvent.change(screen.getByLabelText('한 줄 요약'), { target: { value: '새 요약' } });
+    act(() => {
+      if (kind === '링크') editor.commands.setTextSelection(6);
+      else editor.commands.setNodeSelection(0);
+    });
+    const fields =
+      kind === '링크'
+        ? { open: '본문 링크 편집', label: '표시 문구', apply: '링크 적용' }
+        : { open: '이미지 캡션·출처 편집', label: '캡션', apply: '캡션·출처 적용' };
+    fireEvent.click(screen.getByRole('button', { name: fields.open }));
+    fireEvent.change(screen.getByLabelText(fields.label), { target: { value: '새로 쓴 문구' } });
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true);
+    fireEvent.submit(screen.getByLabelText('글 제목').closest('form')!);
+    await act(async () => {});
+    expect(writes).toEqual([]);
+    expect(screen.getByLabelText(fields.label)).toHaveProperty('value', '새로 쓴 문구');
+    expect(screen.getByText(/적용하거나 취소/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: fields.apply }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await screen.findByText('매거진을 저장했습니다.');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toContain('새로 쓴 문구');
+  }
+);
 
 it('saves and reopens distinct service links alongside an external link and table', async () => {
   const marker = (id: string) =>
