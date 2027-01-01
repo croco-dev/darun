@@ -80,3 +80,39 @@ it('blocks cancellation during a company write and restores the link after failu
   }
   expect(push).toHaveBeenCalledExactlyOnceWith('/companies/saved-company');
 });
+
+it('설립일의 연도를 다섯 자리로 적으면 보내지 않고 고치면 등록한다', async () => {
+  const startDates: unknown[] = [];
+  client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          startDates.push(operation.variables['input'].startAt);
+          observer.next({ data: { createCompany: { company: { id: 'saved-company' } } } });
+          observer.complete();
+        })
+    ),
+  });
+  render(
+    <ApolloProvider client={client}>
+      <NewCompanyForm />
+    </ApolloProvider>
+  );
+  for (const [label, value] of [
+    ['회사 이름', '회사 A'],
+    ['유형', '법인'],
+    ['주소', '서울'],
+  ]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  const startAt = screen.getByLabelText<HTMLInputElement>(/^설립일(?! 모름)/);
+  fireEvent.change(startAt, { target: { value: '12024-01-01' } });
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  expect(startAt.validity.rangeOverflow).toBe(true);
+  expect(startDates).toEqual([]);
+
+  fireEvent.change(startAt, { target: { value: '2024-01-01' } });
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  await waitFor(() => expect(startDates).toEqual(['2024-01-01T00:00:00.000Z']));
+});

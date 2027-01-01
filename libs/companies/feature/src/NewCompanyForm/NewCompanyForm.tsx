@@ -34,6 +34,7 @@ export const NewCompanyForm = bind(
             <AdminField label="설립일" optional>
               <AdminInput
                 type="date"
+                max="9999-12-31"
                 key={form.key('startAt')}
                 {...form.getInputProps('startAt')}
                 className="font-mono tabular-nums"
