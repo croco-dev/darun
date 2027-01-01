@@ -68,6 +68,31 @@ describe('ProductResearchReviewService.validateReviewedInput', () => {
     expect(() => service.validateReviewedInput(input(`${longest}가`))).toThrow('현재 256자, 1자 초과입니다.');
   });
 
+  it('이모지가 든 서비스 이름과 요약은 저장할 수 있는 글자 수까지 등록하고, 한 글자라도 넘으면 이유를 알린다', () => {
+    const input = (patch: { name?: string; summary?: string }) => ({
+      researchJobId: 'job-1',
+      name: 'Linear',
+      slug: 'linear',
+      summary: '이슈 트래킹 도구',
+      logoUrl: 'https://linear.app/logo.png',
+      officialUrl: 'https://linear.app/',
+      officialUrlConfirmed: false,
+      categoryIds: [],
+      features: [],
+      tags: [],
+      ...patch,
+    });
+    for (const summary of ['🚀'.repeat(4) + '가'.repeat(250), '🚀'.repeat(255)]) {
+      expect(service.validateReviewedInput(input({ summary })).summary).toBe(summary);
+    }
+    expect(() => service.validateReviewedInput(input({ summary: '🚀'.repeat(256) }))).toThrow(/짧은 설명.*255자/);
+
+    const longestName = '🚀'.repeat(255 - ' 공식 사이트'.length);
+    expect(service.validateReviewedInput(input({ name: longestName })).name).toBe(longestName);
+    expect(() => service.validateReviewedInput(input({ name: `${longestName}가` }))).toThrow('공식 링크 제목');
+    expect(() => service.validateReviewedInput(input({ name: '🚀'.repeat(256) }))).toThrow(/서비스 이름.*255자/);
+  });
+
   it('accepts editor-reviewed input within limits', () => {
     const validated = service.validateReviewedInput({
       researchJobId: 'job-1',

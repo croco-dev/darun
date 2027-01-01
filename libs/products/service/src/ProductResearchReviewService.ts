@@ -6,6 +6,7 @@ import {
   type ReviewedResearchFeature,
   productInvalidArgs,
 } from '@darun/products-domain';
+import { getProductInfoLengthError } from '@darun/products-domain/info';
 import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
@@ -32,9 +33,7 @@ export type ReviewedProductDraftInput = {
   tags: string[];
 };
 
-const MAX_SUMMARY_CHARS = 255;
 const MAX_SLUG_CHARS = 100;
-const MAX_PRODUCT_NAME_CHARS = 255;
 const MAX_LOGO_URL_CHARS = 255;
 const MAX_LINK_URL_CHARS = 255;
 const MAX_LINK_TITLE_CHARS = 255;
@@ -58,12 +57,10 @@ export class ProductResearchReviewService {
     const slug = input.slug.trim().toLowerCase();
     const logo = normalizeReviewedResearchUrl(input.logoUrl);
     const official = normalizeReviewedResearchUrl(input.officialUrl);
-    if (!name || name.length > MAX_PRODUCT_NAME_CHARS) {
-      throw productInvalidArgs('서비스 이름을 확인해 주세요.');
-    }
-    if (!summary || summary.length > MAX_SUMMARY_CHARS) {
-      throw productInvalidArgs('요약은 255자 이내로 입력해 주세요.');
-    }
+    if (!name) throw productInvalidArgs('서비스 이름을 확인해 주세요.');
+    if (!summary) throw productInvalidArgs('짧은 설명을 입력해 주세요.');
+    const lengthError = getProductInfoLengthError('name', name) ?? getProductInfoLengthError('summary', summary);
+    if (lengthError) throw productInvalidArgs(lengthError);
     if (!SAFE_SLUG.test(slug) || slug.length > MAX_SLUG_CHARS) {
       throw productInvalidArgs('slug 형식이 유효하지 않습니다.');
     }
@@ -74,7 +71,7 @@ export class ProductResearchReviewService {
       throw productInvalidArgs('공식 URL이 유효하지 않습니다.');
     }
     const linkTitle = `${name} 공식 사이트`;
-    if (linkTitle.length > MAX_LINK_TITLE_CHARS) {
+    if (Array.from(linkTitle).length > MAX_LINK_TITLE_CHARS) {
       throw productInvalidArgs('서비스 이름이 길어 공식 링크 제목을 만들 수 없습니다.');
     }
     const displayLink = new URL(official).hostname.toLowerCase();
