@@ -609,6 +609,39 @@ describe('담기 창의 메모 저장', () => {
     expect(persisted()[0].items[0].memo).toBe('내 메모');
   });
 
+  it('저장소 쓰기가 계속 실패하면 원인과 함께, 한 번 더 닫으면 메모가 사라진다고 알린다', async () => {
+    await check();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('synthetic quota', 'QuotaExceededError');
+    });
+    const cause = '브라우저 저장소에 저장하지 못했습니다. 저장 차단 설정을 확인해 주세요.';
+    const warning = '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.';
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await pressEscape();
+    expect(screen.getByRole('alert').textContent).toBe(`${cause} ${warning}`);
+
+    fireEvent.change(memoField(), { target: { value: '고쳐 쓴 메모' } });
+    expect(screen.getByRole('alert').textContent).toBe(cause);
+    await pressEscape();
+    expect(memoField()).toHaveProperty('value', '고쳐 쓴 메모');
+    expect(screen.getByRole('alert').textContent).toBe(`${cause} ${warning}`);
+
+    await pressEscape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(persisted()[0].items).toEqual([item]);
+  });
+
+  it('거절된 메모를 뺀 컬렉션에서는 더 잃을 메모가 없으므로 사라진다는 경고를 거둔다', async () => {
+    await check();
+    store([{ ...item, memo: '다른 탭의 메모' }]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await pressEscape();
+    expect(screen.getByRole('alert').textContent).toContain('한 번 더 닫으면');
+    await check();
+    expect(persisted()[0].items).toEqual([]);
+    expect(screen.queryByText(/한 번 더 닫으면/)).toBeNull();
+  });
+
   it('그사이 항목이 빠졌으면 저장할 곳이 없으므로 그대로 닫는다', async () => {
     await check();
     store([]);

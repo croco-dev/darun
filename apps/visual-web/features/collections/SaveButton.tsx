@@ -99,6 +99,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
   const savingMemoRef = useRef<Promise<boolean> | null>(null);
   // The memo save that the latest attempt to close is waiting for, or was refused by. Writing more withdraws it.
   const closeAttemptRef = useRef<Promise<boolean> | null>(null);
+  const [closeRefused, setCloseRefused] = useState(false);
   // Unchecking a collection deletes the item's memo there, so checking it again before the dialog closes
   // puts the same item back where it was.
   const [removedHere, setRemovedHere] = useState<ReadonlyMap<string, RemovedItem>>(new Map());
@@ -112,7 +113,12 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
   const memoDescription = [savedHere.size > 0 && memoScopeId, hasEarlierSave && earlierSaveId]
     .filter(Boolean)
     .join(' ');
-  const isMemoBlank = normalizeCollectionMemo(memo) === '';
+  const memoToStore = normalizeCollectionMemo(memo);
+  const isMemoBlank = memoToStore === '';
+  const losesMemoOnClose = closeRefused && [...savedHere.values()].some(stored => stored !== memoToStore);
+  const errorMessage = [storageError ?? saveError, losesMemoOnClose && '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.']
+    .filter(Boolean)
+    .join(' ');
   const hasRemovedMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
 
   const rememberSaved = (collectionId: string, storedMemo: string | null) => {
@@ -230,7 +236,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
     const stored = await saving;
     if (closeAttemptRef.current !== saving) return;
     if (stored) onClose();
-    else setSaveError(`${MEMO_NOT_SAVED} 한 번 더 닫으면 여기에 쓴 메모는 사라집니다.`);
+    else setCloseRefused(true);
   };
 
   return (
@@ -247,9 +253,9 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
         <p className="mt-2 mb-5 text-xs leading-relaxed text-muted-foreground">
           컬렉션은 이 브라우저에만 보관돼요. 다른 기기나 계정 저장함에서는 보이지 않아요.
         </p>
-        {storageError || saveError ? (
+        {errorMessage ? (
           <p role="alert" className="rounded-lg bg-muted px-2.5 py-2 text-xs text-muted-foreground">
-            {storageError ?? saveError}
+            {errorMessage}
           </p>
         ) : null}
         {loading ? (
@@ -301,6 +307,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
             onChange={event => {
               setMemo(event.target.value);
               closeAttemptRef.current = null;
+              setCloseRefused(false);
             }}
             onBlur={() => void applyMemo()}
             aria-describedby={memoDescription || undefined}
