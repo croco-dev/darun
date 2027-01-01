@@ -182,6 +182,8 @@ function getEditorValues(
   };
 }
 
+const draftRebasedMessage = '편집 기준을 최신 저장본으로 바꿨습니다.';
+
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const router = useRouter();
   const [values, setValues] = useState(() =>
@@ -211,7 +213,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const fieldErrors = getMagazineLengthErrors({ title: values.title.trim(), summary: values.summary });
   if (!values.title.trim()) fieldErrors.title = '글 제목을 입력해주세요.';
-  const [message, setMessage] = useState<string | null>(null);
+  const [lastMessage, setMessage] = useState<string | null>(null);
   const pending = useRef(false);
   const imageUploadPending = useRef(false);
   const [imageUploading, setImageUploading] = useState(false);
@@ -255,6 +257,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     seriesDirty ||
     usageDirty ||
     publicChangeReason !== '';
+  const message = dirty && lastMessage !== draftRebasedMessage ? null : lastMessage;
   const leaveGuard = useUnsavedChangesGuard(dirty);
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
@@ -338,7 +341,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     if (!citations) return;
     const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
       concept: concept.trim(),
-      slug,
+      slug: slug.trim(),
       articleId,
     }));
     const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
@@ -535,7 +538,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     setLatest(null);
     setConflict(false);
     setError(null);
-    setMessage(keepDraft ? '편집 기준을 최신 저장본으로 바꿨습니다.' : '최신 저장본을 편집기에 반영했습니다.');
+    setMessage(keepDraft ? draftRebasedMessage : '최신 저장본을 편집기에 반영했습니다.');
   };
 
   return (

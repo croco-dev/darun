@@ -85,6 +85,24 @@ describe('매거진의 상세 주소', () => {
     });
   });
 
+  it('보충 글 주소는 앞뒤 공백을 빼고 길이를 검사해 저장소에 넘긴다', async () => {
+    const { edit, updateById } = fixture();
+    const slug = 'a'.repeat(150);
+    await edit.execute({
+      expectedRevision: 0,
+      id: 'mag-1',
+      prerequisites: [{ concept: ' 토큰 ', slug: ` ${slug}\n` }],
+    });
+    expect(updateById).toHaveBeenCalledExactlyOnceWith(
+      'mag-1',
+      expect.any(Function),
+      0,
+      undefined,
+      [{ concept: '토큰', slug }],
+      undefined
+    );
+  });
+
   it('정상 주소는 생략한 수정에서도 유지한다', async () => {
     const { saved, edit } = fixture();
     expect(await edit.execute({ expectedRevision: 0, id: saved.id, content: '본문만 수정' })).toMatchObject({

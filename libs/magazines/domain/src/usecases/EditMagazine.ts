@@ -64,7 +64,11 @@ export class EditMagazine {
     const sources = citations == null ? undefined : normalizeMagazineCitations(citations);
     if (sources === null)
       throw magazineInvalidArgs('참고문헌 제목과 원문 주소를 확인해주세요. 같은 주소는 한 번만 입력할 수 있습니다.');
-    const links = prerequisites?.map(({ concept, slug, articleId }) => ({ concept: concept.trim(), slug, articleId }));
+    const links = prerequisites?.map(({ concept, slug, articleId }) => ({
+      concept: concept.trim(),
+      slug: slug.trim(),
+      articleId,
+    }));
     if (
       links &&
       (links.some(

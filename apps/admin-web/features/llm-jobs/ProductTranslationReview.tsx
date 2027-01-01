@@ -11,8 +11,9 @@ import {
   type ProductTranslationReviewOnAdminQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea, useUnsavedChangesGuard } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea, useDiscardConfirmation } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useRefreshTranslationFreshness } from './useRefreshTranslationFreshness';
 
 gql`
   query ProductTranslationReviewOnAdmin($productId: String!) {
@@ -63,7 +64,9 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   const editorId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const activeField = draft?.field;
-  const leaveGuard = useUnsavedChangesGuard(draft !== undefined && draft.value !== draft.initialValue);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
+    draft !== undefined && draft.value !== draft.initialValue
+  );
   useEffect(() => {
     if (open && activeField) editor.current?.focus();
   }, [open, activeField]);
@@ -75,6 +78,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   });
   const [saveOverride] = useMutation(SaveProductTranslationOverrideOnAdminDocument);
   const [removeOverride] = useMutation(RemoveProductTranslationOverrideOnAdminDocument);
+  const refreshTranslation = useRefreshTranslationFreshness();
 
   async function update(field: ReviewField, edit?: Draft) {
     const input = {
@@ -99,9 +103,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
         kind: 'success',
         message: edit ? '교정본을 저장했습니다.' : '수동 교정을 해제했습니다.',
       });
-      await query.observable.reobserve().catch(() => {
-        // The active query displays read errors. A newer refresh may have replaced this one.
-      });
+      refreshTranslation({ productId });
     } catch (error) {
       const code = CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.['code'] : undefined;
       if (code === 'PRODUCT_TRANSLATION_OVERRIDE_STALE') {
@@ -295,10 +297,12 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                           variant="text"
                           size="sm"
                           disabled={busy}
-                          onClick={() => {
-                            setDraft(undefined);
-                            setNotification(undefined);
-                          }}
+                          onClick={() =>
+                            confirmDiscard(() => {
+                              setDraft(undefined);
+                              setNotification(undefined);
+                            })
+                          }
                         >
                           편집 취소
                         </Button>
@@ -358,12 +362,16 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           void update(removing);
         }}
       >
-        <p>공개 영어 페이지가 자동 번역으로 돌아가고, 아래 교정본은 삭제됩니다.</p>
+        <p>
+          {removing?.machineStatus === 'current'
+            ? '공개 영어 페이지에 자동 번역이 나오고, 아래 교정본은 삭제됩니다.'
+            : '현재 원문에 맞는 자동 번역이 없어 공개 영어 페이지에 한국어 원문이 나오고, 아래 교정본은 삭제됩니다.'}
+        </p>
         <blockquote className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-100 p-3 text-dark-800 [overflow-wrap:anywhere]">
           {removing?.manualValue}
         </blockquote>
       </AdminConfirmDialog>
-      {leaveGuard}
+      {discardGuard}
     </>
   );
 }

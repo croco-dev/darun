@@ -134,9 +134,8 @@ export function ScreenshotVisibleTextEditor({
   const value = draft ?? saved?.visibleText ?? '';
   const savedExamples = saved?.writingExamples ?? noExamples;
   const examples = exampleDraft ?? savedExamples;
-  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
-    value !== (saved?.visibleText ?? '') || !isSameExamples(examples, savedExamples)
-  );
+  const dirty = value !== (saved?.visibleText ?? '') || !isSameExamples(examples, savedExamples);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(dirty);
   const missingExcerptCount = examples.reduce((count, example) => count + Number(!value.includes(example.excerpt)), 0);
   const validExampleCount = examples.length - missingExcerptCount;
   const tooManyExamples = validExampleCount > maxExamples;
@@ -504,6 +503,7 @@ export function ScreenshotVisibleTextEditor({
       >
         <p>공개 화면 상세와 검색에서 이 문구가 빠집니다. 지운 문구는 되돌릴 수 없으니 필요하면 먼저 복사해 두세요.</p>
         {!!saved?.writingExamples.length && <p>저장된 문구 사례도 함께 지워집니다.</p>}
+        {(dirty || excerpt) && <p>아직 저장하지 않은 편집도 함께 버려집니다.</p>}
         <blockquote className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-100 p-3 text-dark-800 [overflow-wrap:anywhere]">
           {saved?.visibleText}
         </blockquote>

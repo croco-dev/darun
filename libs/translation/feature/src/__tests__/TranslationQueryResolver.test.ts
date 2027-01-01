@@ -249,6 +249,34 @@ describe('TranslationQueryResolver', () => {
     });
   });
 
+  it('현재 원문으로 직접 교정한 서비스 필드는 자동 번역이 없거나 이전 원문 기준이어도 current로 판정한다', async () => {
+    const values = [
+      { entityType: 'Product', entityId: 'shared', field: 'name', value: '상품명' },
+      { entityType: 'Product', entityId: 'shared', field: 'summary', value: '새 요약' },
+      { entityType: 'Product', entityId: 'shared', field: 'description', value: '새 본문' },
+      { entityType: 'ProductFeature', entityId: 'shared', field: 'name', value: '상품명' },
+    ];
+    const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+    const findMany = vi.fn(async ({ entityType }: { entityType: string }) =>
+      entityType === 'Product' ? [{ ...values[1], sourceHash: hash('옛 요약') }] : []
+    );
+    const findProductOverrides = vi.fn().mockResolvedValue([
+      { entityId: 'shared', field: 'name', sourceHash: hash('상품명') },
+      { entityId: 'shared', field: 'summary', sourceHash: hash('새 요약') },
+      { entityId: 'shared', field: 'description', sourceHash: hash('옛 본문') },
+    ]);
+    const read = vi.fn().mockResolvedValue({ values });
+    const query = new TranslationQueryResolver(
+      {} as never,
+      { findMany, findProductOverrides } as never,
+      { read } as never
+    );
+
+    const rows = await query.translationFreshness('Product', 'shared', ['name', 'summary', 'description', 'features']);
+    expect(rows.map(row => row.status)).toEqual(['current', 'current', 'missing', 'missing']);
+    expect(findProductOverrides).toHaveBeenCalledTimes(1);
+  });
+
   it('빈 snapshot과 빈 선택 필드만 있는 요청은 번역을 조회하지 않는다', async () => {
     const findMany = vi.fn();
     const read = vi
