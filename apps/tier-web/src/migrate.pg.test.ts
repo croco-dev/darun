@@ -141,13 +141,38 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
       const assigned = { ...memo, tier: 0, assignedAt: '2026-12-01T11:22:33.456789' };
       expect(await remove(memo)).toEqual({ status: 'conflict', current: assigned });
       await sql`update memos set content = '추가 근거' where app_id = ${calendar}`;
-      const current = { ...assigned, memo: '추가 근거' };
-      expect(await remove(assigned)).toEqual({ status: 'conflict', current });
-      expect(await sql`select content from memos where app_id = ${calendar}`).toEqual([{ content: '추가 근거' }]);
+      const edited = { ...assigned, memo: '추가 근거' };
+      expect(await remove(assigned)).toEqual({ status: 'conflict', current: edited });
+      await sql`update tiers set assigned_at = '2026-12-02' where app_id = ${calendar}`;
+      const reassigned = { ...edited, assignedAt: '2026-12-02T00:00:00' };
+      expect(await remove(edited)).toEqual({ status: 'conflict', current: reassigned });
+      await sql`update memos set updated_at = '2026-12-03' where app_id = ${calendar}`;
+      const saved = { ...reassigned, updatedAt: '2026-12-03T00:00:00' };
+      expect(await remove(reassigned)).toEqual({ status: 'conflict', current: saved });
       const other = connect(url);
       try {
         await sql`set role service_role`;
         await other`set role service_role`;
+        const [{ pid }] = await sql`select pg_backend_pid() as pid`;
+        const writing = Promise.withResolvers<void>();
+        const write = other.begin(async tx => {
+          await tx`update memos set content = '동시 수정' where app_id = ${calendar}`;
+          writing.resolve();
+          await expect
+            .poll(
+              async () => {
+                const [row] = await tx`select pg_backend_pid() = any(pg_blocking_pids(${pid})) as waiting`;
+                return row.waiting;
+              },
+              { timeout: 5000 }
+            )
+            .toBe(true);
+        });
+        await Promise.race([writing.promise, write]);
+        const [outcome] = await Promise.all([remove(saved), write]);
+        const current = { ...saved, memo: '동시 수정' };
+        expect(outcome).toEqual({ status: 'conflict', current });
+        expect(await sql`select content from memos where app_id = ${calendar}`).toEqual([{ content: '동시 수정' }]);
         const results = await Promise.all([remove(current), remove(current, other)]);
         expect(results).toEqual(expect.arrayContaining([{ status: 'deleted' }, { status: 'missing' }]));
       } finally {
@@ -155,6 +180,25 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
       }
       expect(await sql`select * from memos`).toHaveLength(0);
       expect(await sql`select * from tiers`).toHaveLength(0);
+    });
+  });
+
+  it.each([
+    'GRANT EXECUTE ON FUNCTION public.delete_confirmed_app TO anon',
+    'GRANT EXECUTE ON FUNCTION public.delete_confirmed_app TO PUBLIC',
+    'REVOKE EXECUTE ON FUNCTION public.delete_confirmed_app FROM service_role',
+    'ALTER FUNCTION public.delete_confirmed_app SECURITY DEFINER',
+  ])('삭제 함수 권한이 다르면 수동 적용 이력을 등록하지 않는다: %s', async change => {
+    await withDatabase(async (sql, url) => {
+      const deletion = '0005_confirmed_app_delete';
+      await applyByHand(sql, deletion);
+      await sql.unsafe(change);
+      for (const args of [[], ['--baseline-through', deletion]]) {
+        const result = await migrate(url, ...args);
+        expect(result.status, result.output).toBe(1);
+        expect(result.output).toContain(tierChanges);
+        expect(await recordedTags(sql)).toEqual([]);
+      }
     });
   });
 
