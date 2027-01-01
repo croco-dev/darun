@@ -132,14 +132,31 @@ const HTML_TAG = /<\/?[a-z][^<>]*>/i;
 // A title on a line of its own, sometimes with a subtitle: "[이런 분께 추천해요] - 편견 없는 내비게이션".
 const BRACKETED_TITLE = /^\[([^\]]+)\](?:\s*[-–—:：].*)?$/;
 
-const isPlainText = (description: string) => !HTML_TAG.test(description);
+const isTextWithBreaks = (node: Node) =>
+  node.nodeName === 'P' &&
+  Array.from(node.childNodes).every(child => child.nodeName === '#text' || child.nodeName === 'BR');
 
-const readPlainLines = (description: string) => description.split('\n').map(line => line.trim());
+/**
+ * The lines of an introduction written with line breaks only, or null when it has any other markup. The editor saves an
+ * edited one as paragraphs of text and breaks, so that form reads as the same lines, with a blank one between paragraphs.
+ */
+function readPlainLines(description: string): string[] | null {
+  if (!HTML_TAG.test(description)) return description.split('\n').map(line => line.trim());
+  const content = parseHtml(description.replace(/\s+/g, ' '));
+  if (!Array.from(content.childNodes).every(isTextWithBreaks)) return null;
+  content.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  return Array.from(content.children).flatMap(paragraph => [
+    ...(paragraph.textContent ?? '').split('\n').map(line => line.trim()),
+    '',
+  ]);
+}
+
 const readBracketedTitle = (line: string) => BRACKETED_TITLE.exec(line)?.[1].trim();
 
 function readTitleTypes(description: string): SectionType[] {
-  if (isPlainText(description)) {
-    return readPlainLines(description).flatMap(line => {
+  const plainLines = readPlainLines(description);
+  if (plainLines) {
+    return plainLines.flatMap(line => {
       const title = readBracketedTitle(line);
       return title === undefined ? [] : [classifyPlainTitle(title)];
     });
@@ -161,8 +178,9 @@ export function readDescriptionFit(description: string | null | undefined, origi
   const originalTypes = original ? readTitleTypes(original) : [];
   const isAligned = originalTypes.length > 0 && originalTypes.length === readTitleTypes(description).length;
   const classifyByOriginal: ClassifyTitle = (_title, index) => originalTypes[index];
-  if (isPlainText(description)) {
-    return readPlainFit(description, isAligned ? classifyByOriginal : classifyPlainTitle);
+  const plainLines = readPlainLines(description);
+  if (plainLines) {
+    return readPlainFit(plainLines, isAligned ? classifyByOriginal : classifyPlainTitle);
   }
   const sections = readSections(description, isAligned ? classifyByOriginal : classifyByLabel);
   const pointsOf = (type: SectionType) =>
@@ -171,11 +189,11 @@ export function readDescriptionFit(description: string | null | undefined, origi
 }
 
 // The closing paragraph and the byline follow a blank line, so the points end there.
-function readPlainFit(description: string, classify: ClassifyTitle): DescriptionFit {
+function readPlainFit(lines: readonly string[], classify: ClassifyTitle): DescriptionFit {
   const fit: DescriptionFit = { recommend: [], regret: [] };
   let titleCount = 0;
   let type: SectionType = 'default';
-  for (const line of readPlainLines(description)) {
+  for (const line of lines) {
     const title = readBracketedTitle(line);
     if (title !== undefined) type = classify(title, titleCount++);
     else if (!line) type = 'default';

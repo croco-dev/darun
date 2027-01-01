@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { markUpPlainProductDescription } from '@darun/products-feature/description-text';
 import { expect, it } from 'vitest';
 import { readDescriptionFit } from './descriptionSections';
 
@@ -115,6 +116,27 @@ UI 디자인 측면에서 경쟁 사이트들보다 떨어집니다.`;
   });
 });
 
+it('줄바꿈으로 쓴 소개를 편집기가 문단과 줄바꿈으로 저장해도 추천 대상과 주의할 점을 그대로 읽는다', () => {
+  const saved = markUpPlainProductDescription(toss);
+  expect(saved).toContain('<p>[이런 분께 추천해요]<br>+ ');
+  expect(readDescriptionFit(saved)).toEqual(readDescriptionFit(toss));
+  expect(readDescriptionFit('<p>[장점]<br>+ R&amp;D  팀\n모두<br></p><p>끝</p><p></p>')).toEqual({
+    recommend: ['R&D 팀 모두'],
+    regret: [],
+  });
+});
+
+it.each([
+  ['제목이 따로 한 문단이면', '<p>[장점]</p><p>+ 항목</p>'],
+  ['제목 뒤에 목록이 있으면', '<p>[장점]<br>소개</p><ul><li>항목</li></ul>'],
+  ['다른 곳에 제목 태그가 있으면', '<h2>소개</h2><p>[장점]<br>+ 항목</p>'],
+  ['서식이 있는 글이면', '<p>[장점]<br>+ <strong>항목</strong></p>'],
+  ['문단 밖에 글이 있으면', '머리말<p>[장점]<br>+ 항목</p>'],
+  ['대괄호 제목이 없으면', '<p>장점<br>+ 항목</p>'],
+])('HTML로 쓴 소개에서 %s 항목을 읽지 않는다', (_shape, html) => {
+  expect(readDescriptionFit(html)).toEqual({ recommend: [], regret: [] });
+});
+
 it.each([
   '[자산]',
   '[공고 추천] - 관심 있는 분야의 공고만',
@@ -163,6 +185,17 @@ We recommend Toss.`;
   expect(readDescriptionFit(translated, toss)).toEqual({
     recommend: ['If you need easy transfers'],
     regret: ['There are other options.'],
+  });
+});
+
+it.each([
+  ['번역과 원문을 모두 편집기로 저장했을 때', markUpPlainProductDescription, markUpPlainProductDescription],
+  ['원문만 편집기로 저장했을 때', (text: string) => text, markUpPlainProductDescription],
+])('%s 줄바꿈으로 쓴 번역 소개를 원문의 제목 순서로 읽는다', (_state, saveTranslation, saveOriginal) => {
+  const translated = '[Assets]\n\n[For people like this]\n+ Easy transfers\n\n[Needs consideration]\n- Other options.';
+  expect(readDescriptionFit(saveTranslation(translated), saveOriginal(toss))).toEqual({
+    recommend: ['Easy transfers'],
+    regret: ['Other options.'],
   });
 });
 
