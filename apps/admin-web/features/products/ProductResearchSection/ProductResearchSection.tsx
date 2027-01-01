@@ -1744,7 +1744,7 @@ export const ProductResearchSection = () => {
                         </span>
                       </div>
                     )}
-                    {uploadedLogoUrl && (
+                    {uploadedLogoUrl && uploadedLogoUrl === review.logoUrl.trim() && (
                       <span className="break-all text-xs text-muted-foreground">업로드 완료: {uploadedLogoUrl}</span>
                     )}
                     {logoSelection?.kind === 'missing-file' && (

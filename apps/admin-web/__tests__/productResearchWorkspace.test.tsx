@@ -1737,6 +1737,10 @@ describe('admin research workspace flow', () => {
     await act(async () => materializations[0].fail(new Error('합성 등록 실패')));
     await waitFor(() => expectReviewDisabled(form, false));
     expect(screen.getByText(/업로드 완료/)).toBeTruthy();
+    fireEvent.change(document.querySelector('[name="review-logo-url"]')!, {
+      target: { value: 'https://cdn.example/other.png' },
+    });
+    expect(screen.queryByText(/업로드 완료/)).toBeNull();
     typeAndClearUrl();
     expectNoLogoShown();
   });
