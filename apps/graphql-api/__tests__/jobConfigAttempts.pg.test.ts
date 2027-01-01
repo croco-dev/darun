@@ -1237,6 +1237,38 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     }
   });
 
+  it.each(['Asia/Seoul', 'America/Los_Angeles'])(
+    'DB session 시간대가 %s여도 유효한 소개 작업만 결과를 저장한다',
+    async TimeZone => {
+      const zoned = postgres(databaseUrl!, { max: 1, prepare: false, connection: { TimeZone } });
+      const repository = new PostgresqlProductDescriptionJobRepository(drizzle(zoned) as never);
+      const leaseToken = randomUUID();
+      const claim = async () => {
+        const { id } = await create('description');
+        const claimed = await description.claimJobLease({
+          jobId: id,
+          leaseToken,
+          leaseUntil: new Date(Date.now() + 60_000),
+        });
+        expect(claimed).not.toBeNull();
+        return id;
+      };
+      try {
+        expect(await repository.completeJobLease(await claim(), leaseToken, 'completed')).not.toBeNull();
+
+        const expired = await claim();
+        await db
+          .update(productDescriptionJobs)
+          .set({ leaseUntil: new Date(Date.now() - 1000) })
+          .where(eq(productDescriptionJobs.id, expired));
+        expect(await repository.completeJobLease(expired, leaseToken, 'completed')).toBeNull();
+        expect(await description.findJobById(expired)).toMatchObject({ status: 'in_progress' });
+      } finally {
+        await zoned.end({ timeout: 5 });
+      }
+    }
+  );
+
   it.each(['research', 'supplement', 'translation'] as const)(
     '%s 실패 처리가 행 잠금을 기다리다 만료되면 새 소유자만 실패를 기록한다',
     async kind => {

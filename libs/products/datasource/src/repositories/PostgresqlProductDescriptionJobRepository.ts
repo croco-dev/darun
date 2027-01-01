@@ -320,7 +320,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
           filterJobStatus('in_progress'),
           gt(
             productDescriptionJobs.leaseUntil,
-            sql`clock_timestamp() + ${nextStatus === 'completed' ? JOB_COMMIT_MARGIN_MS : 0} * interval '1 millisecond'`
+            sql`clock_timestamp() at time zone 'UTC' + ${nextStatus === 'completed' ? JOB_COMMIT_MARGIN_MS : 0} * interval '1 millisecond'`
           ),
           commitBefore ? sql`clock_timestamp() < ${commitBefore.toISOString()}::timestamptz` : undefined
         )
