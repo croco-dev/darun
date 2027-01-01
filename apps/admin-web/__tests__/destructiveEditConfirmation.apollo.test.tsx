@@ -123,6 +123,24 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it.each([
+    ['화면에서 확인한 문구', '새로 옮겨 적은 문구'],
+    ['발췌 문구', '삭제할까요?'],
+  ])('%s에 저장하지 않은 입력이 있을 때만 문구와 함께 버려진다고 알린다', async (label, value) => {
+    const { client } = clientReplyingData(() => ({ adminScreenshotVisibleText: screenshot }));
+    renderScreenshotEditor(client);
+    const warning = '아직 저장하지 않은 편집도 함께 버려집니다.';
+
+    fireEvent.click(await screen.findByRole('button', { name: '저장된 문구 지우기' }));
+    expect(screen.getByRole('dialog').textContent).not.toContain(warning);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: '저장된 문구 지우기' }));
+    expect(screen.getByRole('dialog').textContent).toContain(warning);
+    client.stop();
+  });
+
   it('영어 수동 교정 해제는 삭제될 교정본을 보여 주고, 확인 전에는 서버에서 지우지 않는다', async () => {
     const { client, calls } = clientReplying(name =>
       name === 'RemoveProductTranslationOverrideOnAdmin'
