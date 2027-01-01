@@ -9,6 +9,7 @@ import { Link, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
+import { useListPosition } from './use-list-position';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_FAILED_MESSAGE = '검색 결과를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
@@ -243,6 +244,14 @@ export default function AppsClient({
     }
   }, [isRefreshing, nextCursor, queryError, requestedTerm, tier]);
 
+  useListPosition({
+    listKey: requestedTerm,
+    apps,
+    hasNextPage,
+    isReady: !isRefreshing && !isLoadingMore && !queryError && !loadMoreError,
+    loadMore,
+  });
+
   useLayoutEffect(() => {
     const triggerElement = loadMoreTriggerRef.current;
 
@@ -358,6 +367,7 @@ export default function AppsClient({
               description={app.description}
               iconUrl={app.iconUrl}
               tier={app.tier}
+              loadedCount={apps.length}
             />
           ))}
         </div>

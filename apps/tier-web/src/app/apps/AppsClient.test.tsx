@@ -1,7 +1,8 @@
+import { requestListRestore } from '@/utils/list-return';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AppListItem, fetchAppsPage } from './app-list';
 import AppsClient from './AppsClient';
 
@@ -834,6 +835,166 @@ test('검색어를 지운 뒤 전체 목록 조회가 실패하면 다시 시도
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   }
+});
+
+const LIST_PAGE_SIZE = 5;
+const catalog = Array.from({ length: 60 }, (_, index) => app(`app-${index + 1}`, `App ${index + 1}`));
+const catalogPage = (start: number): Page => {
+  const apps = catalog.slice(start, start + LIST_PAGE_SIZE);
+  const last = apps.at(-1)!;
+  return { apps, totalCount: catalog.length, nextCursor: last === catalog.at(-1) ? null : cursor(last.id, last.name) };
+};
+
+/** Loads five pages, opens the 13th app from 300px below the top of the screen and leaves the list. */
+async function openThirteenthApp(initialSearchTerm = '') {
+  fetchPage.mockReset();
+  fetchPage.mockImplementation(async (_, query) =>
+    catalogPage(catalog.findIndex(item => item.id === query?.after?.id) + 1)
+  );
+  const list = await mountList(initialSearchTerm);
+  for (let page = 2; page <= 5; page += 1) {
+    await act(async () =>
+      [...list.container.querySelectorAll('button')].find(node => node.textContent === '앱 더 보기')!.click()
+    );
+    expect(list.names()).toHaveLength(page * LIST_PAGE_SIZE);
+  }
+  const link = list.link('app-13')!;
+  link.getBoundingClientRect = () => new DOMRect(0, 300, 500, 80);
+  link.addEventListener('click', event => event.preventDefault());
+  await act(async () => link.click());
+  await list.unmount();
+  fetchPage.mockClear();
+}
+
+async function mountList(initialSearchTerm = '') {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const { apps, totalCount, nextCursor } = catalogPage(0);
+  await act(async () =>
+    root.render(
+      <AppsClient
+        initialSearchTerm={initialSearchTerm}
+        initialApps={apps}
+        initialTotalCount={totalCount!}
+        initialNextCursor={nextCursor}
+      />
+    )
+  );
+  return {
+    container,
+    names: () => [...container.querySelectorAll('h2')].map(node => node.textContent),
+    link: (id: string) => container.querySelector<HTMLAnchorElement>(`a[href="/apps/${id}"]`),
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+describe('앱 상세에서 전체 앱으로 돌아오면', () => {
+  const scrollBy = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    scrollBy.mockReset();
+    vi.stubGlobal('scrollBy', scrollBy);
+    window.sessionStorage.clear();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 7000, 500, 80));
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('뒤로 가기는 보던 앱이 있는 구간까지 다시 불러와 보던 자리에 보인다', async () => {
+    await openThirteenthApp();
+    const list = await mountList();
+    expect(list.names()).toEqual(catalog.slice(0, 15).map(item => item.name));
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 6700, behavior: 'instant' });
+    await list.unmount();
+  });
+
+  test('「앱 목록으로」로 새로 연 같은 목록도 보던 자리에 보인다', async () => {
+    window.history.replaceState(null, '', '/apps?q=App');
+    await openThirteenthApp('App');
+    requestListRestore('app-13');
+    window.history.pushState(null, '', '/apps?q=App');
+    const list = await mountList('App');
+    expect(list.names()).toHaveLength(15);
+    expect(scrollBy).toHaveBeenCalledOnce();
+    await list.unmount();
+
+    window.history.pushState(null, '', '/apps?q=App');
+    const reopened = await mountList('App');
+    expect(reopened.names()).toHaveLength(LIST_PAGE_SIZE);
+    await reopened.unmount();
+  });
+
+  test('화면에서 입력한 검색 결과도 첫 페이지를 다시 조회한 뒤 이어서 복원한다', async () => {
+    window.history.replaceState(null, '', '/apps?q=App');
+    await openThirteenthApp('App');
+    const list = await mountList('');
+    expect(fetchPage.mock.calls[0]).toEqual([client, { searchTerm: 'App' }]);
+    expect(list.names()).toHaveLength(15);
+    expect(scrollBy).toHaveBeenCalledOnce();
+    await list.unmount();
+  });
+
+  test('그사이 앱이 추가되거나 삭제돼도 겹치는 앱 없이 복원한다', async () => {
+    await openThirteenthApp();
+    fetchPage.mockResolvedValueOnce({
+      ...catalogPage(5),
+      apps: [catalog[4], app('added', 'App added'), ...catalog.slice(6, 10)],
+    });
+    const list = await mountList();
+    expect(new Set(list.names()).size).toBe(list.names().length);
+    expect(list.names()).toContain('App added');
+    expect(list.link('app-13')).not.toBeNull();
+    await list.unmount();
+  });
+
+  test('보던 앱이 목록에서 빠졌으면 불러왔던 구간 근처에서 멈춘다', async () => {
+    await openThirteenthApp();
+    const removed = catalog.findIndex(item => item.id === 'app-13');
+    fetchPage.mockImplementation(async (_, query) => {
+      const page = catalogPage(catalog.findIndex(item => item.id === query?.after?.id) + 1);
+      return { ...page, apps: page.apps.filter(item => item !== catalog[removed]) };
+    });
+    const list = await mountList();
+    expect(list.names().length).toBeGreaterThanOrEqual(25);
+    expect(list.names().length).toBeLessThan(catalog.length - 1);
+    expect(scrollBy).not.toHaveBeenCalled();
+    await list.unmount();
+  });
+
+  test('복원하다 조회가 실패하면 다시 시도로 이어서 복원한다', async () => {
+    await openThirteenthApp();
+    fetchPage.mockRejectedValueOnce(new Error('offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const list = await mountList();
+    expect(list.names()).toHaveLength(LIST_PAGE_SIZE);
+    expect(list.container.textContent).toContain(LOAD_MORE_FAILED);
+    await act(async () => list.container.querySelector('button')!.click());
+    expect(list.names()).toHaveLength(15);
+    expect(scrollBy).toHaveBeenCalledOnce();
+    await list.unmount();
+  });
+
+  test.each(['/apps', '/apps?q=other'])('목록을 새로 연 %s는 첫 페이지에서 시작한다', async href => {
+    await openThirteenthApp();
+    window.history.pushState(null, '', href);
+    const list = await mountList(new URLSearchParams(window.location.search).get('q') ?? '');
+    expect(list.names()).toHaveLength(LIST_PAGE_SIZE);
+    expect(fetchPage).not.toHaveBeenCalled();
+    expect(scrollBy).not.toHaveBeenCalled();
+    await list.unmount();
+  });
 });
 
 test('티어 필터는 검색어를 유지한 링크로 바뀌고, 고른 필터로 검색한다', async () => {

@@ -34,14 +34,16 @@ interface AppCardProps {
   /** Off in a single-tier list, where every card would repeat the selected tab. */
   showTier?: boolean;
   addedAt?: string | null;
+  loadedCount?: number;
 }
 
-export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt }: AppCardProps) {
+export function AppCard({ id, name, description, iconUrl, tier, showTier = true, addedAt, loadedCount }: AppCardProps) {
   const addedDate = addedAt ? formatAddedDate(addedAt) : null;
 
   return (
     <AppDetailLink
       appId={id}
+      loadedCount={loadedCount}
       className={`flex h-full min-w-0 items-center gap-3 rounded-card border border-border bg-background p-4 transition-colors hover:border-border-strong hover:bg-muted/40 motion-reduce:transition-none ${focusRingClassName}`}
     >
       <AppIcon src={iconUrl ? getHighResImage(iconUrl, 120) : null} name={name} lazy />

@@ -6,16 +6,24 @@ import type { ReactNode } from 'react';
 
 interface AppDetailLinkProps {
   appId: string;
+  /** Apps loaded so far, given by a list that loads more, so returning can load them again. */
+  loadedCount?: number;
   className?: string;
   children: ReactNode;
 }
 
 /** Opens an app and remembers the current list, so the detail page can lead back to it. */
-export function AppDetailLink({ appId, className, children }: AppDetailLinkProps) {
+export function AppDetailLink({ appId, loadedCount, className, children }: AppDetailLinkProps) {
   return (
     <Link
       href={`/apps/${appId}`}
-      onClick={() => saveListReturn(appId, `${window.location.pathname}${window.location.search}`)}
+      onClick={event =>
+        saveListReturn(
+          appId,
+          `${window.location.pathname}${window.location.search}`,
+          loadedCount === undefined ? undefined : { loadedCount, top: event.currentTarget.getBoundingClientRect().top }
+        )
+      }
       className={className}
     >
       {children}

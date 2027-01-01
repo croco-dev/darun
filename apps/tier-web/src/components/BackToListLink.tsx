@@ -1,6 +1,6 @@
 'use client';
 
-import { DEFAULT_LIST_HREF, readListReturn } from '@/utils/list-return';
+import { DEFAULT_LIST_HREF, readListReturn, requestListRestore } from '@/utils/list-return';
 import { ChevronLeft, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useSyncExternalStore } from 'react';
@@ -17,6 +17,7 @@ export function BackToListLink({ appId }: { appId: string }) {
   return (
     <Link
       href={href}
+      onNavigate={() => requestListRestore(appId)}
       className={cn(
         'inline-flex min-h-10 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-foreground',
         focusRingClassName
