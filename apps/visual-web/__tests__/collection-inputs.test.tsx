@@ -511,6 +511,20 @@ describe('담기 창의 메모 저장', () => {
   const clickClose = () => act(async () => fireEvent.click(screen.getByRole('button', { name: /^닫기/ })));
   const pressEscape = () =>
     act(async () => void screen.getByRole('dialog').dispatchEvent(new Event('cancel', { cancelable: true })));
+  const openDialog = () => fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  const holdWrites = () => {
+    const gate = Promise.withResolvers<void>();
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: async (_name: string, write: () => unknown) => {
+          await gate.promise;
+          return write();
+        },
+      },
+    });
+    return () => act(async () => gate.resolve());
+  };
 
   beforeEach(async () => {
     store([]);
@@ -518,7 +532,7 @@ describe('담기 창의 메모 저장', () => {
       render(<SaveButton item={item} />);
       window.dispatchEvent(new Event('focus'));
     });
-    fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+    openDialog();
   });
 
   function expectGuideToCollections() {
@@ -604,23 +618,59 @@ describe('담기 창의 메모 저장', () => {
     expect(persisted()[0].items).toEqual([]);
   });
 
+  describe('담기·만들기·빼기가 끝나기 전에 창을 닫고 다시 열면', () => {
+    async function reopenBefore(release: () => Promise<void>) {
+      await pressEscape();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      openDialog();
+      await release();
+      expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+    }
+
+    it.each(['담기', '만들기'] as const)('%s에 함께 저장한 메모를 다시 연 창의 빈 메모로 지우지 않는다', async how => {
+      const release = holdWrites();
+      fireEvent.change(memoField(), { target: { value: '내 메모' } });
+      if (how === '담기') await check();
+      else {
+        fireEvent.change(screen.getByRole('textbox', { name: '새 컬렉션 이름' }), { target: { value: '새 참고' } });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '만들기' })));
+      }
+      await reopenBefore(release);
+      expect(screen.getByRole('textbox', { name: '새 컬렉션 이름' })).toHaveProperty('value', '');
+
+      await clickClose();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(persisted().flatMap(collection => collection.items)).toEqual([{ ...item, memo: '내 메모' }]);
+    });
+
+    it('닫은 창에서 담지 못했다는 오류를 다시 연 창에 보이지 않는다', async () => {
+      const release = holdWrites();
+      await check();
+      localStorage.setItem(RECORD_KEY, JSON.stringify({ version: 1, collections: [], legacyKeys: [] }));
+      await reopenBefore(release);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('닫은 창에서 뺀 항목을 다시 연 창에서 되돌릴 수 있다고 알리지 않는다', async () => {
+      await pressEscape();
+      store([{ ...item, memo: '예전 메모' }]);
+      await act(async () => window.dispatchEvent(new Event('focus')));
+      openDialog();
+      const release = holdWrites();
+      await check();
+      await reopenBefore(release);
+      expect(screen.queryByText(/메모도 함께 지웠어요/)).toBeNull();
+      expect(persisted()[0].items).toEqual([]);
+    });
+  });
+
   describe('저장이 느리면', () => {
     let release: () => Promise<void>;
     let writes: () => number;
 
     beforeEach(async () => {
       await check();
-      const gate = Promise.withResolvers<void>();
-      Object.defineProperty(navigator, 'locks', {
-        configurable: true,
-        value: {
-          request: async (_name: string, write: () => unknown) => {
-            await gate.promise;
-            return write();
-          },
-        },
-      });
-      release = () => act(async () => gate.resolve());
+      release = holdWrites();
       const setItem = vi.spyOn(Storage.prototype, 'setItem');
       writes = () => setItem.mock.calls.filter(([key]) => key === RECORD_KEY).length;
     });
