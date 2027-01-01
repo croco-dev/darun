@@ -3220,6 +3220,62 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     }
   });
 
+  it.each([
+    { name: '느린 워커가 맡은 색인', owner: -120_000, duplicate: 0 },
+    { name: '빠른 워커가 중복으로 받은 색인', owner: 0, duplicate: 120_000 },
+  ])('검색 실행 권한: $name도 한 번만 실행하고 완료를 기록한다', async ({ owner, duplicate }) => {
+    const product = await seed();
+    const { intentId } = await sync.requestSearch(product.slug);
+    await db
+      .update(productContentSyncIntents)
+      .set({ retryAfter: new Date(0) })
+      .where(eq(productContentSyncIntents.id, intentId));
+    const now = Date.now();
+    const index = vi.fn().mockResolvedValue(true);
+    const worker = new PostgresqlProductContentSync(db as never, { index } as never, queue);
+    index.mockImplementationOnce(async () => {
+      vi.setSystemTime(now + duplicate);
+      await worker.executeSearch(intentId);
+      vi.setSystemTime(now + owner);
+      return true;
+    });
+    vi.useFakeTimers({ toFake: ['Date'], now: now + owner });
+    try {
+      await worker.executeSearch(intentId);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(index).toHaveBeenCalledOnce();
+    expect(await sync.status(intentId)).toMatchObject({ status: 'completed', attemptCount: 1 });
+  });
+
+  it.each(['색인 완료', '색인 실패'])(
+    '검색 실행 권한이 DB 시각으로 만료되면 시계가 느린 워커의 %s를 기록하지 않는다',
+    async outcome => {
+      const product = await seed();
+      const { intentId } = await sync.requestSearch(product.slug);
+      const index = vi.fn(async () => {
+        const leaseUntil = new Date(Date.now() - 1000);
+        await db
+          .update(productContentSyncIntents)
+          .set({ leaseUntil })
+          .where(eq(productContentSyncIntents.id, intentId));
+        vi.useFakeTimers({ toFake: ['Date'], now: leaseUntil.getTime() - 60_000 });
+        return outcome === '색인 완료';
+      });
+      const worker = new PostgresqlProductContentSync(db as never, { index } as never, queue);
+      try {
+        await worker.executeSearch(intentId);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(index).toHaveBeenCalledOnce();
+      const stored = await sync.status(intentId);
+      expect(stored).toMatchObject({ status: 'in_progress', attemptCount: 1 });
+      expect(stored?.error).toBeUndefined();
+    }
+  );
+
   it('duplicate pending reservations retain backoff and recovery never terminates completed or superseded intents', async () => {
     const product = await seed();
     const request = await sync.requestSearch(product.slug);
