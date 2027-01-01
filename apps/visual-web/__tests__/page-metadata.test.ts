@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import * as apps from '../app/apps/page';
 import * as collections from '../app/collections/page';
 import * as comparisons from '../app/comparisons/page';
+import * as flowComparison from '../app/flows/compare/page';
 import * as flows from '../app/flows/page';
 import * as guides from '../app/guides/page';
 import * as notFound from '../app/not-found';
@@ -19,6 +20,7 @@ const pages: [string, { metadata: Metadata }][] = [
   ['/collections', collections],
   ['/comparisons', comparisons],
   ['/flows', flows],
+  ['/flows/compare', flowComparison],
   ['/guides', guides],
   ['/saves', saves],
   ['/similar', similar],
@@ -29,6 +31,10 @@ it.each(pages)('%s 화면은 홈이 아니라 자기 주소와 제목으로 검�
   expect(metadata.alternates?.canonical).toBe(path);
   expect(metadata.openGraph?.url).toBe(path);
   expect(metadata.openGraph?.title).toBe(metadata.title);
+});
+
+it('플로우 비교 화면은 계속 검색 결과에서 빠진다', () => {
+  expect(flowComparison.metadata.robots).toEqual({ index: false, follow: true });
 });
 
 it('화면 유형을 고른 주소의 제목에는 화면 유형의 한국어 이름을 쓴다', async () => {
