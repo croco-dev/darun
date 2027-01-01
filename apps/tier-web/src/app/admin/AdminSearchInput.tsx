@@ -2,6 +2,7 @@
 
 import { discardUnsavedMemos, useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
 import { inputClassName } from '@/components/styles';
+import { useLinkDestination } from '@/utils/use-link-destination';
 import { Button, Search } from '@darun/ui';
 import { usePathname, useRouter, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
   const [value, setValue] = useState(initialQuery);
   const pendingQueryRef = useRef<string | null>(null);
   const unsavedMemoCount = useUnsavedMemoCount();
+  const linkDestination = useLinkDestination();
 
   const currentQuery = searchParams.get('query') ?? '';
 
@@ -39,7 +41,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     const normalizedValue = normalizeAppsSearchTerm(value);
     const normalizedCurrentQuery = normalizeAppsSearchTerm(currentQuery);
 
-    if (normalizedValue === normalizedCurrentQuery || unsavedMemoCount > 0) {
+    if (normalizedValue === normalizedCurrentQuery || unsavedMemoCount > 0 || linkDestination) {
       return;
     }
 
@@ -63,7 +65,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [currentQuery, pathname, router, searchParams, unsavedMemoCount, value]);
+  }, [currentQuery, linkDestination, pathname, router, searchParams, unsavedMemoCount, value]);
 
   const searchBlocked =
     unsavedMemoCount > 0 && normalizeAppsSearchTerm(value) !== normalizeAppsSearchTerm(currentQuery);

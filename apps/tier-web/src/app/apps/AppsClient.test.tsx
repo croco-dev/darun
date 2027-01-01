@@ -5,12 +5,15 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AppListItem, fetchAppsPage } from './app-list';
 import AppsClient from './AppsClient';
+import AllAppsPage from './page';
 
 const { fetchPage, client } = vi.hoisted(() => ({
   fetchPage: vi.fn<typeof fetchAppsPage>(),
   client: {},
 }));
 vi.mock('@/utils/supabase/client', () => ({ createClient: () => client }));
+vi.mock('@/lib/supabase', () => ({ supabase: client }));
+vi.mock('next/cache', () => ({ unstable_cache: (read: () => unknown) => read }));
 vi.mock('./app-list', async importOriginal => ({
   ...(await importOriginal<typeof import('./app-list')>()),
   fetchAppsPage: fetchPage,
@@ -1081,4 +1084,124 @@ test('입력한 검색어가 적용되기 전에 티어를 골라도 검색어�
     container.remove();
     vi.unstubAllGlobals();
   }
+});
+
+describe('검색어 입력과 링크 이동이 겹치면', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  // Next cancels the browser's own navigation and keeps the old address until the new page arrives.
+  const startNavigation = (event: MouseEvent) => event.preventDefault();
+
+  const renderPage = async () => {
+    const searchParams = Promise.resolve(Object.fromEntries(new URLSearchParams(window.location.search)));
+    const page = await AllAppsPage({ params: Promise.resolve({}), searchParams });
+    await act(async () => root.render(page));
+  };
+  const arrive = async (href: string) => {
+    observeHistoryImmediately = false;
+    window.history.pushState(null, '', href);
+    observeHistoryImmediately = true;
+    await renderPage();
+  };
+  const input = () => container.querySelector('input')!;
+  const type = (value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const clickLink = async (name: string) => {
+    const link = [...document.querySelectorAll('a')].find(({ textContent }) => textContent === name)!;
+    const href = link.getAttribute('href')!;
+    await act(async () => link.click());
+    return href;
+  };
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const readAddress = () => decodeURIComponent(window.location.pathname + window.location.search);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    fetchPage.mockReset();
+    fetchPage.mockImplementation(async () => ({ apps: [app('one')], totalCount: 1, nextCursor: null }));
+    document.addEventListener('click', startNavigation);
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await renderPage();
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    document.removeEventListener('click', startNavigation);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  test('검색어를 쓰고 바로 티어를 누르면 누른 티어로 이동한다', async () => {
+    await type('토스');
+    const href = await clickLink('1티어');
+    await wait(1000);
+    expect(readAddress()).toBe('/apps');
+    await arrive(href);
+    await wait(1000);
+    expect(readAddress()).toBe('/apps?q=토스&tier=1');
+    expect(input().value).toBe('토스');
+  });
+
+  test.each([100, 1000])('티어를 누르고 %i ms 뒤에 열려도 그사이 쓴 검색어로 그 티어를 검색한다', async delay => {
+    const href = await clickLink('1티어');
+    await type('토스');
+    await wait(delay);
+    expect(readAddress()).toBe('/apps');
+    await arrive(href);
+    expect(input().value).toBe('토스');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?tier=1&q=토스');
+    expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: '토스', tier: 1 });
+  });
+
+  test('티어를 누른 뒤 이어 쓴 글자는 그 티어가 열려도 지워지지 않는다', async () => {
+    await type('토');
+    const href = await clickLink('1티어');
+    await type('토스');
+    await wait(1000);
+    await arrive(href);
+    expect(input().value).toBe('토스');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?q=토스&tier=1');
+  });
+
+  test('검색어를 쓰고 바로 다른 화면의 링크를 누르면 검색이 그 이동을 막지 않는다', async () => {
+    const menu = document.createElement('a');
+    menu.href = '/changes';
+    menu.textContent = '티어 변경';
+    document.body.append(menu);
+    await type('토스');
+    await clickLink('티어 변경');
+    menu.remove();
+    await wait(1000);
+    expect(readAddress()).toBe('/apps');
+  });
+
+  test('누른 티어가 열리기 전에 보던 목록을 다시 누르면 검색은 그 목록에서 계속된다', async () => {
+    await clickLink('1티어');
+    await clickLink('전체');
+    await type('토스');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?q=토스');
+  });
+
+  test('조합하다 멈춘 검색 뒤에 티어를 열면 다음 검색이 그 티어의 방문 기록을 덮어쓰지 않는다', async () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    await act(async () => input().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
+    await type('토');
+    await wait(250);
+    await act(async () => input().dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '토' })));
+    await arrive(await clickLink('1티어'));
+    await type('토스');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?q=토스&tier=1');
+    expect(replaceState).not.toHaveBeenCalled();
+  });
 });

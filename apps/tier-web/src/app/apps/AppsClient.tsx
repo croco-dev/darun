@@ -4,6 +4,7 @@ import { AppCard } from '@/components/AppCard';
 import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
 import { formatTierParam, getTierDescription, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
+import { useLinkDestination } from '@/utils/use-link-destination';
 import { Button, cn, EmptyState, focusRingClassName, Loader2, PageHeading, Search } from '@darun/ui';
 import { Link, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -53,6 +54,7 @@ export default function AppsClient({
   initialNextCursor,
 }: Readonly<AppsClientProps>) {
   const urlSearchTerm = readSearchTerm(useSearchParams());
+  const linkDestination = useLinkDestination();
   const [apps, setApps] = useState<AppListItem[]>(initialApps);
   const [draft, setDraft] = useState({ value: initialSearchTerm, urlTerm: initialSearchTerm });
   const [composition, setComposition] = useState<'idle' | 'active' | 'cancelled'>('idle');
@@ -108,6 +110,10 @@ export default function AppsClient({
   }
 
   useEffect(() => {
+    if (linkDestination) {
+      isInterimSearchRef.current = false;
+      return;
+    }
     const nextTerm = normalizeAppsSearchTerm(draft.value);
     const isComposing = composition === 'active';
     if (draft.urlTerm !== requestedTerm || (isComposing && nextTerm === requestedTerm)) return;
@@ -130,7 +136,7 @@ export default function AppsClient({
     }, SEARCH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timeoutId);
-  }, [composition, draft, requestedTerm]);
+  }, [composition, draft, linkDestination, requestedTerm]);
 
   useEffect(() => {
     const restoreSearchTerm = () => {
@@ -142,6 +148,11 @@ export default function AppsClient({
     window.addEventListener('popstate', restoreSearchTerm);
     return () => window.removeEventListener('popstate', restoreSearchTerm);
   }, []);
+
+  const editDraft = (value: string) => {
+    const urlTerm = linkDestination ? readSearchTerm(linkDestination.searchParams) : readLocationSearchTerm();
+    setDraft({ value, urlTerm });
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -245,7 +256,7 @@ export default function AppsClient({
   }, [isRefreshing, nextCursor, queryError, requestedTerm, tier]);
 
   useListPosition({
-    listKey: requestedTerm,
+    listKey: buildAppsHref(requestedTerm, tier),
     apps,
     hasNextPage,
     isReady: !isRefreshing && !isLoadingMore && !queryError && !loadMoreError,
@@ -315,12 +326,12 @@ export default function AppsClient({
                 }
                 setComposition('idle');
               }
-              setDraft({ value: e.target.value, urlTerm: readLocationSearchTerm() });
+              editDraft(e.target.value);
             }}
             onCompositionStart={() => setComposition('active')}
             onCompositionEnd={e => {
               if (composition !== 'active') return;
-              setDraft({ value: e.currentTarget.value, urlTerm: readLocationSearchTerm() });
+              editDraft(e.currentTarget.value);
               setComposition('idle');
             }}
             className={`${inputClassName} pl-9`}

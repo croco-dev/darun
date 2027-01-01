@@ -114,4 +114,28 @@ describe('관리자 검색어와 URL 복원', () => {
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?query=beta');
     discardUnsavedMemos();
   });
+
+  it.each(['입력한 뒤', '입력하기 전'] as const)(
+    '검색어를 %s 티어 상태를 누르면 그 상태가 열린 다음 검색한다',
+    async order => {
+      const link = document.createElement('a');
+      link.href = '/admin?filter=all';
+      // Next cancels the browser's own navigation and keeps the old address until the new page arrives.
+      link.addEventListener('click', event => event.preventDefault());
+      document.body.append(link);
+      await navigate('');
+      if (order === '입력한 뒤') await type('beta');
+      await act(async () => link.click());
+      link.remove();
+      if (order === '입력하기 전') await type('beta');
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(navigation.replace).not.toHaveBeenCalled();
+
+      window.history.pushState(null, '', '/admin?filter=all');
+      await navigate('filter=all');
+      await debounce();
+      expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?filter=all&query=beta');
+      window.history.replaceState(null, '', '/');
+    }
+  );
 });
