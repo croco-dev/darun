@@ -8,6 +8,7 @@ import {
   type AdminProductContentReviewDetailQuery,
   type RecordAdminProductContentReviewInput,
 } from '@darun/provider-graphql';
+import { useDiscardConfirmation } from '@darun/ui-admin';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 gql`
@@ -56,8 +57,12 @@ gql`
 export type Snapshot = NonNullable<AdminProductContentReviewDetailQuery['adminProductContentReview']>;
 export type Draft = Pick<RecordAdminProductContentReviewInput, 'memo'> & { referenceUrl: string; nextReviewOn: string };
 
+const emptyDraft: Draft = { memo: '', referenceUrl: '', nextReviewOn: '' };
+
 export function useProductContentReview({ slug }: { slug: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [draft, setDraft] = useState(emptyDraft);
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(Object.values(draft).some(value => value !== ''));
   const [opening, setOpening] = useState(false);
   const [stale, setStale] = useState(false);
   const [notice, setNotice] = useState('');
@@ -96,6 +101,12 @@ export function useProductContentReview({ slug }: { slug: string }) {
     }
   }, [reviewRevision]);
 
+  function closeReview() {
+    setSnapshot(undefined);
+    setDraft(emptyDraft);
+    request.current = null;
+  }
+
   async function openReview() {
     setOpening(true);
     setNotice('');
@@ -112,7 +123,7 @@ export function useProductContentReview({ slug }: { slug: string }) {
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>, draft: Draft) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!snapshot || stale || inFlight.current) return;
     if (!draft.memo.trim()) {
@@ -148,8 +159,7 @@ export function useProductContentReview({ slug }: { slug: string }) {
       inFlight.current = false;
     }
 
-    setSnapshot(undefined);
-    request.current = null;
+    closeReview();
     setNotice('검토 기록을 저장했습니다.');
     setCursor(null);
     const refresh = await Promise.allSettled([detail.refetch(), history.refetch({ before: null })]);
@@ -179,10 +189,13 @@ export function useProductContentReview({ slug }: { slug: string }) {
     setCursor,
     retryDetail: () => void detail.refetch().catch(() => {}),
     retryHistory: () => void history.refetch().catch(() => {}),
-    cancel: () => {
-      setSnapshot(undefined);
-      setNotice('');
-      request.current = null;
-    },
+    draft,
+    changeDraft: (change: Partial<Draft>) => setDraft(current => ({ ...current, ...change })),
+    discardGuard,
+    cancel: () =>
+      confirmDiscard(() => {
+        closeReview();
+        setNotice('');
+      }),
   };
 }
