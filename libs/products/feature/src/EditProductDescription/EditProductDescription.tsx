@@ -90,7 +90,7 @@ const EditProductDescriptionForm = bind(
         </p>
       )}
       {hasPendingFields && !imageUploading && (
-        <p role="status" className="mt-3 text-sm text-dark-600">
+        <p role="status" className="mt-3 text-sm text-muted-foreground">
           본문에서 편집 중인 링크나 이미지 내용을 적용하거나 취소하면 저장할 수 있습니다.
         </p>
       )}
