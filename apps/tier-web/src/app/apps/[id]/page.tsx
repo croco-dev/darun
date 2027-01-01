@@ -22,7 +22,7 @@ import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
-import { buildShareMetadata } from '../../share-metadata';
+import { buildShareMetadata, getIconShareImage } from '../../share-metadata';
 import type { AppListRow } from '../app-list';
 
 interface AppDetail {
@@ -103,7 +103,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       title,
       description,
       path: `/apps/${id}`,
-      image: app.iconUrl ? { url: app.iconUrl, width: 512, height: 512, alt: app.name } : undefined,
+      image: app.iconUrl ? getIconShareImage(app.iconUrl, app.name) : undefined,
     }),
   };
 }
