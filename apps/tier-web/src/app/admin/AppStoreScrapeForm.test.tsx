@@ -111,7 +111,7 @@ it('selects every addable app at once and keeps the preview when adding fails', 
 });
 
 it('pauses adding while memo drafts are unsaved because the list below would refresh', async () => {
-  const { discardUnsavedMemos, setMemoDirty } = await import('@/components/admin/unsaved-memos');
+  const { discardUnsavedDrafts, setMemoDirty } = await import('@/components/admin/unsaved-memos');
   previewAppStoreApps.mockResolvedValueOnce(results);
   await typeKeyword('생산성 앱');
   await act(async () => button('검색').click());
@@ -121,8 +121,21 @@ it('pauses adding while memo drafts are unsaved because the list below would ref
     expect(button('선택한 1개 추가').disabled).toBe(true);
     expect(container.textContent).toContain('저장하지 않은 메모 1개가 있어 추가를 멈췄습니다.');
   } finally {
-    await act(async () => discardUnsavedMemos());
+    await act(async () => discardUnsavedDrafts());
   }
+  expect(button('선택한 1개 추가').disabled).toBe(false);
+});
+
+it('pauses adding while a tier change reason is being written', async () => {
+  const { setTierReasonDirty } = await import('@/components/admin/unsaved-memos');
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  await act(async () => checkbox('id1').click());
+  await act(async () => setTierReasonDirty('row-with-reason', true));
+  expect(button('선택한 1개 추가').disabled).toBe(true);
+  expect(container.textContent).toContain('저장하지 않은 티어 변경 이유 1개가 있어 추가를 멈췄습니다.');
+  await act(async () => setTierReasonDirty('row-with-reason', false));
   expect(button('선택한 1개 추가').disabled).toBe(false);
 });
 

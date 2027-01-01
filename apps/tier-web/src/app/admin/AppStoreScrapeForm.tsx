@@ -1,6 +1,6 @@
 'use client';
 
-import { useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
+import { useUnsavedDrafts } from '@/components/admin/unsaved-memos';
 import { AppIcon } from '@/components/AppIcon';
 import { cardClassName, inputClassName, labelClassName } from '@/components/styles';
 import { Button, Chip, cn } from '@darun/ui';
@@ -49,8 +49,8 @@ export function AppStoreScrapeForm() {
   const addable = results?.apps.filter(app => !app.registered) ?? [];
   const allSelected = addable.length > 0 && addable.every(app => selectedIds.has(app.app_store_id));
   const isBusy = isSearching || isAdding;
-  // Adding apps refreshes the list below, which would drop rows that still hold unsaved memos.
-  const unsavedMemoCount = useUnsavedMemoCount();
+  // Adding apps refreshes the list below, which would drop rows that still hold unsaved input.
+  const unsavedDrafts = useUnsavedDrafts();
 
   const toggle = (appStoreId: string) => {
     setSelectedIds(current => {
@@ -174,10 +174,10 @@ export function AppStoreScrapeForm() {
               );
             })}
           </ul>
-          {unsavedMemoCount > 0 && (
+          {unsavedDrafts && (
             <p role="status" className="text-sm text-warning">
-              저장하지 않은 메모 {unsavedMemoCount}개가 있어 추가를 멈췄습니다. 앱을 추가하면 아래 목록이 바뀌니 메모를
-              먼저 저장해 주세요.
+              저장하지 않은 {unsavedDrafts}가 있어 추가를 멈췄습니다. 앱을 추가하면 아래 목록이 바뀌니 먼저 저장해
+              주세요.
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -192,7 +192,7 @@ export function AppStoreScrapeForm() {
             </Button>
             <Button
               className="min-h-10"
-              disabled={isBusy || selectedIds.size === 0 || unsavedMemoCount > 0}
+              disabled={isBusy || selectedIds.size === 0 || unsavedDrafts !== ''}
               onClick={() => addSelected(results.apps)}
             >
               {isAdding ? '추가 중…' : `선택한 ${selectedIds.size}개 추가`}

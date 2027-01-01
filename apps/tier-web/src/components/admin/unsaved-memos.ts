@@ -1,23 +1,43 @@
 import { useSyncExternalStore } from 'react';
 
-const dirtyAppIds = new Set<string>();
+const memoAppIds = new Set<string>();
+const tierReasonAppIds = new Set<string>();
 const listeners = new Set<() => void>();
 let discardEpoch = 0;
 
-export function setMemoDirty(appId: string, dirty: boolean) {
-  if (dirty === dirtyAppIds.has(appId)) return;
-  if (dirty) dirtyAppIds.add(appId);
-  else dirtyAppIds.delete(appId);
+function setDirty(appIds: Set<string>, appId: string, dirty: boolean) {
+  if (dirty === appIds.has(appId)) return;
+  if (dirty) appIds.add(appId);
+  else appIds.delete(appId);
   for (const listener of listeners) listener();
 }
 
-export function countUnsavedMemos() {
-  return dirtyAppIds.size;
+export function setMemoDirty(appId: string, dirty: boolean) {
+  setDirty(memoAppIds, appId, dirty);
 }
 
-export function discardUnsavedMemos() {
-  if (dirtyAppIds.size === 0) return;
-  dirtyAppIds.clear();
+export function setTierReasonDirty(appId: string, dirty: boolean) {
+  setDirty(tierReasonAppIds, appId, dirty);
+}
+
+export function countUnsavedMemos() {
+  return memoAppIds.size;
+}
+
+/** Names what is unsaved and how many, such as `메모 1개와 티어 변경 이유 2개`; empty when nothing is. */
+export function describeUnsavedDrafts() {
+  return [
+    memoAppIds.size > 0 && `메모 ${memoAppIds.size}개`,
+    tierReasonAppIds.size > 0 && `티어 변경 이유 ${tierReasonAppIds.size}개`,
+  ]
+    .filter(Boolean)
+    .join('와 ');
+}
+
+export function discardUnsavedDrafts() {
+  if (memoAppIds.size === 0 && tierReasonAppIds.size === 0) return;
+  memoAppIds.clear();
+  tierReasonAppIds.clear();
   discardEpoch += 1;
   for (const listener of listeners) listener();
 }
@@ -27,14 +47,14 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function useUnsavedMemoCount() {
-  return useSyncExternalStore(subscribe, countUnsavedMemos, () => 0);
+export function useUnsavedDrafts() {
+  return useSyncExternalStore(subscribe, describeUnsavedDrafts, () => '');
 }
 
 export function useIsMemoDirty(appId: string) {
   return useSyncExternalStore(
     subscribe,
-    () => dirtyAppIds.has(appId),
+    () => memoAppIds.has(appId),
     () => false
   );
 }
@@ -45,8 +65,4 @@ export function useDiscardEpoch() {
     () => discardEpoch,
     () => 0
   );
-}
-
-export function unsavedMemoLeaveMessage(count: number) {
-  return `저장하지 않은 메모 ${count}개가 있습니다. 이동하면 입력한 내용이 사라집니다. 이동할까요?`;
 }

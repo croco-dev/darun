@@ -287,10 +287,48 @@ describe('관리자 티어 선택값', () => {
   });
 });
 
+describe('저장하지 않은 티어 변경 이유', () => {
+  const unsaved = async () => (await import('@/components/admin/unsaved-memos')).describeUnsavedDrafts();
+
+  it('한 글자라도 쓰면 남은 내용으로 세고, 취소하거나 저장하면 세지 않는다', async () => {
+    fixture.updateTier.mockResolvedValueOnce({ status: 'saved' });
+    await render(1);
+    await pick(2);
+    expect(await unsaved()).toBe('');
+    await writeReason('검');
+    expect(await unsaved()).toBe('티어 변경 이유 1개');
+    await act(async () => submitButton().nextElementSibling!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(await unsaved()).toBe('');
+
+    await choose(3);
+    expect(status()).toBe('저장됨');
+    expect(await unsaved()).toBe('');
+  });
+
+  it('버리고 이동하기로 하면 고른 티어와 이유를 비운다', async () => {
+    const { discardUnsavedDrafts } = await import('@/components/admin/unsaved-memos');
+    await render(1);
+    await pick(2);
+    await writeReason('검색 개선');
+    await act(async () => discardUnsavedDrafts());
+    expect(reason()).toBeNull();
+    expectTier(1);
+    await pick(2);
+    expect(reason()?.value).toBe('');
+  });
+
+  it('걸러 본 목록에서도 쓰던 이유가 그 행의 저장을 막지 않는다', async () => {
+    await render(1, { filter: '1' });
+    await pick(2);
+    await writeReason('검색 개선');
+    expect(submitButton().disabled).toBe(false);
+  });
+});
+
 describe('검토 전 목록', () => {
   afterEach(async () => {
-    const { discardUnsavedMemos } = await import('@/components/admin/unsaved-memos');
-    discardUnsavedMemos();
+    const { discardUnsavedDrafts } = await import('@/components/admin/unsaved-memos');
+    discardUnsavedDrafts();
   });
 
   it('저장하지 않은 메모가 있는 행은 티어를 바꾸지 못하게 하고 이유를 보여 준다', async () => {

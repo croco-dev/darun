@@ -1,6 +1,6 @@
 'use client';
 
-import { discardUnsavedMemos, useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
+import { discardUnsavedDrafts, useUnsavedDrafts } from '@/components/admin/unsaved-memos';
 import { inputClassName } from '@/components/styles';
 import { Button, Search } from '@darun/ui';
 import { usePathname, useRouter, useSearchParams } from '@darun/utils-router';
@@ -19,7 +19,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
   const searchParams = useSearchParams();
   const [value, setValue] = useState(initialQuery);
   const pendingQueryRef = useRef<string | null>(null);
-  const unsavedMemoCount = useUnsavedMemoCount();
+  const unsavedDrafts = useUnsavedDrafts();
 
   const currentQuery = searchParams.get('query') ?? '';
 
@@ -39,7 +39,7 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     const normalizedValue = normalizeAppsSearchTerm(value);
     const normalizedCurrentQuery = normalizeAppsSearchTerm(currentQuery);
 
-    if (normalizedValue === normalizedCurrentQuery || unsavedMemoCount > 0) {
+    if (normalizedValue === normalizedCurrentQuery || unsavedDrafts) {
       return;
     }
 
@@ -63,10 +63,10 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [currentQuery, pathname, router, searchParams, unsavedMemoCount, value]);
+  }, [currentQuery, pathname, router, searchParams, unsavedDrafts, value]);
 
   const searchBlocked =
-    unsavedMemoCount > 0 && normalizeAppsSearchTerm(value) !== normalizeAppsSearchTerm(currentQuery);
+    unsavedDrafts !== '' && normalizeAppsSearchTerm(value) !== normalizeAppsSearchTerm(currentQuery);
 
   return (
     <div>
@@ -87,11 +87,9 @@ export function AdminSearchInput({ initialQuery }: AdminSearchInputProps) {
       </div>
       {searchBlocked && (
         <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>
-            저장하지 않은 메모 {unsavedMemoCount}개가 있어 검색을 멈췄습니다. 메모를 저장하면 바로 검색합니다.
-          </span>
-          <Button variant="contained" color="secondary" size="sm" className="min-h-10" onClick={discardUnsavedMemos}>
-            메모 버리고 검색
+          <span>저장하지 않은 {unsavedDrafts}가 있어 검색을 멈췄습니다. 저장하면 바로 검색합니다.</span>
+          <Button variant="contained" color="secondary" size="sm" className="min-h-10" onClick={discardUnsavedDrafts}>
+            버리고 검색
           </Button>
         </div>
       )}

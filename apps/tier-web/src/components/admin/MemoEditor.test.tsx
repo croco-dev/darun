@@ -173,10 +173,10 @@ describe('저장하지 않은 메모 보호', () => {
   });
 
   it('메모 버리기는 초안을 저장된 내용으로 되돌리고 행을 해제한다', async () => {
-    const { countUnsavedMemos, discardUnsavedMemos } = await import('./unsaved-memos');
+    const { countUnsavedMemos, discardUnsavedDrafts } = await import('./unsaved-memos');
     await render('Original memo');
     await edit('Draft memo');
-    await act(async () => discardUnsavedMemos());
+    await act(async () => discardUnsavedDrafts());
     expect(input().value).toBe('Original memo');
     expect(countUnsavedMemos()).toBe(0);
   });
