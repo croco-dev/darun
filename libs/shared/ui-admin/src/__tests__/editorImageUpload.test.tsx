@@ -458,6 +458,19 @@ describe('붙여넣은 이미지 안내', { timeout: 15_000 }, () => {
     expect(screen.getByRole('status').textContent).toContain('이미지 1개');
   });
 
+  it('붙여넣기를 실행 취소하고 다시 붙이면 취소한 글의 이미지도 함께 센 수라고 알린다', async () => {
+    const { editor, paste } = await openEditor('<p>본문</p>');
+    const html = '<p>글</p><img src="data:image/png;base64,AA==">';
+    paste(html);
+    act(() => void editor.commands.undo());
+    expect(editor.getHTML()).toBe('<p>본문</p>');
+    paste(html);
+
+    const notice = screen.getByRole('status').textContent;
+    expect(notice).toContain('안내를 닫기 전까지 붙여넣은 글에서 직접 담긴 이미지 2개가 빠졌습니다.');
+    expect(notice).toContain('실행 취소한 붙여넣기도 함께 셉니다.');
+  });
+
   it.each([
     ['이미지가 없는 글', '<p>초안 <strong>강조</strong></p>'],
     ['우리 저장소에 올린 이미지', '<p>초안</p><img src="https://images.test/ours.png">'],
