@@ -282,7 +282,9 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
               if (slug === 'outage') throw new Error('fixture query failure');
               return slug === unregisteredFreeText ||
                 slug === unregisteredLongSlug ||
-                ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
+                ['한글', 'missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(
+                  slug
+                )
                 ? null
                 : product(slug === 'former-alpha' ? 'alpha' : slug);
             },
@@ -1034,6 +1036,43 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     const body = await get.text();
     expect(body).toContain('# 페이지를 찾을 수 없습니다');
     expect(body).not.toContain('Alpha 도구');
+  });
+
+  it.each([
+    ['/ko/한글', '페이지를 찾을 수 없습니다'],
+    ['/ko/products/한글', '페이지를 찾을 수 없습니다'],
+    ['/en/products/한글', 'Page Not Found'],
+    ['/ko/products/한글/alternatives', '페이지를 찾을 수 없습니다'],
+    ['/ko/categories/한글', '페이지를 찾을 수 없습니다'],
+    ['/ko/compare/한글/alpha', '페이지를 찾을 수 없습니다'],
+  ])('한글이 든 없는 주소 %s.md는 오류 대신 404 문서로 답한다', async (pathname, title) => {
+    const request = new NextRequest(`http://localhost${pathname}.md`);
+    const rewrite = middleware(request);
+    request.headers.set('x-darun-sibling-md', '1');
+    const params = matchMarkdownRoute(new URL(rewrite.headers.get('x-middleware-rewrite')!).pathname);
+    if (!params || !Array.isArray(params.path)) throw new Error(`No Markdown route for ${pathname}`);
+    const context = { params: Promise.resolve({ path: params.path }) };
+    const get = await GET(request, context);
+    expect(get.status).toBe(404);
+    expect(get.headers.get('Link')).toBe(`<https://www.darun.io${encodeURI(pathname)}>; rel="canonical"`);
+    expect(await get.text()).toContain(`# ${title}`);
+    expect([...(await HEAD(request, context)).headers]).toEqual([...get.headers]);
+  });
+
+  it.each(['한글', encodeURIComponent('한글')])(
+    '주소 조각이 %s로 들어와도 대표 주소를 한 번만 encode한다',
+    async segment => {
+      const response = await GET(...request(['ko', 'products', segment], true));
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Link')).toBe(
+        '<https://www.darun.io/ko/products/%ED%95%9C%EA%B8%80>; rel="canonical"'
+      );
+    }
+  );
+
+  it('점이 든 서비스의 대표 주소는 그대로 둔다', async () => {
+    const response = await GET(...request(['ko', 'products', 'linear.app'], true));
+    expect(response.headers.get('Link')).toBe('<https://www.darun.io/ko/products/linear.app>; rel="canonical"');
   });
 
   it.each([
