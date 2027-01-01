@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
 import {
-  buildAppsSearchFilter,
+  buildAppsSearchFilters,
   fetchAppsPage,
   fetchTierCounts,
   mapAppListRow,
@@ -9,11 +9,18 @@ import {
 } from './app-list';
 
 it.each([
-  ['Hello, world (beta)', 'name.ilike."%Hello, world (beta)%",description.ilike."%Hello, world (beta)%"'],
-  ['Say "hello"', String.raw`name.ilike."%Say \"hello\"%",description.ilike."%Say \"hello\"%"`],
-  [String.raw`100%_\done`, String.raw`name.ilike."%100\\%\\_\\\\done%",description.ilike."%100\\%\\_\\\\done%"`],
-])('serializes %s as one literal pattern in each OR condition', (term, expectedFilter) => {
-  expect(buildAppsSearchFilter(term)).toBe(expectedFilter);
+  ['', []],
+  [
+    'Hi, (b)',
+    [
+      String.raw`name.imatch."H\\s*i\\s*,",description.ilike."%Hi,%"`,
+      String.raw`name.imatch."\\(\\s*b\\s*\\)",description.ilike."%(b)%"`,
+    ],
+  ],
+  ['a"b', [String.raw`name.imatch."a\\s*\"\\s*b",description.ilike."%a\"b%"`]],
+  [String.raw`1%_\d`, [String.raw`name.imatch."1\\s*%\\s*_\\s*\\\\\\s*d",description.ilike."%1\\%\\_\\\\d%"`]],
+])('serializes every word of %s as its own literal condition', (term, expectedFilters) => {
+  expect(buildAppsSearchFilters(term)).toEqual(expectedFilters);
 });
 
 it('keeps an app without a tier row apart from an app reviewed as having no tier', () => {

@@ -62,11 +62,19 @@ export function escapeAppsSearchQuery(value: string) {
     .replaceAll('_', String.raw`\_`);
 }
 
-export function buildAppsSearchFilter(searchTerm: string) {
-  // Escape LIKE literals first, then quote the whole pattern for PostgREST's OR grammar.
-  const quotedPattern = quotePostgrestValue(`%${escapeAppsSearchQuery(searchTerm)}%`);
+/** One condition per word; an app is found when every word is in its name, however it is spaced, or its description. */
+export function buildAppsSearchFilters(searchTerm: string) {
+  const words = searchTerm.split(/\s+/).filter(Boolean);
+  return words.map(word => {
+    // Escape pattern literals first, then quote the whole pattern for PostgREST's OR grammar.
+    const namePattern = Array.from(word, escapeRegexCharacter).join(String.raw`\s*`);
+    const descriptionPattern = `%${escapeAppsSearchQuery(word)}%`;
+    return `name.imatch.${quotePostgrestValue(namePattern)},description.ilike.${quotePostgrestValue(descriptionPattern)}`;
+  });
+}
 
-  return `name.ilike.${quotedPattern},description.ilike.${quotedPattern}`;
+function escapeRegexCharacter(character: string) {
+  return character.replace(/[\\^$.*+?()[\]{}|]/, String.raw`\$&`);
 }
 
 function quotePostgrestValue(value: string) {
@@ -102,15 +110,14 @@ export async function fetchAppsPage(
   supabase: SupabaseClient,
   { after, searchTerm = '', tier }: { after?: AppsCursor | null; searchTerm?: string; tier?: TierValue } = {}
 ) {
-  const search = normalizeAppsSearchTerm(searchTerm);
+  const searchFilters = buildAppsSearchFilters(normalizeAppsSearchTerm(searchTerm));
   const isFullList = tier === undefined;
   const allGroups = isFullList ? FULL_LIST_GROUPS : [tier];
   const groups = after?.pending ? allGroups.slice(-1) : allGroups;
   const countsWithRows = !after && !isFullList;
 
   function selectApps(columns: string, options?: { head?: boolean; count?: 'exact' }) {
-    const query = supabase.from('apps').select(columns, options);
-    return search ? query.or(buildAppsSearchFilter(search)) : query;
+    return searchFilters.reduce((query, filter) => query.or(filter), supabase.from('apps').select(columns, options));
   }
 
   async function readGroup(group: AppGroup, boundary: AppsCursor | null, limit: number) {
