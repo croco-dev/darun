@@ -654,6 +654,7 @@ describe('담기 창의 메모 저장', () => {
   describe('담기·만들기·빼기가 끝나기 전에 창을 닫고 다시 열면', () => {
     async function reopenBefore(release: () => Promise<void>) {
       await pressEscape();
+      await pressEscape();
       expect(screen.queryByRole('dialog')).toBeNull();
       openDialog();
       await release();
@@ -674,14 +675,6 @@ describe('담기 창의 메모 저장', () => {
       await clickClose();
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(persisted().flatMap(collection => collection.items)).toEqual([{ ...item, memo: '내 메모' }]);
-    });
-
-    it('닫은 창에서 담지 못했다는 오류를 다시 연 창에 보이지 않는다', async () => {
-      const release = holdWrites();
-      await check();
-      localStorage.setItem(RECORD_KEY, JSON.stringify({ version: 1, collections: [], legacyKeys: [] }));
-      await reopenBefore(release);
-      expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('닫은 창에서 뺀 항목을 다시 연 창에서 되돌릴 수 있다고 알리지 않는다', async () => {
@@ -774,6 +767,291 @@ describe('담기 창의 메모 저장', () => {
       expect(persisted()[0].items[0].memo).toBe('내 메모');
       expect(writes()).toBe(1);
     });
+  });
+
+  describe('쓰기가 끝나기 전에 닫으면', () => {
+    const MINE = '내 메모';
+    const OTHER_TAB = '다른 탭의 메모';
+    const COLLECTION_REMOVED = '컬렉션이 삭제되어 항목을 저장하지 못했습니다.';
+    const ALREADY_SAVED = '이미 저장된 항목입니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.';
+    const MEMO_REFUSED = '메모를 저장하지 못했습니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.';
+    const STORAGE_FAILED = '브라우저 저장소에 저장하지 못했습니다. 저장 차단 설정을 확인해 주세요.';
+    const LOSES_MEMO = '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.';
+
+    const typeMemo = () => fireEvent.change(memoField(), { target: { value: MINE } });
+    const storedMemos = () => persisted().flatMap(c => c.items.map(i => i.memo ?? ''));
+    const removeCollections = () =>
+      localStorage.setItem(RECORD_KEY, JSON.stringify({ version: 1, collections: [], legacyKeys: [] }));
+    const failWrites = () =>
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('synthetic quota', 'QuotaExceededError');
+      });
+
+    const begin = {
+      담기: async () => {
+        const release = holdWrites();
+        typeMemo();
+        await check();
+        return release;
+      },
+      만들기: async () => {
+        const release = holdWrites();
+        typeMemo();
+        fireEvent.change(screen.getByRole('textbox', { name: '새 컬렉션 이름' }), { target: { value: '새 참고' } });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '만들기' })));
+        return release;
+      },
+      빼기: async () => {
+        await check();
+        const release = holdWrites();
+        await check();
+        return release;
+      },
+      '메모 저장': async () => {
+        await check();
+        const release = holdWrites();
+        typeMemo();
+        await act(async () => fireEvent.blur(memoField()));
+        return release;
+      },
+    };
+
+    const nothing = () => {};
+    const cases = [
+      { write: '담기', result: '성공', meanwhile: nothing, notice: null, losesMemo: false, memos: [MINE] },
+      {
+        write: '담기',
+        result: '컬렉션 삭제됨',
+        meanwhile: removeCollections,
+        notice: COLLECTION_REMOVED,
+        losesMemo: true,
+        memos: [],
+      },
+      {
+        write: '담기',
+        result: '이미 담겨 있음',
+        meanwhile: () => store([{ ...item, memo: OTHER_TAB }]),
+        notice: ALREADY_SAVED,
+        losesMemo: true,
+        memos: [OTHER_TAB],
+      },
+      {
+        write: '담기',
+        result: '저장소 실패',
+        meanwhile: failWrites,
+        notice: STORAGE_FAILED,
+        losesMemo: true,
+        memos: [],
+      },
+      { write: '만들기', result: '성공', meanwhile: nothing, notice: null, losesMemo: false, memos: [MINE] },
+      {
+        write: '만들기',
+        result: '저장소 실패',
+        meanwhile: failWrites,
+        notice: STORAGE_FAILED,
+        losesMemo: true,
+        memos: [],
+      },
+      { write: '빼기', result: '성공', meanwhile: nothing, notice: null, losesMemo: false, memos: [] },
+      { write: '빼기', result: '이미 빠짐', meanwhile: () => store([]), notice: null, losesMemo: false, memos: [] },
+      {
+        write: '빼기',
+        result: '저장소 실패',
+        meanwhile: failWrites,
+        notice: STORAGE_FAILED,
+        losesMemo: false,
+        memos: [''],
+      },
+      { write: '메모 저장', result: '성공', meanwhile: nothing, notice: null, losesMemo: false, memos: [MINE] },
+      {
+        write: '메모 저장',
+        result: '다른 탭에서 바뀜',
+        meanwhile: () => store([{ ...item, memo: OTHER_TAB }]),
+        notice: MEMO_REFUSED,
+        losesMemo: true,
+        memos: [OTHER_TAB],
+      },
+      {
+        write: '메모 저장',
+        result: '항목이 빠짐',
+        meanwhile: () => store([]),
+        notice: null,
+        losesMemo: false,
+        memos: [],
+      },
+      {
+        write: '메모 저장',
+        result: '저장소 실패',
+        meanwhile: failWrites,
+        notice: STORAGE_FAILED,
+        losesMemo: true,
+        memos: [''],
+      },
+    ] as const;
+
+    it.each(cases)('$write 결과($result)를 기다려 닫거나, 창을 남기고 이유를 알린다', async scenario => {
+      const release = await begin[scenario.write]();
+      scenario.meanwhile();
+      await pressEscape();
+      expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+      await release();
+      if (scenario.notice) {
+        expect(screen.getByRole('alert').textContent).toBe(
+          scenario.losesMemo ? `${scenario.notice} ${LOSES_MEMO}` : scenario.notice
+        );
+        expect(memoField()).toHaveProperty('value', scenario.losesMemo ? MINE : '');
+        await pressEscape();
+      }
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(storedMemos()).toEqual(scenario.memos);
+    });
+
+    it.each(cases)(
+      '한 번 더 닫으면 $write 중에도 닫고, 늦은 결과($result)는 다음에 연 창에서 알린다',
+      async scenario => {
+        const release = await begin[scenario.write]();
+        scenario.meanwhile();
+        await pressEscape();
+        await pressEscape();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await release();
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        openDialog();
+        expect(screen.queryByRole('alert')?.textContent ?? null).toBe(scenario.notice);
+        await pressEscape();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(storedMemos()).toEqual(scenario.memos);
+      }
+    );
+
+    it.each(cases)(
+      '$write 중에 다시 연 창도 결과($result)를 기다렸다가 알리고 메모를 지우지 않는다',
+      async scenario => {
+        const release = await begin[scenario.write]();
+        scenario.meanwhile();
+        await pressEscape();
+        await pressEscape();
+        openDialog();
+        await pressEscape();
+        expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+        await release();
+        if (scenario.notice) {
+          expect(screen.getByRole('alert').textContent).toBe(scenario.notice);
+          await pressEscape();
+        }
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(storedMemos()).toEqual(scenario.memos);
+      }
+    );
+
+    it.each(['담기', '만들기', '빼기', '메모 저장'] as const)(
+      '%s 쓰기가 끝나지 않아도 처음 창과 다시 연 창을 두 번 닫으면 나갈 수 있다',
+      async write => {
+        await begin[write]();
+        for (let opening = 0; opening < 2; opening += 1) {
+          await pressEscape();
+          expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+          await pressEscape();
+          expect(screen.queryByRole('dialog')).toBeNull();
+          openDialog();
+        }
+        expect(screen.queryByRole('alert')).toBeNull();
+      }
+    );
+
+    it('빼지 못했다는 저장소 오류가 걷힌 뒤에 다시 열어도 빼지 못했다고 알린다', async () => {
+      const release = await begin['빼기']();
+      const writes = failWrites();
+      await pressEscape();
+      await pressEscape();
+      await release();
+      writes.mockRestore();
+      await act(async () => window.dispatchEvent(new Event('focus')));
+      openDialog();
+      expect(screen.getByRole('alert').textContent).toBe('항목을 빼지 못했습니다.');
+    });
+  });
+
+  it('거절됐다고 알린 메모를 버리고 닫으면 다시 연 창에서 또 알리지 않는다', async () => {
+    await check();
+    store([{ ...item, memo: '다른 탭의 메모' }]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await pressEscape();
+    await pressEscape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    openDialog();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await pressEscape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('거절됐다고 알린 메모를 칸을 벗어나며 다시 저장하는 중에 닫아도 다시 연 창에서 또 알리지 않는다', async () => {
+    await check();
+    store([{ ...item, memo: '다른 탭의 메모' }]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await pressEscape();
+    const release = holdWrites();
+    await act(async () => fireEvent.blur(memoField()));
+    await clickClose();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await release();
+    openDialog();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('닫지 못한 뒤에 다른 컬렉션을 고르면 그 결과도 기다렸다가 닫는다', async () => {
+    const release = holdWrites();
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await check();
+    localStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: [{ id: 'second', name: '온보딩 사례', createdAt: 1, items: [] }],
+        legacyKeys: [],
+      })
+    );
+    await pressEscape();
+    await release();
+    expect(screen.getByRole('alert').textContent).toContain('한 번 더 닫으면');
+
+    const releaseSecond = holdWrites();
+    await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
+    await pressEscape();
+    expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+    await releaseSecond();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(persisted()[0].items).toEqual([{ ...item, memo: '내 메모' }]);
+  });
+
+  it('담기와 메모 저장이 함께 거절되면 두 이유를 알리고 고칠 곳은 한 번만 안내한다', async () => {
+    const collections = (memo?: string) =>
+      localStorage.setItem(
+        RECORD_KEY,
+        JSON.stringify({
+          version: 1,
+          collections: ['결제 사례', '온보딩 사례'].map(name => ({
+            id: name,
+            name,
+            createdAt: 1,
+            items: memo ? [{ ...item, memo }] : [],
+          })),
+          legacyKeys: [],
+        })
+      );
+    collections();
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    await check();
+    collections('다른 탭의 메모');
+    const release = holdWrites();
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
+    await pressEscape();
+    await release();
+    expect(screen.getByRole('alert').textContent).toBe(
+      '이미 저장된 항목입니다. 메모를 저장하지 못했습니다. ‘컬렉션 보기’에서 메모를 수정해 주세요. 한 번 더 닫으면 여기에 쓴 메모는 사라집니다.'
+    );
   });
 });
 

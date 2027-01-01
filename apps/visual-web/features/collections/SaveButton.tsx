@@ -23,15 +23,66 @@ export interface SaveItemInput {
   productName: string;
 }
 
-const MEMO_NOT_SAVED = '메모를 저장하지 못했습니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.';
+const ALREADY_SAVED = '이미 저장된 항목입니다.';
+
+/** A write can outlive the opening it started in, so the next opening waits for it and tells what was refused. */
+function useCollectionWrites() {
+  const [writing, setWriting] = useState(false);
+  const [itemError, setItemError] = useState<string | null>(null);
+  const [memoRefused, setMemoRefused] = useState(false);
+  const itemWriteRef = useRef<Promise<boolean> | null>(null);
+  const memoSaveRef = useRef<Promise<boolean> | null>(null);
+
+  const clearErrors = () => {
+    setItemError(null);
+    setMemoRefused(false);
+  };
+
+  /** `write` resolves to why it was refused, or null. */
+  const writeItem = (write: () => Promise<string | null>) => {
+    clearErrors();
+    setWriting(true);
+    itemWriteRef.current = write().then(refusal => {
+      itemWriteRef.current = null;
+      setWriting(false);
+      setItemError(refusal);
+      return refusal === null;
+    });
+  };
+
+  const isSavingMemo = () => memoSaveRef.current !== null;
+
+  /**
+   * `store` resolves to whether the memo was stored, or null when nothing was left to store.
+   * Each save compares the stored memo with the one the earlier save left, so it has to follow that save.
+   */
+  const saveMemo = (store: () => Promise<boolean | null>, { discarded }: { discarded: boolean }) => {
+    const earlier = memoSaveRef.current ?? Promise.resolve(true);
+    const saving = earlier.then(async earlierStored => {
+      const stored = await store();
+      if (memoSaveRef.current === saving) memoSaveRef.current = null;
+      if (stored === null) return earlierStored;
+      if (stored || !discarded) setMemoRefused(!stored);
+      return stored || discarded;
+    });
+    memoSaveRef.current = saving;
+  };
+
+  /** Resolves to whether every unfinished write was accepted, or returns null when there is none. */
+  const unfinished = () => {
+    const pending = [itemWriteRef.current, memoSaveRef.current].filter(write => write !== null);
+    return pending.length > 0 ? Promise.all(pending).then(results => results.every(Boolean)) : null;
+  };
+
+  return { writing, itemError, memoRefused, clearErrors, writeItem, isSavingMemo, saveMemo, unfinished };
+}
 
 export function SaveButton({ item, className }: { item: SaveItemInput; className?: string }) {
   const { collections } = useCollections();
   const [open, setOpen] = useState(false);
   const [openings, setOpenings] = useState(0);
-  // A new name that is not created yet and a write that is not finished outlive the opening they started in.
   const [draft, setDraft] = useState('');
-  const [writing, setWriting] = useState(false);
+  const writes = useCollectionWrites();
 
   const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
   const isSaved = savedCount > 0;
@@ -39,6 +90,11 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const openDialog = () => {
     setOpenings(current => current + 1);
     setOpen(true);
+  };
+
+  const closeDialog = () => {
+    setOpen(false);
+    writes.clearErrors();
   };
 
   return (
@@ -66,11 +122,10 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
         key={openings}
         item={item}
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeDialog}
         draft={draft}
         setDraft={setDraft}
-        writing={writing}
-        setWriting={setWriting}
+        writes={writes}
       />
     </span>
   );
@@ -82,22 +137,20 @@ type SaveDialogProps = {
   onClose: () => void;
   draft: string;
   setDraft: (draft: string) => void;
-  writing: boolean;
-  setWriting: (writing: boolean) => void;
+  writes: ReturnType<typeof useCollectionWrites>;
 };
 
-/** One opening of the dialog. Its state ends with it, so a write that finishes late cannot change the next one. */
-function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting }: SaveDialogProps) {
+/** One opening of the dialog. What it saved ends with it, so a late write cannot put its memo in the next opening. */
+function SaveDialog({ item, open, onClose, draft, setDraft, writes }: SaveDialogProps) {
+  const { writing, itemError, memoRefused } = writes;
   const { collections, storageError, loading } = useCollections();
   const [memo, setMemo] = useState('');
-  const [saveError, setSaveError] = useState<string | null>(null);
   // The memo field is the item's memo in every collection saved in this dialog: when the field loses focus,
   // each of them gets its value, and the field says how many collections share it. Maps each collection
   // saved in this dialog to the memo this dialog stored there.
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   const savedHereRef = useRef(savedHere);
-  const savingMemoRef = useRef<Promise<boolean> | null>(null);
-  // The memo save that the latest attempt to close is waiting for, or was refused by. Writing more withdraws it.
+  // The writes that the latest attempt to close is waiting for, or was refused by. Changing anything withdraws it.
   const closeAttemptRef = useRef<Promise<boolean> | null>(null);
   const [closeRefused, setCloseRefused] = useState(false);
   // Unchecking a collection deletes the item's memo there, so checking it again before the dialog closes
@@ -115,8 +168,17 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
     .join(' ');
   const memoToStore = normalizeCollectionMemo(memo);
   const isMemoBlank = memoToStore === '';
-  const losesMemoOnClose = closeRefused && [...savedHere.values()].some(stored => stored !== memoToStore);
-  const errorMessage = [storageError ?? saveError, losesMemoOnClose && '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.']
+  const isMemoStored = savedHere.size > 0 && [...savedHere.values()].every(stored => stored === memoToStore);
+  const errorMessage = [
+    ...(storageError
+      ? [storageError]
+      : [
+          itemError,
+          memoRefused && '메모를 저장하지 못했습니다.',
+          (memoRefused || itemError === ALREADY_SAVED) && '‘컬렉션 보기’에서 메모를 수정해 주세요.',
+        ]),
+    closeRefused && !isMemoBlank && !isMemoStored && '한 번 더 닫으면 여기에 쓴 메모는 사라집니다.',
+  ]
     .filter(Boolean)
     .join(' ');
   const hasRemovedMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
@@ -142,100 +204,90 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
     const restoresMemo = Boolean(removed?.item.memo) && isMemoBlank;
     const toSave = removed && restoresMemo ? removed.item : { ...item, memo };
     const result = await addToCollection(collectionId, toSave, removed?.position);
-    if (result === 'saved') {
-      rememberRemoved(collectionId, null);
-      if (!restoresMemo) rememberSaved(collectionId, normalizeCollectionMemo(memo));
+    switch (result) {
+      case 'saved':
+        rememberRemoved(collectionId, null);
+        if (!restoresMemo) rememberSaved(collectionId, memoToStore);
+        return null;
+      case 'already-saved':
+        return ALREADY_SAVED;
+      case 'collection-removed':
+        return restoresMemo
+          ? '컬렉션이 삭제되어 항목을 되돌리지 못했습니다.'
+          : '컬렉션이 삭제되어 항목을 저장하지 못했습니다.';
+      case 'failed':
+        return '항목을 저장하지 못했습니다.';
     }
-    if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.');
-    if (result === 'collection-removed') {
-      setSaveError(
-        restoresMemo ? '컬렉션이 삭제되어 항목을 되돌리지 못했습니다.' : '컬렉션이 삭제되어 항목을 저장하지 못했습니다.'
-      );
-    }
-    if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
   };
 
   const remove = async (collectionId: string) => {
     const removed = await removeFromCollection(collectionId, item.kind, item.id);
-    if (removed.status === 'failed') return;
+    if (removed.status === 'failed') return '항목을 빼지 못했습니다.';
     if (removed.status === 'removed') rememberRemoved(collectionId, removed);
     rememberSaved(collectionId, null);
+    return null;
   };
 
-  const create = async () => {
+  const createWithItem = async () => {
+    const created = await createCollection(draft, { ...item, memo });
+    if (!created) return '항목을 저장하지 못했습니다.';
+    setDraft('');
+    rememberSaved(created.id, memoToStore);
+    return null;
+  };
+
+  const withdrawClose = () => {
+    closeAttemptRef.current = null;
+    setCloseRefused(false);
+  };
+
+  const create = () => {
     if (loading || writing || draft.trim() === '') return;
-    setWriting(true);
-    try {
-      setSaveError(null);
-      const created = await createCollection(draft, { ...item, memo });
-      if (created) {
-        setDraft('');
-        rememberSaved(created.id, normalizeCollectionMemo(memo));
-      } else {
-        setSaveError('항목을 저장하지 못했습니다.');
-      }
-    } finally {
-      setWriting(false);
-    }
+    withdrawClose();
+    writes.writeItem(createWithItem);
   };
 
-  const changeSaved = async (collectionId: string, checked: boolean) => {
+  const changeSaved = (collectionId: string, checked: boolean) => {
     if (writing) return;
-    setWriting(true);
-    try {
-      setSaveError(null);
-      await (checked ? save(collectionId) : remove(collectionId));
-    } finally {
-      setWriting(false);
-    }
+    withdrawClose();
+    writes.writeItem(() => (checked ? save(collectionId) : remove(collectionId)));
   };
 
-  const storeMemo = async (nextMemo: string) => {
-    const stale = [...savedHereRef.current].filter(([, storedMemo]) => storedMemo !== nextMemo);
-    if (stale.length === 0) return true;
-    setSaveError(null);
+  const storeMemo = async () => {
+    const stale = [...savedHereRef.current].filter(([, storedMemo]) => storedMemo !== memoToStore);
+    if (stale.length === 0) return null;
     let stored = true;
     for (const [collectionId, storedMemo] of stale) {
       const result = await updateCollectionMemo(collectionId, item.kind, item.id, {
         expectedMemo: storedMemo,
-        memo: nextMemo,
+        memo: memoToStore,
       });
-      if (result.status === 'saved') rememberSaved(collectionId, nextMemo);
+      if (result.status === 'saved') rememberSaved(collectionId, memoToStore);
       else if (result.status === 'item-removed') rememberSaved(collectionId, null);
-      else {
-        stored = false;
-        setSaveError(MEMO_NOT_SAVED);
-      }
+      else stored = false;
     }
     return stored;
   };
 
-  /** Resolves to whether every collection has the memo, or returns null when there is nothing to save. */
   const applyMemo = () => {
-    const nextMemo = normalizeCollectionMemo(memo);
-    const earlier = savingMemoRef.current;
-    if (!earlier && [...savedHereRef.current.values()].every(storedMemo => storedMemo === nextMemo)) return null;
-    // A save compares the stored memo with the one this dialog last stored, so it has to follow the earlier save.
-    const saving = Promise.resolve(earlier).then(() => storeMemo(nextMemo));
-    savingMemoRef.current = saving;
-    void saving.then(() => {
-      if (savingMemoRef.current === saving) savingMemoRef.current = null;
-    });
-    return saving;
+    const hasStale = [...savedHereRef.current.values()].some(storedMemo => storedMemo !== memoToStore);
+    // After a refused close the reader knows this memo will be lost, so refusing it again is not told again.
+    if (hasStale || writes.isSavingMemo()) writes.saveMemo(storeMemo, { discarded: closeRefused });
   };
 
-  /** Waits for the memo and stays open when it is refused. Asking again closes the dialog either way. */
+  /** Waits for unfinished writes and stays open when one is refused. Asking again closes the dialog either way. */
   const close = async () => {
-    const saving = applyMemo();
-    if (!saving || closeAttemptRef.current) {
+    applyMemo();
+    const unfinished = writes.unfinished();
+    if (!unfinished || closeAttemptRef.current) {
       closeAttemptRef.current = null;
       onClose();
       return;
     }
-    closeAttemptRef.current = saving;
-    const stored = await saving;
-    if (closeAttemptRef.current !== saving) return;
-    if (stored) onClose();
+    closeAttemptRef.current = unfinished;
+    const accepted = await unfinished;
+    if (closeAttemptRef.current !== unfinished) return;
+    if (accepted) onClose();
     else setCloseRefused(true);
   };
 
@@ -277,7 +329,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
                       type="checkbox"
                       checked={checked}
                       aria-disabled={writing}
-                      onChange={event => void changeSaved(c.id, event.currentTarget.checked)}
+                      onChange={event => changeSaved(c.id, event.currentTarget.checked)}
                       className="h-4 w-4 accent-primary"
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
@@ -306,10 +358,9 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
             readOnly={writing}
             onChange={event => {
               setMemo(event.target.value);
-              closeAttemptRef.current = null;
-              setCloseRefused(false);
+              withdrawClose();
             }}
-            onBlur={() => void applyMemo()}
+            onBlur={applyMemo}
             aria-describedby={memoDescription || undefined}
             maxLength={COLLECTION_MEMO_MAX_LENGTH}
             rows={2}
@@ -330,7 +381,7 @@ function SaveDialog({ item, open, onClose, draft, setDraft, writing, setWriting 
         <form
           onSubmit={event => {
             event.preventDefault();
-            void create();
+            create();
           }}
           className="mt-3 flex gap-2 border-t border-border pt-4"
         >
