@@ -2,22 +2,28 @@ import { useSyncExternalStore } from 'react';
 
 const memoAppIds = new Set<string>();
 const tierReasonAppIds = new Set<string>();
+const lockedAppIds = new Set<string>();
 const listeners = new Set<() => void>();
 let discardEpoch = 0;
 
-function setDirty(appIds: Set<string>, appId: string, dirty: boolean) {
-  if (dirty === appIds.has(appId)) return;
-  if (dirty) appIds.add(appId);
+function setMember(appIds: Set<string>, appId: string, isMember: boolean) {
+  if (isMember === appIds.has(appId)) return;
+  if (isMember) appIds.add(appId);
   else appIds.delete(appId);
   for (const listener of listeners) listener();
 }
 
 export function setMemoDirty(appId: string, dirty: boolean) {
-  setDirty(memoAppIds, appId, dirty);
+  setMember(memoAppIds, appId, dirty);
 }
 
 export function setTierReasonDirty(appId: string, dirty: boolean) {
-  setDirty(tierReasonAppIds, appId, dirty);
+  setMember(tierReasonAppIds, appId, dirty);
+}
+
+/** Stops new input for an app whose row is about to leave the list, where it would be lost without asking. */
+export function setDraftsLocked(appId: string, locked: boolean) {
+  setMember(lockedAppIds, appId, locked);
 }
 
 export function countUnsavedMemos() {
@@ -63,6 +69,14 @@ export function useIsMemoDirty(appId: string) {
   return useSyncExternalStore(
     subscribe,
     () => memoAppIds.has(appId),
+    () => false
+  );
+}
+
+export function useAreDraftsLocked(appId: string) {
+  return useSyncExternalStore(
+    subscribe,
+    () => lockedAppIds.has(appId),
     () => false
   );
 }

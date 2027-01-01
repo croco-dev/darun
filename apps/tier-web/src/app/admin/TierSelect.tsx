@@ -1,6 +1,6 @@
 'use client';
 
-import { setTierReasonDirty, useDiscardEpoch, useIsMemoDirty } from '@/components/admin/unsaved-memos';
+import { setDraftsLocked, setTierReasonDirty, useDiscardEpoch, useIsMemoDirty } from '@/components/admin/unsaved-memos';
 import { selectClassName, textareaClassName } from '@/components/styles';
 import { getTierLabel, type TierValue } from '@/utils/tier';
 import { Button, Check, ChevronDown, cn, Loader2, useToast } from '@darun/ui';
@@ -70,6 +70,12 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
     setTierReasonDirty(appId, hasUnsavedReason);
   }, [appId, hasUnsavedReason]);
   useEffect(() => () => setTierReasonDirty(appId, false), [appId]);
+
+  const leavesListSoon = leavesListOnSave && isSaving;
+  useEffect(() => {
+    setDraftsLocked(appId, leavesListSoon);
+    return () => setDraftsLocked(appId, false);
+  }, [appId, leavesListSoon]);
 
   const save = (tier: number, previous: TierAssignment | null) => {
     setResult('idle');

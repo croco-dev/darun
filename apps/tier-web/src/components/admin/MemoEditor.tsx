@@ -4,7 +4,7 @@ import { type AppMemo, updateAppMemo } from '@/app/admin/actions';
 import { textareaClassName } from '@/components/styles';
 import { Button, cn, Loader2, useToast } from '@darun/ui';
 import { useEffect, useState } from 'react';
-import { setMemoDirty, useDiscardEpoch } from './unsaved-memos';
+import { setMemoDirty, useAreDraftsLocked, useDiscardEpoch } from './unsaved-memos';
 
 interface MemoEditorProps {
   appId: string;
@@ -27,6 +27,7 @@ export function MemoEditor({ appId, appName, memo: receivedMemo }: MemoEditorPro
   const { addToast } = useToast();
   const savedContent = memo.saved?.content ?? '';
   const isDirty = memo.content !== savedContent;
+  const isLocked = useAreDraftsLocked(appId);
   const discardEpoch = useDiscardEpoch();
   const [seenDiscardEpoch, setSeenDiscardEpoch] = useState(discardEpoch);
 
@@ -95,7 +96,7 @@ export function MemoEditor({ appId, appName, memo: receivedMemo }: MemoEditorPro
               serverChanged: memo.serverChanged && e.target.value !== savedContent,
             })
           }
-          disabled={isSaving}
+          disabled={isSaving || isLocked}
           rows={2}
           placeholder="티어 근거를 적어 주세요. 상세 화면에 공개됩니다."
           className={cn(textareaClassName, 'min-h-0 flex-1 resize-y')}
