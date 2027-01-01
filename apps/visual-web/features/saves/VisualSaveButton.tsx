@@ -81,9 +81,11 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
     pendingToast.current = null;
     if (toggleError) {
       if (isCard) {
-        addToast(`${withObjectParticle(kindLabel)} 저장하지 못했어요.`, 'error', {
-          action: { label: '다시 시도', onClick: () => retrySave(goal) },
-        });
+        addToast(
+          goal ? `${withObjectParticle(kindLabel)} 저장하지 못했어요.` : `${kindLabel} 저장을 해제하지 못했어요.`,
+          'error',
+          { action: { label: '다시 시도', onClick: () => retrySave(goal) } }
+        );
       }
       return;
     }
@@ -159,7 +161,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail', nam
       )}
       {toggleError && (
         <div role="alert" className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-destructive">저장하지 못했어요.</span>
+          <span className="text-xs text-destructive">{saved ? '저장을 해제하지 못했어요.' : '저장하지 못했어요.'}</span>
           <Button type="button" variant="shadow" size="sm" onClick={() => retrySave(!saved)} className="min-h-11">
             다시 시도
           </Button>

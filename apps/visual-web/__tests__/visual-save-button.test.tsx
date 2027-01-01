@@ -339,6 +339,30 @@ describe('save feedback', () => {
   });
 
   it.each([
+    ['screenshot', 'card', '화면 저장을 해제하지 못했어요.'],
+    ['flow', 'card', '플로우 저장을 해제하지 못했어요.'],
+    ['screenshot', 'detail', '저장을 해제하지 못했어요.'],
+    ['flow', 'detail', '저장을 해제하지 못했어요.'],
+  ] as const)('says a saved %s stays saved when removing it from the %s fails', async (kind, appearance, message) => {
+    props = { ...props, kind, appearance } as typeof props;
+    await render();
+    await signIn('account-A');
+    await act(async () => requests[0].respond(true));
+    await act(async () => button().click());
+    await act(async () => requests[1].fail());
+    expect(host.textContent).toContain(message);
+    expect(host.textContent).not.toContain('저장하지 못했어요');
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+
+    const retry = [...host.querySelectorAll('button')].find(item => item.textContent === '다시 시도')!;
+    await act(async () => retry.click());
+    expect(requests[2].variables).toEqual({ input: { id: props.id, saved: false } });
+    await act(async () => requests[2].respond(false));
+    expect(host.textContent).toContain('저장을 해제했어요');
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it.each([
     ['screenshot', '화면을 저장함에 저장했어요.'],
     ['flow', '플로우를 저장함에 저장했어요.'],
   ] as const)('confirms a %s save only after the server answers and offers the saves page', async (kind, message) => {
