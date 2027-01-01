@@ -266,6 +266,55 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it('교정본을 저장한 뒤 새 값을 읽기 전에는 이전 값으로 다시 교정할 수 없다', async () => {
+    let releaseReview: (() => void) | undefined;
+    let saved = false;
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const reply = (data: Record<string, unknown>) => {
+              observer.next({ data });
+              observer.complete();
+            };
+            if (operation.operationName === 'SaveProductTranslationOverrideOnAdmin') {
+              saved = true;
+              reply({ saveAdminProductTranslationOverride: true });
+            } else if (saved) {
+              releaseReview = () =>
+                reply({
+                  adminProductTranslationReview: [
+                    { ...manualTranslation, manualValue: 'Rewritten summary', revision: '2' },
+                  ],
+                });
+            } else reply({ adminProductTranslationReview: [manualTranslation] });
+          })
+      ),
+    });
+    render(
+      <ApolloProvider client={client}>
+        <ProductTranslationReview productId="product-1" />
+      </ApolloProvider>
+    );
+    const edit = () => screen.getByRole('button', { name: '요약 교정하기' });
+    const editor = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '요약 영어 교정문' });
+    fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '요약 교정하기' }));
+    fireEvent.change(editor(), { target: { value: 'Rewritten summary' } });
+    fireEvent.click(screen.getByRole('button', { name: '교정 저장' }));
+
+    await screen.findByText('교정본을 저장했습니다.');
+    await waitFor(() => expect(releaseReview).toBeDefined());
+    await act(async () => {});
+    expect(edit()).toHaveProperty('disabled', true);
+    await act(async () => releaseReview?.());
+    expect(edit()).toHaveProperty('disabled', false);
+    fireEvent.click(edit());
+    expect(editor().value).toBe('Rewritten summary');
+    client.stop();
+  });
+
   describe('LLM 설정 저장으로 지워지는 키', () => {
     const llmSetting = {
       __typename: 'LlmSetting',

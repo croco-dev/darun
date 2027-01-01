@@ -302,7 +302,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
                 : 'current',
         }))
       );
-      expect(queries).toHaveLength(queryCount);
+      expect(queries).toHaveLength(queryCount + 1);
     }
   );
 
@@ -684,6 +684,38 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         }),
       ]),
     });
+  });
+
+  it.each([
+    ['공개한', { publishedAt: new Date() }],
+    ['발행 전', { publishedAt: null }],
+    ['공개를 중지한', { publishedAt: new Date(), visibilityPaused: true }],
+  ])('%s 서비스의 영어 교정은 원문을 고치기 전까지 최신 번역으로 판정한다', async (_, visibility) => {
+    const { product } = await seedProduct();
+    await db.update(products).set(visibility).where(eq(products.id, product.id));
+    const freshness = async () =>
+      (await translationResolver.translationFreshness('Product', product.id, ['name', 'summary'])).map(
+        row => row.status
+      );
+    expect(await freshness()).toEqual(['missing', 'missing']);
+
+    const saved = await runGraphQL(
+      `mutation ($input: SaveAdminProductTranslationOverrideInput!) { saveAdminProductTranslationOverride(input: $input) }`,
+      {
+        input: {
+          productId: product.id,
+          field: 'summary',
+          sourceHash: computeSourceHash(product.summary, 'summary'),
+          sourceRevision: '0',
+          value: 'Hand-written summary',
+        },
+      }
+    );
+    expect(saved.errors).toBeUndefined();
+    expect(await freshness()).toEqual(['missing', 'current']);
+
+    await new EditProduct(productRepository).execute({ id: product.id, summary: '바뀐 요약' });
+    expect(await freshness()).toEqual(['missing', 'missing']);
   });
 
   it.each(['product', 'generic', 'mixed'] as const)(

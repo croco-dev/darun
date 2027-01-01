@@ -1,6 +1,7 @@
 import {
   computeSourceHash,
   magazineTranslationIds,
+  productTranslationFields,
   type TranslationSourceSnapshot,
   translationJobListArgs,
   TranslationRepositoryToken,
@@ -97,7 +98,7 @@ export class TranslationQueryResolver {
       [...groups].map(([entityType, entities]) => this.translations.findMany({ entityType, locale: 'en', entities }))
     );
     const byKey = new Map(batches.flat().map(row => [translationKey(row), row]));
-    return values.map(source => {
+    const rows = values.map(source => {
       if (!source.value.trim() && source.field !== 'name' && source.field !== 'title')
         return {
           entityType: source.entityType,
@@ -117,6 +118,26 @@ export class TranslationQueryResolver {
             : 'stale',
       };
     });
+    const corrected = await this.findCorrected(values.filter((_, index) => rows[index]?.status !== 'current'));
+    return rows.map(row => (corrected.has(translationKey(row)) ? { ...row, status: 'current' } : row));
+  }
+
+  /** Product fields with an editor's correction written for the current source, whether or not the product is public. */
+  private async findCorrected(sources: TranslationSourceSnapshot['values']): Promise<Set<string>> {
+    const correctable = sources.filter(
+      source => source.entityType === 'Product' && productTranslationFields.some(field => field === source.field)
+    );
+    if (!correctable.length) return new Set();
+    const corrections = await this.translations.findProductOverrides(
+      correctable.map(({ entityId, field }) => ({ entityId, field })),
+      { includeHidden: true }
+    );
+    const hashes = new Map(corrections.map(row => [translationKey({ ...row, entityType: 'Product' }), row.sourceHash]));
+    return new Set(
+      correctable
+        .filter(source => hashes.get(translationKey(source)) === computeSourceHash(source.value, source.field))
+        .map(translationKey)
+    );
   }
 
   @Authorized([AuthRole.Admin])

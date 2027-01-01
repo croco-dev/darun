@@ -13,6 +13,7 @@ import {
 import { Button } from '@darun/ui';
 import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea, useDiscardConfirmation } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useRefreshTranslationFreshness } from './useRefreshTranslationFreshness';
 
 gql`
   query ProductTranslationReviewOnAdmin($productId: String!) {
@@ -77,6 +78,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   });
   const [saveOverride] = useMutation(SaveProductTranslationOverrideOnAdminDocument);
   const [removeOverride] = useMutation(RemoveProductTranslationOverrideOnAdminDocument);
+  const refreshTranslation = useRefreshTranslationFreshness();
 
   async function update(field: ReviewField, edit?: Draft) {
     const input = {
@@ -101,9 +103,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
         kind: 'success',
         message: edit ? '교정본을 저장했습니다.' : '수동 교정을 해제했습니다.',
       });
-      await query.observable.reobserve().catch(() => {
-        // The active query displays read errors. A newer refresh may have replaced this one.
-      });
+      refreshTranslation({ productId });
     } catch (error) {
       const code = CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.['code'] : undefined;
       if (code === 'PRODUCT_TRANSLATION_OVERRIDE_STALE') {
