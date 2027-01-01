@@ -11,17 +11,16 @@ export async function GET(request: Request) {
   const failure = new URL('/auth/auth-code-error', origin);
   if (next !== PASSWORD_RESET_DESTINATION) failure.searchParams.set('link', 'signup');
 
-  if (code) {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) {
-      if (!data.user || !(await ensureUserProfile(data.user))) {
-        return NextResponse.redirect(`${origin}${buildProfileSyncHref(next)}`);
-      }
-      return NextResponse.redirect(getAuthRedirect(next, origin));
-    }
-    if (isAuthUnavailable(error)) failure.searchParams.set('reason', 'unavailable');
-  }
+  if (!code) return NextResponse.redirect(failure);
 
-  return NextResponse.redirect(failure);
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) {
+    if (isAuthUnavailable(error)) failure.searchParams.set('reason', 'unavailable');
+    return NextResponse.redirect(failure);
+  }
+  if (!data.user || !(await ensureUserProfile(data.user))) {
+    return NextResponse.redirect(`${origin}${buildProfileSyncHref(next)}`);
+  }
+  return NextResponse.redirect(getAuthRedirect(next, origin));
 }
