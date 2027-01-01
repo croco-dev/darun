@@ -282,6 +282,8 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
     skip: !open,
     fetchPolicy: 'no-cache',
     notifyOnNetworkStatusChange: false,
+    // A read that started before a rejected save would answer with the values from before it.
+    context: { queryDeduplication: false },
   });
   const page = data?.adminMagazineQuestions;
   // A failed refresh returns no data, so the inbox keeps the page that the open forms were built from.
@@ -312,6 +314,7 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
           query: MagazineQuestionInboxDocument,
           variables: { magazineId, before: last.id },
           fetchPolicy: 'no-cache',
+          context: { queryDeduplication: false },
         });
         latest = older.data?.adminMagazineQuestions;
       }

@@ -1486,6 +1486,22 @@ describe('독자 질문 검토', () => {
       });
     });
 
+    it('목록을 다시 읽는 중에 다른 질문이 충돌하면 그 뒤에 새로 읽은 내용과 비교한다', async () => {
+      const { fixture, reloaded } = await saveFirst();
+      fireEvent.click(submit('두 번째 원문'));
+      await flush((await fixture.take('ReviewReaderQuestion')).conflict);
+      const latest = await fixture.take('MagazineQuestionInbox');
+      await flush(() => reloaded.resolve(inbox(false, savedFirst, second)));
+      expect(form('두 번째 원문').queryByRole('alert')).toBeNull();
+      const changed = { ...second, publicQuestion: '먼저 저장된 질문', answerSlug: 'second-answer', revision: 2 };
+      await flush(() => latest.resolve(inbox(false, savedFirst, changed)));
+
+      const choice = within(await form('두 번째 원문').findByRole('group', { name: '공개할 질문 충돌' }));
+      expect(choice.getByText('먼저 저장된 질문')).toBeTruthy();
+      expect(form('두 번째 원문').getByRole('status').textContent).toContain('저장하지 않았습니다.');
+      expect(form('두 번째 원문').queryByRole('alert')).toBeNull();
+    });
+
     it('고치지 않은 질문의 연결 해제가 충돌하면 최신 내용으로 바꾸고 해제하지 않았다고 알린다', async () => {
       const fixture = await openInbox();
       const linked = { ...question, publicQuestion: '공개 질문', answerSlug: 'old-answer', revision: 1 };
