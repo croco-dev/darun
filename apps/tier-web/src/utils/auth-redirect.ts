@@ -23,15 +23,25 @@ export function getSafeRedirectPath(next: unknown): string {
   return `${destination.pathname}${destination.search}${destination.hash}`;
 }
 
-export function buildSignInHref(next: string): string {
+function withReturnPath(pathname: string, next: unknown): string {
   const path = getSafeRedirectPath(next);
-  return path === '/' ? '/auth/signin' : `/auth/signin?next=${encodeURIComponent(path)}`;
+  return path === '/' ? pathname : `${pathname}?next=${encodeURIComponent(path)}`;
+}
+
+export function buildSignInHref(next: string): string {
+  return withReturnPath('/auth/signin', next);
+}
+
+export function buildForgotPasswordHref(next: string): string {
+  return withReturnPath('/auth/forgot-password', next);
 }
 
 export function buildProfileSyncHref(next: unknown): string {
-  const path = getSafeRedirectPath(next);
-  return path === '/' ? '/auth/profile-sync' : `/auth/profile-sync?next=${encodeURIComponent(path)}`;
+  return withReturnPath('/auth/profile-sync', next);
 }
+
+/** Where a password reset link lands; signup links carry no destination, so this also tells the two links apart. */
+export const PASSWORD_RESET_DESTINATION = '/settings';
 
 const SIGNED_IN_PATHS = ['/admin', '/settings'];
 

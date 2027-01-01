@@ -1,16 +1,22 @@
 'use client';
 
-import { useIsMemoDirty } from '@/components/admin/unsaved-memos';
+import {
+  setDraftsLocked,
+  setTierReasonDirty,
+  useAreDraftsLocked,
+  useDiscardEpoch,
+  useIsMemoDirty,
+} from '@/components/admin/unsaved-memos';
 import { selectClassName, textareaClassName } from '@/components/styles';
 import { getTierLabel, type TierValue } from '@/utils/tier';
 import { Button, Check, ChevronDown, cn, Loader2, useToast } from '@darun/ui';
-import { useOptimistic, useState, useTransition } from 'react';
-import { updateTier } from './actions';
+import { useEffect, useOptimistic, useState, useTransition } from 'react';
+import { type TierAssignment, updateTier } from './actions';
 
 interface TierSelectProps {
   appId: string;
   appName: string;
-  assignment: { tier: number; assigned_at: string | null } | null;
+  assignment: TierAssignment | null;
   /** True in a filtered view, where a changed tier removes the row and everything shown inside it. */
   leavesListOnSave?: boolean;
 }
@@ -28,33 +34,76 @@ type SaveResult = 'idle' | 'saved' | 'failed';
 
 const SAVE_FAILED = '티어를 저장하지 못했습니다. 다시 시도하거나 새로고침해 현재 티어를 확인해 주세요.';
 
+function staleTierMessage(currentTier: number) {
+  return `다른 곳에서 먼저 티어를 바꿨습니다. 지금은 ‘${getTierLabel(currentTier)}’입니다. 그래도 바꾸려면 공개할 변경 이유를 확인하고 변경 저장을 눌러 주세요.`;
+}
+
+function isSameAssignment(a: TierAssignment | null, b: TierAssignment | null) {
+  return a?.tier === b?.tier && a?.assigned_at === b?.assigned_at;
+}
+
 export function TierSelect({ appId, appName, assignment, leavesListOnSave = false }: TierSelectProps) {
+  // What a rejected save reported, used until the page itself brings a newer assignment.
+  const [reported, setReported] = useState<{ replaces: TierAssignment | null; current: TierAssignment } | null>(null);
+  const latest = reported && isSameAssignment(reported.replaces, assignment) ? reported.current : assignment;
   // An app without a tier row has not been reviewed yet.
-  const initialTier: TierValue = assignment ? assignment.tier : null;
-  const [draft, setDraft] = useState<{ tier: number; reason: string; previous: TierSelectProps['assignment'] } | null>(
-    null
-  );
+  const latestTier: TierValue = latest ? latest.tier : null;
+  const [draft, setDraft] = useState<{ tier: number; previous: TierAssignment | null } | null>(null);
+  const [reason, setReason] = useState('');
   // Shows the chosen tier while saving; once the save settles the latest server tier wins again.
-  const [displayedTier, setDisplayedTier] = useOptimistic<TierValue>(initialTier);
+  const [displayedTier, setDisplayedTier] = useOptimistic<TierValue>(latestTier);
   const [isSaving, startSaving] = useTransition();
   const [result, setResult] = useState<SaveResult>('idle');
   const [failureMessage, setFailureMessage] = useState(SAVE_FAILED);
   const { addToast } = useToast();
   const hasUnsavedMemo = useIsMemoDirty(appId);
+  const isLocked = useAreDraftsLocked(appId);
   const blockedByMemo = leavesListOnSave && hasUnsavedMemo;
 
-  const save = (tier: number, reason: string) => {
+  const closeDraft = () => {
+    setDraft(null);
+    setReason('');
+  };
+
+  const discardEpoch = useDiscardEpoch();
+  const [seenDiscardEpoch, setSeenDiscardEpoch] = useState(discardEpoch);
+  if (seenDiscardEpoch !== discardEpoch) {
+    setSeenDiscardEpoch(discardEpoch);
+    closeDraft();
+    setResult('idle');
+  }
+
+  const hasUnsavedReason = draft !== null && reason !== '';
+  useEffect(() => {
+    setTierReasonDirty(appId, hasUnsavedReason);
+  }, [appId, hasUnsavedReason]);
+  useEffect(() => () => setTierReasonDirty(appId, false), [appId]);
+
+  const leavesListSoon = leavesListOnSave && isSaving;
+  useEffect(() => {
+    setDraftsLocked(appId, leavesListSoon);
+    return () => setDraftsLocked(appId, false);
+  }, [appId, leavesListSoon]);
+
+  const save = (tier: number, previous: TierAssignment | null) => {
     setResult('idle');
     startSaving(async () => {
       setDisplayedTier(tier);
       try {
-        const outcome = await updateTier(appId, tier, draft ? draft.previous : assignment, reason);
+        const outcome = await updateTier(appId, tier, previous, reason);
         if (outcome.status === 'denied') {
           setFailureMessage(outcome.message);
           setResult('failed');
           return;
         }
-        setDraft(null);
+        if (outcome.status === 'stale') {
+          setReported({ replaces: assignment, current: outcome.current });
+          setDraft({ tier, previous: outcome.current });
+          setFailureMessage(staleTierMessage(outcome.current.tier));
+          setResult('failed');
+          return;
+        }
+        closeDraft();
         setResult('saved');
         if (leavesListOnSave)
           addToast(`‘${appName}’ 앱을 ${getTierLabel(tier)}${tier === 0 ? '으로' : '로'} 정했습니다.`, 'success');
@@ -78,8 +127,10 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
           onChange={event => {
             const tier = Number(event.target.value);
             setResult('idle');
-            if (!assignment) save(tier, '');
-            else setDraft(tier === initialTier ? null : { tier, reason: '', previous: assignment });
+            if (!latest) save(tier, null);
+            else if (tier === latestTier) setDraft(null);
+            // While a draft is open the select hides the server tier, so the save keeps checking the one last shown.
+            else setDraft({ tier, previous: draft && result !== 'failed' ? draft.previous : latest });
           }}
           className={selectClassName}
         >
@@ -105,7 +156,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
           className="w-full space-y-2 md:w-56"
           onSubmit={event => {
             event.preventDefault();
-            if (!blockedByMemo && !isSaving && draft.reason.trim()) save(draft.tier, draft.reason);
+            if (!blockedByMemo && !isSaving && reason.trim()) save(draft.tier, draft.previous);
           }}
         >
           <label className="block text-xs">
@@ -113,20 +164,15 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
             <textarea
               required
               maxLength={160}
-              disabled={isSaving}
+              disabled={isSaving || isLocked}
               className={cn(textareaClassName, 'mt-1 min-h-0')}
               rows={2}
-              value={draft.reason}
-              onChange={event => setDraft({ ...draft, reason: event.target.value })}
+              value={reason}
+              onChange={event => setReason(event.target.value)}
             />
           </label>
           <div className="flex gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              className="min-h-10"
-              disabled={isSaving || blockedByMemo || !draft.reason.trim()}
-            >
+            <Button type="submit" size="sm" className="min-h-10" disabled={isSaving || blockedByMemo || !reason.trim()}>
               변경 저장
             </Button>
             <Button
@@ -137,7 +183,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
               className="min-h-10"
               disabled={isSaving}
               onClick={() => {
-                setDraft(null);
+                closeDraft();
                 setResult('idle');
               }}
             >

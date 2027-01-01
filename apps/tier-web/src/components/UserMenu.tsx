@@ -6,6 +6,7 @@ import { Link } from '@darun/utils-router';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import { useMemo, useRef, useState } from 'react';
+import { confirmLosingDrafts } from './admin/unsaved-memos';
 import { useDismissableDetails } from './use-dismissable-details';
 
 interface UserMenuProps {
@@ -29,7 +30,8 @@ export function UserMenu({ user, isAdmin }: UserMenuProps) {
   const initial = userName.slice(0, 1).toUpperCase() || 'D';
 
   async function handleLogout() {
-    if (logoutInFlight.current) return;
+    // A failed logout stays on this page, so the drafts are kept until the page really goes away.
+    if (logoutInFlight.current || !confirmLosingDrafts()) return;
     logoutInFlight.current = true;
     setIsLoggingOut(true);
     setLogoutError(undefined);

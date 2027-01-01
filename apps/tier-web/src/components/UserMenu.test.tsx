@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { countUnsavedMemos, discardUnsavedDrafts, setMemoDirty } from './admin/unsaved-memos';
 import { UserMenu } from './UserMenu';
 
 const { logout } = vi.hoisted(() => ({ logout: vi.fn() }));
@@ -159,4 +160,37 @@ it('does not report a failure when logging out redirects to sign-in', async () =
 
   expect(logout).toHaveBeenCalledTimes(1);
   expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+describe('logging out with an unsaved memo', () => {
+  const confirm = vi.fn<(message: string) => boolean>();
+
+  beforeEach(async () => {
+    confirm.mockReset();
+    vi.stubGlobal('confirm', confirm);
+    setMemoDirty('app', true);
+    await act(async () => root.render(<UserMenu user={user} isAdmin />));
+  });
+  afterEach(() => discardUnsavedDrafts());
+
+  it('asks first and stays signed in when the admin declines', async () => {
+    confirm.mockReturnValue(false);
+    await openMenu();
+    await act(async () => button('로그아웃').click());
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      '저장하지 않은 메모 1개가 있습니다. 이동하면 입력한 내용이 사라집니다. 이동할까요?'
+    );
+    expect(logout).not.toHaveBeenCalled();
+    expect(countUnsavedMemos()).toBe(1);
+  });
+
+  it('keeps the memo on the page when the confirmed logout fails', async () => {
+    confirm.mockReturnValue(true);
+    logout.mockResolvedValueOnce({ error: '로그아웃하지 못했습니다.' });
+    await openMenu();
+    await act(async () => button('로그아웃').click());
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(logout).toHaveBeenCalledOnce();
+    expect(countUnsavedMemos()).toBe(1);
+  });
 });

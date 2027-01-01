@@ -4,6 +4,7 @@ import { login } from '@/app/login/actions';
 import { AuthFormShell } from '@/components/AuthFormShell';
 import { Notice } from '@/components/Notice';
 import { inputClassName, labelClassName, textLinkClassName } from '@/components/styles';
+import { buildForgotPasswordHref } from '@/utils/auth-redirect';
 import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useActionState, useState } from 'react';
@@ -20,7 +21,7 @@ export function SignInForm({ next }: { next: string }) {
     <AuthFormShell
       title="로그인"
       footer={
-        <Link href="/auth/forgot-password" className={textLinkClassName}>
+        <Link href={buildForgotPasswordHref(next)} className={textLinkClassName}>
           비밀번호를 잊으셨나요?
         </Link>
       }

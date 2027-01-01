@@ -20,12 +20,32 @@ function denialMessage(status: 'signed-out' | 'forbidden'): string {
     : '관리자만 할 수 있습니다. 관리자 계정으로 로그인했는지 확인해 주세요.';
 }
 
+export interface TierAssignment {
+  tier: number;
+  assigned_at: string | null;
+}
+
+/** Raised by `assign_app_tier` when the tier is no longer the one the admin was changing. */
+const STALE_TIER_ERROR = 'Stale tier';
+
+async function readTierAssignment(
+  supabase: Awaited<ReturnType<typeof createAdminClient>>,
+  appId: string
+): Promise<TierAssignment | null> {
+  const { data, error } = await supabase
+    .from('tiers')
+    .select('tier, assigned_at')
+    .eq('app_id', appId)
+    .maybeSingle<TierAssignment>();
+  return error ? null : data;
+}
+
 export async function updateTier(
   appId: string,
   tier: number,
-  previous: { tier: number; assigned_at: string | null } | null,
+  previous: TierAssignment | null,
   reason: string
-): Promise<{ status: 'saved' } | AdminDenied> {
+): Promise<{ status: 'saved' } | { status: 'stale'; current: TierAssignment } | AdminDenied> {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
     throw new Error('티어는 0부터 3까지의 정수여야 합니다.');
   }
@@ -44,7 +64,12 @@ export async function updateTier(
     p_assigned_at: previous?.assigned_at ?? null,
     p_reason: trimmed,
   });
-  if (error) throw new Error('티어를 저장하지 못했습니다.');
+  if (error) {
+    // The list is not revalidated here: in a filtered view the row would leave together with the written reason.
+    const current = error.message === STALE_TIER_ERROR ? await readTierAssignment(supabase, appId) : null;
+    if (current) return { status: 'stale', current };
+    throw new Error('티어를 저장하지 못했습니다.');
+  }
 
   revalidatePath('/sitemap.xml');
   revalidatePath('/admin');
@@ -126,6 +151,7 @@ export async function previewAppStoreApps(
 
 export type AddAppStoreAppsResult =
   | { status: 'success'; added: number; skipped: number }
+  | { status: 'missing'; ids: string[] }
   | { status: 'error'; message: string };
 
 export async function addAppStoreApps(request: unknown): Promise<AddAppStoreAppsResult> {
@@ -154,11 +180,10 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
       message: '앱 스토어에서 앱 정보를 다시 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     };
   }
-  const chosen = new Set(selection.ids);
-  const apps = found.filter(app => chosen.has(app.app_store_id));
-  if (apps.length !== chosen.size) {
-    return { status: 'error', message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.' };
-  }
+  const foundById = new Map(found.map(app => [app.app_store_id, app]));
+  const missingIds = selection.ids.filter(id => !foundById.has(id));
+  if (missingIds.length > 0) return { status: 'missing', ids: missingIds };
+  const apps = selection.ids.flatMap(id => foundById.get(id) ?? []);
 
   try {
     const supabase = await createAdminClient();
@@ -188,33 +213,80 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
   }
 }
 
-export type UpdateAppMemoResult = { status: 'saved'; content: string } | AdminDenied;
+export interface AppMemo {
+  content: string;
+  updated_at: string | null;
+}
 
-export async function updateAppMemo(appId: string, content: string): Promise<UpdateAppMemoResult> {
+export type UpdateAppMemoResult =
+  | { status: 'saved'; memo: AppMemo | null }
+  | { status: 'conflict'; current: AppMemo | null }
+  | AdminDenied;
+
+const MEMO_COLUMNS = 'content, updated_at';
+const UNIQUE_VIOLATION = '23505';
+
+/**
+ * Writes only over the memo the admin started from, or only when there was none. Returns the rows it touched, so an
+ * empty list means another memo was in the way.
+ */
+async function writeMemo(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  appId: string,
+  content: string,
+  previous: AppMemo | null
+): Promise<AppMemo[]> {
+  const memos = supabase.from('memos');
+  const values = { content, updated_at: new Date().toISOString() };
+
+  if (!previous) {
+    if (!content) return [];
+    const { data, error } = await memos.insert({ app_id: appId, ...values }).select(MEMO_COLUMNS);
+    if (error?.code === UNIQUE_VIOLATION) return [];
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  const { data, error } = await (content ? memos.update(values) : memos.delete())
+    .eq('app_id', appId)
+    .filter('updated_at', previous.updated_at === null ? 'is' : 'eq', previous.updated_at)
+    .select(MEMO_COLUMNS);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function updateAppMemo(
+  appId: string,
+  content: string,
+  previous: AppMemo | null
+): Promise<UpdateAppMemoResult> {
   const denial = await getAdminDenial();
   if (denial) return { status: 'denied', message: denial };
   const supabase = await createClient();
   const trimmedContent = content.trim();
 
-  const { error } = trimmedContent
-    ? await supabase.from('memos').upsert(
-        {
-          app_id: appId,
-          content: trimmedContent,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'app_id' }
-      )
-    : await supabase.from('memos').delete().eq('app_id', appId);
+  const [written] = await writeMemo(supabase, appId, trimmedContent, previous);
+  let memo = trimmedContent ? written : null;
 
-  if (error) {
-    throw new Error(error.message);
+  if (!written) {
+    const { data: current, error } = await supabase
+      .from('memos')
+      .select(MEMO_COLUMNS)
+      .eq('app_id', appId)
+      .maybeSingle<AppMemo>();
+    if (error) throw new Error(error.message);
+    if ((current?.content ?? '') !== trimmedContent) {
+      // The expected memo is still there, so the write was refused for another reason than an edit by someone else.
+      if (previous && current?.updated_at === previous.updated_at) throw new Error('메모를 저장하지 못했습니다.');
+      return { status: 'conflict', current };
+    }
+    memo = current;
   }
 
   revalidatePath('/apps/[id]', 'page');
   revalidatePath('/admin');
   revalidatePath('/admin/tiers');
-  return { status: 'saved', content: trimmedContent };
+  return { status: 'saved', memo };
 }
 
 export async function deleteApp(appId: string): Promise<{ status: 'deleted' } | AdminDenied> {

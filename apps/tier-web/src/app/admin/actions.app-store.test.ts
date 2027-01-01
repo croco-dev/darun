@@ -211,13 +211,22 @@ describe('adding selected App Store apps', () => {
     expect(JSON.parse(fixture.database.mock.calls[0][1].body)).toEqual([stored[0]]);
   });
 
-  it('asks for a new search when the App Store no longer has a selected app', async () => {
-    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
-    expect(await addAppStoreApps({ ids: ['id123', 'id999'] })).toEqual({
-      status: 'error',
-      message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.',
-    });
+  it.each([
+    ['다른 앱만 돌아오면', [appleRows.results[0]]],
+    ['다른 앱이 두 번 돌아와도', [appleRows.results[0], appleRows.results[0]]],
+  ])('선택한 앱 가운데 %s 찾지 못한 앱을 알리고 아무것도 저장하지 않는다', async (_label, rows) => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify({ results: rows })));
+    expect(await addAppStoreApps({ ids: ['id123', 'id124'] })).toEqual({ status: 'missing', ids: ['id124'] });
     expect(fixture.database).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('같은 앱이 두 번 돌아와도 한 번만 저장하고 건너뛴 앱으로 세지 않는다', async () => {
+    const [first, second] = appleRows.results;
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify({ results: [first, first, second] })));
+    fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }, { id: 'other-app' }])));
+    expect(await addAppStoreApps({ ids: ['id123', 'id124'] })).toEqual({ status: 'success', added: 2, skipped: 0 });
+    expect(JSON.parse(fixture.database.mock.calls[0][1].body)).toEqual(stored);
   });
 
   it('reports a failed App Store lookup as retryable without writing', async () => {

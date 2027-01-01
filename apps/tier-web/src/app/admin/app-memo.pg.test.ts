@@ -9,7 +9,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { updateAppMemo } from './actions';
+import { type AppMemo, updateAppMemo } from './actions';
 import AdminPage from './page';
 
 const databaseUrl = process.env.MEMO_TEST_DATABASE_URL;
@@ -28,17 +28,8 @@ vi.mock('./TierSelect', () => ({ TierSelect: () => null }));
 describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', () => {
   const appId = '00000000-0000-0000-0000-000000000463';
   let ownsJournalSchema = false;
-  let synchronizeReads = false;
-  let releaseReads: (() => void) | undefined;
-  let reads = 0;
-  let readBarrier: Promise<void>;
 
-  const database = createTierPostgrestFixture(databaseUrl, restUrl, 'darun_memo_integrity', async method => {
-    if (synchronizeReads && method === 'GET') {
-      if (++reads === 2) releaseReads?.();
-      await readBarrier;
-    }
-  });
+  const database = createTierPostgrestFixture(databaseUrl, restUrl, 'darun_memo_integrity');
   const { sql } = database;
   beforeAll(async () => {
     await database.prepare();
@@ -50,17 +41,11 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
       await sql`drop schema memo_test_migrations cascade`;
       ownsJournalSchema = false;
     }
-    synchronizeReads = false;
-    reads = 0;
-    readBarrier = new Promise(resolve => {
-      releaseReads = resolve;
-    });
     await sql`truncate public.apps cascade`;
     await sql`insert into public.apps (id, app_store_id, name) values (${appId}, 'id463', 'Memo app')`;
   });
 
   afterAll(async () => {
-    releaseReads?.();
     try {
       if (ownsJournalSchema) await sql`drop schema memo_test_migrations cascade`;
     } finally {
@@ -68,29 +53,74 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
     }
   });
 
-  it('concurrent first saves leave one editable, visible and deletable memo', async () => {
-    synchronizeReads = true;
-    try {
-      await Promise.all([updateAppMemo(appId, ' First writer '), updateAppMemo(appId, ' Second writer ')]);
-    } finally {
-      synchronizeReads = false;
-      releaseReads?.();
-    }
-    const rows = await sql`select id, content from public.memos where app_id = ${appId}`;
-    expect(rows).toHaveLength(1);
-    expect(['First writer', 'Second writer']).toContain(rows[0].content);
-    expect(renderToStaticMarkup(await MemoCard({ appId }))).toContain(rows[0].content);
+  const storedMemos = () => sql`select content from public.memos where app_id = ${appId}`;
 
-    await updateAppMemo(appId, ' Updated memo\nSecond line ');
-    expect(await sql`select id, content from public.memos where app_id = ${appId}`).toEqual([
-      { id: rows[0].id, content: 'Updated memo\nSecond line' },
+  async function save(content: string, previous: AppMemo | null) {
+    const result = await updateAppMemo(appId, content, previous);
+    if (result.status !== 'saved') throw new Error(`unexpected ${result.status}`);
+    return result.memo;
+  }
+
+  it('concurrent first saves keep the first memo and show it to the other writer', async () => {
+    const results = await Promise.all([
+      updateAppMemo(appId, ' First writer ', null),
+      updateAppMemo(appId, ' Second writer ', null),
     ]);
+    const saved = results.find(result => result.status === 'saved');
+    const conflict = results.find(result => result.status === 'conflict');
+    if (!saved?.memo || !conflict) throw new Error('expected one saved memo and one conflict');
+    expect(conflict.current).toEqual(saved.memo);
+    expect(await storedMemos()).toEqual([{ content: saved.memo.content }]);
+    expect(renderToStaticMarkup(await MemoCard({ appId }))).toContain(saved.memo.content);
+
+    const updated = await save(' Updated memo\nSecond line ', conflict.current);
     expect(renderToStaticMarkup(await MemoCard({ appId }))).toContain('Updated memo\nSecond line');
-    await updateAppMemo(appId, ' \n ');
-    expect(await sql`select * from public.memos where app_id = ${appId}`).toHaveLength(0);
+    expect(await save(' \n ', updated)).toBeNull();
+    expect(await storedMemos()).toHaveLength(0);
     expect(await MemoCard({ appId })).toBeNull();
-    await updateAppMemo(appId, '');
+    expect(await save('', null)).toBeNull();
     expect(await sql`select * from public.memos`).toHaveLength(0);
+  });
+
+  it('keeps the earlier of two edits or deletions of the same memo until the latest one is confirmed', async () => {
+    const original = await save('Original memo', null);
+    const first = await save('First editor', original);
+
+    for (const content of ['Second editor', '']) {
+      expect(await updateAppMemo(appId, content, original)).toEqual({ status: 'conflict', current: first });
+      expect(await storedMemos()).toEqual([{ content: 'First editor' }]);
+    }
+
+    await save('', first);
+    expect(await updateAppMemo(appId, 'Second editor', first)).toEqual({ status: 'conflict', current: null });
+    expect(await storedMemos()).toHaveLength(0);
+    await save('Second editor', null);
+    expect(await storedMemos()).toEqual([{ content: 'Second editor' }]);
+  });
+
+  it('lets exactly one of two simultaneous edits of the same memo through', async () => {
+    const original = await save('Original memo', null);
+    const results = await Promise.all([
+      updateAppMemo(appId, 'First editor', original),
+      updateAppMemo(appId, 'Second editor', original),
+    ]);
+    expect(results.map(result => result.status).sort()).toEqual(['conflict', 'saved']);
+    const saved = results.find(result => result.status === 'saved');
+    expect(await storedMemos()).toEqual([{ content: saved?.memo?.content }]);
+  });
+
+  it('matches memos stored with microseconds or without an update time', async () => {
+    for (const updatedAt of ['2026-12-30 01:02:03.456789', null]) {
+      await sql`truncate public.memos`;
+      await sql`insert into public.memos (app_id, content, updated_at) values (${appId}, 'Stored', ${updatedAt}::text::timestamp)`;
+      const { data } = await database.client
+        .from('apps')
+        .select('memos(content, updated_at)')
+        .eq('id', appId)
+        .single<{ memos: AppMemo }>();
+      await save('Edited', data!.memos);
+      expect(await storedMemos()).toEqual([{ content: 'Edited' }]);
+    }
   });
 
   it('the migration rejects historical duplicates without changing their contents', async () => {
@@ -118,7 +148,7 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
       );
       return markup.match(/<textarea\b[^>]*>([\s\S]*?)<\/textarea>/)?.[1];
     };
-    await updateAppMemo(appId, 'Existing memo\nSecond line');
+    const existing = await save('Existing memo\nSecond line', null);
     const { data, error } = await client
       .from('apps')
       .select('id,memos(content)')
@@ -128,9 +158,9 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
     expect(error).toBeNull();
     expect(data?.memos).toEqual({ content: 'Existing memo\nSecond line' });
     expect(await editorValue()).toBe('Existing memo\nSecond line');
-    await updateAppMemo(appId, 'Edited memo');
+    const edited = await save('Edited memo', existing);
     expect(await editorValue()).toBe('Edited memo');
-    await updateAppMemo(appId, '');
+    await save('', edited);
     expect(await editorValue()).toBe('');
   });
 

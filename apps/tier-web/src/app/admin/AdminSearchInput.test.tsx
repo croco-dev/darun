@@ -1,4 +1,4 @@
-import { discardUnsavedMemos, setMemoDirty } from '@/components/admin/unsaved-memos';
+import { discardUnsavedDrafts, setMemoDirty, setTierReasonDirty } from '@/components/admin/unsaved-memos';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -114,7 +114,21 @@ describe('관리자 검색어와 URL 복원', () => {
     await act(async () => container.querySelector('button')!.click());
     await debounce();
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?query=beta');
-    discardUnsavedMemos();
+    discardUnsavedDrafts();
+  });
+
+  it('쓰던 티어 변경 이유가 있으면 검색을 멈추고, 이유가 없어지면 그때 검색한다', async () => {
+    await navigate('query=alpha');
+    await act(async () => setTierReasonDirty('app-1', true));
+    await type('beta');
+    await debounce();
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('저장하지 않은 티어 변경 이유 1개');
+
+    await act(async () => setTierReasonDirty('app-1', false));
+    await debounce();
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?query=beta');
+    expect(container.querySelector('[role="status"]')).toBeNull();
   });
 
   it.each(['입력한 뒤', '입력하기 전'] as const)(

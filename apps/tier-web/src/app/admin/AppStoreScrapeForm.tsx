@@ -1,11 +1,11 @@
 'use client';
 
-import { useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
+import { ALL_APPS, setDraftsLocked, useUnsavedDrafts } from '@/components/admin/unsaved-memos';
 import { AppIcon } from '@/components/AppIcon';
 import { cardClassName, inputClassName, labelClassName } from '@/components/styles';
 import { Button, Chip, cn } from '@darun/ui';
 import { useRouter } from '@darun/utils-router';
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useEffect, useState, useTransition } from 'react';
 import {
   type AddAppStoreAppsResult,
   addAppStoreApps,
@@ -16,6 +16,13 @@ import {
 import { buildAdminPageHref } from './admin-page-state';
 
 const initialState: AppStorePreviewState = { status: 'idle' };
+
+function missingAppsMessage(names: string[], remainingCount: number) {
+  const missing = `App Store에서 다시 찾지 못해 선택에서 뺐습니다: ${names.map(name => `‘${name}’`).join(', ')}.`;
+  return remainingCount > 0
+    ? `${missing} 아직 추가한 앱은 없습니다. 나머지 ${remainingCount}개는 선택되어 있으니 확인한 뒤 다시 추가해 주세요.`
+    : `${missing} 추가한 앱은 없습니다.`;
+}
 
 export function AppStoreScrapeForm() {
   const [keyword, setKeyword] = useState('');
@@ -42,8 +49,12 @@ export function AppStoreScrapeForm() {
   const addable = results?.apps.filter(app => !app.registered) ?? [];
   const allSelected = addable.length > 0 && addable.every(app => selectedIds.has(app.app_store_id));
   const isBusy = isSearching || isAdding;
-  // Adding apps refreshes the list below, which would drop rows that still hold unsaved memos.
-  const unsavedMemoCount = useUnsavedMemoCount();
+  // Adding apps refreshes the list below, which would drop rows that still hold unsaved input.
+  const unsavedDrafts = useUnsavedDrafts();
+  useEffect(() => {
+    setDraftsLocked(ALL_APPS, isAdding);
+    return () => setDraftsLocked(ALL_APPS, false);
+  }, [isAdding]);
 
   const toggle = (appStoreId: string) => {
     setSelectedIds(current => {
@@ -61,6 +72,14 @@ export function AppStoreScrapeForm() {
         console.error('Failed to add App Store apps:', error);
         return { status: 'error', message: '앱을 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
       });
+      if (result.status === 'missing') {
+        const missingIds = new Set(result.ids);
+        const remainingIds = ids.filter(id => !missingIds.has(id));
+        const missingNames = apps.filter(app => missingIds.has(app.app_store_id)).map(app => app.name);
+        setSelectedIds(new Set(remainingIds));
+        setAddResult({ status: 'error', message: missingAppsMessage(missingNames, remainingIds.length) });
+        return;
+      }
       setAddResult(result);
       if (result.status === 'success') {
         setDismissedPreview(preview);
@@ -159,10 +178,15 @@ export function AppStoreScrapeForm() {
               );
             })}
           </ul>
-          {unsavedMemoCount > 0 && (
+          {unsavedDrafts && (
             <p role="status" className="text-sm text-warning">
-              저장하지 않은 메모 {unsavedMemoCount}개가 있어 추가를 멈췄습니다. 앱을 추가하면 아래 목록이 바뀌니 메모를
-              먼저 저장해 주세요.
+              저장하지 않은 {unsavedDrafts}가 있어 추가를 멈췄습니다. 앱을 추가하면 아래 목록이 바뀌니 먼저 저장해
+              주세요.
+            </p>
+          )}
+          {isAdding && (
+            <p role="status" className="text-sm text-muted-foreground">
+              추가하는 동안에는 아래 목록의 메모와 변경 이유를 쓸 수 없습니다.
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -177,7 +201,7 @@ export function AppStoreScrapeForm() {
             </Button>
             <Button
               className="min-h-10"
-              disabled={isBusy || selectedIds.size === 0 || unsavedMemoCount > 0}
+              disabled={isBusy || selectedIds.size === 0 || unsavedDrafts !== ''}
               onClick={() => addSelected(results.apps)}
             >
               {isAdding ? '추가 중…' : `선택한 ${selectedIds.size}개 추가`}

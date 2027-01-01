@@ -74,4 +74,31 @@ describe('app writes invalidate the sitemap', () => {
     await expect(updateTier('unchanged-app', 2, null, '')).rejects.toThrow('티어를 저장하지 못했습니다.');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
+
+  it('reports the tier another admin saved first instead of a generic failure, without refreshing the list', async () => {
+    const current = { tier: 2, assigned_at: '2026-12-30T01:02:03.456789' };
+    fixture.fetch.mockImplementation(async (input: string) =>
+      new URL(input).pathname.endsWith('/rpc/assign_app_tier')
+        ? Response.json({ code: 'P0001', message: 'Stale tier', details: null, hint: null }, { status: 400 })
+        : Response.json([current])
+    );
+
+    expect(await updateTier('changed-app', 3, { tier: 1, assigned_at: null }, '검색 개선')).toEqual({
+      status: 'stale',
+      current,
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('keeps a generic failure when the tier saved first cannot be read', async () => {
+    fixture.fetch.mockImplementation(async (input: string) =>
+      new URL(input).pathname.endsWith('/rpc/assign_app_tier')
+        ? Response.json({ code: 'P0001', message: 'Stale tier', details: null, hint: null }, { status: 400 })
+        : Response.json({ message: 'private failure' }, { status: 503 })
+    );
+
+    await expect(updateTier('changed-app', 3, { tier: 1, assigned_at: null }, '검색 개선')).rejects.toThrow(
+      '티어를 저장하지 못했습니다.'
+    );
+  });
 });
