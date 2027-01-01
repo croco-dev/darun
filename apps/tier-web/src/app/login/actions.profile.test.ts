@@ -41,6 +41,7 @@ const rows = new Map<string, { id: string; email: string; is_admin: boolean }>()
 let databaseFails = false;
 let authFails = false;
 let authStatus: number | null = null;
+let mailLimited = false;
 let logoutStatus = 204;
 let logoutNetworkFails = false;
 let logoutScope: string | null;
@@ -74,6 +75,7 @@ beforeEach(() => {
   databaseFails = false;
   authFails = false;
   authStatus = null;
+  mailLimited = false;
   logoutStatus = 204;
   logoutNetworkFails = false;
   logoutScope = null;
@@ -99,7 +101,15 @@ beforeEach(() => {
       if (authFails) return json({ msg: 'fixture authentication failure', code: 'invalid_credentials' }, 400);
       if (url.pathname.endsWith('/signup')) return json(signupHasSession ? session : { user: signupUser });
       if (url.pathname.endsWith('/token')) return json(session);
-      if (url.pathname.endsWith('/recover')) return json({});
+      if (url.pathname.endsWith('/recover')) {
+        // The provider answers unknown addresses with success before it looks at the sending limits.
+        return mailLimited && body.email === user.email
+          ? Response.json(
+              { code: 'over_email_send_rate_limit', message: 'fixture private provider detail' },
+              { status: 429, headers: { 'x-supabase-api-version': '2024-01-01' } }
+            )
+          : json({});
+      }
       if (url.pathname.endsWith('/user')) return json(user);
     }
     if (url.pathname === '/rest/v1/users' && init?.method === 'POST') {
@@ -138,9 +148,31 @@ describe('sign-in return path and password reset', () => {
     data.set('email', ` ${user.email} `);
     const result = await requestPasswordReset({}, data);
     expect(result).toEqual({ message: expect.stringContaining('가입한 이메일이면') });
+    expect(result.message).not.toContain('보냈습니다');
     const recover = requests.find(request => request.path === '/auth/v1/recover')!;
     expect(recover.body.email).toBe(user.email);
     expect(recover.query.get('redirect_to')).toBe('http://localhost:3003/auth/callback?next=%2Fsettings');
+  });
+
+  it('answers a registered address at the sending limit like an unknown one', async () => {
+    const request = (email: string) => {
+      const data = new FormData();
+      data.set('email', email);
+      return requestPasswordReset({}, data);
+    };
+    mailLimited = true;
+    const registered = await request(user.email);
+    expect(registered).toEqual(await request('unknown@example.invalid'));
+    expect(registered.message).toContain('다시 요청해 주세요');
+  });
+
+  it.each([429, 500, 503])('still reports a reset request the provider could not handle (%s)', async status => {
+    authStatus = status;
+    const data = new FormData();
+    data.set('email', user.email);
+    expect((await requestPasswordReset({}, data)).error).toBe(
+      '재설정 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    );
   });
 
   it('reports a failed reset request without revealing provider details', async () => {

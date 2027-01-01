@@ -51,13 +51,15 @@ export async function requestPasswordReset(prevState: ActionState, formData: For
     redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(PASSWORD_RESET_DESTINATION)}`,
   });
 
-  if (error) {
+  // Only registered addresses reach the provider's sending limits, so reporting them would tell who has an account.
+  if (error && error.code !== 'over_email_send_rate_limit') {
     return { error: '재설정 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.' };
   }
 
-  // The same answer for unknown addresses keeps registered emails private.
+  // The same answer for unknown addresses keeps registered emails private, so it cannot say that a mail was sent.
   return {
-    message: '가입한 이메일이면 비밀번호 재설정 링크를 보냈습니다. 메일의 링크는 이 브라우저에서 열어 주세요.',
+    message:
+      '재설정 요청을 접수했습니다. 가입한 이메일이면 받은 메일의 링크를 이 브라우저에서 열어 주세요. 몇 분이 지나도 메일이 오지 않거나 링크가 열리지 않으면 다시 요청해 주세요.',
   };
 }
 
