@@ -104,12 +104,14 @@ export default async function ChangesPage({
       {changes.length === 0 ? (
         <EmptyState
           titleAs="p"
-          title={`${number}월에 티어가 바뀐 앱이 없습니다.`}
+          title={cursor ? `${number}월의 남은 변경 내역이 없습니다.` : `${number}월에 티어가 바뀐 앱이 없습니다.`}
           className="mt-6 rounded-2xl bg-muted"
           action={
-            <Button as={Link} href="/" variant="shadow" color="secondary" size="sm" className="min-h-10">
-              티어 랭킹 보기
-            </Button>
+            !cursor && (
+              <Button as={Link} href="/" variant="shadow" color="secondary" size="sm" className="min-h-10">
+                티어 랭킹 보기
+              </Button>
+            )
           }
         />
       ) : (

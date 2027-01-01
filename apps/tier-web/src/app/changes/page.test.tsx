@@ -62,3 +62,19 @@ it('continues after the last visible row even if earlier rows appear or disappea
   expect(query.has('offset')).toBe(false);
   expect(query.get('or')).toBe(`(changed_at.lt.${timestamp},and(changed_at.eq.${timestamp},id.lt.${events[29].id}))`);
 });
+
+it('이어 보던 페이지가 비면 그달 전체가 비었다고 하지 않고 이달 첫 페이지로 이끈다', async () => {
+  const before = '2024-12-05T10:20:30.123456+00:00_00000000-0000-0000-0000-000000000002';
+  request.mockResolvedValueOnce(Response.json([]));
+  const html = renderToStaticMarkup(await ChangesPage({ searchParams: Promise.resolve({ month: '2024-12', before }) }));
+  expect(html).not.toContain('티어가 바뀐 앱이 없습니다');
+  expect(html).toContain('12월의 남은 변경 내역이 없습니다.');
+  expect(html).toMatch(/href="\/changes\?month=2024-12"[^>]*>이달 첫 페이지/);
+});
+
+it('변경이 없는 달은 그달에 바뀐 앱이 없다고 안내한다', async () => {
+  request.mockResolvedValueOnce(Response.json([]));
+  const html = renderToStaticMarkup(await ChangesPage({ searchParams: Promise.resolve({ month: '2024-12' }) }));
+  expect(html).toContain('12월에 티어가 바뀐 앱이 없습니다.');
+  expect(html).not.toContain('이달 첫 페이지');
+});
