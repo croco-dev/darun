@@ -9,7 +9,22 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default function AuthCodeError() {
+export default async function AuthCodeError({ searchParams }: PageProps<'/auth/auth-code-error'>) {
+  const { link } = await searchParams;
+
+  if (link === 'signup') {
+    return (
+      <StatusScreen
+        title="가입 인증 링크를 열지 못했습니다"
+        description="이메일 인증은 이미 끝났을 수 있습니다. 가입한 이메일과 비밀번호로 먼저 로그인해 보세요."
+      >
+        <Button as={Link} href="/auth/signin" className="min-h-10">
+          로그인하기
+        </Button>
+      </StatusScreen>
+    );
+  }
+
   return (
     <StatusScreen
       title="링크를 열지 못했습니다"

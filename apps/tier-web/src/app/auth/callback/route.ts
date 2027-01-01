@@ -1,4 +1,4 @@
-import { buildProfileSyncHref, getAuthRedirect } from '@/utils/auth-redirect';
+import { buildProfileSyncHref, getAuthRedirect, PASSWORD_RESET_DESTINATION } from '@/utils/auth-redirect';
 import { ensureUserProfile } from '@/utils/ensure-user-profile';
 import { createClient } from '@/utils/supabase/server';
 import { NextResponse } from 'next/server';
@@ -19,6 +19,6 @@ export async function GET(request: Request) {
     }
   }
 
-  // return the user to an error page with instructions
-  return NextResponse.redirect(`${origin}/auth/auth-code-error`);
+  const errorPath = next === PASSWORD_RESET_DESTINATION ? '/auth/auth-code-error' : '/auth/auth-code-error?link=signup';
+  return NextResponse.redirect(`${origin}${errorPath}`);
 }

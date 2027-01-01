@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import AuthCodeError from './auth-code-error/page';
 import { ForgotPasswordForm } from './forgot-password/ForgotPasswordForm';
 import ForgotPasswordPage from './forgot-password/page';
 import { SignInForm } from './signin/SignInForm';
@@ -142,4 +143,24 @@ it('비밀번호 재설정 요청은 계정 존재를 드러내지 않는 안내
   expect(requestPasswordReset.mock.calls[0][1].get('email')).toBe('reader@example.invalid');
   expect(container.querySelector('[role="status"]')?.textContent).toBe(message);
   expect(input('email').value).toBe('reader@example.invalid');
+});
+
+describe('메일의 링크를 열지 못한 화면', () => {
+  const open = async (link?: string) => {
+    const page = await AuthCodeError({ params: Promise.resolve({}), searchParams: Promise.resolve({ link }) });
+    await act(async () => root.render(page));
+    return [...container.querySelectorAll('a')].map(anchor => anchor.getAttribute('href'));
+  };
+
+  it('가입 인증 링크면 먼저 로그인해 보라고 안내하고 재설정은 말하지 않는다', async () => {
+    expect(await open('signup')).toEqual(['/auth/signin']);
+    expect(container.textContent).toContain('먼저 로그인해');
+    expect(container.textContent).not.toContain('재설정');
+  });
+
+  it('재설정 링크면 다시 받는 길을 함께 보여 준다', async () => {
+    expect(await open()).toEqual(['/auth/signin', '/auth/forgot-password']);
+    expect(container.textContent).toContain('비밀번호 재설정 링크는 요청한 브라우저에서 열어야 합니다.');
+    expect(container.textContent).toContain('재설정 링크 다시 받기');
+  });
 });

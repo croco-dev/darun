@@ -261,10 +261,34 @@ describe('authentication and application profile recovery', () => {
     authFails = true;
     expect(await signup({}, form())).toHaveProperty('error');
     expect(await login({}, form())).toHaveProperty('error');
-    const response = await GET(new Request('http://localhost:3003/auth/callback?code=invalid'));
-    expect(response.headers.get('location')).toBe('http://localhost:3003/auth/auth-code-error');
+    await GET(new Request('http://localhost:3003/auth/callback?code=invalid'));
     expect(requests.filter(request => request.path === '/rest/v1/users')).toHaveLength(0);
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('tells a failed signup link apart from a failed password reset link', async () => {
+    await signup({}, form());
+    const data = new FormData();
+    data.set('email', user.email);
+    await requestPasswordReset({}, data);
+    const linkTarget = (path: string) => requests.find(request => request.path === path)!.query.get('redirect_to')!;
+    const openLink = async (target: string, params: string) => {
+      const link = new URL(target);
+      for (const [name, value] of new URLSearchParams(params)) link.searchParams.set(name, value);
+      return (await GET(new Request(link))).headers.get('location');
+    };
+
+    authFails = true;
+    for (const params of ['code=opened-in-another-browser', 'error=access_denied&error_code=otp_expired']) {
+      expect(await openLink(linkTarget('/auth/v1/signup'), params)).toBe(
+        'http://localhost:3003/auth/auth-code-error?link=signup'
+      );
+      expect(await openLink(linkTarget('/auth/v1/recover'), params)).toBe('http://localhost:3003/auth/auth-code-error');
+    }
+  });
+
+  it('tells a new member which browser should open the confirmation link', async () => {
+    expect((await signup({}, form())).message).toContain('이 브라우저에서 열어 주세요');
   });
 
   it('does not create a profile from an obfuscated duplicate-signup response', async () => {

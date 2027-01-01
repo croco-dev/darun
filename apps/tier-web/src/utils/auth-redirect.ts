@@ -40,6 +40,9 @@ export function buildProfileSyncHref(next: unknown): string {
   return withReturnPath('/auth/profile-sync', next);
 }
 
+/** Where a password reset link lands; signup links carry no destination, so this also tells the two links apart. */
+export const PASSWORD_RESET_DESTINATION = '/settings';
+
 const SIGNED_IN_PATHS = ['/admin', '/settings'];
 
 export function requiresSignIn(pathname: string): boolean {

@@ -1,6 +1,6 @@
 'use server';
 
-import { buildProfileSyncHref, getSafeRedirectPath } from '@/utils/auth-redirect';
+import { buildProfileSyncHref, getSafeRedirectPath, PASSWORD_RESET_DESTINATION } from '@/utils/auth-redirect';
 import { ensureUserProfile } from '@/utils/ensure-user-profile';
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
@@ -37,8 +37,6 @@ export async function login(prevState: ActionState, formData: FormData): Promise
   revalidatePath('/', 'layout');
   redirect(getSafeRedirectPath(formData.get('next')));
 }
-
-const PASSWORD_RESET_DESTINATION = '/settings';
 
 export async function requestPasswordReset(prevState: ActionState, formData: FormData): Promise<ActionState> {
   const email = formData.get('email');
@@ -90,7 +88,7 @@ export async function signup(prevState: ActionState, formData: FormData): Promis
   revalidatePath('/', 'layout');
   return {
     message:
-      '가입 요청을 접수했습니다. 인증 이메일이 도착하면 링크를 열어 주세요. 이미 가입한 이메일이라면 로그인해 주세요.',
+      '가입 요청을 접수했습니다. 인증 이메일이 도착하면 링크를 이 브라우저에서 열어 주세요. 이미 가입한 이메일이라면 로그인해 주세요.',
   };
 }
 
