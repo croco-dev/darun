@@ -170,6 +170,26 @@ it.each(['A', 'B'])('does not notify or close reopened %s when the old A request
   expect(notifications.show).not.toHaveBeenCalled();
 });
 
+it.each(['창을 닫은', '화면을 떠난'])('저장하는 중에 %s 뒤 저장이 실패하면 알린다', async left => {
+  const fixture = mountSection();
+  await open('A');
+  changeName('Saved A');
+  save();
+  await waitFor(() => expect(fixture.pending).toHaveLength(1));
+  if (left === '창을 닫은') {
+    close('Escape');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  } else cleanup();
+  expect(notifications.show).not.toHaveBeenCalled();
+
+  await act(async () => fixture.pending[0](false));
+  expect(notifications.show).toHaveBeenCalledExactlyOnceWith({
+    title: '기능 정보를 저장하지 못했습니다.',
+    message: 'Save A failed',
+    color: 'red',
+  });
+});
+
 it('keeps a new session of the same feature open when its old request succeeds', async () => {
   const fixture = mountSection();
   await open('A');

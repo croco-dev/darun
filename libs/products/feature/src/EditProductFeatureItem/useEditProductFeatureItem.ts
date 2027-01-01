@@ -99,8 +99,18 @@ export function useEditProductFeatureItem({
         onSubmit?.();
       },
       onError: error => {
-        if (!isMounted.current) return;
-        notifications.show({ message: error.message, color: 'red' });
+        if (isMounted.current) {
+          notifications.show({ message: error.message, color: 'red' });
+          return;
+        }
+        // While another editor is open, the failure would read as that editor's own.
+        const isAnotherEditorOpen = typeof unsavedRef === 'object' && Boolean(unsavedRef?.current);
+        if (isAnotherEditorOpen) return;
+        notifications.show({
+          title: '기능 정보를 저장하지 못했습니다.',
+          message: error.message,
+          color: 'red',
+        });
       },
     }
   );
@@ -147,7 +157,7 @@ export function useEditProductFeatureItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.feature?.id]);
 
-  // A request already sent keeps saving after the dialog closes, so its values are not lost.
+  // A request already sent keeps saving after the dialog closes, and onError reports a failure, so closing does not ask.
   useImperativeHandle(unsavedRef, () => () => !mutationLoading && form.isDirty());
 
   const submit = async (values: FormValues) => {
