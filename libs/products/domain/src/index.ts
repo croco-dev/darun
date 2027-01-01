@@ -160,6 +160,7 @@ export type {
   ProductResearchDispatchStatus,
   ProductResearchStage,
   ProductResearchFailureCode,
+  ProductResearchOmittedItem,
   ProductResearchWarning,
   ResearchSource,
   ResearchAnchor,

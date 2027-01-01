@@ -1686,6 +1686,31 @@ describe('admin research workspace flow', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('조사 결과에서 뺀 항목의 종류와 개수를 편집자에게 알린다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          warnings: ['SPARSE_FACTS', 'OMITTED_CATEGORY:1', 'OMITTED_ALTERNATIVE:2', 'OMITTED_TAG:3'],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    expect(
+      await screen.findByText(
+        '형식이나 근거가 맞지 않아 조사 결과에서 뺀 항목이 있습니다: 카테고리 후보 1개, 대안 후보 2개, 태그 3개'
+      )
+    ).toBeTruthy();
+    expect(screen.getByText('주의: SPARSE_FACTS')).toBeTruthy();
+  });
+
   it('이전 API가 원문 조건 필드를 모르면 기존 조사 결과를 열 수 있다', async () => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const scenario = newScenario();

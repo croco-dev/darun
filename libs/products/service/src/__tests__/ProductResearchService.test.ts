@@ -7291,7 +7291,7 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
       expect(draft.features[0].summary).toBe(summary);
       expect(review.validateReviewedInput({ ...input, features: draft.features }).features[0].summary).toBe(summary);
     } else {
-      expect(build).toThrow(/features\[0\].*(summary|요약)/);
+      expect(build()).toMatchObject({ features: [], warnings: expect.arrayContaining(['OMITTED_FEATURE:1']) });
       expect(() => review.validateReviewedInput(input)).toThrow(/기능 1.*255.*초과/);
     }
   });
@@ -8224,9 +8224,126 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     });
 
     it.each([12, true, ['https://linear.app/'], { url: 'https://linear.app/' }])(
-      '문자열이 아닌 주소 %j은 거절한다',
+      '주소가 문자열이 아닌 후보(%j)만 빼고 나머지 초안을 남긴다',
       website => {
-        expect(() => build(website)).toThrow('companyCandidate.website가 유효하지 않습니다.');
+        const draft = build(website);
+        expect(draft.companyCandidate).toBeNull();
+        expect(draft.alternativeCandidates).toEqual([
+          { name: 'Asana', website: 'https://asana.com/ko?ref=1', anchors },
+        ]);
+        expect(draft.features).toHaveLength(1);
+        expect(draft.warnings).toEqual(expect.arrayContaining(['OMITTED_COMPANY:1', 'OMITTED_ALTERNATIVE:1']));
+      }
+    );
+  });
+
+  describe('한 항목만 잘못된 응답', () => {
+    const anchor = { sourceId: 's1', excerpt: 'Linear는 이슈' };
+    const feature = llmPayload().features[0]!;
+    const features = ['이슈 관리', '이슈 검색', '이슈 정렬'].map(name => ({ ...feature, name }));
+    const build = (changes: object, omitUnmatchedQuotes = false) =>
+      ProductResearchService.buildDraftValidator({
+        raw: { ...llmPayload(), features, ...changes },
+        originalUrl: 'https://linear.app/',
+        sources: [source()],
+        categories: [{ id: 'cat-1' }],
+        model: 'test',
+        promptVersion: 'research-v1',
+        omitUnmatchedQuotes,
+      });
+    const unmatched = { sourceId: 's1', excerpt: '출처에 없는 설명' };
+
+    it('목록에 없는 카테고리만 빼고 몇 개를 뺐는지 남긴다', () => {
+      const draft = build({
+        categoryCandidates: [
+          { categoryId: '쇼핑', reason: '쇼핑 서비스' },
+          { categoryId: 'cat-1', reason: '협업 서비스' },
+        ],
+      });
+      expect(draft).toMatchObject({
+        identity: { name: { value: 'Linear' } },
+        summary: { value: '이슈 트래킹 도구' },
+        categoryCandidates: [{ categoryId: 'cat-1' }],
+      });
+      expect(draft.features).toHaveLength(3);
+      expect(draft.warnings).toContain('OMITTED_CATEGORY:1');
+    });
+
+    it('너무 긴 태그만 빼고 몇 개를 뺐는지 남긴다', () => {
+      const draft = build({ tags: ['가'.repeat(31), '협업', '나'.repeat(40)] });
+      expect(draft.tags).toEqual(['협업']);
+      expect(draft.warnings).toContain('OMITTED_TAG:2');
+    });
+
+    it.each([
+      { summary: '가'.repeat(256) },
+      { emoji: 'x'.repeat(31) },
+      { unsupported: true },
+      { anchors: [{ sourceId: 's1', excerpt: '가'.repeat(301) }] },
+    ])('형식이 잘못된 기능만 뺀다 (%j)', change => {
+      const draft = build({ features: [features[0], { ...features[1], ...change }, features[2]] });
+      expect(draft.features.map(({ name }) => name)).toEqual(['이슈 관리', '이슈 정렬']);
+      expect(draft.warnings).toContain('OMITTED_FEATURE:1');
+    });
+
+    it('뺀 항목이 없으면 알리지 않는다', () => {
+      expect(build({}).warnings.filter(warning => warning.startsWith('OMITTED_'))).toEqual([]);
+    });
+
+    it('모델은 뺀 항목의 안내를 만들 수 없다', () => {
+      expect(() => build({ warnings: ['OMITTED_TAG:1'] })).toThrow('warning이 유효하지 않습니다.');
+    });
+
+    it.each([
+      [{ companyCandidate: { name: 'Linear Orbit', website: null, anchors: [unmatched] } }, 'OMITTED_COMPANY:1'],
+      [{ alternativeCandidates: [{ name: 'Jira', website: null, anchors: [unmatched] }] }, 'OMITTED_ALTERNATIVE:1'],
+      [{ features: [...features, { ...feature, name: '이슈 공유', anchors: [unmatched] }] }, 'OMITTED_FEATURE:1'],
+    ])('더 교정할 수 없으면 출처에 없는 인용문이 붙은 항목만 뺀다 (%j)', (changes, warning) => {
+      expect(() => build(changes)).toThrow('발췌가 출처에 존재하지 않습니다.');
+      const draft = build(changes, true);
+      expect(draft).toMatchObject({ companyCandidate: null, alternativeCandidates: [] });
+      expect(draft.features.map(({ name }) => name)).toEqual(features.map(({ name }) => name));
+      expect(draft.warnings).toContain(warning);
+    });
+
+    it.each([
+      [{ kind: 'UNKNOWN', anchors: [], featurePhrase: null }, false],
+      [
+        {
+          kind: 'CONFLICT',
+          anchors: [
+            { ...anchor, productNames: [] },
+            { ...unmatched, productNames: [] },
+          ],
+          featurePhrase: null,
+        },
+        true,
+      ],
+    ])(
+      '출처 비교가 깨진 기능은 등록 후보에서 빼고 확인이 필요한 기능으로 보인다 (%j)',
+      (comparison, unmatchedQuote) => {
+        const draft = ProductResearchService.buildDraftValidator({
+          raw: {
+            ...llmPayload(),
+            features: [features[0], { ...features[1], sourceComparisons: [comparison] }, features[2]],
+          },
+          originalUrl: 'https://linear.app/',
+          sources: [source()],
+          categories: [],
+          model: 'test',
+          promptVersion: 'research-v1',
+          compareFeatureSources: true,
+          omitUnmatchedQuotes: unmatchedQuote,
+        });
+        expect(draft.features.map(({ name }) => name)).toEqual(['이슈 관리', '이슈 정렬']);
+        expect(draft.heldFeatures).toMatchObject([{ name: '이슈 검색', availability: { stage: 'REVIEW_REQUIRED' } }]);
+      }
+    );
+
+    it.each([{ nameAnchors: [unmatched] }, { summaryAnchors: [unmatched] }])(
+      '이름과 요약의 근거가 출처에 없으면 초안을 거절한다 (%j)',
+      changes => {
+        expect(() => build(changes, true)).toThrow('발췌가 출처에 존재하지 않습니다.');
       }
     );
   });
@@ -8237,13 +8354,8 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     { tags: '협업' },
     { warnings: ['VERIFIED_OFFICIAL'] },
     { extraFacts: 'unsupported' },
-    { features: [{ ...llmPayload().features[0], emoji: 'x'.repeat(31) }] },
     { alternativeCandidates: null },
-    { alternativeCandidates: [null] },
     { nameAnchors: Array.from({ length: 6 }, () => ({ sourceId: 's1', excerpt: 'Linear는 이슈' })) },
-    { features: [{ ...llmPayload().features[0], unsupported: true }] },
-    { companyCandidate: { name: 'Linear', website: 12, anchors: [{ sourceId: 's1', excerpt: 'Linear는 이슈' }] } },
-    { categoryCandidates: [{ reason: '후보' }] },
   ])('schema 밖의 wire 값은 sparse 성공으로 숨기지 않고 거절한다: %j', changes => {
     expect(() =>
       ProductResearchService.buildDraftValidator({

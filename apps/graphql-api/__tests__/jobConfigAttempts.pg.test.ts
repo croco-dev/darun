@@ -786,9 +786,27 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       }
     );
 
-    it('교정도 잘못되면 한 attempt 안에서 실패하고 결과를 저장하지 않는다', async () => {
+    it('교정도 회사 근거를 고치지 못하면 회사만 빼고 나머지 결과를 저장한다', async () => {
       const fixture = await create('research');
       transport.create.mockResolvedValue(response(invalidPayload()));
+      await deliver(researchWorker, fixture.payload);
+      const completed = await research.findById(fixture.id);
+      expect(completed).toMatchObject({
+        status: 'completed',
+        attemptCount: 1,
+        errorCode: null,
+        result: { identity: { name: { value: 'Synthetic product' } }, companyCandidate: null },
+      });
+      expect(completed?.result?.features).toHaveLength(5);
+      expect(completed?.result?.warnings).toContain('OMITTED_COMPANY:1');
+      expect(transport.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('교정도 이름 근거를 고치지 못하면 한 attempt 안에서 실패하고 결과를 저장하지 않는다', async () => {
+      const fixture = await create('research');
+      const payload = draftPayload();
+      payload.nameAnchors = [{ sourceId: 's1', excerpt: '인용할 수 없는 이름 설명' }];
+      transport.create.mockResolvedValue(response(payload));
       await deliver(researchWorker, fixture.payload);
       expect(await research.findById(fixture.id)).toMatchObject({
         status: 'failed',

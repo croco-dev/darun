@@ -46,6 +46,7 @@ import {
   type ResearchSourceComparison,
   type ResearchSource,
 } from './ResearchFieldEvidence';
+import { describeResearchOmissions, isResearchOmission } from './researchOmissions';
 import {
   clearSentSupplementQuestion,
   hasUnsavedSharedDraft,
@@ -432,6 +433,8 @@ export const ProductResearchSection = () => {
   const jobMissing = jobLookup.job === null;
   const jobLoading = jobLookup.loading;
   const result = job?.result ?? null;
+  const cautions = (result?.warnings ?? []).filter(warning => !isResearchOmission(warning));
+  const omissions = describeResearchOmissions(result?.warnings);
   const reusableSearchUrl = job?.canReuseSearch ? job.officialUrl : undefined;
   const requestButtonLabel = job?.canReuseSearch ? '새로 검색해 조사' : '조사 요청';
   const retryButtonLabel = job?.canReuseSearch ? '같은 근거로 재시도' : '실패 작업 재조사';
@@ -1420,9 +1423,8 @@ export const ProductResearchSection = () => {
               <p className="text-sm font-semibold">{result.name?.value}</p>
               {result.summary?.value && <p className="text-sm text-dark-600">{result.summary.value}</p>}
               <p className="text-xs text-dark-500">제안 slug: {result.suggestedSlug}</p>
-              {(result.warnings?.length ?? 0) > 0 && (
-                <p className="text-xs text-warning">주의: {(result.warnings ?? []).join(', ')}</p>
-              )}
+              {cautions.length > 0 && <p className="text-xs text-warning">주의: {cautions.join(', ')}</p>}
+              {omissions && <p className="text-xs text-warning">{omissions}</p>}
             </div>
 
             {canReviewCandidates && job?.status === 'completed' && (

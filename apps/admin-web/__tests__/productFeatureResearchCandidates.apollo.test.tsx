@@ -50,6 +50,7 @@ async function mount(
     latestApplied?: EvidenceFixture & { jobId: string };
     start?: () => Error | string;
     promptVersion?: string;
+    warnings?: string[];
   } = { sources: [], adopted: () => null }
 ) {
   const apply = vi.fn();
@@ -72,6 +73,7 @@ async function mount(
                     officialUrl: 'https://example.com',
                     result: {
                       promptVersion: research.promptVersion ?? 'research-v6',
+                      warnings: research.warnings ?? [],
                       features: suggestions.map(proposal => ({
                         ...proposal,
                         evidenceType: null,
@@ -798,6 +800,24 @@ describe('반영하지 않은 선택이 있을 때 새 조사 요청', () => {
     requestResearch();
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('조사 결과에서 빠진 기능', () => {
+  it('뺀 기능이 몇 개인지 알리고, 이 화면과 무관한 항목은 말하지 않는다', async () => {
+    await mount(features, proposals, {
+      sources: [],
+      adopted: () => null,
+      warnings: ['OMITTED_FEATURE:2', 'OMITTED_TAG:1', 'SPARSE_FACTS'],
+    });
+    expect(screen.getByText(/형식이나 근거가 맞지 않아/).textContent).toBe(
+      '형식이나 근거가 맞지 않아 조사 결과에서 뺀 항목이 있습니다: 기능 2개'
+    );
+  });
+
+  it('뺀 기능이 없으면 알리지 않는다', async () => {
+    await mount(features, proposals, { sources: [], adopted: () => null, warnings: ['OMITTED_TAG:1'] });
+    expect(screen.queryByText(/형식이나 근거가 맞지 않아/)).toBeNull();
   });
 });
 

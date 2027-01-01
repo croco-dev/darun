@@ -20,6 +20,7 @@ import {
   type ResearchEvidence,
   type ResearchSource,
 } from '../ProductResearchSection/ResearchFieldEvidence';
+import { describeResearchOmissions } from '../ProductResearchSection/researchOmissions';
 import { expectsFeatureConditions } from '../ProductResearchSection/researchWorkspaceState';
 import { AdoptedFeatureEvidenceComparison } from './AdoptedFeatureEvidenceComparison';
 import { hasSameFeatureName, suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
@@ -43,6 +44,7 @@ const WORKSPACE = gql`
         errorMessage
         result {
           promptVersion
+          warnings
           features {
             name
             summary
@@ -170,6 +172,7 @@ type Workspace = {
     errorMessage?: string | null;
     result: {
       promptVersion?: string;
+      warnings?: string[] | null;
       features: (FeatureText &
         ResearchEvidence & {
           availability?: ResearchFeatureAvailabilityEvidence | null;
@@ -542,6 +545,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
   >(APPLY);
   const workspace = data?.adminProductFeatureResearch;
   const job = workspace?.job;
+  const omissions = describeResearchOmissions(job?.result?.warnings, 'FEATURE');
   const comparing = job?.status === 'pending' || job?.status === 'in_progress';
   const [savedJob, setSavedJob] = useState<string>();
   const applied = Boolean(job && (workspace?.latestApplied?.jobId === job.id || savedJob === job.id));
@@ -717,6 +721,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
               onApply={selections => void applySelections(selections)}
             />
           )}
+          {omissions && <p className="text-sm text-warning">{omissions}</p>}
           <HeldResearchFeatures
             features={job?.result?.heldFeatures}
             sources={new Map(job?.result?.sources.map(source => [source.id, source]))}
