@@ -61,7 +61,7 @@ describe('LlmSettingResolver', () => {
     expect(result.braveApiKeyMasked).toBeNull();
   });
 
-  it('masks brave api key from stored settings or env fallback', async () => {
+  it('masks the stored brave api key', async () => {
     vi.mocked(mockService.getSetting!).mockResolvedValueOnce({
       id: 'default',
       endpoint: 'https://openrouter.ai/api/v1',

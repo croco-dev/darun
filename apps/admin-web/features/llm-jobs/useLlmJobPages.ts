@@ -10,6 +10,7 @@ type PageVariables = {
 };
 type JobPage<Job> = { jobs: Job[]; nextCursor?: string | null };
 type LoadedHistory<Job> = { scope: string; pages: JobPage<Job>[] };
+type ActiveRequest = { controller: AbortController; finished: Promise<void> };
 
 export function useLlmJobPages<Key extends string, Job extends { id: string }>(
   document: TypedDocumentNode<Record<Key, JobPage<Job>>, PageVariables>,
@@ -26,7 +27,8 @@ export function useLlmJobPages<Key extends string, Job extends { id: string }>(
   const [busyScope, setBusyScope] = useState<string | null>(null);
   const [refreshedFirst, setRefreshedFirst] = useState<{ status?: string; page: JobPage<Job> }>();
   const [refreshFailure, setRefreshFailure] = useState<{ scope: string; error: unknown }>();
-  const activeRequest = useRef<AbortController | null>(null);
+  const activeRequest = useRef<ActiveRequest | null>(null);
+  const loadedPageCount = useRef(0);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 돌아온 필터에서도 첫 페이지부터 시작한다.
@@ -35,8 +37,9 @@ export function useLlmJobPages<Key extends string, Job extends { id: string }>(
     // 같은 작업 종류·상태를 계속 표시할 때는 갱신된 첫 페이지를 유지한다.
     setRefreshedFirst(first => (!skip && first?.status === status ? first : undefined));
     setRefreshFailure(undefined);
+    loadedPageCount.current = 0;
     return () => {
-      activeRequest.current?.abort();
+      activeRequest.current?.controller.abort();
       activeRequest.current = null;
     };
   }, [scope, skip, status]);
@@ -67,18 +70,27 @@ export function useLlmJobPages<Key extends string, Job extends { id: string }>(
     async (read: (signal: AbortSignal) => Promise<JobPage<Job>[]>) => {
       if (skip || activeRequest.current) return;
       const controller = new AbortController();
-      activeRequest.current = controller;
       const { signal } = controller;
+      let finish = () => {};
+      const finished = new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      signal.addEventListener('abort', finish, { once: true });
+      activeRequest.current = { controller, finished };
       setBusyScope(scope);
       try {
         const pages = await read(signal);
-        if (!signal.aborted) setHistory({ scope, pages });
+        if (!signal.aborted) {
+          loadedPageCount.current = pages.length;
+          setHistory({ scope, pages });
+        }
       } catch (error) {
         if (!signal.aborted) throw error;
       } finally {
         if (!signal.aborted) {
           activeRequest.current = null;
           setBusyScope(null);
+          finish();
         }
       }
     },
@@ -97,7 +109,7 @@ export function useLlmJobPages<Key extends string, Job extends { id: string }>(
         const first = await readPage(undefined, signal);
         const pages = [first];
         let after = first.nextCursor;
-        while (after && loaded && pages.length < loaded.length && !signal.aborted) {
+        while (after && pages.length < loadedPageCount.current && !signal.aborted) {
           const page = await readPage(after, signal);
           pages.push(page);
           after = page.nextCursor;
@@ -112,7 +124,16 @@ export function useLlmJobPages<Key extends string, Job extends { id: string }>(
         throw error;
       }
     });
-  }, [loaded, readPage, scope, status, update]);
+  }, [readPage, scope, status, update]);
+
+  const refreshAfterCurrentRead = useCallback(async () => {
+    while (activeRequest.current) {
+      const { controller, finished } = activeRequest.current;
+      await finished;
+      if (controller.signal.aborted) return;
+    }
+    await refresh();
+  }, [refresh]);
 
   const seen = new Set<string>();
   const rows = skip ? [] : (loaded?.flatMap(page => page.jobs) ?? firstPage?.jobs ?? []);
@@ -127,5 +148,6 @@ export function useLlmJobPages<Key extends string, Job extends { id: string }>(
     hasMore: !skip && Boolean(nextCursor),
     loadMore,
     refresh,
+    refreshAfterCurrentRead,
   };
 }

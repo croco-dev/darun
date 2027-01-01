@@ -105,7 +105,6 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 name="title"
                 disabled={loading}
                 placeholder="예: 회원가입 화면"
-                maxLength={100}
                 {...form.getInputProps('title')}
               />
             </AdminField>

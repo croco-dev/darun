@@ -106,3 +106,23 @@ it.each([
   fireEvent.change(code(), { target: { value: 'ko' } });
   expect(screen.queryByText(/필터에 나오지 않습니다/)).toBeNull();
 });
+
+it('이모지가 든 제목과 대체 텍스트를 100자까지 저장하고, 넘으면 그 칸 옆에 알리고 보내지 않는다', async () => {
+  const longest = '🚀' + '가'.repeat(99);
+  const alt = screen.getByLabelText<HTMLInputElement>('이미지 alt');
+  const title = screen.getByLabelText<HTMLInputElement>('제목 선택');
+  // 브라우저의 maxLength는 이모지를 두 글자로 세어 마지막 글자를 막는다.
+  for (const input of [alt, title]) expect(input.maxLength).toBe(-1);
+
+  fireEvent.change(alt, { target: { value: `${longest}가` } });
+  fireEvent.change(title, { target: { value: `${longest}가` } });
+  await add();
+  expect(alt.getAttribute('aria-invalid')).toBe('true');
+  expect(title.getAttribute('aria-invalid')).toBe('true');
+  expect(inputs).toEqual([]);
+
+  fireEvent.change(alt, { target: { value: longest } });
+  fireEvent.change(title, { target: { value: longest } });
+  await add();
+  await waitFor(() => expect(inputs).toMatchObject([{ imageAlt: longest, title: longest }]));
+});

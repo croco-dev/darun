@@ -1,4 +1,7 @@
+import { withoutSpaces } from '@darun/provider-database';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
+
+export { withoutSpaces };
 
 const TRAILING_PARENTHESES = String.raw`\s*\(([^()]*)\)\s*$`;
 
@@ -15,15 +18,7 @@ export function isRegisteredName(
   ), false)`;
 }
 
-/** The characters `\s` stands for in JavaScript; PostgreSQL leaves some of them, such as the no-break space, out. */
-const SPACES = String.raw`[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+`;
-
 /** Reads a stored name the way `matchRegisteredName` compares names apart from spacing. */
 export function comparableName(text: SQLWrapper) {
-  return sql`regexp_replace(normalize(${text}, NFC), ${SPACES}, '', 'g')`;
-}
-
-/** People space the same name differently ("네이버지도", "네이버 지도"). */
-export function withoutSpaces(text: SQLWrapper) {
-  return sql`regexp_replace(${text}, '\\s+', '', 'g')`;
+  return withoutSpaces(sql`normalize(${text}, NFC)`);
 }

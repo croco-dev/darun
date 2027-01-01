@@ -486,7 +486,7 @@ export const ProductResearchSection = () => {
     if (inspected.missingSummary) {
       summaryError = '기능 설명을 입력해 주세요.';
     } else if (inspected.summaryTooLong) {
-      const length = inspected.feature.summary.length;
+      const length = Array.from(inspected.feature.summary).length;
       summaryError = `현재 ${length}자, ${length - PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 초과입니다. ${PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 이내로 줄여 주세요.`;
     }
     return {
@@ -1063,6 +1063,14 @@ export const ProductResearchSection = () => {
     setReview(previous => ({ ...previous, logoUrl: '' }));
   };
 
+  const clearLogoFile = () => {
+    if (logoPreviewUrl) {
+      URL.revokeObjectURL(logoPreviewUrl);
+      setLogoPreviewUrl(null);
+    }
+    setLogoInputKey(key => key + 1);
+  };
+
   const ensureUploadedLogo = useCallback(
     async (isCurrent: () => boolean) => {
       if (logoSelection?.kind === 'file') {
@@ -1147,7 +1155,10 @@ export const ProductResearchSection = () => {
       const logoUrl = await ensureUploadedLogo(isCurrent);
       if (!isCurrent()) return;
       if (!logoUrl) {
-        notifications.show({ message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.', color: 'red' });
+        // 고른 파일을 올리지 못한 이유는 업로드가 이미 알렸다.
+        if (logoSelection?.kind !== 'file') {
+          notifications.show({ message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.', color: 'red' });
+        }
         return;
       }
       const response = await materialize({
@@ -1630,7 +1641,6 @@ export const ProductResearchSection = () => {
                       <AdminField label={`기능 ${index + 1} 이모지`} error={featureErrors[index]?.emoji}>
                         <AdminInput
                           value={feature.emoji}
-                          maxLength={PRODUCT_RESEARCH_FEATURE_EMOJI_MAX_LENGTH}
                           onChange={event => {
                             const nextValue = event.currentTarget.value;
                             updateFeature(index, { emoji: nextValue });
@@ -1735,7 +1745,7 @@ export const ProductResearchSection = () => {
                         </span>
                       </div>
                     )}
-                    {uploadedLogoUrl && (
+                    {uploadedLogoUrl && uploadedLogoUrl === review.logoUrl.trim() && (
                       <span className="break-all text-xs text-muted-foreground">업로드 완료: {uploadedLogoUrl}</span>
                     )}
                     {logoSelection?.kind === 'missing-file' && (
@@ -1755,6 +1765,8 @@ export const ProductResearchSection = () => {
                       const nextUrl = event.currentTarget.value;
                       setReview(previous => ({ ...previous, logoUrl: nextUrl }));
                       setLogoSelection(nextUrl.trim() ? { kind: 'url', logoUrl: nextUrl } : null);
+                      if (!nextUrl.trim()) setUploadedLogoUrl(null);
+                      clearLogoFile();
                     }}
                   />
                 </AdminField>
@@ -1770,11 +1782,7 @@ export const ProductResearchSection = () => {
                         setLogoSelection(null);
                         setUploadedLogoUrl(null);
                         setReview(previous => ({ ...previous, logoUrl: '' }));
-                        if (logoPreviewUrl) {
-                          URL.revokeObjectURL(logoPreviewUrl);
-                          setLogoPreviewUrl(null);
-                        }
-                        setLogoInputKey(key => key + 1);
+                        clearLogoFile();
                       }}
                     >
                       로고 선택 취소

@@ -58,7 +58,7 @@ export class ProductLink {
     role?: ProductLinkRole | null;
     makePrimary?: boolean | null;
   }) {
-    assertProductLinkInput({ link, displayLink });
+    assertProductLinkInput({ title, link, displayLink });
     if (title !== undefined) {
       this.title = title;
     }

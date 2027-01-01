@@ -11,7 +11,7 @@ import {
   type VisualSaveCursor,
 } from '@darun/products-domain';
 import type { GraphQLContext } from '@darun/utils-apollo-server';
-import { Cursor } from '@darun/utils-apollo-server';
+import { Cursor, invalidCursorError } from '@darun/utils-apollo-server';
 import { Arg, Ctx, Int, Mutation, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
 import { VisualFlowConnection } from './graphs/VisualFlowConnection';
@@ -34,11 +34,11 @@ function decodeSaveCursor(
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}$/.test(decoded.savedAt ?? '') ||
     !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(decoded.saveId ?? '')
   ) {
-    throw new Error('pagination/invalid-cursor');
+    throw invalidCursorError();
   }
   const date = new Date(decoded.savedAt.slice(0, 23) + 'Z');
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 23) !== decoded.savedAt.slice(0, 23)) {
-    throw new Error('pagination/invalid-cursor');
+    throw invalidCursorError();
   }
   return { savedAt: decoded.savedAt, saveId: decoded.saveId };
 }

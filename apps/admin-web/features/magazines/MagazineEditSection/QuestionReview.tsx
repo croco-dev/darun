@@ -35,9 +35,10 @@ type Item = Page['items'][number];
 type Draft = { publicQuestion: string; answerSlug: string };
 type Notice = 'saved' | 'rebased' | 'rejected' | 'outdated' | 'missing' | 'unread' | 'failed';
 
+const unresolvedConflicts: readonly (Notice | undefined)[] = ['outdated', 'missing', 'unread'];
+
 const MAX_OLDER_PAGE_READS = 5;
 
-const checkAnswer = '연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.';
 const notices: Record<Notice, { role: 'status' | 'alert'; text: string }> = {
   saved: { role: 'status', text: '저장했습니다.' },
   rebased: {
@@ -48,7 +49,10 @@ const notices: Record<Notice, { role: 'status' | 'alert'; text: string }> = {
     role: 'status',
     text: '이 질문이 먼저 바뀌어 이번 변경은 저장하지 않았습니다. 고치지 않은 항목은 최신 내용으로 채웠습니다.',
   },
-  outdated: { role: 'alert', text: checkAnswer },
+  outdated: {
+    role: 'alert',
+    text: '연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.',
+  },
   missing: {
     role: 'alert',
     text: '저장하지 않았습니다. 최신 목록에서 이 질문을 찾지 못했습니다. 입력한 내용을 복사해 두고 ‘다음 질문’에서 찾아 주세요.',
@@ -57,7 +61,10 @@ const notices: Record<Notice, { role: 'status' | 'alert'; text: string }> = {
     role: 'alert',
     text: '저장하지 않았습니다. 이 질문의 최신 내용을 불러오지 못했습니다. 같은 버튼을 다시 누르면 최신 내용을 다시 확인합니다.',
   },
-  failed: { role: 'alert', text: checkAnswer },
+  failed: {
+    role: 'alert',
+    text: '연결 상태를 확인하지 못했습니다. 같은 버튼을 다시 누르면 이미 저장됐는지 확인하고, 아니면 다시 저장합니다.',
+  },
 };
 
 const fieldLabels = [
@@ -113,6 +120,7 @@ function ReviewForm({
   const [draft, setDraft] = useState(() => toDraft(item));
   const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
   const [notice, setNotice] = useState<Notice>();
+  const [attempted, setAttempted] = useState<Draft>();
   const [refusal, setRefusal] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [save] = useMutation(ReviewReaderQuestionDocument);
@@ -135,8 +143,9 @@ function ReviewForm({
       ...new Set([...conflicts.filter(field => rebased.draft[field] !== latest[field]), ...rebased.conflicts]),
     ]);
     if (item.revision > base.revision) {
-      if (notice === 'outdated') setNotice('rejected');
-      else setNotice(edited && !isSameDraft(trimmed, latest) ? 'rebased' : undefined);
+      if (unresolvedConflicts.includes(notice)) {
+        setNotice(attempted && isSameDraft(attempted, latest) ? 'saved' : 'rejected');
+      } else setNotice(edited && !isSameDraft(trimmed, latest) ? 'rebased' : undefined);
     }
   }
 
@@ -161,6 +170,8 @@ function ReviewForm({
     setSaving(true);
     const publicQuestion = trimmed.publicQuestion || null;
     const answerSlug = unlink ? null : trimmed.answerSlug;
+    const attempt = { ...trimmed, answerSlug: answerSlug ?? '' };
+    setAttempted(attempt);
     try {
       const result = await save({
         variables: { input: { id: base.id, expectedRevision: base.revision, publicQuestion, answerSlug } },
@@ -180,7 +191,7 @@ function ReviewForm({
       }
       const latest = await findLatest(base.id);
       if (typeof latest === 'string') setNotice(latest);
-      else if (isSameDraft(toDraft(latest), { ...trimmed, answerSlug: answerSlug ?? '' })) showSaved(latest);
+      else if (isSameDraft(toDraft(latest), attempt)) showSaved(latest);
       else setNotice('outdated');
     } finally {
       setSaving(false);
@@ -276,6 +287,8 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
     skip: !open,
     fetchPolicy: 'no-cache',
     notifyOnNetworkStatusChange: false,
+    // A read that started before a rejected save would answer with the values from before it.
+    context: { queryDeduplication: false },
   });
   const page = data?.adminMagazineQuestions;
   // A failed refresh returns no data, so the inbox keeps the page that the open forms were built from.
@@ -306,6 +319,7 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
           query: MagazineQuestionInboxDocument,
           variables: { magazineId, before: last.id },
           fetchPolicy: 'no-cache',
+          context: { queryDeduplication: false },
         });
         latest = older.data?.adminMagazineQuestions;
       }

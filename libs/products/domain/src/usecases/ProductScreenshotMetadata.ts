@@ -8,11 +8,9 @@ import {
 import { productInvalidArgs } from '../errors/productError';
 import { seoulToday } from '../services/seoulToday';
 import { VISUAL_QUERY_MAX_LENGTH } from '../visual-search/VisualSearchLimits';
+import { isVisualTextTooLong } from '../visual-text/VisualTextLimits';
 
 export { VISUAL_QUERY_MAX_LENGTH } from '../visual-search/VisualSearchLimits';
-
-const TITLE_MAX_LENGTH = 100;
-const IMAGE_ALT_MAX_LENGTH = 100;
 
 // RFC 5646 §2.1 includes irregular grandfathered tags outside the ordinary grammar.
 const irregularLanguageTags = new Set([
@@ -94,7 +92,7 @@ export function normalizeScreenshotTitle(title: string | null | undefined): stri
   if (trimmed.length === 0) {
     return null;
   }
-  if (trimmed.length > TITLE_MAX_LENGTH) {
+  if (isVisualTextTooLong('screenshotTitle', trimmed)) {
     throw productInvalidArgs('스크린샷 제목은 100자 이하로 입력해 주세요.');
   }
   return trimmed;
@@ -102,7 +100,7 @@ export function normalizeScreenshotTitle(title: string | null | undefined): stri
 
 export function normalizeScreenshotImageAlt(imageAlt: string | null | undefined): string {
   const trimmed = typeof imageAlt === 'string' ? imageAlt.trim() : '';
-  if (trimmed.length < 1 || trimmed.length > IMAGE_ALT_MAX_LENGTH) {
+  if (trimmed.length < 1 || isVisualTextTooLong('screenshotImageAlt', trimmed)) {
     throw productInvalidArgs('이미지 대체 텍스트(alt)는 1자 이상 100자 이하로 입력해 주세요.');
   }
   return trimmed;

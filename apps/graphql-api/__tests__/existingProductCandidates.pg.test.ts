@@ -316,6 +316,42 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     });
   });
 
+  it('띄어쓰기나 괄호 표기가 달라도 등록된 서비스를 후보로 알리고 이름 일부만 같은 서비스는 알리지 않는다', async () => {
+    await db`insert into products (id, slug, name, summary, logo_url) values
+      ('sea-map', 'sea-map', '바다 지도 (Sea Map)', '', ''),
+      ('river', 'river', 'River', '', ''),
+      ('no-alias', 'no-alias', '(별칭만)', '', '')`;
+    await db`insert into product_links (id, product_id, title, icon_url, link, display_link)
+      values ('sea-map-home', 'sea-map', '공식', '', 'https://sea-map.example/', '')`;
+    const slugs = async (variables: Parameters<typeof query>[0]) => {
+      const result = await query(variables);
+      expect(result.errors).toBeUndefined();
+      const found = result.data?.existingProductCandidates as { items: { slug: string }[] };
+      return found.items.map(item => item.slug);
+    };
+
+    for (const name of [
+      '바다지도',
+      '바다 지도(Sea Map)',
+      '바다지도 (다른 표기)',
+      'SeaMap',
+      '새 이름 (sea map)',
+      '바다지도'.normalize('NFD'),
+      '바다\u00a0지도',
+    ]) {
+      expect(await slugs({ name }), name).toEqual(['sea-map']);
+    }
+    expect(await slugs({ name: 'River (리버)' })).toEqual(['river']);
+    for (const name of ['바다', '지도', '바다 (Sea)', '()', '없는 이름 ()']) {
+      expect(await slugs({ name }), name).toEqual([]);
+    }
+
+    const both = await query({ name: '바다지도 (Sea Map)', officialUrl: 'https://sea-map.example' });
+    expect(both.data?.existingProductCandidates).toMatchObject({
+      items: [{ slug: 'sea-map', matchesName: true, matchesUrl: true }],
+    });
+  });
+
   it('returns the same bounded result in stable order, and rejects unauthorized lookups', async () => {
     await db`insert into products (id, slug, name, summary, logo_url)
       select 'echo-' || i, 'echo-' || i, 'Echo', '', '' from generate_series(10, 21) i`;

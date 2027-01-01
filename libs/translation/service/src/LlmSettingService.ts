@@ -73,14 +73,14 @@ export class LlmSettingService implements LlmConfigProvider {
   }
 
   private defaultSetting(): LlmSetting {
-    // 정상 row 부재에만 사용하며 환경 기본 LLM 키는 저장하거나 응답하지 않는다.
+    // 정상 row 부재에만 사용하며 환경변수의 LLM 키와 검색 키는 저장하거나 응답하지 않는다.
     return {
       id: 'default',
       endpoint: process.env['OPEN_ROUTER_ENDPOINT'] || DEFAULT_LLM_ENDPOINT,
       apiKey: null,
       model: process.env['OPEN_ROUTER_MODEL'] || DEFAULT_LLM_MODEL,
       thinkingLevel: process.env['OPEN_ROUTER_THINKING_LEVEL'] || null,
-      braveApiKey: process.env['BRAVE_API_KEY'] || null,
+      braveApiKey: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

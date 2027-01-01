@@ -151,6 +151,19 @@ suite('플로 상세의 PostgreSQL 스냅샷', () => {
     expect(await repo.countVisualPublishedByFilter({ query: 'product second' })).toBe(1);
   });
 
+  it('앱 이름의 띄어쓰기가 달라도 플로를 찾고 전체 건수도 같은 규칙으로 센다', async () => {
+    const search = async (query: string, titleOrCaptionOnly = false) =>
+      (await repo.findManyVisualPublishedByFilterAndAfterIdAndLimit({ query, titleOrCaptionOnly }, 3)).map(
+        flow => flow.id
+      );
+    expect(await search('flowproduct')).toEqual([flowId]);
+    expect(await search('flowproduct second')).toEqual([flowId]);
+    expect(await repo.countVisualPublishedByFilter({ query: 'flowproduct' })).toBe(1);
+    expect(await search('flow-detail-pro')).toEqual([flowId]);
+    expect(await search('flowproduct', true)).toEqual([]);
+    expect(await search('oldtitle')).toEqual([]);
+  });
+
   it('앱 이름과 화면 이름을 함께 입력해도 화면을 찾고 전체 건수도 같은 규칙으로 센다', async () => {
     const screenshots = new PostgresqlProductScreenshotRepository(drizzle(writer));
     const search = async (query: string) =>

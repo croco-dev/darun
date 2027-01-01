@@ -5,7 +5,7 @@ import {
   productInvalidArgs,
 } from '@darun/products-domain';
 import type { VisualScreenshotWithProduct } from '@darun/products-domain';
-import { Cursor } from '@darun/utils-apollo-server';
+import { Cursor, invalidCursorError } from '@darun/utils-apollo-server';
 import { Arg, FieldResolver, Int, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
 import { VisualPlatformGraph } from './graphs/VisualPlatform';
@@ -185,8 +185,8 @@ function decodeScreenshotFlowCursor(after: string, screenshotId: string): string
 }
 
 function decodeVisualScreenshotCursor(cursor: string): string {
-  if (cursor.length > 512) throw new Error('pagination/invalid-cursor');
+  if (cursor.length > 512) throw invalidCursorError();
   const { id } = Cursor.decode(cursor, ['id'] as const);
-  if (!id || !ULID_PATTERN.test(id)) throw new Error('pagination/invalid-cursor');
+  if (!id || !ULID_PATTERN.test(id)) throw invalidCursorError();
   return id;
 }

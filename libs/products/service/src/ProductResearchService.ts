@@ -32,6 +32,7 @@ import {
   type ResearchFeatureSourceComparison,
 } from '@darun/products-domain';
 import type { ProductResearchDispatchStatus } from '@darun/products-domain';
+import { isProductFeatureTextTooLong } from '@darun/products-domain/feature-text';
 import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
@@ -633,7 +634,7 @@ function classifyLlmFailure(error: unknown): {
       retryable: false,
     };
   }
-  if (status !== undefined && status >= 400 && status < 500 && status !== 429) {
+  if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
     const unsupported =
       (status === 400 || status === 422) &&
       typeof error === 'object' &&
@@ -1404,7 +1405,7 @@ export class ProductResearchService {
       ) {
         throw new Error(`features[${index}].sourceName이 유효하지 않습니다.`);
       }
-      if (featureSummary.length > PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH) {
+      if (isProductFeatureTextTooLong('summary', featureSummary)) {
         throw new Error(
           `features[${index}].summary는 ${PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 이내여야 합니다.`
         );

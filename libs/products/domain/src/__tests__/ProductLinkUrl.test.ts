@@ -79,9 +79,14 @@ describe('상품 링크 URL 쓰기', () => {
 });
 
 describe('상품 링크 길이', () => {
-  const longest = { link: `https://example.com/${'가'.repeat(235)}`, displayLink: '😀'.repeat(100) };
+  const longest = {
+    title: '이'.repeat(255),
+    link: `https://example.com/${'가'.repeat(235)}`,
+    displayLink: '😀'.repeat(100),
+  };
 
   it.each([
+    ['title', '이름은 255자까지 입력할 수 있습니다. 지금은 256자입니다.'],
     ['link', '링크는 255자까지 입력할 수 있습니다. 지금은 256자입니다.'],
     ['displayLink', '표시 링크는 100자까지 입력할 수 있습니다. 지금은 101자입니다.'],
   ] as const)('저장 한도를 넘은 %s는 어느 값이 긴지 알리고 저장소 호출 전에 거절한다', async (field, message) => {

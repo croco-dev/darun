@@ -12,6 +12,7 @@
     "./link": "./src/link/index.ts",
     "./research": "./src/research/ProductResearchLimits.ts",
     "./search-candidate": "./src/search-candidate/SearchCandidate.ts",
+    "./visual-text": "./src/visual-text/VisualTextLimits.ts",
     "./visual-ui-elements": "./src/visual-ui-elements/VisualUiElementOptions.ts",
     "./visual-search": "./src/visual-search/VisualSearchLimits.ts"
   },

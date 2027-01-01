@@ -29,6 +29,7 @@ const fixtures = [
   { id: '526-m', name: '바다지도', slug: 'sea-chart' },
   { id: '526-n', name: '노을 지도', slug: 'sunset-map' },
   { id: '526-o', name: '구름맵', slug: 'cloud-map' },
+  { id: '526-p', name: '안개\u00a0도감', slug: 'fog-book', previousNames: ['이슬\u3000도감'] },
 ];
 const ids = fixtures.map(row => row.id);
 
@@ -108,6 +109,7 @@ suite('Visual 앱 이름·slug 검색 (격리 PostgreSQL 필요)', () => {
     ['화면없음', []],
     ['화면 없음', []],
     ['노을 맵', []],
+    ['안개도감', ['526-p']],
   ])('띄어쓰기가 달라도 앱 탭과 화면 탭에서 같은 앱을 찾는다: %s', async (query, expected) => {
     const apps = await repo.findVisualApps({ query, limit: 24 });
     expect(apps.products.map(product => product.id)).toEqual(expected);
@@ -154,6 +156,9 @@ suite('Visual 앱 이름·slug 검색 (격리 PostgreSQL 필요)', () => {
     ['ba da', ['ocean']],
     ['푸른물결', ['ocean']],
     ['달력도구', ['calendar-tool']],
+    ['안개 도감', ['fog-book']],
+    ['안개도감', ['fog-book']],
+    ['이슬도감', ['fog-book']],
   ])('띄어쓰기가 달라도 찾고 똑같이 적은 이름을 먼저 둔다: %s', async (query, expected) => {
     const matched = await repo.findPublishedByName(query, 24);
     expect(matched.map(product => product.slug).slice(0, expected.length)).toEqual(expected);

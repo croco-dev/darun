@@ -1567,6 +1567,105 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       ]);
     });
 
+    describe('수정본을 저장한 뒤 공개본이 바뀌면', () => {
+      async function savedDraftFixture() {
+        const fixture = await contentHistoryFixture();
+        const { id, slug, changed } = fixture;
+        const database = drizzle(writer);
+        const drafts = new PostgresqlProductContentDraft(database);
+        const { draftVersion } = await drafts.save(
+          { productId: id, expectedRevision: 5n, expectedDraftVersion: null, editorId: 'first' },
+          changed
+        );
+        const links = new AddProductLink(new PostgresqlProductLinkRepository(database));
+        const addLink = () =>
+          links.execute({
+            productId: id,
+            title: '공식 홈페이지',
+            link: 'https://example.com',
+            displayLink: 'example.com',
+            iconUrl: 'https://example.com/icon.png',
+          });
+        const editSummary = () =>
+          new EditProduct(new PostgresqlProductRepository(database)).execute({ id, summary: '다른 공개 요약' });
+        const publish = async () => {
+          const state = await drafts.get(slug);
+          return publishDraft({
+            productId: id,
+            expectedRevision: String(state?.revision),
+            expectedDraftVersion: state?.draft?.draftVersion,
+          });
+        };
+        return { ...fixture, drafts, draftVersion, addLink, editSummary, publish };
+      }
+
+      it('링크만 더했으면 비교 없이 수정본을 공개한다', async () => {
+        const { slug, changed, drafts, draftVersion, addLink, publish } = await savedDraftFixture();
+        await addLink();
+
+        expect(await drafts.get(slug)).toMatchObject({ revision: 6n, draft: { baseRevision: 6n, draftVersion } });
+        expect((await publish()).data?.publishAdminProductContentDraft).toEqual(changed);
+      });
+
+      it('링크만 더했으면 새로 만든 AI 소개도 수정본에 가져온다', async () => {
+        const { id, changed, drafts, draftVersion, addLink } = await savedDraftFixture();
+        await addLink();
+
+        const jobId = await completedCandidate(id, '<p>AI 후보</p>');
+        const target = { productId: id, expectedRevision: 6n, expectedDraftVersion: draftVersion, editorId: 'first' };
+        expect(await drafts.importCandidate({ ...target, jobId })).toMatchObject({
+          name: changed.name,
+          description: '<p>AI 후보</p>',
+          baseRevision: 6n,
+        });
+      });
+
+      it('다른 상품의 소개가 바뀐 이력은 이 수정본을 막지 않는다', async () => {
+        const other = await contentHistoryFixture();
+        expect((await other.edit(other.changed)).errors).toBeUndefined();
+        const { id, changed, draftVersion, drafts, addLink, publish } = await savedDraftFixture();
+        await addLink();
+
+        const jobId = await completedCandidate(id, '<p>AI 후보</p>');
+        const target = { productId: id, expectedRevision: 6n, expectedDraftVersion: draftVersion, editorId: 'first' };
+        await drafts.importCandidate({ ...target, jobId });
+        await addLink();
+        expect((await publish()).data?.publishAdminProductContentDraft).toEqual({
+          ...changed,
+          description: '<p>AI 후보</p>',
+        });
+      });
+
+      it('요약이 바뀌었으면 그 뒤에 링크를 더해도 비교하고 다시 저장해야 한다', async () => {
+        const { id, slug, drafts, draftVersion, addLink, editSummary, publish } = await savedDraftFixture();
+        await editSummary();
+        await addLink();
+
+        expect(await drafts.get(slug)).toMatchObject({ revision: 7n, draft: { baseRevision: 5n } });
+        expect((await publish()).errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
+        const jobId = await completedCandidate(id, '<p>AI 후보</p>');
+        const target = { productId: id, expectedRevision: 7n, expectedDraftVersion: draftVersion, editorId: 'first' };
+        await expect(drafts.importCandidate({ ...target, jobId })).rejects.toMatchObject({
+          code: 'PRODUCT_CONTENT_DRAFT_CONFLICT',
+        });
+      });
+
+      it('수정본을 확인한 뒤 공개하기 직전에 요약이 바뀌면 덮어쓰지 않는다', async () => {
+        const { id, slug, drafts, draftVersion, addLink, editSummary } = await savedDraftFixture();
+        await addLink();
+        expect((await drafts.get(slug))?.revision).toBe(6n);
+        await editSummary();
+
+        const published = await publishDraft({
+          productId: id,
+          expectedRevision: '6',
+          expectedDraftVersion: draftVersion,
+        });
+        expect(published.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
+        expect((await drafts.get(slug))?.current.summary).toBe('다른 공개 요약');
+      });
+    });
+
     it('AI 후보 가져오기는 선택한 상품의 수정본만 갱신하고 공개 이력을 남기지 않는다', async () => {
       const { id, slug, original, changed } = await contentHistoryFixture();
       const other = await contentHistoryFixture();

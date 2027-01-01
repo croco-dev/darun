@@ -51,16 +51,21 @@ export function isAbortError(error: unknown): boolean {
   return false;
 }
 
+/** RFC 9110 lets a client repeat a request that ended in 408, and providers send it when their own model call times out. */
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 export function isRetryableError(error: unknown): boolean {
   // Includes APIConnectionTimeoutError, but not the SDK's separate APIUserAbortError.
   if (error instanceof APIConnectionError) return true;
   if (typeof error === 'object' && error !== null && 'retryable' in error && error.retryable === true) return true;
   if (typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number')
-    return error.status === 429 || error.status >= 500;
+    return isRetryableStatus(error.status);
   if (error instanceof RetryableError) {
     const statusCode = error.statusCode;
     if (statusCode !== undefined) {
-      return statusCode === 429 || (statusCode >= 500 && statusCode < 600);
+      return isRetryableStatus(statusCode) && statusCode < 600;
     }
     return true;
   }
@@ -109,6 +114,11 @@ function is429Error(error: unknown): boolean {
   }
 
   return false;
+}
+
+function isRequestTimeoutError(error: unknown): boolean {
+  if (error instanceof RetryableError) return error.statusCode === 408;
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 408;
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -182,7 +192,7 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
         throw error;
       }
 
-      if (is4xxError(error) && !is429Error(error)) {
+      if (is4xxError(error) && !is429Error(error) && !isRequestTimeoutError(error)) {
         throw error;
       }
 

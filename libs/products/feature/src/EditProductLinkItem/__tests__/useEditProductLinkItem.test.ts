@@ -235,6 +235,18 @@ describe('useEditProductLinkItem', () => {
     expect(mutateFn).not.toHaveBeenCalled();
   });
 
+  it('저장할 수 없는 길이의 링크 이름은 이름 칸에 알리고 보내지 않는다', async () => {
+    const { result } = renderHook(() => useEditProductLinkItem(defaultProps));
+    act(() => result.current.form.setFieldValue('title', '이'.repeat(256)));
+    act(() => void result.current.form.validate());
+    const message = '이름은 255자까지 입력할 수 있습니다. 지금은 256자입니다.';
+    expect(result.current.form.errors.title).toBe(message);
+
+    await act(async () => result.current.submit(result.current.form.getValues()));
+    expect(notifications.show).toHaveBeenCalledWith({ message, color: 'red' });
+    expect(mutateFn).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid link protocol and alerts user', async () => {
     const { result } = renderHook(() => useEditProductLinkItem(defaultProps));
 

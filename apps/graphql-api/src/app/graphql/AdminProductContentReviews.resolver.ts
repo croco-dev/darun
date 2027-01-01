@@ -224,7 +224,7 @@ function normalizeReview(input: RecordReviewInput) {
     referenceUrl &&
     (referenceUrl.length > 2048 || !isProductLinkUrl(referenceUrl) || /[\s\p{Cc}]/u.test(referenceUrl))
   ) {
-    throw badInput('참고 링크는 HTTP 또는 HTTPS 주소로 입력해 주세요.');
+    throw badInput('참고 링크는 띄어쓰기 없이 HTTP 또는 HTTPS 주소로 입력해 주세요.');
   }
   if (nextReviewOn) {
     const date = new Date(nextReviewOn + 'T00:00:00.000Z');

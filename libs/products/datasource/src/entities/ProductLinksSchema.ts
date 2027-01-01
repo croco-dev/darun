@@ -10,7 +10,7 @@ export const productLinks = pgTable(
   {
     id: varchar('id', { length: 26 }).primaryKey().$default(ulid),
     productId: varchar('product_id', { length: 26 }).notNull(),
-    title: varchar('title', { length: 255 }).notNull(),
+    title: varchar('title', { length: PRODUCT_LINK_MAX_LENGTH.title }).notNull(),
     iconUrl: varchar('icon_url', { length: 255 }).notNull(),
     link: varchar('link', { length: PRODUCT_LINK_MAX_LENGTH.link }).notNull(),
     displayLink: varchar('display_link', { length: PRODUCT_LINK_MAX_LENGTH.displayLink }).notNull(),

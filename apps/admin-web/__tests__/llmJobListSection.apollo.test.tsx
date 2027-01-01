@@ -587,6 +587,57 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     expect(screen.getByText('현재 101건 표시 중')).toBeTruthy();
   });
 
+  describe('목록을 읽는 중에 재시도가 끝나면', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => translationRow(i, i === 0 ? 'failed' : 'completed'));
+
+    async function retryDuringLoadMore() {
+      const fixture = setup();
+      const first = await fixture.take('GetTranslationJobsOnAdmin');
+      const descriptions = await fixture.take('GetProductDescriptionJobsOnAdmin');
+      await flush(() => {
+        first.resolve({ translationJobs: rows });
+        descriptions.resolve({ productDescriptionJobs: [] });
+      });
+      await flush(() => fireEvent.click(screen.getByText('영문 번역', { selector: 'button' })));
+      const failedRow = screen.getByTitle('Product: entity-0').closest('tr')!;
+      await flush(() => fireEvent.click(within(failedRow).getByRole('button', { name: '재시도' })));
+      const retry = await fixture.take('RetryTranslationJobOnAdmin');
+      await flush(() =>
+        fireEvent.click(screen.getByText('더 보기 (최대 100건)', { selector: 'button > span' }).closest('button')!)
+      );
+      const next = await fixture.take('GetTranslationJobsOnAdmin');
+      await flush(() => retry.resolve({ retryTranslationJob: translationRow(0, 'pending') }));
+      return { fixture, next };
+    }
+
+    it('읽기가 끝난 뒤 펼친 페이지까지 다시 읽어 바뀐 상태를 보여 준다', async () => {
+      const { fixture, next } = await retryDuringLoadMore();
+      await flush(() => next.resolve({ translationJobs: [translationRow(100)] }));
+
+      const refresh = await fixture.take('GetTranslationJobsOnAdmin');
+      expect(refresh.variables).toEqual({ first: 100 });
+      await flush(() => refresh.resolve({ translationJobs: [translationRow(0, 'completed'), ...rows.slice(1)] }));
+      const tail = await fixture.take('GetTranslationJobsOnAdmin');
+      expect(tail.variables).toEqual({ first: 100, after: 'cursor:translation-99' });
+      await flush(() => tail.resolve({ translationJobs: [translationRow(100)] }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: '재시도' })).toBeNull());
+      expect(screen.getByText('현재 101건 표시 중')).toBeTruthy();
+    });
+
+    it('그사이 필터를 바꿨으면 이전 목록을 다시 읽지 않는다', async () => {
+      const { fixture } = await retryDuringLoadMore();
+      await flush(() => fireEvent.click(screen.getByText('실패', { selector: 'button' })));
+      const filtered = await fixture.take('GetTranslationJobsOnAdmin');
+      expect(filtered.variables).toMatchObject({ status: 'failed' });
+      const requestCount = fixture.log.length;
+      await flush(() => filtered.resolve({ translationJobs: [translationRow(1, 'failed')] }));
+      await waitFor(() =>
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: '재시도' }).disabled).toBe(false)
+      );
+      expect(fixture.log).toHaveLength(requestCount);
+    });
+  });
+
   it('keeps the loaded rows after a failed next page and retries the same cursor', async () => {
     const fixture = await firstTranslationPage();
     await flush(() =>

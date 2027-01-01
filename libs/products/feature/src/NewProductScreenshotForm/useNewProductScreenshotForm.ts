@@ -2,6 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
+import { isVisualTextTooLong } from '@darun/products-domain/visual-text';
 import {
   AddProductScreenshotOnNewProductScreenshotFormDocument,
   AddProductScreenshotWithCaptureOnNewProductScreenshotFormDocument,
@@ -78,8 +79,9 @@ type NewProductFormProps = {
 };
 
 function validateImageAlt(value: string | undefined) {
-  const length = value?.trim().length ?? 0;
-  return length < 1 || length > 100 ? '이미지 대체 텍스트(alt)는 1자 이상 100자 이하로 입력해주세요.' : null;
+  return !value?.trim() || isVisualTextTooLong('screenshotImageAlt', value.trim())
+    ? '이미지 대체 텍스트(alt)는 1자 이상 100자 이하로 입력해주세요.'
+    : null;
 }
 
 export function useNewProductScreenshotForm({ productSlug, children }: NewProductFormProps) {
@@ -124,7 +126,8 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
     validate: {
       file: value => (!value ? '이미지를 선택해주세요.' : null),
       imageAlt: validateImageAlt,
-      title: value => (value && value.trim().length > 100 ? '제목은 100자 이하로 입력해주세요.' : null),
+      title: value =>
+        value && isVisualTextTooLong('screenshotTitle', value.trim()) ? '제목은 100자 이하로 입력해주세요.' : null,
       platform: value => (value && !PLATFORM_OPTIONS.includes(value) ? '지원하지 않는 플랫폼 값입니다.' : null),
       screenType: value => (value && !SCREEN_TYPE_OPTIONS.includes(value) ? '지원하지 않는 화면 유형 값입니다.' : null),
     },
