@@ -23,6 +23,17 @@ export interface SaveItemInput {
   productName: string;
 }
 
+const MEMO_NOT_SAVED = '메모를 저장하지 못했습니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.';
+
+/** One opening of the dialog. A memo save that outlives its opening must not change the next one. */
+type DialogSession = {
+  savedHere: ReadonlyMap<string, string>;
+  savingMemo: Promise<boolean> | null;
+  closeRequested: boolean;
+};
+
+const newDialogSession = (): DialogSession => ({ savedHere: new Map(), savingMemo: null, closeRequested: false });
+
 export function SaveButton({ item, className }: { item: SaveItemInput; className?: string }) {
   const { collections, storageError, loading } = useCollections();
   const [open, setOpen] = useState(false);
@@ -34,12 +45,12 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   // each of them gets its value, and the field says how many collections share it. Maps each collection
   // saved in this dialog to the memo this dialog stored there.
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
+  const sessionRef = useRef(newDialogSession());
   // Unchecking a collection deletes the item's memo there, so checking it again before the dialog closes
   // puts the same item back where it was.
   const [removedHere, setRemovedHere] = useState<ReadonlyMap<string, RemovedItem>>(new Map());
   const titleId = useId();
   const memoId = useId();
-  const memoRef = useRef<HTMLTextAreaElement>(null);
   const memoScopeId = useId();
   const earlierSaveId = useId();
 
@@ -53,17 +64,18 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const isMemoBlank = normalizeCollectionMemo(memo) === '';
   const hasRemovedMemo = collections.some(c => removedHere.get(c.id)?.item.memo);
 
-  const rememberSaved = (collectionId: string, storedMemo: string | null) =>
-    setSavedHere(current => {
-      const next = new Map(current);
-      if (storedMemo === null) next.delete(collectionId);
-      else next.set(collectionId, storedMemo);
-      return next;
-    });
+  const rememberSaved = (collectionId: string, storedMemo: string | null, session = sessionRef.current) => {
+    const next = new Map(session.savedHere);
+    if (storedMemo === null) next.delete(collectionId);
+    else next.set(collectionId, storedMemo);
+    session.savedHere = next;
+    if (session === sessionRef.current) setSavedHere(next);
+  };
 
   const openDialog = () => {
     setMemo('');
-    setSavedHere(new Map());
+    sessionRef.current = newDialogSession();
+    setSavedHere(sessionRef.current.savedHere);
     setRemovedHere(new Map());
     setSaveError(null);
     setOpen(true);
@@ -130,20 +142,57 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
     }
   };
 
-  const applyMemo = async () => {
-    const nextMemo = normalizeCollectionMemo(memo);
-    const stale = [...savedHere].filter(([, storedMemo]) => storedMemo !== nextMemo);
-    if (stale.length === 0) return;
-    setSaveError(null);
+  const storeMemo = async (session: DialogSession, nextMemo: string) => {
+    const stale = [...session.savedHere].filter(([, storedMemo]) => storedMemo !== nextMemo);
+    if (stale.length === 0) return true;
+    const showError = (message: string | null) => {
+      if (session === sessionRef.current) setSaveError(message);
+    };
+    showError(null);
+    let stored = true;
     for (const [collectionId, storedMemo] of stale) {
       const result = await updateCollectionMemo(collectionId, item.kind, item.id, {
         expectedMemo: storedMemo,
         memo: nextMemo,
       });
-      if (result.status === 'saved') rememberSaved(collectionId, nextMemo);
-      else if (result.status === 'item-removed') rememberSaved(collectionId, null);
-      else setSaveError('메모를 저장하지 못했습니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.');
+      if (result.status === 'saved') rememberSaved(collectionId, nextMemo, session);
+      else if (result.status === 'item-removed') rememberSaved(collectionId, null, session);
+      else {
+        stored = false;
+        showError(MEMO_NOT_SAVED);
+      }
     }
+    return stored;
+  };
+
+  /** Resolves to whether every collection has the memo, or returns null when there is nothing to save. */
+  const applyMemo = () => {
+    const session = sessionRef.current;
+    const nextMemo = normalizeCollectionMemo(memo);
+    const earlier = session.savingMemo;
+    if (!earlier && [...session.savedHere.values()].every(storedMemo => storedMemo === nextMemo)) return null;
+    // A save compares the stored memo with the one this dialog last stored, so it has to follow the earlier save.
+    const saving = Promise.resolve(earlier).then(() => storeMemo(session, nextMemo));
+    session.savingMemo = saving;
+    void saving.then(() => {
+      if (session.savingMemo === saving) session.savingMemo = null;
+    });
+    return saving;
+  };
+
+  /** Waits for the memo and stays open when it is refused. Asking again closes the dialog either way. */
+  const close = async () => {
+    const session = sessionRef.current;
+    const saving = applyMemo();
+    if (!saving || session.closeRequested) {
+      setOpen(false);
+      return;
+    }
+    session.closeRequested = true;
+    const stored = await saving;
+    if (!session.closeRequested || session !== sessionRef.current) return;
+    if (stored) setOpen(false);
+    else setSaveError(`${MEMO_NOT_SAVED} 한 번 더 닫으면 여기에 쓴 메모는 사라집니다.`);
   };
 
   return (
@@ -169,11 +218,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       </Button>
       <Dialog
         open={open}
-        onClose={() => {
-          // Removing a focused field sends no blur event, so Escape would skip saving the memo.
-          memoRef.current?.blur();
-          setOpen(false);
-        }}
+        onClose={() => void close()}
         labelledBy={titleId}
         className="w-[min(24rem,calc(100vw-2rem))] max-w-96"
       >
@@ -230,13 +275,15 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               메모 (선택)
             </label>
             <textarea
-              ref={memoRef}
               id={memoId}
               data-sentry-block
               spellCheck={false}
               value={memo}
               readOnly={writing}
-              onChange={event => setMemo(event.target.value)}
+              onChange={event => {
+                setMemo(event.target.value);
+                sessionRef.current.closeRequested = false;
+              }}
               onBlur={() => void applyMemo()}
               aria-describedby={memoDescription || undefined}
               maxLength={COLLECTION_MEMO_MAX_LENGTH}
@@ -288,7 +335,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             </Button>
           </form>
           <div className="mt-3 flex items-center justify-between">
-            <Button variant="text" color="secondary" size="sm" onClick={() => setOpen(false)} className="min-h-11 px-2">
+            <Button variant="text" color="secondary" size="sm" onClick={() => void close()} className="min-h-11 px-2">
               닫기<span className="hidden pointer-fine:inline"> (Esc)</span>
             </Button>
             <Button as={Link} href="/collections" variant="text" color="secondary" size="sm" className="min-h-11 px-2">

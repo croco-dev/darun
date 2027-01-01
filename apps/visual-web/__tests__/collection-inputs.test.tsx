@@ -496,7 +496,7 @@ it('메모를 적고 Escape로 닫아도 담아 둔 항목에 메모를 저장�
   expect(persisted()[0].items[0]).toMatchObject({ id: item.id, memo: '버튼 위치 확인' });
 });
 
-describe('담기 창이 다른 탭에서 바뀐 메모를 덮어쓰지 못할 때', () => {
+describe('담기 창의 메모 저장', () => {
   const store = (items: (typeof item & { memo?: string })[]) =>
     localStorage.setItem(
       RECORD_KEY,
@@ -508,6 +508,9 @@ describe('담기 창이 다른 탭에서 바뀐 메모를 덮어쓰지 못할 �
     );
   const memoField = () => screen.getByRole('textbox', { name: '메모 (선택)' });
   const check = () => act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+  const clickClose = () => act(async () => fireEvent.click(screen.getByRole('button', { name: /^닫기/ })));
+  const pressEscape = () =>
+    act(async () => void screen.getByRole('dialog').dispatchEvent(new Event('cancel', { cancelable: true })));
 
   beforeEach(async () => {
     store([]);
@@ -539,6 +542,137 @@ describe('담기 창이 다른 탭에서 바뀐 메모를 덮어쓰지 못할 �
     await check();
     expectGuideToCollections();
     expect(persisted()[0].items[0].memo).toBe('다른 탭의 메모');
+  });
+
+  it.each(['Escape', '닫기'] as const)(
+    '%s로 닫으며 저장한 메모가 거절되면 창과 쓴 메모를 남기고, 한 번 더 닫으면 닫는다',
+    async how => {
+      const close = () => (how === 'Escape' ? pressEscape() : clickClose());
+      await check();
+      store([{ ...item, memo: '다른 탭의 메모' }]);
+      fireEvent.change(memoField(), { target: { value: '내 메모' } });
+      await close();
+      expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+      expect(memoField()).toHaveProperty('value', '내 메모');
+      expectGuideToCollections();
+      expect(screen.getByRole('alert').textContent).toContain('한 번 더 닫으면 여기에 쓴 메모는 사라집니다.');
+
+      await close();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(persisted()[0].items[0].memo).toBe('다른 탭의 메모');
+    }
+  );
+
+  it('메모 칸을 벗어날 때 이미 거절됐어도 처음 닫을 때는 메모가 사라진다고 먼저 알린다', async () => {
+    await check();
+    store([{ ...item, memo: '다른 탭의 메모' }]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await act(async () => fireEvent.blur(memoField()));
+    await clickClose();
+    expect(memoField()).toHaveProperty('value', '내 메모');
+    expect(screen.getByRole('alert').textContent).toContain('한 번 더 닫으면');
+
+    fireEvent.change(memoField(), { target: { value: '고쳐 쓴 메모' } });
+    await clickClose();
+    expect(memoField()).toHaveProperty('value', '고쳐 쓴 메모');
+    await clickClose();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('저장소 쓰기에 실패하면 창과 쓴 메모를 남기고, 다시 닫을 때 한 번 더 저장한다', async () => {
+    await check();
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('synthetic quota', 'QuotaExceededError');
+    });
+    await pressEscape();
+    expect(memoField()).toHaveProperty('value', '내 메모');
+    expect(screen.getByRole('alert').textContent).toContain('저장하지 못했습니다');
+    expect(persisted()[0].items).toEqual([item]);
+
+    await pressEscape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(persisted()[0].items[0].memo).toBe('내 메모');
+  });
+
+  it('그사이 항목이 빠졌으면 저장할 곳이 없으므로 그대로 닫는다', async () => {
+    await check();
+    store([]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await pressEscape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(persisted()[0].items).toEqual([]);
+  });
+
+  describe('저장이 느리면', () => {
+    let release: () => Promise<void>;
+    let writes: () => number;
+
+    beforeEach(async () => {
+      await check();
+      const gate = Promise.withResolvers<void>();
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: {
+          request: async (_name: string, write: () => unknown) => {
+            await gate.promise;
+            return write();
+          },
+        },
+      });
+      release = () => act(async () => gate.resolve());
+      const setItem = vi.spyOn(Storage.prototype, 'setItem');
+      writes = () => setItem.mock.calls.filter(([key]) => key === RECORD_KEY).length;
+    });
+
+    it('메모 칸을 벗어나며 시작한 저장을 기다렸다가 한 번만 저장하고 닫는다', async () => {
+      fireEvent.change(memoField(), { target: { value: '내 메모' } });
+      await act(async () => fireEvent.blur(memoField()));
+      await clickClose();
+      expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+      await release();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(persisted()[0].items[0].memo).toBe('내 메모');
+      expect(writes()).toBe(1);
+    });
+
+    it('앞선 저장이 끝나기 전에 고쳐 쓰고 닫아도 마지막에 쓴 메모가 남는다', async () => {
+      fireEvent.change(memoField(), { target: { value: '처음 쓴 메모' } });
+      await act(async () => fireEvent.blur(memoField()));
+      fireEvent.change(memoField(), { target: { value: '고쳐 쓴 메모' } });
+      await pressEscape();
+      await release();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(persisted()[0].items[0].memo).toBe('고쳐 쓴 메모');
+    });
+
+    it('닫기를 기다리는 동안 더 쓰면 창을 닫지 않는다', async () => {
+      fireEvent.change(memoField(), { target: { value: '내 메모' } });
+      await pressEscape();
+      fireEvent.change(memoField(), { target: { value: '내 메모에 더 쓴 글' } });
+      await release();
+      expect(memoField()).toHaveProperty('value', '내 메모에 더 쓴 글');
+      await pressEscape();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(persisted()[0].items[0].memo).toBe('내 메모에 더 쓴 글');
+    });
+
+    it('한 번 더 닫으면 바로 닫고, 늦게 끝난 저장이 다시 연 창을 닫거나 메모를 지우지 않는다', async () => {
+      fireEvent.change(memoField(), { target: { value: '내 메모' } });
+      await pressEscape();
+      await pressEscape();
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+      await release();
+      expect(screen.getByRole('dialog')).toHaveProperty('open', true);
+      expect(screen.queryByText(/이 창에서 담은 컬렉션/)).toBeNull();
+      await act(async () => fireEvent.blur(memoField()));
+      await pressEscape();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(persisted()[0].items[0].memo).toBe('내 메모');
+      expect(writes()).toBe(1);
+    });
   });
 });
 
