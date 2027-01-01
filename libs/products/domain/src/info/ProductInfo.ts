@@ -7,6 +7,7 @@ export {
   MAX_PRODUCT_USAGE_STATEMENT_LENGTH,
   splitProductUsageConditions,
 } from './ProductDescriptionConditions';
+export { productDescriptionOmissionNotice } from './ProductDescriptionOmissions';
 export { markUpPlainProductDescription } from './ProductDescriptionText';
 export {
   MAX_PRODUCT_PREVIOUS_NAME_LENGTH,

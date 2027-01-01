@@ -2972,6 +2972,103 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     }
   });
 
+  describe('자동 번역이 실패한 뒤 새로 요청한 번역', () => {
+    async function failAutomaticTranslation() {
+      const product = await seed();
+      await repository.updateById(product.id, value => {
+        value.update({ summary: '자동 번역이 실패한 요약' });
+        return value;
+      });
+      const rows = await intents(product.id);
+      const failedJobId = rows.find(row => row.kind === 'translation')!.translationJobId!;
+      await db
+        .update(productContentSyncIntents)
+        .set({ status: 'failed', attemptCount: JOB_MAX_ATTEMPTS, error: 'SEARCH_WRITE_FAILED' })
+        .where(eq(productContentSyncIntents.id, rows.find(row => row.kind === 'search')!.id));
+      failTranslation = true;
+      try {
+        await runTranslation(failedJobId, product.id);
+      } finally {
+        failTranslation = false;
+      }
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        searchStatus: 'failed',
+        translationIntent: { status: 'failed', translationJobId: failedJobId },
+      });
+      return { product, failedJobId };
+    }
+    const jobStatus = async (id: string) =>
+      (await db.select().from(translationJobs).where(eq(translationJobs.id, id)))[0]?.status;
+
+    it('서비스 전체 번역이 끝나면 번역 실패만 완료로 바꾸고 검색 실패와 실패한 작업 기록은 남긴다', async () => {
+      const { product, failedJobId } = await failAutomaticTranslation();
+      const requestedId = await requestTranslation(product);
+      expect(requestedId).not.toBe(failedJobId);
+      await runTranslation(requestedId, product.id);
+
+      const latest = await sync.latestStatus(product.slug);
+      expect(latest).toMatchObject({
+        searchStatus: 'failed',
+        translationIntent: { status: 'completed', translationJobId: requestedId },
+        translationJobId: requestedId,
+        translationJobStatus: 'completed',
+      });
+      expect(latest.translationIntent?.error).toBeUndefined();
+      expect(await jobStatus(failedJobId)).toBe('failed');
+
+      await sync.retry(product.slug);
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        searchStatus: 'pending',
+        translationIntent: { status: 'completed', translationJobId: requestedId },
+      });
+    });
+
+    it('일부 항목만 번역했으면 번역 실패를 남긴다', async () => {
+      const { product, failedJobId } = await failAutomaticTranslation();
+      const jobs = new PostgresqlTranslationJobRepository(db as never);
+      const partial = await jobs.createJob({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+      const leaseToken = randomUUID();
+      await jobs.claimJobLease({ jobId: partial.id, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      const store = new PostgresqlTranslationSourceStore(db as never);
+      const snapshot = await store.read({ entityType: 'Product', entityId: product.id, fields: ['name'] });
+      const model = 'offline-fixture';
+      const promptVersion = 'sync-test';
+      const rows = snapshot.values.map(source => ({
+        ...source,
+        locale: 'en',
+        value: 'English name',
+        sourceHash: '',
+        model,
+        promptVersion,
+      }));
+      expect(await store.commit({ jobId: partial.id, leaseToken, snapshot, rows, model, promptVersion })).toBe(
+        'completed'
+      );
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        translationIntent: { status: 'failed', translationJobId: failedJobId },
+      });
+    });
+
+    it('번역하는 동안 원문이 바뀌었으면 번역 실패를 남긴다', async () => {
+      const { product, failedJobId } = await failAutomaticTranslation();
+      const requestedId = await requestTranslation(product);
+      const translate = provider.translateProductBundle.bind(provider);
+      const editing = vi.spyOn(provider, 'translateProductBundle').mockImplementationOnce(async (...args) => {
+        await db.update(products).set({ summary: '번역 중 바꾼 요약' }).where(eq(products.id, product.id));
+        return translate(...args);
+      });
+      try {
+        await runTranslation(requestedId, product.id);
+      } finally {
+        editing.mockRestore();
+      }
+      expect(await jobStatus(requestedId)).toBe('superseded');
+      expect(await sync.latestStatus(product.slug)).toMatchObject({
+        translationIntent: { status: 'failed', translationJobId: failedJobId },
+      });
+    });
+  });
+
   it.each(['색인 완료', '색인 실패', '재시도한 색인 실패', '새 revision 등록', '같은 revision 재요청'] as const)(
     '전송 응답을 기다리는 동안 생긴 %s 결과를 늦은 전송 오류가 덮지 않는다',
     async outcome => {
@@ -3218,6 +3315,96 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       release();
       await oldWorker;
     }
+  });
+
+  it.each([
+    { name: '느린 워커가 맡은 색인', owner: -120_000, duplicate: 0 },
+    { name: '빠른 워커가 중복으로 받은 색인', owner: 0, duplicate: 120_000 },
+  ])('검색 실행 권한: $name도 한 번만 실행하고 완료를 기록한다', async ({ owner, duplicate }) => {
+    const product = await seed();
+    const { intentId } = await sync.requestSearch(product.slug);
+    await db
+      .update(productContentSyncIntents)
+      .set({ retryAfter: new Date(0) })
+      .where(eq(productContentSyncIntents.id, intentId));
+    const now = Date.now();
+    const index = vi.fn().mockResolvedValue(true);
+    const worker = new PostgresqlProductContentSync(db as never, { index } as never, queue);
+    index.mockImplementationOnce(async () => {
+      vi.setSystemTime(now + duplicate);
+      await worker.executeSearch(intentId);
+      vi.setSystemTime(now + owner);
+      return true;
+    });
+    vi.useFakeTimers({ toFake: ['Date'], now: now + owner });
+    try {
+      await worker.executeSearch(intentId);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(index).toHaveBeenCalledOnce();
+    expect(await sync.status(intentId)).toMatchObject({ status: 'completed', attemptCount: 1 });
+  });
+
+  it.each(['색인 완료', '색인 실패'])(
+    '검색 실행 권한이 DB 시각으로 만료되면 시계가 느린 워커의 %s를 기록하지 않는다',
+    async outcome => {
+      const product = await seed();
+      const { intentId } = await sync.requestSearch(product.slug);
+      const index = vi.fn(async () => {
+        const leaseUntil = new Date(Date.now() - 1000);
+        await db
+          .update(productContentSyncIntents)
+          .set({ leaseUntil })
+          .where(eq(productContentSyncIntents.id, intentId));
+        vi.useFakeTimers({ toFake: ['Date'], now: leaseUntil.getTime() - 60_000 });
+        return outcome === '색인 완료';
+      });
+      const worker = new PostgresqlProductContentSync(db as never, { index } as never, queue);
+      try {
+        await worker.executeSearch(intentId);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(index).toHaveBeenCalledOnce();
+      const stored = await sync.status(intentId);
+      expect(stored).toMatchObject({ status: 'in_progress', attemptCount: 1 });
+      expect(stored?.error).toBeUndefined();
+    }
+  );
+
+  it.each([
+    {
+      name: '시계가 빠른 복구 작업은 유효한 마지막 실행을 실패로 끝내지 않는다',
+      clock: 120_000,
+      lease: 60_000,
+      ended: false,
+    },
+    { name: '시계가 느린 복구 작업도 만료된 마지막 실행을 실패로 끝낸다', clock: -120_000, lease: -1_000, ended: true },
+  ])('검색 실행 권한: $name', async ({ clock, lease, ended }) => {
+    const product = await seed();
+    const { intentId } = await sync.requestSearch(product.slug);
+    const now = Date.now();
+    await db
+      .update(productContentSyncIntents)
+      .set({
+        status: 'in_progress',
+        attemptCount: 3,
+        leaseToken: randomUUID(),
+        leaseUntil: new Date(now + lease),
+      })
+      .where(eq(productContentSyncIntents.id, intentId));
+    vi.useFakeTimers({ toFake: ['Date'], now: now + clock });
+    try {
+      await sync.dispatchSearch();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await sync.status(intentId)).toMatchObject(
+      ended
+        ? { status: 'failed', attemptCount: 3, error: 'SEARCH_ATTEMPTS_EXHAUSTED' }
+        : { status: 'in_progress', attemptCount: 3 }
+    );
   });
 
   it('duplicate pending reservations retain backoff and recovery never terminates completed or superseded intents', async () => {

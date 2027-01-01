@@ -320,6 +320,25 @@ describe('candidate reopen authority through the shared component and real Apoll
     };
   }
 
+  it.each([
+    [
+      'AI 소개 생성이 완료되었습니다. 규칙에 맞지 않아 생성 중에 뺀 항목이 있습니다: 문단 1개',
+      '규칙에 맞지 않아 생성 중에 뺀 항목이 있습니다: 문단 1개',
+    ],
+    ['AI 소개 생성이 완료되었습니다.', null],
+    [null, null],
+  ])('생성 중에 뺀 항목이 있을 때만 검토 창에 알린다 (%j)', async (message, notice) => {
+    const fixture = setup();
+    await flush(() =>
+      fixture
+        .take('GetProductDescriptionJob', 'A')
+        .resolve({ ...lookup('A'), productDescriptionJob: { ...job('A'), message } })
+    );
+    const preview = within(screen.getByRole('dialog'));
+    expect(preview.queryByText(/생성 중에 뺀 항목/)?.textContent ?? null).toBe(notice);
+    expect(preview.queryByText(/완료되었습니다/)).toBeNull();
+  });
+
   it('does not replace an already displayed default when a source disappears on refresh', async () => {
     const fixture = setup('/products/sample');
     await flush(() => fireEvent.click(screen.getByRole('button', { name: '생성 근거 선택' })));

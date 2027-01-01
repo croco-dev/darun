@@ -28,19 +28,25 @@ function isLoopbackHostname(hostname: string): boolean {
   return lower.endsWith('.localhost') || lower.endsWith('.local') || lower.endsWith('.internal');
 }
 
-const extensionPaths: Readonly<Record<string, RegExp>> = {
+const appleAppPath = /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?(id\d+)(?=\/|$)/u;
+const appPaths: Readonly<Record<string, RegExp>> = {
+  'apps.apple.com': appleAppPath,
+  'itunes.apple.com': appleAppPath,
+  'apps.microsoft.com': /^(?:\/store)?\/detail\/(?:[^/]+\/)?(9[a-z\d]{11}|xp[a-z\d]{12})(?=\/|$)/iu,
   'chromewebstore.google.com': /^\/detail\/(?:[^/]+\/)?([a-p]{32})(?=\/|$)/u,
   'chrome.google.com': /^\/webstore\/detail\/(?:[^/]+\/)?([a-p]{32})(?=\/|$)/u,
 };
 
-/** Google Play와 Chrome 웹 스토어 주소가 가리키는 앱의 ID를 읽는다. */
+/** 앱 스토어 주소가 가리키는 앱의 ID를 읽는다. */
 export function storeAppId(url: URL): string | undefined {
   const hostname = url.hostname.toLowerCase();
   if (hostname === 'play.google.com') {
     const id = /^\/store\/apps\/details\/?$/u.test(url.pathname) ? url.searchParams.get('id') : null;
     return id && /^[a-z]\w*(?:\.[a-z]\w*)+$/iu.test(id) ? id : undefined;
   }
-  return extensionPaths[hostname]?.exec(url.pathname)?.[1];
+  const id = appPaths[hostname]?.exec(url.pathname)?.[1];
+  // Microsoft Store는 같은 앱의 ID를 대문자로도 소문자로도 쓴다.
+  return hostname === 'apps.microsoft.com' ? id?.toUpperCase() : id;
 }
 
 function isSecretPath(url: URL): boolean {

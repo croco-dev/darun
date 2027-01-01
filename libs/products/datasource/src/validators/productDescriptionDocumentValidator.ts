@@ -15,12 +15,17 @@ import {
   type ProductDescriptionDocument,
   type ProductDescriptionEvidence,
   type ProductDescriptionEvidenceItem,
+  type ProductDescriptionOmissions,
 } from '@darun/products-domain';
 
 const HTML_TAG_PATTERN = /<[a-zA-Z][^<>]*>/;
 const FOREIGN_SCRIPT_PATTERN =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}][\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]*/gu;
 const ATTACHED_LATIN_WORD_PATTERN = /\p{Script=Hangul}\p{Script=Latin}{2,}/gu;
+
+export function isSubstantiveEvidenceId(id: string): boolean {
+  return id === 'product:summary' || id.startsWith('feature:') || id.startsWith('flow:') || id.startsWith('research:');
+}
 
 function containsMarkdownFormat(text: string): boolean {
   if (text.includes('**') || text.includes('__') || text.includes('`')) {
@@ -40,7 +45,7 @@ function containsMarkdownFormat(text: string): boolean {
 export function validateProductDescriptionDocument(
   raw: unknown,
   evidence: ProductDescriptionEvidence
-): ProductDescriptionDocument {
+): { document: ProductDescriptionDocument; omissions: ProductDescriptionOmissions } {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error('문서가 올바른 JSON 객체 형식이 아닙니다.');
   }
@@ -53,8 +58,22 @@ export function validateProductDescriptionDocument(
     }
   }
 
-  const validEvidenceIds = new Set(evidence.items.map(item => item.id));
   const evidenceById = new Map<string, ProductDescriptionEvidenceItem>(evidence.items.map(item => [item.id, item]));
+  const assertSupportedLanguage = createLanguageFragmentCheck(evidence);
+  const omitted = { paragraphs: 0, recommendations: 0, links: 0 };
+  let firstParagraphError: unknown;
+  const validateBlock = (block: unknown, fieldName: string, maxLength: number, requireSubstantiveRef: boolean) => {
+    const { text, droppedLink } = validateEvidenceBackedText(
+      block,
+      fieldName,
+      maxLength,
+      evidenceById,
+      requireSubstantiveRef
+    );
+    assertSupportedLanguage([text.text, ...(text.bullets ?? []), ...(text.link ? [text.link.label] : [])]);
+    if (droppedLink) omitted.links++;
+    return text;
+  };
 
   // 1. limitations check
   if (!Array.isArray(candidate.limitations) || candidate.limitations.length > 0) {
@@ -62,24 +81,10 @@ export function validateProductDescriptionDocument(
   }
 
   // 2. intro check
-  const intro = validateEvidenceBackedText(
-    candidate.intro,
-    'intro',
-    MAX_INTRO_LENGTH,
-    validEvidenceIds,
-    evidenceById,
-    false // category-only allowed for intro
-  );
+  const intro = validateBlock(candidate.intro, 'intro', MAX_INTRO_LENGTH, false);
 
   // 3. closing check
-  const closing = validateEvidenceBackedText(
-    candidate.closing,
-    'closing',
-    MAX_CLOSING_LENGTH,
-    validEvidenceIds,
-    evidenceById,
-    false // category-only allowed for closing
-  );
+  const closing = validateBlock(candidate.closing, 'closing', MAX_CLOSING_LENGTH, false);
 
   // 4. sections check
   if (!Array.isArray(candidate.sections)) {
@@ -103,6 +108,7 @@ export function validateProductDescriptionDocument(
       throw new Error(`sections[${sectionIdx}].title은 비어있지 않은 문자열이어야 합니다.`);
     }
     assertPlainRichText(section.title, `sections[${sectionIdx}].title`);
+    assertSupportedLanguage([section.title]);
     const title = section.title.trim();
     if (title.length > MAX_SECTION_TITLE_LENGTH) {
       throw new Error(`sections[${sectionIdx}].title 길이가 제한(${MAX_SECTION_TITLE_LENGTH}자)을 초과했습니다.`);
@@ -117,22 +123,23 @@ export function validateProductDescriptionDocument(
       );
     }
 
-    const paragraphs = section.paragraphs.map((pRaw, pIdx) =>
-      validateEvidenceBackedText(
-        pRaw,
-        `sections[${sectionIdx}].paragraphs[${pIdx}]`,
-        MAX_PARAGRAPH_LENGTH,
-        validEvidenceIds,
-        evidenceById,
-        true // category-only forbidden
-      )
-    );
+    const paragraphs = section.paragraphs.flatMap((pRaw, pIdx) => {
+      try {
+        return [validateBlock(pRaw, `sections[${sectionIdx}].paragraphs[${pIdx}]`, MAX_PARAGRAPH_LENGTH, true)];
+      } catch (error) {
+        firstParagraphError ??= error;
+        omitted.paragraphs++;
+        return [];
+      }
+    });
 
     return {
       title,
       paragraphs,
     };
   });
+  const sections = validatedSections.filter(section => section.paragraphs.length > 0);
+  if (sections.length === 0 && firstParagraphError) throw firstParagraphError;
 
   // 5. recommendedIf check
   if (!Array.isArray(candidate.recommendedIf)) {
@@ -142,64 +149,42 @@ export function validateProductDescriptionDocument(
     throw new Error(`recommendedIf 항목은 최대 ${MAX_RECOMMENDED_ITEMS}개까지 허용됩니다.`);
   }
 
-  const validatedRecommendedIf = candidate.recommendedIf.map((itemRaw, idx) =>
-    validateEvidenceBackedText(
-      itemRaw,
-      `recommendedIf[${idx}]`,
-      MAX_RECOMMENDED_LENGTH,
-      validEvidenceIds,
-      evidenceById,
-      true // category-only forbidden
-    )
-  );
+  const recommendedIf = candidate.recommendedIf.flatMap((itemRaw, idx) => {
+    try {
+      return [validateBlock(itemRaw, `recommendedIf[${idx}]`, MAX_RECOMMENDED_LENGTH, true)];
+    } catch {
+      omitted.recommendations++;
+      return [];
+    }
+  });
 
-  const document: ProductDescriptionDocument = {
-    intro,
-    sections: validatedSections,
-    recommendedIf: validatedRecommendedIf,
-    limitations: [],
-    closing,
-  };
-  assertNoUnsupportedLanguageFragments(document, evidence);
-  return document;
+  return { document: { intro, sections, recommendedIf, limitations: [], closing }, omissions: omitted };
 }
 
-function assertNoUnsupportedLanguageFragments(
-  document: ProductDescriptionDocument,
-  evidence: ProductDescriptionEvidence
-): void {
+function createLanguageFragmentCheck(evidence: ProductDescriptionEvidence): (texts: string[]) => void {
   const evidenceText = JSON.stringify([evidence.productName, evidence.items]).normalize('NFC');
-  const blocks = [
-    document.intro,
-    ...document.sections.flatMap(section => section.paragraphs),
-    ...document.recommendedIf,
-    document.closing,
-  ];
-  const texts = [
-    ...document.sections.map(section => section.title),
-    ...blocks.flatMap(block => [block.text, ...(block.bullets ?? []), ...(block.link ? [block.link.label] : [])]),
-  ];
-  for (const text of texts.map(value => value.normalize('NFC'))) {
-    const foreign = text.match(FOREIGN_SCRIPT_PATTERN) ?? [];
-    // Acronyms such as 생성형AI are ordinary Korean spelling, so only words with lowercase letters count.
-    const attached = (text.match(ATTACHED_LATIN_WORD_PATTERN) ?? []).filter(word => word !== word.toUpperCase());
-    const unsupported = [...foreign, ...attached].find(fragment => !evidenceText.includes(fragment));
-    if (unsupported) {
-      throw new Error(
-        `근거에 없는 한자·가나 또는 한국어에 바로 붙은 영어 낱말은 쓸 수 없습니다: "${unsupported}". 한국어로 다시 쓰십시오.`
-      );
+  return texts => {
+    for (const text of texts.map(value => value.normalize('NFC'))) {
+      const foreign = text.match(FOREIGN_SCRIPT_PATTERN) ?? [];
+      // Acronyms such as 생성형AI are ordinary Korean spelling, so only words with lowercase letters count.
+      const attached = (text.match(ATTACHED_LATIN_WORD_PATTERN) ?? []).filter(word => word !== word.toUpperCase());
+      const unsupported = [...foreign, ...attached].find(fragment => !evidenceText.includes(fragment));
+      if (unsupported) {
+        throw new Error(
+          `근거에 없는 한자·가나 또는 한국어에 바로 붙은 영어 낱말은 쓸 수 없습니다: "${unsupported}". 한국어로 다시 쓰십시오.`
+        );
+      }
     }
-  }
+  };
 }
 
 function validateEvidenceBackedText(
   raw: unknown,
   fieldName: string,
   maxLength: number,
-  validEvidenceIds: Set<string>,
   evidenceById: Map<string, ProductDescriptionEvidenceItem>,
-  requireSummaryOrFeatureRef: boolean
-): EvidenceBackedText {
+  requireSubstantiveRef: boolean
+): { text: EvidenceBackedText; droppedLink: boolean } {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error(`${fieldName}은(는) 객체 형태여야 합니다.`);
   }
@@ -229,37 +214,26 @@ function validateEvidenceBackedText(
       throw new Error(`${fieldName}.evidenceRefs에 유효하지 않은 항목이 있습니다.`);
     }
     const cleanRef = ref.trim();
-    if (!validEvidenceIds.has(cleanRef)) {
+    if (!evidenceById.has(cleanRef)) {
       throw new Error(`${fieldName}.evidenceRefs에 존재하지 않는 근거 ID가 포함되어 있습니다: "${cleanRef}"`);
     }
     return cleanRef;
   });
 
-  if (requireSummaryOrFeatureRef) {
-    const hasSubstantiveRef = evidenceRefs.some(
-      ref =>
-        ref === 'product:summary' ||
-        ref.startsWith('feature:') ||
-        ref.startsWith('flow:') ||
-        ref.startsWith('research:')
+  if (requireSubstantiveRef && !evidenceRefs.some(isSubstantiveEvidenceId)) {
+    throw new Error(
+      `${fieldName}은(는) category, tag, link, screenshot만으로 작성될 수 없으며 product:summary, feature:*, flow:*, research:* 근거 중 하나가 포함되어야 합니다.`
     );
-    if (!hasSubstantiveRef) {
-      throw new Error(
-        `${fieldName}은(는) category, tag, link, screenshot만으로 작성될 수 없으며 product:summary, feature:*, flow:*, research:* 근거 중 하나가 포함되어야 합니다.`
-      );
-    }
   }
 
   const bullets = validateBullets(obj.bullets, fieldName);
   const quote = validateQuote(obj.quote, fieldName);
-  const link = validateRichLink(obj.link, fieldName, evidenceById, evidenceRefs);
+  const requestedLink = validateRichLink(obj.link, fieldName);
+  const link = requestedLink && citesLink(requestedLink, evidenceById, evidenceRefs) ? requestedLink : null;
 
   return {
-    text,
-    evidenceRefs,
-    bullets,
-    quote,
-    link,
+    text: { text, evidenceRefs, bullets, quote, link },
+    droppedLink: requestedLink !== null && link === null,
   };
 }
 
@@ -310,12 +284,7 @@ function validateQuote(raw: unknown, fieldName: string): boolean {
   return false;
 }
 
-function validateRichLink(
-  raw: unknown,
-  fieldName: string,
-  evidenceById: Map<string, ProductDescriptionEvidenceItem>,
-  evidenceRefs: string[]
-): EvidenceRichLink | null {
+function validateRichLink(raw: unknown, fieldName: string): EvidenceRichLink | null {
   if (raw === undefined || raw === null) {
     return null;
   }
@@ -340,17 +309,16 @@ function validateRichLink(
   if (!safeUrl) {
     throw new Error(`${fieldName}.link.url은 credential 없는 공개 http(s) URL이어야 합니다.`);
   }
-
-  const linkedEvidence = evidenceRefs
-    .map(ref => evidenceById.get(ref))
-    .filter(item => item?.kind === 'link' || item?.kind === 'research');
-  if (linkedEvidence.length === 0) {
-    throw new Error(`${fieldName}.link를 쓰려면 link:* 또는 research:* 근거를 evidenceRefs에 포함해야 합니다.`);
-  }
-  if (
-    !linkedEvidence.some(item => item && (item.kind === 'link' || item.kind === 'research') && item.url === safeUrl)
-  ) {
-    throw new Error(`${fieldName}.link.url은 인용한 link 또는 research 근거의 URL과 일치해야 합니다.`);
-  }
   return { label, url: safeUrl };
+}
+
+function citesLink(
+  link: EvidenceRichLink,
+  evidenceById: Map<string, ProductDescriptionEvidenceItem>,
+  evidenceRefs: string[]
+): boolean {
+  return evidenceRefs.some(ref => {
+    const item = evidenceById.get(ref);
+    return (item?.kind === 'link' || item?.kind === 'research') && item.url === link.url;
+  });
 }

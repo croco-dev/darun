@@ -82,10 +82,10 @@ export class ProductDescriptionGeneratorImpl implements ProductDescriptionGenera
       throw new RetryableError('LLM 초안 생성 응답이 비어 있습니다.');
     }
 
-    const writerDoc = acceptAnswer(() => validateProductDescriptionDocument(parseStrictJson(writerContent), evidence));
+    const writer = acceptAnswer(() => validateProductDescriptionDocument(parseStrictJson(writerContent), evidence));
 
     // 2. Pass 2: Reviewer
-    const reviewerPrompts = createProductDescriptionReviewerPrompt(evidence, writerDoc);
+    const reviewerPrompts = createProductDescriptionReviewerPrompt(evidence, writer.document);
     const reviewerResponse = await withRetry(
       () =>
         withAbortableStage(
@@ -118,20 +118,23 @@ export class ProductDescriptionGeneratorImpl implements ProductDescriptionGenera
       throw new RetryableError('LLM 검수 응답이 비어 있습니다.');
     }
 
-    const reviewedDoc = acceptAnswer(() =>
-      validateProductDescriptionDocument(parseStrictJson(reviewerContent), evidence)
-    );
+    const reviewer = acceptAnswer(() => validateProductDescriptionDocument(parseStrictJson(reviewerContent), evidence));
 
-    const candidateHtml = renderProductDescriptionDocument(reviewedDoc);
+    const candidateHtml = renderProductDescriptionDocument(reviewer.document);
 
     return {
-      document: reviewedDoc,
+      document: reviewer.document,
       candidateHtml,
       writerModel: model,
       reviewerModel: model,
       writerPromptVersion: PRODUCT_DESCRIPTION_WRITER_PROMPT_VERSION,
       reviewerPromptVersion: PRODUCT_DESCRIPTION_REVIEWER_PROMPT_VERSION,
       rendererVersion: PRODUCT_DESCRIPTION_RENDERER_VERSION,
+      omissions: {
+        paragraphs: writer.omissions.paragraphs + reviewer.omissions.paragraphs,
+        recommendations: writer.omissions.recommendations + reviewer.omissions.recommendations,
+        links: writer.omissions.links + reviewer.omissions.links,
+      },
     };
   }
 }

@@ -21,7 +21,7 @@ import {
   type TranslationCommitResult,
 } from '@darun/translation-domain';
 import { JOB_COMMIT_MARGIN_MS } from '@darun/utils-llm';
-import { and, asc, desc, DrizzleQueryError, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, DrizzleQueryError, eq, gt, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazines } from '../../../../libs/magazines/datasource/src/entities/MagazineSchema';
 import { productContentSyncIntents } from '../../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
@@ -43,6 +43,12 @@ function rethrowJobStorageError(error: unknown): never {
   if (!retryable && !(error instanceof DrizzleQueryError)) throw error;
   const cause = error instanceof DrizzleQueryError ? error.cause : error;
   throw Object.assign(new Error('번역 저장소를 읽거나 쓰지 못했습니다.'), { retryable, cause });
+}
+
+function isProductBundle(request: TranslationSourceRequest): boolean {
+  if (request.entityType !== 'Product') return false;
+  const fields = translationFields(request);
+  return translationFields({ ...request, fields: null }).every(field => fields.includes(field));
 }
 
 /** App-owned composition: source mutex, fresh source, attempt authority and payload share one commit. */
@@ -441,7 +447,7 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
             eq(translationJobs.id, job.id),
             eq(translationJobs.leaseToken, input.leaseToken),
             eq(translationJobs.status, 'in_progress'),
-            sql`${translationJobs.leaseUntil} > clock_timestamp()`,
+            gt(translationJobs.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`),
             input.deadline ? sql`clock_timestamp() < ${input.deadline.toISOString()}::timestamptz` : undefined
           )
         )
@@ -456,8 +462,36 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
             inArray(productContentSyncIntents.status, ['pending', 'in_progress', 'failed'])
           )
         );
+      if (isProductBundle(current)) await this.replaceFailedSyncTranslation(tx, job);
       return 'completed';
     });
     return committed.catch(rethrowJobStorageError);
+  }
+
+  /** The caller holds the Product lock, so the completed job covers the newest registered source. */
+  private async replaceFailedSyncTranslation(tx: Tx, completed: typeof translationJobs.$inferSelect): Promise<void> {
+    const [latest] = await tx
+      .select({ id: productContentSyncIntents.id, jobStatus: translationJobs.status })
+      .from(productContentSyncIntents)
+      .innerJoin(translationJobs, eq(translationJobs.id, productContentSyncIntents.translationJobId))
+      .where(
+        and(
+          eq(productContentSyncIntents.productId, completed.entityId),
+          eq(productContentSyncIntents.kind, 'translation')
+        )
+      )
+      .orderBy(desc(productContentSyncIntents.sourceRevision))
+      .limit(1);
+    if (latest?.jobStatus !== 'failed' && latest?.jobStatus !== 'superseded') return;
+    await tx
+      .update(productContentSyncIntents)
+      .set({
+        status: 'completed',
+        translationJobId: completed.id,
+        attemptCount: completed.attemptCount,
+        error: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(productContentSyncIntents.id, latest.id));
   }
 }

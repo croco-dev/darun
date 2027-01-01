@@ -377,7 +377,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
           eq(productResearchJobs.status, supplement ? 'supplement_in_progress' : 'in_progress'),
           gt(
             productResearchJobs.leaseUntil,
-            sql`clock_timestamp() + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
+            sql`clock_timestamp() at time zone 'UTC' + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
           ),
           input.commitBefore ? sql`clock_timestamp() < ${input.commitBefore.toISOString()}::timestamptz` : undefined
         )
@@ -406,7 +406,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
           isNull(productResearchJobs.searchSnapshotJson),
           gt(
             productResearchJobs.leaseUntil,
-            sql`clock_timestamp() + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
+            sql`clock_timestamp() at time zone 'UTC' + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
           ),
           input.commitBefore ? sql`clock_timestamp() < ${input.commitBefore.toISOString()}::timestamptz` : undefined
         )
@@ -431,7 +431,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
           eq(productResearchJobs.status, 'supplement_in_progress'),
           gt(
             productResearchJobs.leaseUntil,
-            sql`clock_timestamp() + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
+            sql`clock_timestamp() at time zone 'UTC' + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
           ),
           input.commitBefore ? sql`clock_timestamp() < ${input.commitBefore.toISOString()}::timestamptz` : undefined
         )

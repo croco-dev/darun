@@ -272,9 +272,95 @@ describe('조사 인용문 교정', () => {
     }
   );
 
-  it('교정 후에도 없는 인용문은 두 번째 응답에서 실패하며 원문을 오류에 포함하지 않는다', async () => {
-    const { invalid, deps, complete, run } = fixture();
-    complete.mockReset().mockResolvedValue(JSON.stringify(invalid));
+  it.each(['companyCandidate', 'alternativeCandidates', 'features'] as const)(
+    '교정 후에도 %s의 인용문이 출처에 없으면 그 항목만 빼고 조사를 완료한다',
+    async field => {
+      const { payload, deps, complete, run } = fixture();
+      const anchors = [{ sourceId: 's1', excerpt: '출처에 없는 설명' }];
+      const broken =
+        field === 'features'
+          ? { features: [...payload.features.slice(0, 4), { ...payload.features[4], anchors }] }
+          : field === 'companyCandidate'
+            ? { companyCandidate: { ...payload.companyCandidate, anchors } }
+            : { alternativeCandidates: [{ name: 'Jira', website: null, anchors }] };
+      complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, ...broken }));
+
+      const result = await run();
+
+      expect(complete).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({
+        identity: { name: { value: 'Linear' } },
+        features: payload.features.slice(0, field === 'features' ? 4 : 5),
+        companyCandidate: field === 'companyCandidate' ? null : payload.companyCandidate,
+        alternativeCandidates: [],
+        warnings: expect.arrayContaining([
+          {
+            companyCandidate: 'OMITTED_COMPANY:1',
+            alternativeCandidates: 'OMITTED_ALTERNATIVE:1',
+            features: 'OMITTED_FEATURE:1',
+          }[field],
+        ]),
+      });
+      expect(JSON.stringify(result)).not.toContain('출처에 없는 설명');
+      expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['새 조사', '출처에 없는 인용문', { anchors: [{ sourceId: 's1', excerpt: '출처에 없는 기능' }] }, 2],
+    ['기능 재조사', '출처에 없는 인용문', { anchors: [{ sourceId: 's1', excerpt: '출처에 없는 기능' }] }, 2],
+    ['새 조사', '너무 긴 요약', { summary: '가'.repeat(256) }, 1],
+    ['기능 재조사', '너무 긴 요약', { summary: '가'.repeat(256) }, 1],
+  ])(
+    '%s에서 모든 기능이 %s 때문에 빠지면 같은 근거로 재시도할 수 있게 실패로 끝낸다',
+    async (kind, _reason, broken, calls) => {
+      const { payload, job, deps, complete, run } = fixture();
+      if (kind === '기능 재조사') Object.assign(job, { refreshProductId: 'product-1' });
+      const features = payload.features.map(feature => ({ ...feature, ...broken }));
+      complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, features }));
+
+      await run();
+
+      expect(complete).toHaveBeenCalledTimes(calls);
+      expect(deps.jobRepository.failJob).toHaveBeenCalledExactlyOnceWith({
+        jobId: 'anchor-job',
+        leaseToken: '11111111-1111-4111-8111-111111111111',
+        errorCode: 'INVALID_GENERATION',
+        errorMessage: '조사한 기능 5개가 모두 검증을 통과하지 못했습니다.',
+      });
+      expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
+    }
+  );
+
+  it('모델이 기능을 찾지 못했다고 답하면 기능 없이 완료한다', async () => {
+    const { payload, deps, complete, run } = fixture();
+    complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, features: [] }));
+
+    expect(await run()).toMatchObject({ features: [], warnings: expect.arrayContaining(['SPARSE_FACTS']) });
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it('빠지지 않은 기능이 모두 보류되면 보류 목록과 함께 완료한다', async () => {
+    const { payload, deps, complete, run } = fixture();
+    const [first, second] = payload.features;
+    const features = [
+      { ...first, sourceComparisons: [{ kind: 'UNKNOWN', anchors: [], featurePhrase: null }] },
+      { ...second, summary: '가'.repeat(256) },
+    ];
+    complete.mockReset().mockResolvedValue(JSON.stringify({ ...payload, features }));
+
+    expect(await run()).toMatchObject({
+      features: [],
+      heldFeatures: [{ name: first!.name }],
+      warnings: expect.arrayContaining(['OMITTED_FEATURE:1']),
+    });
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it('교정 후에도 이름의 인용문이 출처에 없으면 실패하며 원문을 오류에 포함하지 않는다', async () => {
+    const { payload, deps, complete, run } = fixture();
+    payload.nameAnchors = [{ sourceId: 's1', excerpt: '출처에 없는 이름' }];
+    complete.mockReset().mockResolvedValue(JSON.stringify(payload));
 
     await run();
 
@@ -283,7 +369,7 @@ describe('조사 인용문 교정', () => {
       jobId: 'anchor-job',
       leaseToken: '11111111-1111-4111-8111-111111111111',
       errorCode: 'INVALID_GENERATION',
-      errorMessage: 'companyCandidate.anchors의 발췌가 출처에 존재하지 않습니다.',
+      errorMessage: 'nameAnchors의 발췌가 출처에 존재하지 않습니다.',
     });
     expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
     expect(deps.jobRepository.retryJobLease).not.toHaveBeenCalled();
@@ -299,7 +385,7 @@ describe('조사 인용문 교정', () => {
 
   it.each(['JSON', '길이', '출처 ID'] as const)('교정 응답의 %s 오류도 전체 검증에서 거절한다', async kind => {
     const { payload, deps, complete, run } = fixture();
-    if (kind === '길이') payload.features[0]!.summary = 'x'.repeat(301);
+    if (kind === '길이') payload.name = 'x'.repeat(101);
     if (kind === '출처 ID') payload.nameAnchors = [{ sourceId: 's99', excerpt: 'Linear는 이슈' }];
     complete.mockResolvedValue(kind === 'JSON' ? '{broken}' : JSON.stringify(payload));
 
@@ -427,19 +513,19 @@ describe('조사 인용문 교정', () => {
     );
   });
 
-  it('교정 전 합성 시간이 소진되면 추가 호출 없이 인용문 실패를 기록한다', async () => {
+  it('교정할 시간이 남지 않으면 추가 호출 없이 인용문이 틀린 항목만 빼고 완료한다', async () => {
     vi.useFakeTimers();
     const { invalid, deps, complete, run } = fixture();
     complete.mockReset().mockImplementation(async () => {
       vi.setSystemTime(Date.now() + 1000);
       return JSON.stringify(invalid);
     });
-    await run({ stageBudgetMs: 1000 });
+    expect(await run({ stageBudgetMs: 1000 })).toMatchObject({
+      companyCandidate: null,
+      warnings: expect.arrayContaining(['OMITTED_COMPANY:1']),
+    });
     expect(complete).toHaveBeenCalledTimes(1);
-    expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
-    expect(deps.jobRepository.failJob).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ errorCode: 'INVALID_GENERATION' })
-    );
+    expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
   });
 
   it('교정 호출의 공급자 장애는 추가 교정 없이 기존 작업 재시도로 전달한다', async () => {

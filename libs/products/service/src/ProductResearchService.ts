@@ -26,6 +26,7 @@ import {
   type ProductResearchJobRepository,
   type ProductResearchSearchSnapshot,
   type ProductResearchSupplementResult,
+  type ProductResearchOmittedItem,
   type ProductResearchWarning,
   type ResearchAnchor,
   type ResearchFeatureSourceComparison,
@@ -1208,6 +1209,8 @@ export class ProductResearchService {
     model: string;
     promptVersion: string;
     compareFeatureSources?: boolean;
+    /** 더 교정할 수 없을 때 켠다. 출처에 없는 인용문이 붙은 선택 항목을 빼고 초안을 남긴다. */
+    omitUnmatchedQuotes?: boolean;
   }): ProductResearchDraftV1 {
     const { raw, originalUrl, sources, categories, model, promptVersion } = input;
     const inputUrl = new URL(originalUrl);
@@ -1252,6 +1255,21 @@ export class ProductResearchService {
       }
     };
 
+    const omittedCounts = new Map<ProductResearchOmittedItem, number>();
+    const recover = <T>(read: () => T, onInvalid: () => T): T => {
+      try {
+        return read();
+      } catch (error) {
+        if (error instanceof AnchorExcerptMismatchError && !input.omitUnmatchedQuotes) throw error;
+        return onInvalid();
+      }
+    };
+    const readOptional = <T>(kind: ProductResearchOmittedItem, read: () => T): T | null =>
+      recover<T | null>(read, () => {
+        omittedCounts.set(kind, (omittedCounts.get(kind) ?? 0) + 1);
+        return null;
+      });
+
     const nameValue = asString(payload.name);
     if (!nameValue || nameValue.length > 100) {
       throw new Error('리서치 결과의 name이 유효하지 않습니다.');
@@ -1286,35 +1304,36 @@ export class ProductResearchService {
     const summaryEvidence =
       summaryValue === null ? 'NONE' : ProductResearchService.evidenceOf(summaryAnchors, sourceById, inputHostname);
 
+    const readCategory = (item: unknown, index: number) => {
+      if (
+        typeof item !== 'object' ||
+        item === null ||
+        Array.isArray(item) ||
+        Object.keys(item).some(
+          key => !Object.prototype.hasOwnProperty.call(wireProperties.categoryCandidates.items.properties, key)
+        )
+      ) {
+        throw new Error(`categoryCandidates[${index}]가 유효하지 않습니다.`);
+      }
+      const candidate = item as { categoryId?: unknown; reason?: unknown };
+      if (typeof candidate.categoryId !== 'string') {
+        throw new Error(`categoryCandidates[${index}].categoryId가 유효하지 않습니다.`);
+      }
+      const reason = asString(candidate.reason);
+      if (!reason || reason.length > 200) {
+        throw new Error(`categoryCandidates[${index}].reason이 유효하지 않습니다.`);
+      }
+      if (!validCategoryIds.has(candidate.categoryId)) {
+        if (validCategoryIds.size === 0) return null;
+        throw new Error(`categoryCandidates[${index}].categoryId가 유효하지 않습니다.`);
+      }
+      return { categoryId: candidate.categoryId, reason };
+    };
     const categoryCandidates: ProductResearchDraftV1['categoryCandidates'] = [];
     if (Array.isArray(payload.categoryCandidates)) {
       for (const [index, item] of payload.categoryCandidates.entries()) {
-        if (
-          typeof item !== 'object' ||
-          item === null ||
-          Array.isArray(item) ||
-          Object.keys(item).some(
-            key => !Object.prototype.hasOwnProperty.call(wireProperties.categoryCandidates.items.properties, key)
-          )
-        ) {
-          throw new Error(`categoryCandidates[${index}]가 유효하지 않습니다.`);
-        }
-        const candidate = item as { categoryId?: unknown; reason?: unknown };
-        if (typeof candidate.categoryId !== 'string') {
-          throw new Error(`categoryCandidates[${index}].categoryId가 유효하지 않습니다.`);
-        }
-        const reason = asString(candidate.reason);
-        if (!reason || reason.length > 200) {
-          throw new Error(`categoryCandidates[${index}].reason이 유효하지 않습니다.`);
-        }
-        if (!validCategoryIds.has(candidate.categoryId)) {
-          if (validCategoryIds.size === 0) continue;
-          throw new Error(`categoryCandidates[${index}].categoryId가 유효하지 않습니다.`);
-        }
-        categoryCandidates.push({ categoryId: candidate.categoryId, reason });
-        if (categoryCandidates.length >= 3) {
-          break;
-        }
+        const candidate = readOptional('CATEGORY', () => readCategory(item, index));
+        if (candidate) categoryCandidates.push(candidate);
       }
     }
 
@@ -1326,6 +1345,7 @@ export class ProductResearchService {
       availabilityAnchors: ResearchAvailabilityAnchor[];
       sourceName: string | null;
       unsupportedScope: boolean;
+      unreadableComparisons: boolean;
     };
     const proposalsByLabel = new Map<string, FeatureCandidate[]>();
     const classifyFeatureAnchor = createFeatureProductScope(
@@ -1344,7 +1364,7 @@ export class ProductResearchService {
     if (!Array.isArray(payload.features)) {
       throw new Error('features는 배열이어야 합니다.');
     }
-    for (const [index, item] of payload.features.entries()) {
+    const readFeature = (item: unknown, index: number): FeatureCandidate | null => {
       if (
         typeof item !== 'object' ||
         item === null ||
@@ -1396,7 +1416,7 @@ export class ProductResearchService {
         `features[${index}].anchors`,
         classifyFeatureAnchor
       );
-      if (anchors.length === 0) continue;
+      if (anchors.length === 0) return null;
       const confirmedAnchors = anchors.filter(anchor => anchor.productScope === 'TARGET');
       const reportedScope =
         Array.isArray(feature.scopeAnchors) && feature.scopeAnchors.length === 0
@@ -1446,17 +1466,22 @@ export class ProductResearchService {
               );
             }))
       );
-      const sourceComparisons =
+      const comparisons =
         input.compareFeatureSources === false
           ? undefined
-          : ProductResearchService.validateFeatureSourceComparisons(
-              feature.sourceComparisons,
-              sourceById,
-              `features[${index}].sourceComparisons`,
-              featureName,
-              anchors,
-              classifyFeatureAnchor
+          : recover<ResearchFeatureSourceComparison[] | null>(
+              () =>
+                ProductResearchService.validateFeatureSourceComparisons(
+                  feature.sourceComparisons,
+                  sourceById,
+                  `features[${index}].sourceComparisons`,
+                  featureName,
+                  anchors,
+                  classifyFeatureAnchor
+                ),
+              () => null
             );
+      const sourceComparisons = comparisons === null ? [] : comparisons;
       const availabilityComparisons = (sourceComparisons ?? []).flatMap(comparison =>
         comparison.anchors.flatMap(anchor => {
           if (anchor.productScope !== 'TARGET') return [];
@@ -1470,12 +1495,11 @@ export class ProductResearchService {
             : [];
         })
       );
-      const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName)) || featureName;
-      const candidates = proposalsByLabel.get(key) ?? [];
-      candidates.push({
+      return {
         index,
         sourceName,
         unsupportedScope,
+        unreadableComparisons: comparisons === null,
         feature: {
           name: featureName,
           summary: featureSummary,
@@ -1490,8 +1514,27 @@ export class ProductResearchService {
           ...availabilityScopes.map(scope => ({ ...scope, scopeOnly: true as const })),
           ...availabilityComparisons,
         ],
-      });
-      proposalsByLabel.set(key, candidates);
+      };
+    };
+    for (const [index, item] of payload.features.entries()) {
+      // 비교 목록 자체가 없으면 모델이 출처를 비교하지 않은 답이라, 숨은 충돌이 없다고 볼 수 없다.
+      if (
+        input.compareFeatureSources !== false &&
+        typeof item === 'object' &&
+        item !== null &&
+        !Array.isArray((item as { sourceComparisons?: unknown }).sourceComparisons)
+      ) {
+        throw new Error(`features[${index}].sourceComparisons의 비교 근거 수가 유효하지 않습니다.`);
+      }
+      const candidate = readOptional('FEATURE', () => readFeature(item, index));
+      if (!candidate) continue;
+      const { name } = candidate.feature;
+      const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(name)) || name;
+      proposalsByLabel.set(key, [...(proposalsByLabel.get(key) ?? []), candidate]);
+    }
+    const omittedFeatures = omittedCounts.get('FEATURE') ?? 0;
+    if (omittedFeatures > 0 && proposalsByLabel.size === 0) {
+      throw new Error(`조사한 기능 ${omittedFeatures}개가 모두 검증을 통과하지 못했습니다.`);
     }
     const isOfficialPrimary = (anchor: FeatureCandidate['availabilityAnchors'][number]) => {
       const source = sourceById.get(anchor.sourceId);
@@ -1601,7 +1644,8 @@ export class ProductResearchService {
         classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name, classifyFeatureAnchor.targetNames);
       const ambiguous = !availability && candidates.find(candidate => assertedAvailability(candidate.feature));
       const supportedCandidates = candidates.filter(candidate => !candidate.unsupportedScope);
-      if (!availability && !ambiguous && supportedCandidates.length > 0) {
+      const hidesConflict = candidates.some(candidate => candidate.unreadableComparisons);
+      if (!availability && !ambiguous && !hidesConflict && supportedCandidates.length > 0) {
         for (const candidate of supportedCandidates) selectableFeatures.set(candidate.index, candidate.feature);
         continue;
       }
@@ -1923,8 +1967,9 @@ export class ProductResearchService {
         }
         return copy;
       };
-      let releaseCopy = selectedCandidate.unsupportedScope ? undefined : supportedReleaseCopy(selected);
-      if (release && !releaseCopy) {
+      let releaseCopy =
+        selectedCandidate.unsupportedScope || hidesConflict ? undefined : supportedReleaseCopy(selected);
+      if (release && !releaseCopy && !hidesConflict) {
         for (const candidate of candidates) {
           if (candidate === selectedCandidate || candidate.unsupportedScope) continue;
           const citesRelease = candidate.availabilityAnchors.some(
@@ -1979,10 +2024,12 @@ export class ProductResearchService {
     if (Array.isArray(payload.tags)) {
       const seen = new Set<string>();
       for (const item of payload.tags) {
-        if (typeof item !== 'string' || item.length > 30) {
-          throw new Error('리서치 결과의 tag가 유효하지 않습니다.');
-        }
-        const normalized = item.trim().replace(/\s+/g, ' ');
+        const tag = readOptional('TAG', () => {
+          if (typeof item !== 'string' || item.length > 30) throw new Error('리서치 결과의 tag가 유효하지 않습니다.');
+          return item;
+        });
+        if (tag === null) continue;
+        const normalized = tag.trim().replace(/\s+/g, ' ');
         if (normalized.length < 1 || normalized.length > 30 || seen.has(normalized.toLowerCase())) {
           continue;
         }
@@ -1994,17 +2041,19 @@ export class ProductResearchService {
       }
     }
 
-    const companyCandidate = ProductResearchService.validateCompany(
-      payload.companyCandidate,
-      sourceById,
-      'companyCandidate'
+    const companyCandidate = readOptional('COMPANY', () =>
+      ProductResearchService.validateCompany(payload.companyCandidate, sourceById, 'companyCandidate')
     );
     const alternativeCandidates: ProductResearchDraftV1['alternativeCandidates'] = [];
     if (Array.isArray(payload.alternativeCandidates)) {
       for (const [index, item] of payload.alternativeCandidates.entries()) {
-        const parsed = ProductResearchService.validateCompany(item, sourceById, `alternativeCandidates[${index}]`);
-        if (!parsed) throw new Error(`alternativeCandidates[${index}]가 유효하지 않습니다.`);
-        alternativeCandidates.push(parsed);
+        const alternative = readOptional('ALTERNATIVE', () => {
+          const parsed = ProductResearchService.validateCompany(item, sourceById, `alternativeCandidates[${index}]`);
+          if (!parsed) throw new Error(`alternativeCandidates[${index}]가 유효하지 않습니다.`);
+          return parsed;
+        });
+        if (!alternative) continue;
+        alternativeCandidates.push(alternative);
         if (alternativeCandidates.length >= RESEARCH_LIMITS.maxAlternatives) {
           break;
         }
@@ -2027,6 +2076,7 @@ export class ProductResearchService {
     if (sources.length < 3 || features.length + heldFeatures.length === 0) {
       warnings.add('SPARSE_FACTS');
     }
+    for (const [kind, count] of omittedCounts) warnings.add(`OMITTED_${kind}:${count}`);
 
     const suggestedRaw = asString(payload.suggestedSlug) ?? '';
     const suggestedSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(suggestedRaw)
@@ -2392,7 +2442,7 @@ export class ProductResearchService {
           : undefined);
       const snapshot = savedSnapshot && readSearchSnapshot(savedSnapshot, normalized.hostname);
       const supplementalQueries = supplement
-        ? ProductResearchService.supplementQueries(normalized.hostname, supplement.question)
+        ? ProductResearchService.supplementQueries(normalized.hostname, normalized.url, supplement.question)
         : null;
       const queries =
         supplementalQueries?.queries ?? ProductResearchService.buildQueries(normalized.hostname, normalized.url);
@@ -2673,6 +2723,7 @@ export class ProductResearchService {
             promptVersion: SUPPLEMENT_PROMPT_VERSION,
           });
         }
+        const canCorrect = generation < MAX_ANCHOR_CORRECTIONS && Date.now() < synthesisDeadline.getTime();
         try {
           draft = ProductResearchService.buildDraftValidator({
             raw: parseStrictJsonObject(rawResponse),
@@ -2682,15 +2733,12 @@ export class ProductResearchService {
             model,
             promptVersion: deps.promptVersion ?? PRODUCT_RESEARCH_PROMPT_VERSION,
             compareFeatureSources: !job.refreshProductId,
+            omitUnmatchedQuotes: !canCorrect,
           });
           break;
         } catch (error) {
           if (!canSettle()) return job;
-          if (
-            error instanceof AnchorExcerptMismatchError &&
-            generation < MAX_ANCHOR_CORRECTIONS &&
-            Date.now() < synthesisDeadline.getTime()
-          ) {
+          if (error instanceof AnchorExcerptMismatchError && canCorrect) {
             correctionField = error.field;
             continue;
           }
@@ -2748,17 +2796,19 @@ export class ProductResearchService {
     ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
 
-  private static supplementQueries(hostname: string, question: string) {
+  private static supplementQueries(hostname: string, officialUrl: string, question: string) {
     const host = hostnameWithoutWww(hostname);
-    const scoped = `site:${host} `;
+    const appId = storeAppId(new URL(officialUrl));
+    const app = appId ? `${appId} ` : '';
+    const scoped = `site:${host} ${app}`;
     const room = BRAVE_SEARCH_MAX_QUERY_LENGTH - scoped.length;
     if (question.length <= room) {
-      return { queries: [scoped + question, `${host} ${question}`], incomplete: false };
+      return { queries: [scoped + question, `${host} ${app}${question}`], incomplete: false };
     }
     const head = question.slice(0, room).replace(/[\uD800-\uDBFF]$/u, '');
-    const tail = question.slice(-BRAVE_SEARCH_MAX_QUERY_LENGTH).replace(/^[\uDC00-\uDFFF]/u, '');
+    const tail = question.slice(app.length - BRAVE_SEARCH_MAX_QUERY_LENGTH).replace(/^[\uDC00-\uDFFF]/u, '');
     return {
-      queries: [scoped + head, tail],
+      queries: [scoped + head, app + tail],
       incomplete: head.length + tail.length < question.length,
     };
   }

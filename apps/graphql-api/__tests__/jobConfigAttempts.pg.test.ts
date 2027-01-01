@@ -786,9 +786,27 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       }
     );
 
-    it('교정도 잘못되면 한 attempt 안에서 실패하고 결과를 저장하지 않는다', async () => {
+    it('교정도 회사 근거를 고치지 못하면 회사만 빼고 나머지 결과를 저장한다', async () => {
       const fixture = await create('research');
       transport.create.mockResolvedValue(response(invalidPayload()));
+      await deliver(researchWorker, fixture.payload);
+      const completed = await research.findById(fixture.id);
+      expect(completed).toMatchObject({
+        status: 'completed',
+        attemptCount: 1,
+        errorCode: null,
+        result: { identity: { name: { value: 'Synthetic product' } }, companyCandidate: null },
+      });
+      expect(completed?.result?.features).toHaveLength(5);
+      expect(completed?.result?.warnings).toContain('OMITTED_COMPANY:1');
+      expect(transport.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('교정도 이름 근거를 고치지 못하면 한 attempt 안에서 실패하고 결과를 저장하지 않는다', async () => {
+      const fixture = await create('research');
+      const payload = draftPayload();
+      payload.nameAnchors = [{ sourceId: 's1', excerpt: '인용할 수 없는 이름 설명' }];
+      transport.create.mockResolvedValue(response(payload));
       await deliver(researchWorker, fixture.payload);
       expect(await research.findById(fixture.id)).toMatchObject({
         status: 'failed',
@@ -1168,6 +1186,88 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       }
     );
   });
+
+  it.each(
+    ['Asia/Seoul', 'America/Los_Angeles'].flatMap(TimeZone =>
+      (['검색 결과', '보충 검색', '보충 답변'] as const).map(saved => ({ TimeZone, saved }))
+    )
+  )('DB session 시간대가 $TimeZone여도 유효한 조사만 $saved 저장을 받는다', async ({ TimeZone, saved }) => {
+    const zoned = postgres(databaseUrl!, { max: 1, prepare: false, connection: { TimeZone } });
+    const repository = new PostgresqlProductResearchJobRepository(drizzle(zoned) as never);
+    const leaseToken = randomUUID();
+    const claim = async () => {
+      const { id } =
+        saved === '검색 결과'
+          ? await create('research')
+          : await requestSupplement((await insertSupplementParent()).id, '공식 이용 조건을 알려 주세요');
+      const claimed = await research.claimJob({ jobId: id, leaseToken, leaseUntil: new Date(Date.now() + 60_000) });
+      expect(claimed.claimed).toBe(true);
+      return id;
+    };
+    const save = async (jobId: string) => {
+      const lease = { jobId, leaseToken };
+      if (saved === '검색 결과')
+        return repository.saveSearchSnapshot({
+          ...lease,
+          snapshot: { sources: [], hash: 'snapshot', partialSearchFailure: false },
+        });
+      if (saved === '보충 검색') return repository.saveSupplementSearches({ ...lease, searches: [[]] });
+      const completed = await repository.completeJob({
+        ...lease,
+        result: { answer: null, unresolvedReason: '확인하지 못했습니다.', anchors: [], sources: [] },
+        sourceSnapshotHash: 'snapshot',
+        promptVersion: 'prompt',
+        model: 'model',
+      });
+      return completed !== null;
+    };
+    try {
+      expect(await save(await claim())).toBe(true);
+
+      const expired = await claim();
+      await db
+        .update(productResearchJobs)
+        .set({ leaseUntil: new Date(Date.now() - 1000) })
+        .where(eq(productResearchJobs.id, expired));
+      const before = await research.findById(expired);
+      expect(await save(expired)).toBe(false);
+      expect(await research.findById(expired)).toEqual(before);
+    } finally {
+      await zoned.end({ timeout: 5 });
+    }
+  });
+
+  it.each(['Asia/Seoul', 'America/Los_Angeles'])(
+    'DB session 시간대가 %s여도 유효한 소개 작업만 결과를 저장한다',
+    async TimeZone => {
+      const zoned = postgres(databaseUrl!, { max: 1, prepare: false, connection: { TimeZone } });
+      const repository = new PostgresqlProductDescriptionJobRepository(drizzle(zoned) as never);
+      const leaseToken = randomUUID();
+      const claim = async () => {
+        const { id } = await create('description');
+        const claimed = await description.claimJobLease({
+          jobId: id,
+          leaseToken,
+          leaseUntil: new Date(Date.now() + 60_000),
+        });
+        expect(claimed).not.toBeNull();
+        return id;
+      };
+      try {
+        expect(await repository.completeJobLease(await claim(), leaseToken, 'completed')).not.toBeNull();
+
+        const expired = await claim();
+        await db
+          .update(productDescriptionJobs)
+          .set({ leaseUntil: new Date(Date.now() - 1000) })
+          .where(eq(productDescriptionJobs.id, expired));
+        expect(await repository.completeJobLease(expired, leaseToken, 'completed')).toBeNull();
+        expect(await description.findJobById(expired)).toMatchObject({ status: 'in_progress' });
+      } finally {
+        await zoned.end({ timeout: 5 });
+      }
+    }
+  );
 
   it.each(['research', 'supplement', 'translation'] as const)(
     '%s 실패 처리가 행 잠금을 기다리다 만료되면 새 소유자만 실패를 기록한다',
@@ -1867,6 +1967,8 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       rendererVersion: 'renderer-v1',
     };
 
+    const generated = { ...candidate, omissions: { paragraphs: 0, recommendations: 0, links: 0 } };
+
     function serviceFor(generate: { execute: ReturnType<typeof vi.fn> }) {
       return new ProductDescriptionJobService(
         new GetProduct(new PostgresqlProductRepository(db as never)),
@@ -1879,7 +1981,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     it('같은 job의 503 후 성공은 후보와 error=null을 저장하고 단건·목록 GraphQL로 반환한다', async () => {
       const job = await description.createJob({ productId: product.id });
       const generate = {
-        execute: vi.fn().mockRejectedValueOnce(new RetryableError('synthetic 503', 503)).mockResolvedValue(candidate),
+        execute: vi.fn().mockRejectedValueOnce(new RetryableError('synthetic 503', 503)).mockResolvedValue(generated),
       };
       const service = serviceFor(generate);
       await service.executeJob(job.id, product.id, {
@@ -1957,7 +2059,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       });
       const retry = await service.retryProductDescriptionJob(job.id);
       expect(retry).toMatchObject({ status: 'pending', retryOfJobId: job.id });
-      generate.execute.mockResolvedValue(candidate);
+      generate.execute.mockResolvedValue(generated);
       await service.executeJob(retry.id, product.id);
       expect(await description.findJobById(retry.id)).toMatchObject({
         status: 'completed',
@@ -2021,7 +2123,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
               })
               .where(eq(productDescriptionJobs.id, job.id));
             before = await description.findJobById(job.id);
-            return candidate;
+            return generated;
           }),
         });
         await service.executeJob(job.id, product.id, {

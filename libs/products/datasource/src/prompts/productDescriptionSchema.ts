@@ -11,9 +11,12 @@ import {
   MAX_EVIDENCE_BULLET_LENGTH,
   type ProductDescriptionEvidence,
 } from '@darun/products-domain';
+import { isSubstantiveEvidenceId } from '../validators/productDescriptionDocumentValidator';
 
 export function createProductDescriptionResponseFormat(evidence: ProductDescriptionEvidence) {
-  const backedText = (maxLength: number) => ({
+  const evidenceIds = evidence.items.map(item => item.id);
+  const substantiveIds = evidenceIds.filter(isSubstantiveEvidenceId);
+  const backedText = (maxLength: number, allowedIds: string[] = evidenceIds) => ({
     type: 'object',
     properties: {
       text: {
@@ -24,7 +27,7 @@ export function createProductDescriptionResponseFormat(evidence: ProductDescript
       },
       evidenceRefs: {
         type: 'array',
-        items: { type: 'string', enum: evidence.items.map(item => item.id) },
+        items: { type: 'string', enum: allowedIds },
         minItems: 1,
         description: '설명을 직접 뒷받침하는 근거 ID. ID 존재는 사실성 인증이 아닙니다.',
       },
@@ -103,8 +106,9 @@ export function createProductDescriptionResponseFormat(evidence: ProductDescript
           },
           recommendedIf: {
             type: 'array',
-            items: backedText(MAX_RECOMMENDED_LENGTH),
-            maxItems: MAX_RECOMMENDED_ITEMS,
+            // strict 응답 형식은 빈 enum을 받지 않는다.
+            items: backedText(MAX_RECOMMENDED_LENGTH, substantiveIds.length > 0 ? substantiveIds : evidenceIds),
+            maxItems: substantiveIds.length > 0 ? MAX_RECOMMENDED_ITEMS : 0,
             description: '근거가 뒷받침하는 구체적 상황만 작성하며 비워도 됩니다.',
           },
           limitations: {

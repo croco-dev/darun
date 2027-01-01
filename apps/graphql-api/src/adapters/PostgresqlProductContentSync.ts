@@ -30,6 +30,8 @@ import { lockProductSource } from '../../../../libs/products/datasource/src/repo
 import { ProductContentSyncQueueService } from '../../../../libs/products/service/src/ProductContentSyncQueueService';
 import { translationJobs } from '../../../../libs/translation/datasource/src/entities/TranslationJobSchema';
 
+const SEARCH_LEASE_MS = 60_000;
+
 function translationSource(source: ProductContentSource): string {
   return JSON.stringify({
     name: source.product.name.trim(),
@@ -350,6 +352,10 @@ export class PostgresqlProductContentSync implements ProductContentSync {
     send = (intentId: string) => this.queue.sendIntent(intentId)
   ): Promise<{ recovered: number; queued: number; exhausted: number }> {
     const now = new Date();
+    const leaseExpired = or(
+      isNull(productContentSyncIntents.leaseUntil),
+      lte(productContentSyncIntents.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`)
+    );
     const exhausted = await this.db
       .update(productContentSyncIntents)
       .set({ status: 'failed', error: 'SEARCH_ATTEMPTS_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
@@ -358,7 +364,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           eq(productContentSyncIntents.kind, 'search'),
           eq(productContentSyncIntents.status, 'in_progress'),
           sql`${productContentSyncIntents.attemptCount} >= ${JOB_MAX_ATTEMPTS}`,
-          or(isNull(productContentSyncIntents.leaseUntil), lte(productContentSyncIntents.leaseUntil, now))
+          leaseExpired
         )
       )
       .returning({ id: productContentSyncIntents.id });
@@ -373,10 +379,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           lt(productContentSyncIntents.attemptCount, JOB_MAX_ATTEMPTS),
           or(
             inArray(productContentSyncIntents.status, ['pending', 'failed']),
-            and(
-              eq(productContentSyncIntents.status, 'in_progress'),
-              or(isNull(productContentSyncIntents.leaseUntil), lte(productContentSyncIntents.leaseUntil, now))
-            )
+            and(eq(productContentSyncIntents.status, 'in_progress'), leaseExpired)
           )
         )
       )
@@ -442,11 +445,13 @@ export class PostgresqlProductContentSync implements ProductContentSync {
         .from(productContentSyncIntents)
         .where(eq(productContentSyncIntents.id, intentId))
         .for('update');
+      const [clock] = await tx.execute<{ now: Date | string }>(sql`select clock_timestamp() as "now"`);
+      const now = new Date(clock!.now);
       if (!intent || intent.kind !== 'search') throw new Error('CONTENT_SYNC_QUEUE_IDENTITY_INVALID');
       if (
         intent.status === 'completed' ||
         intent.status === 'superseded' ||
-        (intent.status === 'in_progress' && intent.leaseUntil && intent.leaseUntil > new Date())
+        (intent.status === 'in_progress' && intent.leaseUntil && intent.leaseUntil > now)
       )
         return null;
       if (intent.attemptCount >= JOB_MAX_ATTEMPTS) {
@@ -487,7 +492,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
         .set({
           status: 'in_progress',
           leaseToken: token,
-          leaseUntil: new Date(Date.now() + 60_000),
+          leaseUntil: new Date(now.getTime() + SEARCH_LEASE_MS),
           attemptCount: sql`${productContentSyncIntents.attemptCount} + 1`,
           updatedAt: new Date(),
         })
@@ -540,16 +545,28 @@ export class PostgresqlProductContentSync implements ProductContentSync {
   }
 
   private async finishSearch(intentId: string, token: string, state: 'completed' | 'failed', error: string | null) {
-    await this.db
-      .update(productContentSyncIntents)
-      .set({ status: state, error, updatedAt: new Date(), retryAfter: new Date(Date.now() + 60_000) })
-      .where(
-        and(
-          eq(productContentSyncIntents.id, intentId),
-          eq(productContentSyncIntents.status, 'in_progress'),
-          eq(productContentSyncIntents.leaseToken, token),
-          gt(productContentSyncIntents.leaseUntil, new Date())
+    await this.db.transaction(async tx => {
+      const [intent] = await tx
+        .select({ id: productContentSyncIntents.id })
+        .from(productContentSyncIntents)
+        .where(
+          and(
+            eq(productContentSyncIntents.id, intentId),
+            eq(productContentSyncIntents.status, 'in_progress'),
+            eq(productContentSyncIntents.leaseToken, token)
+          )
         )
-      );
+        .for('update');
+      if (!intent) return;
+      await tx
+        .update(productContentSyncIntents)
+        .set({ status: state, error, updatedAt: new Date(), retryAfter: new Date(Date.now() + 60_000) })
+        .where(
+          and(
+            eq(productContentSyncIntents.id, intent.id),
+            gt(productContentSyncIntents.leaseUntil, sql`clock_timestamp() at time zone 'UTC'`)
+          )
+        );
+    });
   }
 }

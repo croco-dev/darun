@@ -1389,6 +1389,32 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     }
   );
 
+  it.each(['Asia/Seoul', 'America/Los_Angeles'])(
+    'DB session 시간대가 %s여도 유효한 작업만 번역을 저장한다',
+    async TimeZone => {
+      const zoned = postgres(databaseUrl!, { max: 1, prepare: false, connection: { TimeZone } });
+      const zonedStore = new PostgresqlTranslationSourceStore(drizzle(zoned) as never);
+      try {
+        const { product } = await seedProduct();
+        const valid = await attempt('Product', product.id, ['name', 'summary']);
+        expect(await zonedStore.commit(valid)).toBe('completed');
+
+        const expired = await attempt('Product', product.id, ['name', 'summary']);
+        const leaseUntil = new Date(Date.now() - 1000);
+        await db.update(translationJobs).set({ leaseUntil }).where(eq(translationJobs.id, expired.job.id));
+        vi.useFakeTimers({ toFake: ['Date'], now: leaseUntil.getTime() - 60_000 });
+        try {
+          await expect(zonedStore.commit(expired)).rejects.toThrow('Translation attempt expired during commit');
+        } finally {
+          vi.useRealTimers();
+        }
+        expect((await jobs.findJobById(expired.job.id))?.status).toBe('in_progress');
+      } finally {
+        await zoned.end({ timeout: 5 });
+      }
+    }
+  );
+
   it.each(['번역 도중 원문 변경', '새 revision 등록', '기능 보관'] as const)(
     '일시 오류 뒤 %s으로 폐기한 번역에는 이전 시도의 오류가 남지 않는다',
     async change => {
