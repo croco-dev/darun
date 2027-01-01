@@ -65,6 +65,8 @@ describe('이어 읽을 수 없는 커서', () => {
     'productsByCategory(slug: "category", after: "expired")',
     'productsByTag(tagId: "tag", after: "expired")',
     'allProducts(first: 1, after: "expired")',
+    'visualScreenshots(before: "expired")',
+    'allProducts(last: 1, before: "expired")',
   ])('서명이 맞지 않으면 서버 장애가 아니라 잘못된 커서로 거절한다: %s', async field => {
     expect(await readErrors(field)).toMatchObject([{ extensions: { code: 'pagination/invalid-cursor' } }]);
   });
