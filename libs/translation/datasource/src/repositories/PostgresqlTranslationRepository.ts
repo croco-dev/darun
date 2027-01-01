@@ -111,7 +111,10 @@ export class PostgresqlTranslationRepository implements TranslationRepository {
     return rows.filter((row): row is TranslationRow => row !== null);
   }
 
-  async findProductOverrides(entities: Array<{ entityId: string; field: string }>) {
+  async findProductOverrides(
+    entities: Array<{ entityId: string; field: string }>,
+    { includeHidden = false }: { includeHidden?: boolean } = {}
+  ) {
     const selection = productTranslationFields.flatMap(field => {
       const ids = [...new Set(entities.filter(entry => entry.field === field).map(entry => entry.entityId))];
       if (!ids.length) return [];
@@ -132,7 +135,7 @@ export class PostgresqlTranslationRepository implements TranslationRepository {
           eq(translationOverrides.entityType, 'Product'),
           eq(translationOverrides.locale, 'en'),
           isCurrentOverride,
-          isPublicProductId(translationOverrides.entityId),
+          includeHidden ? undefined : isPublicProductId(translationOverrides.entityId),
           or(...selection)
         )
       );

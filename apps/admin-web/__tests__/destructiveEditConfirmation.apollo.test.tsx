@@ -166,6 +166,30 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it.each([
+    ['current', 'Editing tool', '자동 번역', '한국어 원문'],
+    ['stale', 'Old editing tool', '한국어 원문', '자동 번역'],
+    ['missing', null, '한국어 원문', '자동 번역'],
+  ])(
+    '자동 번역이 %s이면 영어 수동 교정을 해제한 뒤 영어 페이지에 나올 내용을 알린다',
+    async (machineStatus, machineValue, shown, notShown) => {
+      const { client } = clientReplyingData(() => ({
+        adminProductTranslationReview: [{ ...manualTranslation, machineStatus, machineValue }],
+      }));
+      render(
+        <ApolloProvider client={client}>
+          <ProductTranslationReview productId="product-1" />
+        </ApolloProvider>
+      );
+      fireEvent.click(screen.getByText('영어 번역 확인 및 교정'));
+      fireEvent.click(await screen.findByRole('button', { name: '요약 수동 교정 해제' }));
+      const dialog = screen.getByRole('dialog', { name: '요약 수동 교정을 해제할까요?' });
+      expect(dialog.textContent).toContain(`공개 영어 페이지에 ${shown}이 나오고`);
+      expect(dialog.textContent).not.toContain(`${notShown}이 나오고`);
+      client.stop();
+    }
+  );
+
   it('영어 교정문을 실제로 고쳤을 때만 이동 전에 묻고, 저장에 실패하면 계속 보호하다가 성공하면 해제한다', async () => {
     const saves: unknown[] = [];
     const { client } = clientReplying((name, variables) => {
@@ -229,6 +253,86 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     client.stop();
   });
 
+  it('고친 영어 교정문은 편집을 취소하기 전에 버릴지 묻고, 고치지 않았으면 바로 닫는다', async () => {
+    const { client } = clientReplyingData(() => ({ adminProductTranslationReview: [manualTranslation] }));
+    render(
+      <ApolloProvider client={client}>
+        <ProductTranslationReview productId="product-1" />
+      </ApolloProvider>
+    );
+    const editor = () => screen.queryByRole<HTMLTextAreaElement>('textbox', { name: '요약 영어 교정문' });
+    const edit = () => fireEvent.click(screen.getByRole('button', { name: '요약 교정하기' }));
+    const cancel = () => fireEvent.click(screen.getByRole('button', { name: '편집 취소' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+    await screen.findByRole('button', { name: '요약 교정하기' });
+    edit();
+    cancel();
+    expect(editor()).toBeNull();
+
+    edit();
+    fireEvent.change(editor()!, { target: { value: 'Rewritten summary' } });
+    cancel();
+    answerDiscard('계속 수정');
+    expect(editor()?.value).toBe('Rewritten summary');
+    cancel();
+    answerDiscard('변경 내용 버리기');
+    expect(editor()).toBeNull();
+    expect(blocksLeaving()).toBe(false);
+    edit();
+    expect(editor()?.value).toBe(manualTranslation.manualValue);
+    client.stop();
+  });
+
+  it('교정본을 저장한 뒤 새 값을 읽기 전에는 이전 값으로 다시 교정할 수 없다', async () => {
+    let releaseReview: (() => void) | undefined;
+    let saved = false;
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const reply = (data: Record<string, unknown>) => {
+              observer.next({ data });
+              observer.complete();
+            };
+            if (operation.operationName === 'SaveProductTranslationOverrideOnAdmin') {
+              saved = true;
+              reply({ saveAdminProductTranslationOverride: true });
+            } else if (saved) {
+              releaseReview = () =>
+                reply({
+                  adminProductTranslationReview: [
+                    { ...manualTranslation, manualValue: 'Rewritten summary', revision: '2' },
+                  ],
+                });
+            } else reply({ adminProductTranslationReview: [manualTranslation] });
+          })
+      ),
+    });
+    render(
+      <ApolloProvider client={client}>
+        <ProductTranslationReview productId="product-1" />
+      </ApolloProvider>
+    );
+    const edit = () => screen.getByRole('button', { name: '요약 교정하기' });
+    const editor = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: '요약 영어 교정문' });
+    fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '요약 교정하기' }));
+    fireEvent.change(editor(), { target: { value: 'Rewritten summary' } });
+    fireEvent.click(screen.getByRole('button', { name: '교정 저장' }));
+
+    await screen.findByText('교정본을 저장했습니다.');
+    await waitFor(() => expect(releaseReview).toBeDefined());
+    await act(async () => {});
+    expect(edit()).toHaveProperty('disabled', true);
+    await act(async () => releaseReview?.());
+    expect(edit()).toHaveProperty('disabled', false);
+    fireEvent.click(edit());
+    expect(editor().value).toBe('Rewritten summary');
+    client.stop();
+  });
+
   describe('LLM 설정 저장으로 지워지는 키', () => {
     const llmSetting = {
       __typename: 'LlmSetting',
@@ -275,6 +379,20 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       await waitFor(() => expect(saved).toHaveLength(1));
       expect(saved[0]).toMatchObject({ endpoint: 'https://api.openai.com/v1' });
       expect(saved[0]).not.toHaveProperty('apiKey');
+      client.stop();
+    });
+
+    it('저장한 Brave Search 키가 없으면 등록됨 대신 환경변수를 쓴다고 알리고 삭제 버튼을 두지 않는다', async () => {
+      const { client } = clientReplyingData(() => ({ llmSetting: { ...llmSetting, braveApiKeyMasked: null } }));
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      expect((await screen.findByLabelText<HTMLInputElement>('Brave Search 키')).placeholder).toBe(
+        '비워두면 환경변수(BRAVE_API_KEY) 사용'
+      );
+      expect(screen.getAllByRole('button', { name: '등록된 키 삭제' })).toHaveLength(1);
       client.stop();
     });
 

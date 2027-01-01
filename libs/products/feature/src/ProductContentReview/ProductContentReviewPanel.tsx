@@ -48,6 +48,9 @@ function ProductContentReviewView({
   setCursor,
   retryDetail,
   retryHistory,
+  draft,
+  changeDraft,
+  discardGuard,
   cancel,
 }: ReturnType<typeof useProductContentReview>) {
   const arrivedForReview = useSyncExternalStore(
@@ -122,6 +125,8 @@ function ProductContentReviewView({
             snapshot={snapshot}
             busy={busy}
             stale={stale}
+            draft={draft}
+            changeDraft={changeDraft}
             refresh={openReview}
             cancel={cancel}
             submit={submit}
@@ -193,6 +198,7 @@ function ProductContentReviewView({
           </div>
         </section>
       </AdminModal>
+      {discardGuard}
     </>
   );
 }
@@ -202,6 +208,8 @@ function ReviewForm({
   snapshot,
   busy,
   stale,
+  draft,
+  changeDraft,
   refresh,
   cancel,
   submit,
@@ -210,14 +218,12 @@ function ReviewForm({
   snapshot: Snapshot;
   busy: boolean;
   stale: boolean;
+  draft: Draft;
+  changeDraft: (change: Partial<Draft>) => void;
   refresh: () => Promise<void>;
   cancel: () => void;
-  submit: (event: FormEvent<HTMLFormElement>, draft: Draft) => Promise<void>;
+  submit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }) {
-  const [memo, setMemo] = useState('');
-  const [referenceUrl, setReferenceUrl] = useState('');
-  const [nextReviewOn, setNextReviewOn] = useState('');
-
   return (
     <div className="mt-4 space-y-4">
       <div className="min-w-0 space-y-2 rounded-lg border border-dark-200 p-4 [overflow-wrap:anywhere]">
@@ -239,14 +245,14 @@ function ReviewForm({
         </ul>
         {!snapshot.features.length && <p>등록된 기능이 없습니다.</p>}
       </div>
-      <form onSubmit={event => void submit(event, { memo, referenceUrl, nextReviewOn })}>
+      <form onSubmit={event => void submit(event)}>
         <fieldset disabled={busy} className="space-y-3.5">
           <AdminField label="검토 메모">
             <AdminTextarea
               required
-              value={memo}
+              value={draft.memo}
               maxLength={2000}
-              onChange={event => setMemo(event.target.value)}
+              onChange={event => changeDraft({ memo: event.target.value })}
               rows={3}
             />
           </AdminField>
@@ -254,13 +260,17 @@ function ReviewForm({
             <AdminField label="참고 링크" optional>
               <AdminInput
                 type="url"
-                value={referenceUrl}
+                value={draft.referenceUrl}
                 maxLength={2048}
-                onChange={event => setReferenceUrl(event.target.value)}
+                onChange={event => changeDraft({ referenceUrl: event.target.value })}
               />
             </AdminField>
             <AdminField label="다음 확인일 (선택, 한국 시간 기준)">
-              <AdminInput type="date" value={nextReviewOn} onChange={event => setNextReviewOn(event.target.value)} />
+              <AdminInput
+                type="date"
+                value={draft.nextReviewOn}
+                onChange={event => changeDraft({ nextReviewOn: event.target.value })}
+              />
             </AdminField>
           </div>
           <div className="flex flex-wrap justify-end gap-2 pt-2">

@@ -405,4 +405,13 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
     }
     expect(entries).toEqual([]);
   });
+
+  it('참고 주소에 띄어쓰기가 있으면 저장하지 않고 띄어쓰기 없이 입력하라고 알린다', async () => {
+    const referenceUrl = 'https://example.com/요금 안내';
+    const rejected = await run(recordMutation, { input: submission({ referenceUrl }) });
+    expect(rejected.errors?.[0]).toMatchObject({
+      message: expect.stringContaining('띄어쓰기 없이'),
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  });
 });
