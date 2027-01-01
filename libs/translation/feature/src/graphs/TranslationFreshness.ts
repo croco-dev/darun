@@ -1,7 +1,7 @@
 import { Field, ObjectType } from 'type-graphql';
 
 @ObjectType('TranslationFreshness', {
-  description: '현재 원문과 저장된 영어 번역 provenance를 비교한 필드별 최신 여부.',
+  description: '현재 원문과 저장된 영어 번역·수동 교정의 provenance를 비교한 필드별 최신 여부.',
 })
 export class TranslationFreshness {
   @Field(() => String, {
@@ -13,7 +13,7 @@ export class TranslationFreshness {
   @Field(() => String, { description: '비교한 원문 필드 이름.' }) field: string;
   @Field(() => String, {
     description:
-      'current: 서버 원문 hash 일치 또는 원문 없는 optional 필드. stale: hash 불일치 또는 legacy null provenance. missing: 필요한 영어 번역 행이 없음.',
+      'current: 서버 원문 hash 일치 또는 원문 없는 optional 필드. Product의 name·summary·description은 현재 원문으로 쓴 수동 교정이 있으면 자동 번역 행과 관계없이 current. stale: hash 불일치 또는 legacy null provenance. missing: 필요한 영어 번역 행이 없음.',
   })
   status: string;
 }
