@@ -171,7 +171,9 @@ describe('관리자 권한 조회와 장애 복구', () => {
       '관리자 권한을 확인하지 못했습니다'
     );
     await expect(updateAppMemo('app-1', '보존할 초안', null)).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
-    await expect(deleteApp('app-1')).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
+    await expect(deleteApp('app-1', { tier: null, assignedAt: null, memo: null, updatedAt: null })).rejects.toThrow(
+      '관리자 권한을 확인하지 못했습니다'
+    );
     const form = new FormData();
     form.set('keyword', '보존할 검색어');
     await expect(previewAppStoreApps({ status: 'idle' }, form)).resolves.toMatchObject({ status: 'error' });
@@ -194,7 +196,9 @@ describe('관리자 권한 조회와 장애 복구', () => {
     fixture.getUser.mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() });
     const denied = { status: 'denied', message: expect.stringContaining('로그인이 만료되었습니다') };
     await expect(updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편')).resolves.toEqual(denied);
-    await expect(deleteApp('app-1')).resolves.toEqual(denied);
+    await expect(deleteApp('app-1', { tier: null, assignedAt: null, memo: null, updatedAt: null })).resolves.toEqual(
+      denied
+    );
     expect(fixture.redirect).not.toHaveBeenCalled();
     expect(fixture.rpc).not.toHaveBeenCalled();
     expect(fixture.write).not.toHaveBeenCalled();

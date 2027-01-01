@@ -3,6 +3,7 @@
 import { AdminAccessError, getAdminAccess } from '@/utils/admin';
 import { createAdminClient, createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import {
   type AppStoreApp,
   fetchAppStoreApps,
@@ -289,17 +290,37 @@ export async function updateAppMemo(
   return { status: 'saved', memo };
 }
 
-export async function deleteApp(appId: string): Promise<{ status: 'deleted' } | AdminDenied> {
-  const denial = await getAdminDenial();
-  if (denial) return { status: 'denied', message: denial };
-  const supabase = await createClient();
+const deletionSnapshot = z.object({
+  tier: z.int().min(0).max(3).nullable(),
+  assignedAt: z.string().nullable(),
+  memo: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+export type DeletionSnapshot = z.infer<typeof deletionSnapshot>;
 
-  const { error } = await supabase.from('apps').delete().eq('id', appId);
+const deletionResult = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('deleted') }),
+  z.object({ status: z.literal('missing') }),
+  z.object({ status: z.literal('conflict'), current: deletionSnapshot }),
+]);
 
-  if (error) {
-    throw new Error(error.message);
-  }
+export async function deleteApp(
+  appId: string,
+  expected: DeletionSnapshot
+): Promise<z.infer<typeof deletionResult> | AdminDenied> {
+  const access = await getAdminAccess();
+  if (access.status !== 'admin') return { status: 'denied', message: denialMessage(access.status) };
+  const supabase = await createAdminClient();
+  const { data, error } = await supabase.rpc('delete_confirmed_app', {
+    p_app: appId,
+    p_admin: access.admin.id,
+    p_expected: deletionSnapshot.parse(expected),
+  });
+  const result = deletionResult.safeParse(data);
+  if (error || !result.success) throw new Error('앱 삭제 결과를 확인하지 못했습니다.');
+  if (result.data.status !== 'deleted') return result.data;
 
+  revalidatePath('/changes');
   revalidatePath('/sitemap.xml');
   revalidatePath('/admin');
   revalidatePath('/admin/tiers');

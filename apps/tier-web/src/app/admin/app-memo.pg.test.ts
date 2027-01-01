@@ -195,6 +195,7 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
 
   it.each([false, true])('rolls back a failed journal write and retries (fresh database: %s)', async fresh => {
     await sql`alter table public.memos drop constraint memos_app_id_unique`;
+    await sql`drop function public.delete_confirmed_app(uuid,uuid,jsonb)`;
     await sql`drop function public.assign_app_tier(uuid,uuid,integer,integer,timestamp,text)`;
     await sql`drop table public.tier_changes`;
     if (fresh) await sql`drop table public.memos, public.tiers, public.apps, public.users cascade`;

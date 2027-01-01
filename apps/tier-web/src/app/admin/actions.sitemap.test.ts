@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addAppStoreApps, deleteApp, updateTier } from './actions';
 
+const unreviewed = { tier: null, assignedAt: null, memo: null, updatedAt: null };
 const fixture = vi.hoisted(() => ({
   client: undefined as unknown,
   fetch: vi.fn(),
@@ -45,10 +46,19 @@ describe('app writes invalidate the sitemap', () => {
   });
 
   it('invalidates after deletion succeeds', async () => {
-    fixture.fetch.mockResolvedValue(new Response(null, { status: 204 }));
-    await deleteApp('removed-app');
+    fixture.fetch.mockResolvedValue(Response.json({ status: 'deleted' }));
+    await deleteApp('removed-app', unreviewed);
     expect(revalidatePath).toHaveBeenCalledWith('/sitemap.xml');
   });
+
+  it.each([{ status: 'missing' }, { status: 'conflict', current: { ...unreviewed, tier: 0 } }])(
+    'does not announce or invalidate an unconfirmed deletion: $status',
+    async result => {
+      fixture.fetch.mockResolvedValue(Response.json(result));
+      expect(await deleteApp('kept-app', unreviewed)).toEqual(result);
+      expect(revalidatePath).not.toHaveBeenCalled();
+    }
+  );
 
   it('keeps the cache when deletion fails', async () => {
     fixture.fetch.mockResolvedValue(
@@ -56,7 +66,7 @@ describe('app writes invalidate the sitemap', () => {
         status: 403,
       })
     );
-    await expect(deleteApp('kept-app')).rejects.toThrow();
+    await expect(deleteApp('kept-app', unreviewed)).rejects.toThrow();
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 

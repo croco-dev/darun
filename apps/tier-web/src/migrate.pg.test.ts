@@ -116,6 +116,48 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
     });
   });
 
+  it('관리자가 확인한 뒤 메모와 티어가 차례로 바뀌면 재확인 전까지 앱을 보존한다', async () => {
+    await withDatabase(async (sql, url) => {
+      const result = await migrate(url);
+      expect(result.status, result.output).toBe(0);
+      await seedCalendar(sql);
+      const empty = { tier: null, assignedAt: null, memo: null, updatedAt: null };
+      const remove = async (expected: Record<string, string | number | null>, client = sql) => {
+        const [row] =
+          await client`select delete_confirmed_app(${calendar}, ${admin}, ${client.json(expected)}) as result`;
+        return row.result;
+      };
+      await sql`grant select, update, delete on apps, tiers, memos, users to service_role`;
+      await sql`set role authenticated`;
+      await expect(remove(empty)).rejects.toThrow('permission denied for function');
+      await sql`set role service_role`;
+      await expect(remove(empty)).rejects.toThrow('Admin required');
+      await sql`reset role`;
+      await sql`update users set is_admin = true where id = ${admin}`;
+      await sql`insert into memos(app_id, content, updated_at) values (${calendar}, '근거', null)`;
+      const memo = { ...empty, memo: '근거' };
+      expect(await remove(empty)).toEqual({ status: 'conflict', current: memo });
+      await sql`insert into tiers(app_id, assigned_by, tier, assigned_at) values (${calendar}, ${admin}, 0, '2026-12-01 11:22:33.456789')`;
+      const assigned = { ...memo, tier: 0, assignedAt: '2026-12-01T11:22:33.456789' };
+      expect(await remove(memo)).toEqual({ status: 'conflict', current: assigned });
+      await sql`update memos set content = '추가 근거' where app_id = ${calendar}`;
+      const current = { ...assigned, memo: '추가 근거' };
+      expect(await remove(assigned)).toEqual({ status: 'conflict', current });
+      expect(await sql`select content from memos where app_id = ${calendar}`).toEqual([{ content: '추가 근거' }]);
+      const other = connect(url);
+      try {
+        await sql`set role service_role`;
+        await other`set role service_role`;
+        const results = await Promise.all([remove(current), remove(current, other)]);
+        expect(results).toEqual(expect.arrayContaining([{ status: 'deleted' }, { status: 'missing' }]));
+      } finally {
+        await other.end();
+      }
+      expect(await sql`select * from memos`).toHaveLength(0);
+      expect(await sql`select * from tiers`).toHaveLength(0);
+    });
+  });
+
   it('실제와 다른 단계를 지정하면 이력도 schema도 바꾸지 않는다', async () => {
     await withDatabase(async (sql, url) => {
       await applyByHand(sql, atomicTiers);
@@ -225,17 +267,18 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
     const folder = mkdtempSync(join(tmpdir(), 'tier-migrations-'));
     try {
       cpSync(fileURLToPath(new URL('../drizzle', import.meta.url)), folder, { recursive: true });
-      const next = '0005_rename_calendar';
       const journal = JSON.parse(read('meta/_journal.json'));
       const last = journal.entries.at(-1);
+      const prefix = String(last.idx + 1).padStart(4, '0');
+      const next = `${prefix}_rename_calendar`;
       journal.entries.push({ ...last, idx: last.idx + 1, when: last.when + 1, tag: next });
       writeFileSync(join(folder, 'meta/_journal.json'), JSON.stringify(journal));
-      writeFileSync(join(folder, 'meta/0005_snapshot.json'), read('meta/0004_snapshot.json'));
+      writeFileSync(join(folder, `meta/${prefix}_snapshot.json`), read(`meta/${last.tag.split('_')[0]}_snapshot.json`));
       writeFileSync(join(folder, `${next}.sql`), "UPDATE apps SET name = '새 달력' WHERE name = '달력'");
       await withDatabase(async (sql, url) => {
-        await applyByHand(sql, tierChanges);
+        await applyByHand(sql, last.tag);
         await seedCalendar(sql);
-        for (const args of [[], ['--baseline-through', next], ['--baseline-through', tierChanges]]) {
+        for (const args of [[], ['--baseline-through', next], ['--baseline-through', last.tag]]) {
           const result = await migrate(url, '--migrations-folder', folder, ...args);
           expect(result.status, result.output).toBe(1);
           expect(result.output).toContain(`baseline/${next}.sql`);
@@ -246,7 +289,7 @@ describe.skipIf(!databaseUrl).concurrent('Tier DB migration (격리 PostgreSQL)'
           join(folder, 'baseline', `${next}.sql`),
           "SELECT 'apps: calendar keeps its old name' AS problem FROM apps WHERE name = '달력'"
         );
-        const baseline = await migrate(url, '--migrations-folder', folder, '--baseline-through', tierChanges);
+        const baseline = await migrate(url, '--migrations-folder', folder, '--baseline-through', last.tag);
         expect(baseline.status, baseline.output).toBe(0);
         expect(await sql`SELECT name FROM apps`).toEqual([{ name: '새 달력' }]);
       });
