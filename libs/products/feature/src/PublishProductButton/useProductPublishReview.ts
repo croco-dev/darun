@@ -44,7 +44,7 @@ type ProductPublishReviewProps = {
 };
 
 export function useProductPublishReview({ id, slug, publication }: ProductPublishReviewProps) {
-  const { loading: publishing, publishProduct, reviewChanged, clearReviewChanged } = publication;
+  const { loading: publishing, publishProduct, rejectedReviewToken, clearRejectedReview } = publication;
   const { data, loading, error, refetch } = useQuery(AdminProductPublishReviewOnProductPublishReviewDocument, {
     variables: { slug },
     fetchPolicy: 'no-cache',
@@ -52,12 +52,13 @@ export function useProductPublishReview({ id, slug, publication }: ProductPublis
     context: { queryDeduplication: false },
   });
   const review = data?.adminProductPublishReview;
+  const reviewChanged = rejectedReviewToken !== undefined && (!review || review.reviewToken === rejectedReviewToken);
   const legacyApi = !review && !reviewChanged && error instanceof ProductPublishReviewUnavailableError;
   const canPublish = !loading && !publishing && !reviewChanged && (review ? !review.publishedAt : legacyApi);
 
   async function refresh() {
     const result = await refetch().catch(() => undefined);
-    if (result?.data?.adminProductPublishReview) clearReviewChanged();
+    if (result?.data?.adminProductPublishReview) clearRejectedReview();
   }
 
   async function publish() {
