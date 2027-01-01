@@ -15,11 +15,11 @@ interface ListPositionOptions {
 /** After returning from an app, loads pages until that app is listed again and puts it back where it was. */
 export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore }: ListPositionOptions) {
   const positionRef = useRef<ListPosition | null>(null);
-  const restoredScrollRef = useRef<number | null>(null);
+  const restoredRef = useRef<{ position: ListPosition; scrollY: number } | null>(null);
 
   useEffect(() => {
     positionRef.current = readListPosition();
-    restoredScrollRef.current = null;
+    restoredRef.current = null;
   }, [listKey]);
 
   useEffect(() => {
@@ -36,25 +36,16 @@ export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore 
     const link = isListed && document.querySelector(`a[href="/apps/${position.appId}"]`);
     if (link) window.scrollBy({ top: link.getBoundingClientRect().top - position.top, behavior: 'instant' });
     positionRef.current = null;
-    restoredScrollRef.current = window.scrollY;
+    restoredRef.current = { position, scrollY: window.scrollY };
   }, [listKey, apps, hasNextPage, isReady, loadMore]);
 
   useEffect(() => {
     const onScroll = () => {
+      const restored = restoredRef.current;
       // Restoring also fires a scroll event, one that ends where it left the page.
-      if (restoredScrollRef.current === null || window.scrollY === restoredScrollRef.current) return;
-      restoredScrollRef.current = null;
-      forgetListPosition();
-    };
-    // The address and its saved position already belong to the next list while this one is still on screen.
-    const onPopState = () => {
-      restoredScrollRef.current = null;
+      if (restored && window.scrollY !== restored.scrollY) forgetListPosition(restored.position);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('popstate', onPopState);
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('popstate', onPopState);
-    };
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 }

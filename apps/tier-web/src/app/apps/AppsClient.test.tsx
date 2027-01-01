@@ -1,6 +1,7 @@
 import { carryListPosition, readListPosition } from '@/utils/list-return';
 // @vitest-environment jsdom
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { AppListItem, fetchAppsPage } from './app-list';
@@ -874,7 +875,7 @@ async function mountList(initialSearchTerm = '') {
   document.body.append(container);
   const root = createRoot(container);
   const { apps, totalCount, nextCursor } = catalogPage(0);
-  await act(async () =>
+  const showAll = () =>
     root.render(
       <AppsClient
         initialSearchTerm={initialSearchTerm}
@@ -882,10 +883,11 @@ async function mountList(initialSearchTerm = '') {
         initialTotalCount={totalCount!}
         initialNextCursor={nextCursor}
       />
-    )
-  );
+    );
+  await act(async () => showAll());
   return {
     container,
+    showAll,
     openFirstTier: async (tierApps: AppListItem[]) => {
       observeHistoryImmediately = false;
       window.history.pushState(null, '', '/apps?tier=1');
@@ -1058,13 +1060,69 @@ describe('앱 상세에서 전체 앱으로 돌아오면', () => {
   test('돌아온 목록에서 한 번 더 뒤로 가면 먼저 보던 목록의 자리는 남아 있다', async () => {
     await openThirteenthApp();
     const list = await mountList();
-    const earlier = { appId: 'app-1', top: 300, loadedCount: 48 };
+    const earlier = { appId: 'app-1', top: 300, loadedCount: 48, savedAt: 1 };
     window.history.replaceState({ tierListPosition: earlier }, '', '/apps');
     window.dispatchEvent(new PopStateEvent('popstate'));
     vi.stubGlobal('scrollY', 900);
     window.dispatchEvent(new Event('scroll'));
     expect(readListPosition()).toEqual(earlier);
     await list.unmount();
+  });
+
+  describe('보던 자리로 돌아온 뒤', () => {
+    const position = { appId: 'app-1', top: 300, loadedCount: 5, savedAt: 1 };
+    const scrollTo = (top: number) => {
+      vi.stubGlobal('scrollY', top);
+      window.dispatchEvent(new Event('scroll'));
+    };
+    const showEntry = (saved: typeof position, href: string) =>
+      window.history.replaceState({ tierListPosition: saved }, '', href);
+
+    beforeEach(() => showEntry(position, '/apps'));
+
+    test('다른 티어에 갔다 뒤로 와서 스크롤하면 옛 자리를 잊는다', async () => {
+      let showList = () => {};
+      // Next listens first, so the list it goes back to is already on screen when later listeners run.
+      const onPopState = () => showList();
+      window.addEventListener('popstate', onPopState);
+      const list = await mountList();
+      showList = () => flushSync(list.showAll);
+      await list.openFirstTier([app('app-1')]);
+      showEntry(position, '/apps');
+      await act(async () => window.dispatchEvent(new PopStateEvent('popstate')));
+      window.removeEventListener('popstate', onPopState);
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+      scrollTo(900);
+      expect(readListPosition()).toBeNull();
+      await list.unmount();
+    });
+
+    test('앱을 누르고 열리기 전에 스크롤해도 방금 누른 자리를 기억한다', async () => {
+      const list = await mountList();
+      const link = list.link('app-1')!;
+      link.addEventListener('click', event => event.preventDefault());
+      await act(async () => link.click());
+      scrollTo(900);
+      expect(readListPosition()?.appId).toBe('app-1');
+      expect(readListPosition()?.savedAt).not.toBe(position.savedAt);
+      await list.unmount();
+    });
+
+    test('불러오는 사이 한 번 더 뒤로 가면 먼저 보던 목록의 자리를 지우지 않는다', async () => {
+      showEntry({ ...position, appId: 'app-13' }, '/apps');
+      const page = Promise.withResolvers<Page>();
+      fetchPage.mockReset();
+      fetchPage.mockReturnValueOnce(page.promise);
+      const list = await mountList();
+      const earlier = { ...position, savedAt: 2 };
+      showEntry(earlier, '/apps');
+      await act(async () => window.dispatchEvent(new PopStateEvent('popstate')));
+      await act(async () => page.resolve({ apps: [app('app-13')], totalCount: 25, nextCursor: null }));
+      expect(scrollBy).toHaveBeenCalledOnce();
+      scrollTo(900);
+      expect(readListPosition()).toEqual(earlier);
+      await list.unmount();
+    });
   });
 
   test.each(['/apps', '/apps?q=other'])('목록을 새로 연 %s는 첫 페이지에서 시작한다', async href => {
@@ -1266,6 +1324,28 @@ describe('검색어 입력과 링크 이동이 겹치면', () => {
     await clickLink('1티어');
     await clickLink('전체');
     await renderPage();
+    await type('토스');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?q=토스');
+  });
+
+  /** Next reuses the page it already has for an address whose server-read query did not change. */
+  const arriveOnSamePage = (href: string) => act(async () => window.history.pushState(null, '', href));
+
+  test('결과 없는 검색어를 지워 처음 목록으로 돌아온 뒤에도 새 검색어로 검색한다', async () => {
+    fetchPage.mockResolvedValueOnce({ apps: [], totalCount: 0, nextCursor: null });
+    await type('없는 앱');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?q=없는+앱');
+    await arriveOnSamePage(await clickLink('검색어 지우기'));
+    await type('토스');
+    await wait(250);
+    expect(readAddress()).toBe('/apps?q=토스');
+  });
+
+  test('표기만 다른 현재 주소의 링크를 눌러도 이어 쓴 검색어로 검색한다', async () => {
+    await arrive('/apps?q=a%20b');
+    await arriveOnSamePage(await clickLink('전체'));
     await type('토스');
     await wait(250);
     expect(readAddress()).toBe('/apps?q=토스');

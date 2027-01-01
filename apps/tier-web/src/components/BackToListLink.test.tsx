@@ -42,7 +42,7 @@ async function clickBackToListAndOpen(href: string) {
 
 it('「앱 목록으로」로 연 목록은 보던 자리를 이어받는다', async () => {
   await clickBackToListAndOpen('/apps');
-  expect(readListPosition()).toEqual({ appId: 'app-1', top: 300, loadedCount: 48 });
+  expect(readListPosition()).toMatchObject({ appId: 'app-1', top: 300, loadedCount: 48 });
 });
 
 it('「앱 목록으로」가 열리기 전에 다른 화면으로 가면, 나중에 새로 연 목록은 처음부터 보인다', async () => {

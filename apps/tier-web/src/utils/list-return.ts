@@ -11,6 +11,8 @@ export interface ListPosition {
   readonly top: number;
   /** Apps loaded when it was opened. */
   readonly loadedCount: number;
+  /** When it was opened, which tells apart two visits to the same app from the same place. */
+  readonly savedAt: number;
 }
 
 interface ListReturn {
@@ -28,7 +30,9 @@ function isListPosition(value: unknown): value is ListPosition {
     'top' in value &&
     typeof value.top === 'number' &&
     'loadedCount' in value &&
-    typeof value.loadedCount === 'number'
+    typeof value.loadedCount === 'number' &&
+    'savedAt' in value &&
+    typeof value.savedAt === 'number'
   );
 }
 
@@ -62,13 +66,14 @@ function keepInHistory(position: ListPosition | undefined) {
 }
 
 /** Remembers which list opened an app, so its detail page can lead back to that same list. */
-export function saveListReturn(appId: string, href: string, position?: Omit<ListPosition, 'appId'>) {
+export function saveListReturn(appId: string, href: string, position?: Omit<ListPosition, 'appId' | 'savedAt'>) {
   if (!position) {
     save({ appId, href });
     return;
   }
-  save({ appId, href, position: { appId, ...position } });
-  keepInHistory({ appId, ...position });
+  const saved = { appId, ...position, savedAt: Date.now() };
+  save({ appId, href, position: saved });
+  keepInHistory(saved);
 }
 
 export function readListReturn(appId: string): string {
@@ -90,7 +95,7 @@ export function readListPosition(): ListPosition | null {
   return isListPosition(position) ? position : null;
 }
 
-/** Called once the reader has moved on from the restored position. */
-export function forgetListPosition() {
-  keepInHistory(undefined);
+/** Called once the reader has moved on from `restored`; the open list may already keep another position. */
+export function forgetListPosition(restored: ListPosition) {
+  if (readListPosition()?.savedAt === restored.savedAt) keepInHistory(undefined);
 }
