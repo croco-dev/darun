@@ -397,6 +397,32 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
     }
   });
 
+  it('서비스 이름의 띄어쓰기가 달라도 찾고 전체 건수와 다음 페이지에도 같은 조건을 쓴다', async () => {
+    vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'review-connection-fixture-only');
+    try {
+      await sql`insert into products (id, slug, name, summary, logo_url) values
+        (${'2'.padStart(26, '0')}, 'naver-map', '네이버 지도 (Naver Map)', '', ''),
+        (${'3'.padStart(26, '0')}, 'naver-map-beta', '네이버지도 베타', '', ''),
+        (${'4'.padStart(26, '0')}, 'naver', '네이버', '', '')`;
+      type Page = {
+        page: { totalCount: number; edges: { node: { id: string } }[]; pageInfo: { endCursor: string | null } };
+      };
+      const ids = ({ page }: Page) => page.edges.map(edge => Number(edge.node.id));
+      for (const query of ['네이버지도', '네이버 지도', '네이버  지도']) {
+        const filters = { filter: 'UNREVIEWED', query, first: 1 };
+        const first = await data<Page>(connectionQuery, filters);
+        expect(first.page.totalCount, query).toBe(2);
+        expect(ids(first)).toEqual([2]);
+        const second = await data<Page>(connectionQuery, { ...filters, after: first.page.pageInfo.endCursor });
+        expect(ids(second)).toEqual([3]);
+      }
+      expect(ids(await data<Page>(connectionQuery, { filter: 'ALL', query: '지도 네이버' }))).toEqual([]);
+      expect(ids(await data<Page>(connectionQuery, { filter: 'ALL', query: 'naver-map' }))).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('빈 메모, 실제 달력에 없는 날짜와 웹 링크가 아닌 참고 주소를 저장하지 않는다', async () => {
     for (const invalid of [{ memo: '  ' }, { nextReviewOn: '2026-02-30' }, { referenceUrl: 'javascript:alert(1)' }]) {
       expect((await run(recordMutation, { input: submission(invalid) })).errors?.[0]?.extensions?.code).toBe(
