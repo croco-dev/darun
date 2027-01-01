@@ -1,8 +1,9 @@
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Plugin } from '@tiptap/pm/state';
 import { Editor as TiptapEditor } from '@tiptap/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '../Editor/Editor';
 import { createAdminEditorExtensions } from '../Editor/extensions';
 import { MenuBar } from '../Editor/MenuBar';
@@ -15,6 +16,7 @@ vi.mock('@darun/utils-image-upload', () => ({
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
 beforeEach(() => vi.clearAllMocks());
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 
 const file = new File(['image'], 'screen.png', { type: 'image/png' });

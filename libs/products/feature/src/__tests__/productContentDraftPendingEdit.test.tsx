@@ -1,8 +1,9 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { ProductContentDraftEditor } from '../ProductContentDraft';
 import { descriptionWithImageAndLink, fillPendingFields, pendingFields } from './fixtures/pendingFields';
 
@@ -31,6 +32,7 @@ const state: DraftState = {
 };
 
 const clients: ApolloClient[] = [];
+afterAll(waitForEditorTeardown);
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach(client => client.stop());

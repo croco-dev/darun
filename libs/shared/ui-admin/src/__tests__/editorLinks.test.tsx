@@ -1,6 +1,7 @@
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Editor } from '@tiptap/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminModal } from '../AdminModal';
 import { Editor as AdminEditor } from '../Editor/Editor';
 import { createAdminEditorExtensions } from '../Editor/extensions';
@@ -41,6 +42,7 @@ function updateUrl(dialog: ReturnType<typeof within>, value: string) {
   fireEvent.change(dialog.getByLabelText('링크 주소'), { target: { value } });
 }
 
+afterAll(waitForEditorTeardown);
 afterEach(() => {
   cleanup();
   for (const editor of editors.splice(0)) editor.destroy();
