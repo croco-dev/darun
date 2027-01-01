@@ -60,6 +60,7 @@ describe('GenerateProductDescriptionCandidate', () => {
       writerPromptVersion: 'v1',
       reviewerPromptVersion: 'v1',
       rendererVersion: 'v1',
+      omissions: { paragraphs: 1, recommendations: 0, links: 0 },
     });
 
     const usecase = new GenerateProductDescriptionCandidate(assembler, generator);
@@ -69,6 +70,7 @@ describe('GenerateProductDescriptionCandidate', () => {
     expect(mockedMethods(generator).generate).toHaveBeenCalledWith(mockEvidence, undefined);
     expect(result.candidateHtml).toBe('<p>도입</p><p>마무리</p>');
     expect(result.evidenceHash).toBe('hash-ev-1');
+    expect(result.omissions).toEqual({ paragraphs: 1, recommendations: 0, links: 0 });
     expect(result.baseDescriptionHash).toBe('hash-desc-1');
     expect(result.reviewSnapshot).toEqual({
       version: 1,
@@ -107,6 +109,7 @@ describe('GenerateProductDescriptionCandidate', () => {
       writerPromptVersion: 'v1',
       reviewerPromptVersion: 'v1',
       rendererVersion: 'v1',
+      omissions: { paragraphs: 1, recommendations: 0, links: 0 },
     });
 
     const usecase = new GenerateProductDescriptionCandidate(assembler, generator);
@@ -146,6 +149,7 @@ describe('GenerateProductDescriptionCandidate', () => {
       writerPromptVersion: 'v1',
       reviewerPromptVersion: 'v1',
       rendererVersion: 'v1',
+      omissions: { paragraphs: 0, recommendations: 0, links: 0 },
     };
     mockedMethods(generator)
       .generate.mockResolvedValueOnce(modelCandidate)

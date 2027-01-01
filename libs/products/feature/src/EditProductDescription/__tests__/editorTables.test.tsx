@@ -1,7 +1,8 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { EditProductDescription } from '../EditProductDescription';
 
@@ -12,6 +13,7 @@ vi.mock('@darun/utils-image-upload', () => ({
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 
 describe('실제 설명 편집기와 저장 폼', () => {

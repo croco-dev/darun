@@ -46,6 +46,13 @@ const FAST_RECOMMENDED_MODELS = [
   'meta-llama/llama-3.3-70b-instruct',
 ];
 
+// gemini와 minimax에 든 mini는 소형 모델을 뜻하지 않는다.
+const FAST_MODEL_NAME = /flash|fast|(?<!ge)mini(?!max)/;
+
+function isFastModel(id: string) {
+  return FAST_RECOMMENDED_MODELS.some(preset => id.includes(preset)) || FAST_MODEL_NAME.test(id);
+}
+
 const CATEGORIES = [
   { id: 'all', label: '전체' },
   { id: 'structured', label: '구조화 응답 지원' },
@@ -207,9 +214,7 @@ export function ModelSelectModal({
       if (selectedCategory === 'structured') {
         if (getStructuredOutputSupport(m) !== 'supported') return false;
       } else if (selectedCategory === 'fast') {
-        const isFastPreset = FAST_RECOMMENDED_MODELS.some(preset => m.id.includes(preset));
-        const isFlashOrFast = m.id.includes('flash') || m.id.includes('mini') || m.id.includes('fast');
-        if (!isFastPreset && !isFlashOrFast) return false;
+        if (!isFastModel(m.id)) return false;
       } else if (selectedCategory === 'free') {
         if (!m.id.includes(':free')) return false;
       } else if (selectedCategory === 'google') {
@@ -383,11 +388,7 @@ export function ModelSelectModal({
                 const isCurrent = model.id === selectedModel;
                 const structuredOutputSupport = getStructuredOutputSupport(model);
                 const isFree = model.id.includes(':free');
-                const isFast =
-                  FAST_RECOMMENDED_MODELS.some(p => model.id.includes(p)) ||
-                  model.id.includes('flash') ||
-                  model.id.includes('fast') ||
-                  model.id.includes('mini');
+                const isFast = isFastModel(model.id);
 
                 return (
                   <button

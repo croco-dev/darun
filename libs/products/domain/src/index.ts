@@ -14,6 +14,8 @@ export {
   getProductPreviousNamesError,
   normalizeProductPreviousNames,
 } from './info/ProductPreviousNames';
+export { describeCompletedProductDescription } from './info/ProductDescriptionOmissions';
+export type { ProductDescriptionOmissions } from './info/ProductDescriptionOmissions';
 export {
   escapeHtml,
   normalizeProductUsageConditions,
@@ -160,6 +162,7 @@ export type {
   ProductResearchDispatchStatus,
   ProductResearchStage,
   ProductResearchFailureCode,
+  ProductResearchOmittedItem,
   ProductResearchWarning,
   ResearchSource,
   ResearchAnchor,
@@ -259,7 +262,6 @@ export {
   prepareProductDescriptionEvidence,
   normalizeProductDescriptionEvidenceSelection,
 } from './services/ProductDescriptionEvidenceProjector';
-export { RankingCache } from './services/RankingCache';
 export { RankingService } from './services/RankingService';
 export { SystemClock } from './services/SystemClock';
 export { AddProductLink } from './usecases/AddProductLink';

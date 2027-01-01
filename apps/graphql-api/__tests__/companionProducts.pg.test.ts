@@ -108,6 +108,16 @@ suite('Companion products through GraphQL and PostgreSQL', () => {
       sql`insert into companion_products (product_id, companion_product_id, context) values ('source', 'target', 'x')`
     ).rejects.toThrow();
   });
+  it('counts an emoji as one character, as the database does', async () => {
+    const longest = { context: `🙂${'맥'.repeat(254)}`, integrationDetails: `🙂${'연'.repeat(4999)}` };
+    expect(
+      (await run(add, { input: { ...input, context: `${longest.context}락` } }, true)).errors?.[0].extensions?.code
+    ).toBe('BAD_USER_INPUT');
+    expect(await run(add, { input: { ...input, ...longest } }, true)).toMatchObject({
+      data: { addCompanionProduct: true },
+    });
+    expect(await run(publicRead, { slug: 'source' })).toMatchObject({ data: { companionProducts: [longest] } });
+  });
   it('filters both endpoints, preserves direction and lets admins remove stale links', async () => {
     for (const id of ['target', 'draft', 'paused'])
       expect((await run(add, { input: { ...input, companionProductId: id } }, true)).errors).toBeUndefined();

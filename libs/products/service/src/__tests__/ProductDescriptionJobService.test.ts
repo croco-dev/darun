@@ -45,6 +45,7 @@ function fixture(status: ProductDescriptionJobEntity['status'] = 'pending') {
     writerPromptVersion: 'writer',
     reviewerPromptVersion: 'reviewer',
     rendererVersion: 'renderer',
+    omissions: { paragraphs: 0, recommendations: 0, links: 0 },
   };
   const generate = { execute: vi.fn().mockResolvedValue(candidate) };
   const product = { execute: vi.fn().mockResolvedValue({ id: 'product' }) };
@@ -188,6 +189,23 @@ describe('ProductDescriptionJobService durable attempts', () => {
         evidenceHashVersion: 'v2',
         error: null,
       })
+    );
+  });
+  it.each([
+    [{ paragraphs: 0, recommendations: 0, links: 0 }, 'AI 소개 생성이 완료되었습니다.'],
+    [
+      { paragraphs: 1, recommendations: 2, links: 1 },
+      'AI 소개 생성이 완료되었습니다. 규칙에 맞지 않아 생성 중에 뺀 항목이 있습니다: 문단 1개, 추천 항목 2개, 링크 1개',
+    ],
+  ])('생성 중에 뺀 항목 %j을 완료 안내에 남긴다', async (omissions, message) => {
+    const f = fixture();
+    f.generate.execute.mockResolvedValue({ ...f.candidate, omissions });
+    await f.service.executeJob('old-job', 'product', { leaseToken: 'attempt' });
+    expect(f.repository.completeJobLease).toHaveBeenCalledWith(
+      'old-job',
+      'attempt',
+      'completed',
+      expect.objectContaining({ message })
     );
   });
   it('검토 자료 저장 오류는 내용을 가리고 기존 재시도 판단을 적용한다', async () => {

@@ -31,7 +31,7 @@ export class UpdateProductLink {
     role?: ProductLinkRole | null;
     makePrimary?: boolean | null;
   }): Promise<ProductLink> {
-    assertProductLinkInput({ link, displayLink });
+    assertProductLinkInput({ title, link, displayLink });
     return this.productLinkRepository.updateById(linkId, productId, productLink => {
       productLink.update({ title, link, displayLink, iconUrl, role, makePrimary });
       return productLink;

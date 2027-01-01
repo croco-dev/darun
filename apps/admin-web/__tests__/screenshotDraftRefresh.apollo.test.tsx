@@ -314,6 +314,59 @@ it('화면 속 문구와 사례를 저장한 뒤에는 묻지 않고 편집 칸�
   expect(screen.queryByRole('region', { name: '화면 속 문구 수정' })).toBeNull();
 });
 
+it('교체할 이미지나 대체 텍스트를 넣었을 때만 취소하거나 떠나기 전에 묻고, 교체한 뒤에는 묻지 않는다', async () => {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:fixture');
+      static revokeObjectURL = vi.fn();
+    }
+  );
+  const fixture = mountSection();
+  await finishQuery(fixture.queries);
+  const title = '스크린샷 이미지 교체';
+  const open = async () => {
+    fireEvent.click(within(card('A')).getByRole('button', { name: '이미지 교체 및 기록' }));
+    await screen.findByLabelText('새 이미지 파일');
+  };
+  const cancel = () =>
+    fireEvent.click(within(screen.getByRole('form', { name: title })).getByRole('button', { name: '취소' }));
+  const choose = () =>
+    fireEvent.change(screen.getByLabelText('새 이미지 파일'), {
+      target: { files: [new File(['image'], 'replacement.png', { type: 'image/png' })] },
+    });
+  const alt = () => screen.getByLabelText<HTMLInputElement>('새 이미지 대체 텍스트');
+
+  await open();
+  expect(blocksLeaving()).toBe(false);
+  cancel();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('form', { name: title })).toBeNull();
+
+  await open();
+  choose();
+  expect(blocksLeaving()).toBe(true);
+  cancel();
+  answerDiscard('변경 내용 버리기');
+  expect(screen.queryByRole('form', { name: title })).toBeNull();
+
+  await open();
+  fireEvent.change(alt(), { target: { value: '결제 수단을 고르는 화면' } });
+  expect(blocksLeaving()).toBe(true);
+  cancel();
+  answerDiscard('계속 수정');
+  expect(alt().value).toBe('결제 수단을 고르는 화면');
+
+  choose();
+  fireEvent.click(within(screen.getByRole('form', { name: title })).getByRole('button', { name: '이미지 교체' }));
+  await waitFor(() => expect(fixture.queries).toHaveLength(1));
+  expect(screen.getByRole('form', { name: title })).toBeTruthy();
+  expect(blocksLeaving()).toBe(false);
+  await finishQuery(fixture.queries);
+  await waitFor(() => expect(screen.queryByRole('form', { name: title })).toBeNull());
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('clears the previous capture context after image replacement even when the gallery refresh fails', async () => {
   vi.stubGlobal(
     'URL',
@@ -350,6 +403,54 @@ it('clears the previous capture context after image replacement even when the ga
     appVersion: null,
     screenLocale: null,
   });
+});
+
+it('이모지가 든 제목과 대체 텍스트를 100자까지 고치고, 넘으면 이유를 알리고 저장을 막는다', async () => {
+  const { queries, writes } = mountSection(['A']);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
+  const longest = '🚀' + '가'.repeat(99);
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: /^저장$/ });
+  for (const label of ['이미지 alt', '제목']) {
+    const input = screen.getByLabelText<HTMLInputElement>(label);
+    expect(input.maxLength).toBe(-1);
+    fireEvent.change(input, { target: { value: `${longest}가` } });
+    expect(screen.getByText('100자 이하로 입력해 주세요.').id).toBe(input.getAttribute('aria-describedby'));
+    expect(save.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: longest } });
+    expect(screen.queryByText('100자 이하로 입력해 주세요.')).toBeNull();
+    expect(save.disabled).toBe(false);
+  }
+  fireEvent.click(save);
+  await waitFor(() => expect(writes).toMatchObject([{ imageAlt: longest, title: longest }]));
+});
+
+it('이미지를 교체할 때도 이모지가 든 대체 텍스트를 100자까지 받고, 넘으면 이유를 알린다', async () => {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = () => 'blob:fixture';
+      static revokeObjectURL = () => {};
+    }
+  );
+  const { queries, screenshots } = mountSection(['A']);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '이미지 교체 및 기록' }));
+  const form = within(screen.getByRole('form', { name: '스크린샷 이미지 교체' }));
+  fireEvent.change(await form.findByLabelText('새 이미지 파일'), {
+    target: { files: [new File(['img'], 'new.png', { type: 'image/png' })] },
+  });
+  const longest = '🚀' + '가'.repeat(99);
+  const alt = form.getByLabelText<HTMLInputElement>('새 이미지 대체 텍스트');
+  const replace = form.getByRole<HTMLButtonElement>('button', { name: '이미지 교체' });
+  expect(alt.maxLength).toBe(-1);
+  fireEvent.change(alt, { target: { value: `${longest}가` } });
+  expect(form.getByText('100자 이하로 입력해 주세요.').id).toBe(alt.getAttribute('aria-describedby'));
+  expect(replace.disabled).toBe(true);
+
+  fireEvent.change(alt, { target: { value: longest } });
+  fireEvent.click(replace);
+  await waitFor(() => expect(screenshots[0].imageAlt).toBe(longest));
 });
 
 it.each([false, true])(

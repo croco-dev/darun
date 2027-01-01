@@ -1,3 +1,4 @@
+import { TranslationService } from '@darun/translation-domain';
 import { AuthRole } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import {
@@ -93,15 +94,27 @@ function normalizeLine(value: string, max: number, message: string) {
 @Resolver()
 @Service()
 export class HomeGoalResourcesResolver {
-  constructor(private readonly resources: PostgresqlHomeGoalResources) {}
+  constructor(
+    private readonly resources: PostgresqlHomeGoalResources,
+    private readonly translations: TranslationService
+  ) {}
 
   @Query(() => [PublicHomeGoalResource], { name: 'publicHomeGoalResources' })
-  listPublic(
+  async listPublic(
     @Arg('goal', () => HomeDiscoveryGoal) goal: HomeDiscoveryGoal,
     @Arg('locale', () => String) locale: string
   ): Promise<PublicHomeGoalResource[]> {
     if (locale !== 'ko' && locale !== 'en') throw badInput('지원하지 않는 언어입니다.');
-    return this.resources.listPublic(goal, locale);
+    const resources = await this.resources.listPublic(goal, locale);
+    if (locale === 'ko') return resources;
+    const services = resources.filter(({ kind }) => kind === HomeDiscoveryResourceKind.SERVICE);
+    const names = await this.translations.getTranslations({
+      entityType: 'Product',
+      locale,
+      entries: services.map(({ reference, title }) => ({ entityId: reference, field: 'name', koreanValue: title })),
+    });
+    for (const service of services) service.title = names.get(`${service.reference}:name`) ?? service.title;
+    return resources;
   }
 
   @Authorized([AuthRole.Admin])

@@ -12,6 +12,7 @@ import {
 } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useRef, useState } from 'react';
+import { FlowWritesDisabledNotice } from '../FlowWritesDisabledNotice';
 import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { useProductFlowPages } from './useProductFlowPages';
 
@@ -63,6 +64,7 @@ export function ProductDetailFlowSection({ slug }: ProductDetailFlowSectionProps
 function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
   const {
     ids,
+    writesDisabled,
     loading,
     error,
     refetch,
@@ -110,6 +112,11 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
         }
       />
       <AdminSectionBody>
+        {writesDisabled && (
+          <div className="mb-4">
+            <FlowWritesDisabledNotice />
+          </div>
+        )}
         {loading ? (
           <AdminLoadingState size="sm" />
         ) : error ? (

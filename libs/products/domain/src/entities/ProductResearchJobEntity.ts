@@ -21,7 +21,10 @@ export type ProductResearchFailureCode =
   | 'INVALID_GENERATION'
   | 'RETRY_EXHAUSTED';
 
+export type ProductResearchOmittedItem = 'CATEGORY' | 'TAG' | 'COMPANY' | 'ALTERNATIVE' | 'FEATURE';
+
 export type ProductResearchWarning =
+  | `OMITTED_${ProductResearchOmittedItem}:${number}`
   | 'PARTIAL_SEARCH_FAILURE'
   | 'NO_INPUT_HOST_SOURCES'
   | 'SPARSE_FACTS'

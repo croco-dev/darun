@@ -56,7 +56,15 @@ export function createAdminEditorExtensions(
     ...(prepareHeadingAnchors ? [HeadingAnchors.configure({ prepareContent: prepareHeadingAnchors })] : []),
     ...(descriptionSections ? [DescriptionDocument, DescriptionSection] : []),
     CaptionedImage,
-    Typography,
+    Typography.configure({
+      emDash: false,
+      copyright: false,
+      registeredTrademark: false,
+      trademark: false,
+      oneHalf: false,
+      oneQuarter: false,
+      threeQuarters: false,
+    }),
     Table,
     TableRow,
     TableHeader.extend({

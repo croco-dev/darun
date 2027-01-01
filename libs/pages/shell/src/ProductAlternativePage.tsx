@@ -28,7 +28,7 @@ export const ProductAlternativePage = ({
             locale={locale}
             items={[
               { label: t('breadcrumb.home'), href: `/${locale}` },
-              { label: productName || slug, href: `/${locale}/products/${encodeURIComponent(slug)}` },
+              { label: productName || slug, href: `/${locale}/products/${encodeURIComponent(slug)}?from=related` },
               { label: t('breadcrumb.alternatives'), ariaCurrent: 'page' },
             ]}
           />

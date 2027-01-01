@@ -36,15 +36,16 @@ export function findPrerequisiteProblem(
 ): SaveProblem | null {
   const message = '개념을 중복 없이 입력하고 다른 공개 글의 주소를 적어주세요.';
   const concepts = new Set<string>();
-  for (const [index, { concept: input, slug }] of prerequisites.entries()) {
-    const concept = input.trim();
+  for (const [index, prerequisite] of prerequisites.entries()) {
+    const concept = prerequisite.concept.trim();
+    const slug = prerequisite.slug.trim();
     if (!concept || concepts.has(concept)) return { field: `prerequisites.${index}.concept`, message };
     concepts.add(concept);
     const field = `prerequisites.${index}.slug`;
     if (getMagazineLengthErrors({ slug }).slug) {
       return { field, message: '보충 글 주소를 150자 이내로 입력해주세요.' };
     }
-    if (!slug.trim() || slug === ownSlug) return { field, message };
+    if (!slug || slug === ownSlug) return { field, message };
   }
   return null;
 }

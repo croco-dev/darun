@@ -1,8 +1,9 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { EditProductDescription } from '../EditProductDescription';
 
@@ -15,6 +16,7 @@ vi.mock('@darun/utils-image-upload', () => ({
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
 beforeEach(() => vi.clearAllMocks());
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 
 function deferredUpload() {
@@ -114,7 +116,7 @@ describe('본문 이미지 업로드와 상품 소개 저장', () => {
       await act(async () => fail(''));
       expect(screen.getByText('첫 상품의 소개')).toBeTruthy();
       expect(f.view.container.querySelector('img')).toBeNull();
-      expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole('button', { name: '저장' }) as HTMLButtonElement).disabled).toBe(true);
       expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
       const retry = deferredUpload();
       expect(

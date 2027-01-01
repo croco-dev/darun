@@ -4,11 +4,13 @@ import { AppCard } from '@/components/AppCard';
 import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
 import { formatTierParam, getTierDescription, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
+import { useLinkDestination } from '@/utils/use-link-destination';
 import { Button, cn, EmptyState, focusRingClassName, Loader2, PageHeading, Search } from '@darun/ui';
 import { Link, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
+import { useListPosition } from './use-list-position';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_FAILED_MESSAGE = '검색 결과를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
@@ -52,6 +54,7 @@ export default function AppsClient({
   initialNextCursor,
 }: Readonly<AppsClientProps>) {
   const urlSearchTerm = readSearchTerm(useSearchParams());
+  const linkDestination = useLinkDestination(initialApps);
   const [apps, setApps] = useState<AppListItem[]>(initialApps);
   const [draft, setDraft] = useState({ value: initialSearchTerm, urlTerm: initialSearchTerm });
   const [composition, setComposition] = useState<'idle' | 'active' | 'cancelled'>('idle');
@@ -75,6 +78,9 @@ export default function AppsClient({
   const activeRequestIdRef = useRef(0);
   const isLoadingMoreRef = useRef(false);
   const hasUserScrolledRef = useRef(false);
+  // Korean input keeps the last letter composing until the next key, so a search can run on an unfinished word.
+  // The rest of that word then replaces its history entry instead of adding another one.
+  const isInterimSearchRef = useRef(false);
 
   if (
     urlSearchTerm !== requestedTerm ||
@@ -104,32 +110,49 @@ export default function AppsClient({
   }
 
   useEffect(() => {
+    if (linkDestination) {
+      isInterimSearchRef.current = false;
+      return;
+    }
     const nextTerm = normalizeAppsSearchTerm(draft.value);
-    if (composition === 'active' || draft.urlTerm !== requestedTerm || nextTerm === requestedTerm) return;
+    const isComposing = composition === 'active';
+    if (draft.urlTerm !== requestedTerm || (isComposing && nextTerm === requestedTerm)) return;
 
     const currentHref = window.location.href;
     const timeoutId = window.setTimeout(() => {
+      if (nextTerm === requestedTerm) {
+        isInterimSearchRef.current = false;
+        return;
+      }
       const url = new URL(currentHref);
       if (window.location.href !== currentHref || readSearchTerm(url.searchParams) !== requestedTerm) return;
 
       if (nextTerm) url.searchParams.set(APPS_SEARCH_PARAM, nextTerm);
       else url.searchParams.delete(APPS_SEARCH_PARAM);
       setDraft(current => (current === draft ? { value: current.value, urlTerm: nextTerm } : current));
-      window.history.pushState(null, '', url);
+      if (isInterimSearchRef.current) window.history.replaceState(null, '', url);
+      else window.history.pushState(null, '', url);
+      isInterimSearchRef.current = isComposing;
     }, SEARCH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timeoutId);
-  }, [composition, draft, requestedTerm]);
+  }, [composition, draft, linkDestination, requestedTerm]);
 
   useEffect(() => {
     const restoreSearchTerm = () => {
       const term = readLocationSearchTerm();
+      isInterimSearchRef.current = false;
       setDraft({ value: term, urlTerm: term });
       setComposition(current => (current === 'active' ? 'cancelled' : current));
     };
     window.addEventListener('popstate', restoreSearchTerm);
     return () => window.removeEventListener('popstate', restoreSearchTerm);
   }, []);
+
+  const editDraft = (value: string) => {
+    const urlTerm = linkDestination ? readSearchTerm(linkDestination.searchParams) : readLocationSearchTerm();
+    setDraft({ value, urlTerm });
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -232,6 +255,14 @@ export default function AppsClient({
     }
   }, [isRefreshing, nextCursor, queryError, requestedTerm, tier]);
 
+  useListPosition({
+    listKey: buildAppsHref(requestedTerm, tier),
+    apps,
+    hasNextPage,
+    isReady: !isRefreshing && !isLoadingMore && !queryError && !loadMoreError,
+    loadMore,
+  });
+
   useLayoutEffect(() => {
     const triggerElement = loadMoreTriggerRef.current;
 
@@ -295,12 +326,12 @@ export default function AppsClient({
                 }
                 setComposition('idle');
               }
-              setDraft({ value: e.target.value, urlTerm: readLocationSearchTerm() });
+              editDraft(e.target.value);
             }}
             onCompositionStart={() => setComposition('active')}
             onCompositionEnd={e => {
               if (composition !== 'active') return;
-              setDraft({ value: e.currentTarget.value, urlTerm: readLocationSearchTerm() });
+              editDraft(e.currentTarget.value);
               setComposition('idle');
             }}
             className={`${inputClassName} pl-9`}
@@ -347,6 +378,7 @@ export default function AppsClient({
               description={app.description}
               iconUrl={app.iconUrl}
               tier={app.tier}
+              loadedCount={apps.length}
             />
           ))}
         </div>

@@ -118,6 +118,115 @@ describe('Actual LlmTranslationProvider', () => {
     }
   );
 
+  describe('한국어 그대로인 답', () => {
+    const korean = {
+      productId: 'p1',
+      name: '배민',
+      summary: '동네 맛집 음식을 배달합니다.',
+      description: '<p>가까운 가게의 <code>음식</code>을 <strong>집까지</strong> 배달합니다.</p>',
+      features: [{ id: 'feature-1', name: '지도', summary: '가까운 가게를 찾습니다.' }],
+    };
+    const english = {
+      name: 'Baemin',
+      summary: 'Delivers food from local restaurants.',
+      description: '<p>Delivers <code>food</code> from nearby shops <strong>to your home</strong>.</p>',
+      features: [{ id: 'feature-1', name: 'Map', summary: 'Finds nearby shops.' }],
+    };
+    const wireOf = (prompt: string) =>
+      JSON.parse(prompt.split('번역할 원본 데이터 (JSON):\n')[1]!.split('\n\n검토할 번역 초안:')[0]!);
+    const answering = (answer: (wire: typeof korean, call: number) => object) => {
+      const llm = client();
+      llm.completion.mockImplementation(async (_model, messages) => ({
+        content: JSON.stringify(answer(wireOf(messages[1].content), llm.completion.mock.calls.length)),
+      }));
+      return { llm, provider: new LlmTranslationProvider(llm as unknown as LlmClient) };
+    };
+    const inEnglish = (wire: typeof korean) => ({
+      ...wire,
+      ...english,
+      description: wire.description
+        .replace('가까운 가게의 ', 'Delivers ')
+        .replace('음식', 'food')
+        .replace('을 ', ' from nearby shops ')
+        .replace('집까지', 'to your home')
+        .replace(' 배달합니다.', '.'),
+    });
+
+    it.each([
+      ['소개', (wire: typeof korean) => ({ description: wire.description })],
+      ['요약', () => ({ summary: korean.summary })],
+      ['요약의 띄어쓰기만 다른 답', () => ({ summary: ` ${korean.summary.replaceAll(' ', '  ')} ` })],
+      ['기능 설명', () => ({ features: korean.features })],
+    ])('%s가 원문 그대로면 저장하지 않고 다시 시도하게 한다', async (_name, keep) => {
+      const { provider } = answering(wire => ({ ...inEnglish(wire), ...keep(wire) }));
+      await expect(provider.translateProductBundle(korean)).rejects.toMatchObject({
+        name: 'RetryableError',
+        message: expect.stringContaining('한국어 원문 그대로'),
+      });
+    });
+
+    it('검토를 거쳐 영어가 된 답은 그대로 받는다', async () => {
+      const { llm, provider } = answering((wire, call) => (call === 1 ? wire : inEnglish(wire)));
+      await expect(provider.translateProductBundle(korean)).resolves.toMatchObject({
+        product: { summary: english.summary, description: english.description },
+        features: english.features,
+      });
+      expect(llm.completion).toHaveBeenCalledTimes(2);
+    });
+
+    it('이름은 원문과 같아도 받는다', async () => {
+      const { provider } = answering(wire => ({
+        ...inEnglish(wire),
+        name: korean.name,
+        features: [{ ...english.features[0], name: '지도' }],
+      }));
+      await expect(provider.translateProductBundle(korean)).resolves.toMatchObject({
+        product: { name: '배민' },
+        features: [{ name: '지도' }],
+      });
+    });
+
+    it('한글 문장이 없는 원문은 같은 답을 받는다', async () => {
+      const source = {
+        ...korean,
+        summary: 'AltStore PAL',
+        description: '<p>토스 <code>toss.im</code></p>\n\n    npm install 토스 증권 앱',
+        features: [{ id: 'feature-1', name: '지도', summary: '토스' }],
+      };
+      const { provider } = answering(wire => wire);
+      await expect(provider.translateProductBundle(source)).resolves.toMatchObject({
+        product: { summary: source.summary, description: source.description },
+        features: [{ summary: '토스' }],
+      });
+    });
+
+    it.each([
+      ['Product', 'summary', korean.summary],
+      ['Product', 'description', korean.description],
+      ['ProductFeature', 'summary', korean.features[0]!.summary],
+    ] as const)('%s %s 하나만 번역할 때도 원문 그대로면 다시 시도하게 한다', async (entityType, field, koreanText) => {
+      const llm = client();
+      const provider = new LlmTranslationProvider(llm as unknown as LlmClient);
+      await expect(
+        provider.translateSingle({ entityType, entityId: 'p1', field, koreanText, mode: 'product_copy' })
+      ).rejects.toMatchObject({ name: 'RetryableError', message: expect.stringContaining('한국어 원문 그대로') });
+    });
+
+    it('이름 하나만 번역할 때는 원문과 같은 답을 받는다', async () => {
+      const llm = client();
+      const provider = new LlmTranslationProvider(llm as unknown as LlmClient);
+      await expect(
+        provider.translateSingle({
+          entityType: 'Product',
+          entityId: 'p1',
+          field: 'name',
+          koreanText: '국립 중앙 박물관',
+          mode: 'label',
+        })
+      ).resolves.toMatchObject({ translatedText: '국립 중앙 박물관' });
+    });
+  });
+
   it('writer/reviewer 모두 검증하고 원문 provenance와 보호된 문서 바이트를 반환한다', async () => {
     const llm = client();
     const provider = new LlmTranslationProvider(llm as unknown as LlmClient);

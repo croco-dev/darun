@@ -38,11 +38,44 @@ type Span = { start: number; end: number };
 type EditableSpan = Span & { container: number; format?: 'html' | 'markdown'; unquoted?: boolean; text?: string };
 const markdown = unified().use(remarkParse);
 
-const FIXED_TEXT = /⟦[^⟧]*⟧|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
+// `<이름>` is text because no tag starts with Hangul, but its translation `<name>` would be a tag.
+const FIXED_TEXT =
+  /⟦[^⟧]*⟧|<(?=[가-힣][^<>]*>)|&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);|https?:\/\/[^\s<>]+|\r?\n[ \t]*|\\[\s\S]/;
 // A range or list can name `월` only once, as in `8~9월`.
 const MONTH =
   /(?<!\d)(?<!\d[.,:/%~～∼〜-])((?:(?:1[0-2]|0?[1-9])(?: ?[~～∼〜·ㆍ・‧] ?|[–-])){0,11}(?:1[0-2]|0?[1-9])월(?!요일|드|간))/;
 const AMOUNT = /[$€£¥₩]?\d+(?:[.,:/%-]\d+)*%?/;
+const NUMBER = String.raw`\d+(?:[.,]\d+)*(?!\d)`;
+const NUMERAL = '[일이삼사오육칠팔구]';
+const SPELLED_NUMBER = `${NUMERAL}*[십백천](?:${NUMERAL}|[십백천])*`;
+// `만` also means "only", as in `Windows 11만 지원`. `회의`, `개선` and `원대한` are other words.
+const WORD_END = '[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다';
+// Apart from the number, `원인` is "cause" and `개인` is "individual".
+const KOREAN_COUNTER = String.raw`(?:여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=${WORD_END}|짜리|씩|대(?![한하회])|만(?![가-힣])|보다|가량|쯤|밖에)|(?:여?(?:명|원|건|곳|개|회|달러)| 명)인(?![가-힣]))`;
+const MORE_DIGITS = `(?:[십백천만억조]|${NUMERAL}+(?=[십백천])| ?${NUMBER}(?=[십백천만억조]|${KOREAN_COUNTER})| ${SPELLED_NUMBER}(?=[\\d만억조]|${KOREAN_COUNTER}))`;
+/** Everything that reads as one number, so a part that cannot be read keeps the rest from being converted. */
+const KOREAN_AMOUNT = new RegExp(`${NUMBER}${MORE_DIGITS}*?[만억조]${MORE_DIGITS}*`);
+const RANGE_MARK = '[~～∼〜–-]';
+const NUMBER_GAP = String.raw`[^\S\n]*\n?[^\S\n]*`;
+const NUMBER_BEFORE = new RegExp(
+  // In `3~5만` the first number has no unit of its own, so neither value is certain. `제1조` is an article.
+  String.raw`\d ?[~～∼〜–,·ㆍ/-] ?$|[\d.,:/%십백천만억조제]$|(?:(?:\d|${NUMERAL}|[십백천]) ?|(?<![가-힣]))[십백천만억조]${NUMBER_GAP}$`
+);
+const NUMBER_AFTER = new RegExp(
+  String.raw`^(?:[^\S\n]*(?:\d|${SPELLED_NUMBER}(?:\d|여|${WORD_END}|${KOREAN_COUNTER}))|${NUMBER_GAP}(?:[\d.,십백천]|${NUMERAL})+[만억조])`
+);
+const RANGE_START = new RegExp(String.raw`(\d+)([십백천]) ?${RANGE_MARK} ?$`);
+const COUNTER_AFTER = new RegExp(`^${KOREAN_COUNTER}`);
+// `만족` and `만큼` are other words.
+const UNIT_END = new RegExp(`^(?:여|${WORD_END})`);
+const UNIT_RANGE_BEFORE = new RegExp(`[만억조] ?${RANGE_MARK} ?$`);
+const UNIT_RANGE_AFTER = new RegExp(`^ ?${RANGE_MARK} ?${KOREAN_AMOUNT.source}`);
+const KOREAN_SCALES: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 1e4, 억: 1e8, 조: 1e12 };
+const ENGLISH_SCALES = [
+  { name: 'trillion', size: 1e12 },
+  { name: 'billion', size: 1e9 },
+  { name: 'million', size: 1e6 },
+];
 const LATIN_WORD = /[A-Za-z][A-Za-z\d]*(?:(?:[._/+:-]|&amp;|&(?![#\da-zA-Z]+;))[A-Za-z\d]+)*/;
 // A multi-word name or a number with its unit is one token, so reordering cannot split it.
 const MOVABLE_TEXT = new RegExp(
@@ -50,7 +83,7 @@ const MOVABLE_TEXT = new RegExp(
 );
 const SENTENCE_STOP = /[.!?。…]+/;
 const TEXT_PARTS = new RegExp(
-  `(${FIXED_TEXT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_STOP.source}`,
+  `(${FIXED_TEXT.source})|(${KOREAN_AMOUNT.source})|${MONTH.source}|(${MOVABLE_TEXT.source})|${SENTENCE_STOP.source}`,
   'g'
 );
 const ENTITY = /&(?:#[xX][\da-fA-F]+|#\d+|[a-zA-Z][\da-zA-Z]+);/g;
@@ -84,7 +117,10 @@ const MONTH_BEFORE = new RegExp(`${MONTH_NAME}\\s*$`);
 const MONTH_AFTER = new RegExp(`^(st|nd|rd|th)?\\s*(of\\s+)?${MONTH_NAME}(\\s+[A-Za-z])?`);
 const DAY_SIZED = /^\d{1,2}(?:[.,/-]\d{1,2})*$/;
 // An inline mark becomes one FILLER (U+2060), which can stand between any two characters here.
-const INLINE_MARK = /<\/?(?:a|b|code|em|i|mark|span|strong|u)\b[^>]*>|\*+|__|~~/gi;
+const INLINE_MARK =
+  /<\/?(?:a|b|code|del|em|font|i|ins|mark|s|small|span|strong|u)\b(?:"[^"]*"|'[^']*'|[^'">])*>|\*+|__|~~/gi;
+const LINK_MARK = /\](?:\([\s\S]*\)|\[[^\]]*\])|\[/g;
+const LIST_ITEM = /\n[ \t]*\*[ \t]/;
 const LISTED_NUMBERS =
   /(?:(?:\u2060*(?:[^\dA-Za-z가-힣\n\u2060]|부터|에서|과|와|및)){1,5}\u2060*\d(?:\u2060*\d)?){0,12}[\s\u2060]*/;
 const DAY = new RegExp(`^${LISTED_NUMBERS.source}일`);
@@ -92,9 +128,105 @@ const SHORT_YEAR = /^\d\u2060*\d[\s\u2060]*년/;
 const LISTED_MONTH = new RegExp(`^${LISTED_NUMBERS.source}월`);
 const LOOKAHEAD = 120;
 
+/** `2천5백`, `1천500` and `2,500` count up to the next unit of ten thousand. */
+function readKoreanGroup(group: string): number | undefined {
+  const plain = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([십백천]?)$/.exec(group);
+  if (plain) return Number(plain[1]!.replace(/,/g, '') + (plain[2] ?? '')) * (KOREAN_SCALES[plain[3]!] ?? 1);
+  const mixed = /^(?:([1-9]?)(천) ?)?(?:([1-9]?)(백) ?)?(?:([1-9]?)(십) ?)?([1-9]\d{0,2})?(?<! )$/.exec(group);
+  if (!mixed) return undefined;
+  let amount = 0;
+  let smallest = Infinity;
+  for (const index of [1, 3, 5]) {
+    const scale = KOREAN_SCALES[mixed[index + 1] ?? ''];
+    if (!scale) continue;
+    amount += Number(mixed[index] || 1) * scale;
+    smallest = scale;
+  }
+  const rest = Number(mixed[7] ?? 0);
+  return rest < smallest ? amount + rest : undefined;
+}
+
+/** Undefined unless every part of the number has one certain value. */
+function readKoreanAmount(korean: string): number | undefined {
+  const groups = /^(?:([^만억조]+)조 ?)?(?:([^만억조]+)억 ?)?(?:([^만억조]+)만 ?)?([^만억조]+)?$/
+    .exec(korean)
+    ?.slice(1);
+  // `1억 5천 원` is said for both 100,005,000 and 150 million.
+  if (!groups || (!groups[2] && /[십백천]$/.test(groups[3] ?? ''))) return undefined;
+  let amount: number | undefined;
+  for (const [index, scale] of [1e12, 1e8, 1e4, 1].entries()) {
+    const group = groups[index];
+    if (group === undefined) continue;
+    const value = readKoreanGroup(group);
+    if (value === undefined || (amount !== undefined && value >= 1e4)) return undefined;
+    // A fraction may only stand alone, as in `1.5만`, and has to end in a whole number.
+    const scaled = Math.round(value * scale);
+    if (Math.abs(value * scale - scaled) > 0.001 || (group.includes('.') && korean.replace(/[만억조]$/, '') !== group))
+      return undefined;
+    amount = (amount ?? 0) + scaled;
+  }
+  return Number.isSafeInteger(amount) ? amount : undefined;
+}
+
+/** For looking at the words around a number. The result is never written back to the document. */
+function withoutInlineMarks(source: string, filler = ''): string {
+  return source.split(INLINE_MARK).join(filler);
+}
+
+/** Text beside a span, read across emphasis, links and inline tags but not into another block. */
+function adjacentText(source: string, spans: EditableSpan[], index: number, step: 1 | -1): string {
+  let text = '';
+  for (let current = index; text.length < LOOKAHEAD; current += step) {
+    const span = spans[current]!;
+    const next = spans[current + step];
+    const markup = step === 1 ? source.slice(span.end, next?.start) : source.slice(next?.end ?? 0, span.start);
+    const gap = LIST_ITEM.test(markup) ? markup : withoutInlineMarks(markup).replace(LINK_MARK, '');
+    const joined = next && !next.format && !gap.trim();
+    const neighbor = joined ? source.slice(next.start, next.end) : '';
+    text = step === 1 ? text + gap + neighbor : neighbor + gap + text;
+    if (!joined) break;
+  }
+  return text;
+}
+
+/** `500만 다운로드` stays ambiguous: `만` may be a unit or "only". In a range with units it can only be a unit. */
+function hasClearUnit(korean: string, before: string, after: string): boolean {
+  return (
+    korean.includes('억') ||
+    COUNTER_AFTER.test(after) ||
+    UNIT_RANGE_BEFORE.test(before) ||
+    UNIT_RANGE_AFTER.test(after) ||
+    (/[,십백천]/.test(korean) && UNIT_END.test(after))
+  );
+}
+
+/** `2만 3명까지` may be "only plan 2, up to 3 people". Money is said in full, as in `1만 50원`. */
+function mayBeTwoNumbers(korean: string, after: string): boolean {
+  return /[만억조] \d{1,3}$/.test(korean) && !/^여? ?(?:원|달러)/.test(after);
+}
+
+/** `1억 2,000만` is "120 million": Korean groups digits by ten thousand, so the digits alone mislead. */
+function englishAmount(korean: string, preceding: string, following: string): string | undefined {
+  const before = preceding.slice(-LOOKAHEAD).replace(ENTITY, ' ');
+  const after = following.slice(0, LOOKAHEAD).replace(ENTITY, ' ');
+  if (NUMBER_BEFORE.test(before) || NUMBER_AFTER.test(after)) return undefined;
+  if (!hasClearUnit(korean, before, after) || mayBeTwoNumbers(korean, after)) return undefined;
+  const amount = readKoreanAmount(korean);
+  if (amount === undefined) return undefined;
+  const [, digits, multiplier] = RANGE_START.exec(before) ?? [];
+  // `1천~2천만` may share its unit, but `5천~1만` cannot.
+  const first = readKoreanGroup(/^[^만억조]+/.exec(korean)![0]) ?? 0;
+  if (digits && Number(digits) * KOREAN_SCALES[multiplier!]! < first) return undefined;
+  for (const { name, size } of ENGLISH_SCALES) {
+    const scaled = Number((amount / size).toFixed(2));
+    if (scaled >= 1 && scaled < 1000 && Math.round(scaled * size) === amount) return `${scaled} ${name}`;
+  }
+  return amount.toLocaleString('en-US');
+}
+
 function countKind(number: string, following: string): Count | undefined {
   if (!DAY_SIZED.test(number)) return undefined;
-  const readable = following.replace(ENTITY, ' ').replace(INLINE_MARK, FILLER);
+  const readable = withoutInlineMarks(following.replace(ENTITY, ' '), FILLER);
   if (DAY.test(readable) || SHORT_YEAR.test(number + readable)) return undefined;
   return LISTED_MONTH.test(readable) ? 'listed' : 'separate';
 }
@@ -384,38 +516,62 @@ export function encodeHtml(source: string, { koreanCode = false }: DocumentOptio
   };
   // Syntax comes from parser offsets, not a tag regex (which fails on quoted '>').
   // Entities, literal token-shaped text, URLs, existing Latin names/codes and numbers are immutable.
-  const protectText = (text: string, container: number, following: string) => {
+  const spans = editableSpans(syntax);
+  const protectText = (text: string, span: EditableSpan, index: number) => {
+    const { container, format } = span;
+    const following = format ? '' : source.slice(span.end, span.end + LOOKAHEAD);
     const stops = sentenceStops(text);
     let region = openRegion(container);
-    return text.replace(TEXT_PARTS, (part, fixed?: string, month?: string, movable?: string, offset = 0) => {
-      if (fixed !== undefined) {
-        const token = protect(fixed);
-        if (stops.has(fixed.startsWith('\\') ? offset + 1 : offset)) sentence++;
-        region = openRegion(container);
-        return token;
+    const protectMovable = (value: string, offset: number) => {
+      const end = offset + value.length;
+      const token = addToken(value, '_TEXT');
+      movableTokens.set(token, {
+        container,
+        sentence,
+        count: countKind(value, text.slice(end, end + LOOKAHEAD) + following),
+      });
+      return token;
+    };
+    return text.replace(
+      TEXT_PARTS,
+      (part, fixed?: string, koreanAmount?: string, month?: string, movable?: string, offset = 0) => {
+        if (fixed !== undefined) {
+          // Alternative text is escaped as a whole when it is decoded.
+          const token = protect(fixed === '<' && !format ? '&lt;' : fixed);
+          if (stops.has(fixed.startsWith('\\') ? offset + 1 : offset)) sentence++;
+          region = openRegion(container);
+          return token;
+        }
+        if (koreanAmount !== undefined) {
+          const english = englishAmount(
+            koreanAmount,
+            (format ? '' : adjacentText(source, spans, index, -1)) + text.slice(0, offset),
+            text.slice(offset + part.length) + (format ? '' : adjacentText(source, spans, index, 1))
+          );
+          if (english === undefined)
+            return part.replace(new RegExp(AMOUNT.source, 'g'), (number, start: number) =>
+              protectMovable(number, offset + start)
+            );
+          const token = addToken(english, '_TEXT');
+          movableTokens.set(token, { container, sentence });
+          return token;
+        }
+        if (movable !== undefined) return protectMovable(movable, offset);
+        if (month !== undefined)
+          months.push(...monthNumbers(month).map(number => ({ container, sentence, month: number })));
+        else if (stops.has(offset)) region.lastSentence = ++sentence;
+        return part;
       }
-      if (movable !== undefined) {
-        const token = addToken(movable, '_TEXT');
-        const end = offset + part.length;
-        const count = countKind(movable, text.slice(end, end + LOOKAHEAD) + following);
-        movableTokens.set(token, { container, sentence, count });
-        return token;
-      }
-      if (month !== undefined)
-        months.push(...monthNumbers(month).map(number => ({ container, sentence, month: number })));
-      else if (stops.has(offset)) region.lastSentence = ++sentence;
-      return part;
-    });
+    );
   };
   let cursor = 0;
   let encodedText = '';
-  for (const span of editableSpans(syntax)) {
+  for (const [index, span] of spans.entries()) {
     if (span.start < cursor) continue;
     encodedText += protect(source.slice(cursor, span.start));
     const start = span.format ? protect(span.unquoted ? '"' : '', true) : '';
     encodedText += start;
-    const following = span.format ? '' : source.slice(span.end, span.end + LOOKAHEAD);
-    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span.container, following);
+    encodedText += protectText(span.text ?? source.slice(span.start, span.end), span, index);
     if (span.format) {
       const end = protect(span.unquoted ? '"' : '', true);
       encodedText += end;
@@ -517,9 +673,18 @@ function assertMonths(encodedText: string, { movableTokens, regions, months }: H
   }
 }
 
+function isEncodedSpace(value = ''): boolean {
+  if (!new RegExp(`^${ENTITY.source}$`).test(value)) return false;
+  const node = parseFragment(value).childNodes[0];
+  return !!node && 'value' in node && /^\s+$/.test(node.value);
+}
+
 /** `8, 9월` must not become "September 8", whatever separator the source uses. */
 function assertDates(encodedText: string, { movableTokens, placeholders }: HtmlCodecResult): void {
-  const parts = encodedText.split(/(⟦HTML_[^⟧]*⟧)/);
+  const readable = encodedText.replace(/⟦HTML_[^⟧]*⟧/g, token =>
+    isEncodedSpace(placeholders.get(token)) ? ' ' : token
+  );
+  const parts = readable.split(/(⟦HTML_[^⟧]*⟧)/);
   const place = (token: string) => {
     const { container, sentence } = movableTokens.get(token)!;
     return `${container}:${sentence}:${placeholders.get(token)}`;
@@ -632,14 +797,23 @@ function htmlDocumentStructure(source: string, preserveText: boolean) {
   return htmlStructure(parseFragment(source, { scriptingEnabled: false }), preserveText);
 }
 
+function codeValues(node: MarkdownNode): unknown[] {
+  if (node.type === 'inlineCode' || node.type === 'code') return [node['value']];
+  return (node.children ?? []).flatMap(codeValues);
+}
+
 /** Compare parser structure, not translated words, so newly introduced Markdown cannot alter lists/quotes/links. */
 export function assertDocumentStructure(
   source: string,
   translated: string,
   { preserveText = false, koreanCode = false }: DocumentOptions & { preserveText?: boolean } = {}
 ): void {
-  const structure = (node: MarkdownNode): unknown => {
+  // As with `<code>`, only product descriptions may translate Korean text that Markdown reads as code.
+  const isTranslatableCode = (value: unknown) => koreanCode && /\p{Script=Hangul}/u.test(String(value));
+  const structure = (node: MarkdownNode, sourceCodes: Iterator<unknown>): unknown => {
     const { position: _position, value, children, ...properties } = node;
+    if (node.type === 'inlineCode' || node.type === 'code')
+      properties['code'] = isTranslatableCode(sourceCodes.next().value) ? hasText(value) : value;
     if (node.type === 'image' || node.type === 'imageReference') {
       if (preserveText) properties['alt'] = hasText(properties['alt']);
       else delete properties['alt'];
@@ -648,11 +822,11 @@ export function assertDocumentStructure(
     if (node.type === 'text' && preserveText) properties['hasText'] = hasText(value);
     return {
       ...properties,
-      ...(children ? { children: children.map(structure) } : {}),
+      ...(children ? { children: children.map(child => structure(child, sourceCodes)) } : {}),
     };
   };
   const explicitSource = explicitLinkReferences(source);
-  const documentStructure = (input: string) => {
+  const parseDocument = (input: string) => {
     const explicit = explicitLinkReferences(input);
     const document = koreanCode ? exposeKoreanCode(explicitSource, explicit) : explicit;
     // Physical newlines in an HTML attribute can change CommonMark block classification.
@@ -664,9 +838,12 @@ export function assertDocumentStructure(
       masked += document.slice(cursor, span.start) + (span.unquoted ? '"alt"' : 'alt');
       cursor = span.end;
     }
-    return structure(markdown.parse(masked + document.slice(cursor)) as MarkdownNode);
+    return markdown.parse(masked + document.slice(cursor)) as MarkdownNode;
   };
-  if (JSON.stringify(documentStructure(source)) !== JSON.stringify(documentStructure(translated))) {
+  const sourceDocument = parseDocument(source);
+  const sourceCodes = codeValues(sourceDocument);
+  const serialize = (document: MarkdownNode) => JSON.stringify(structure(document, sourceCodes.values()));
+  if (serialize(sourceDocument) !== serialize(parseDocument(translated))) {
     throw new Error('Translation changed Markdown structure');
   }
 }

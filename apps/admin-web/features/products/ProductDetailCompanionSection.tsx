@@ -2,6 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
+import { COMPANION_PRODUCT_TEXT_LIMITS, isCompanionProductTextTooLong } from '@darun/products-domain/companion-text';
 import {
   AddCompanionProductOnProductDetailDocument,
   AdminCompanionProductsOnProductDetailDocument,
@@ -84,6 +85,9 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   const [context, setContext] = useState('');
   const [integrationDetails, setIntegrationDetails] = useState('');
   const [pending, setPending] = useState(false);
+  const contextTooLong = isCompanionProductTextTooLong('context', context.trim());
+  const integrationDetailsTooLong = isCompanionProductTextTooLong('integrationDetails', integrationDetails.trim());
+  const canConnect = Boolean(context.trim()) && !contextTooLong && !integrationDetailsTooLong;
   const submitting = useRef(false);
   const [actionError, setActionError] = useState('');
   const [status, setStatus] = useState('');
@@ -104,7 +108,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   }
 
   async function connect() {
-    if (!selected || !context.trim() || submitting.current || !list) return;
+    if (!selected || !canConnect || submitting.current || !list) return;
     submitting.current = true;
     setPending(true);
     setActionError('');
@@ -305,7 +309,13 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                 <p className="break-words text-sm font-medium">
                   선택한 서비스: {selected.name} ({selected.slug})
                 </p>
-                <AdminField label="사용 맥락" htmlFor={contextId}>
+                <AdminField
+                  label="사용 맥락"
+                  htmlFor={contextId}
+                  error={
+                    contextTooLong && `사용 맥락은 ${COMPANION_PRODUCT_TEXT_LIMITS.context}자 이내로 입력해 주세요.`
+                  }
+                >
                   <AdminInput
                     id={contextId}
                     value={context}
@@ -314,7 +324,14 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                     onChange={event => setContext(event.currentTarget.value)}
                   />
                 </AdminField>
-                <AdminField label="연동 설명 (확인된 경우에만)" htmlFor={integrationId}>
+                <AdminField
+                  label="연동 설명 (확인된 경우에만)"
+                  htmlFor={integrationId}
+                  error={
+                    integrationDetailsTooLong &&
+                    `연동 설명은 ${COMPANION_PRODUCT_TEXT_LIMITS.integrationDetails}자 이내로 입력해 주세요.`
+                  }
+                >
                   <AdminInput
                     id={integrationId}
                     value={integrationDetails}
@@ -326,7 +343,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                   type="button"
                   variant="contained"
                   color="secondary"
-                  disabled={pending || !context.trim()}
+                  disabled={pending || !canConnect}
                   onClick={() => void connect()}
                 >
                   {pending ? '저장 중...' : '함께 쓰는 서비스 연결'}

@@ -107,6 +107,16 @@ export function buildShareMetadata({
   };
 }
 
+export function productMetaDescription(
+  { name, summary }: { name: string; summary?: string | null },
+  locale: PublicLocale
+): string {
+  if (summary) return summary;
+  return locale === 'en'
+    ? `Discover features, company info, and alternatives for ${name} on Darun.`
+    : `${name}의 주요 기능, 회사 정보, 대안 서비스를 다른(darun)에서 확인해보세요.`;
+}
+
 /** A list page's own name says little in a search result, so its title carries the site name. */
 export function listPageTitle(name: string, locale: PublicLocale): string {
   return `${name} - ${locale === 'en' ? 'Darun' : '다른'}`;

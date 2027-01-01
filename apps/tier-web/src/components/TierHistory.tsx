@@ -40,7 +40,7 @@ export async function TierHistory({ appId }: { appId: string }) {
                   {dateFormat.format(new Date(change.changed_at))}
                 </time>
               </div>
-              <p className="text-sm text-foreground wrap-anywhere">{change.reason}</p>
+              <p className="whitespace-pre-wrap text-sm text-foreground wrap-anywhere">{change.reason}</p>
             </li>
           ))}
         </ol>

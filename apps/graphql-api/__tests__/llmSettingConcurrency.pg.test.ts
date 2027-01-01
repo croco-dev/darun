@@ -118,7 +118,7 @@ describe.skipIf(!databaseUrl)('LLM partial settings on independent PostgreSQL co
           id: 'default',
           model: 'model-b',
           thinking_level: 'high',
-          brave_api_key: 'fixture-search-key',
+          brave_api_key: existing ? initial.braveApiKey : null,
           api_key: existing ? initial.apiKey : null,
         });
       });

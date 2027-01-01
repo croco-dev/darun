@@ -141,4 +141,19 @@ describe('상품 구조화 데이터', () => {
     expect(mainEntity).toMatchObject({ name: 'Notion', description: '협업 도구', ...extra });
     expect(mainEntity).not.toHaveProperty('author');
   });
+
+  it.each([
+    ['ko', 'Notion의 주요 기능, 회사 정보, 대안 서비스를 다른(darun)에서 확인해보세요.'],
+    ['en', 'Discover features, company info, and alternatives for Notion on Darun.'],
+  ] as const)('%s 요약이 없으면 소개의 HTML 대신 검색 결과와 같은 기본 설명을 쓴다', (locale, description) => {
+    const withoutSummary = { name: 'Notion', summary: '', description: '<h2>소개</h2><p>메모 &amp; 표</p>' };
+    const { mainEntity, ...page } = buildProductStructuredData({
+      product: withoutSummary,
+      details: null,
+      locale,
+      canonicalUrl: `https://www.darun.io/${locale}/products/notion`,
+    });
+    expect(page.description).toBe(description);
+    expect(mainEntity.description).toBe(description);
+  });
 });

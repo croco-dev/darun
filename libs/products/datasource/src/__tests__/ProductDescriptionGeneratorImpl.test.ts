@@ -202,6 +202,37 @@ describe('ProductDescriptionGeneratorImpl', () => {
     expect(reviewerUserPrompt).toContain('Flowdesk는 팀 업무 흐름을 정리하는 협업 도구입니다.');
   });
 
+  it('작성과 검수에서 한 항목씩 어긋나도 모델을 두 번만 부르고 뺀 개수를 합쳐 알린다', async () => {
+    const llmClient = new FakeLlmClient();
+    const tagOnly = { text: '협업 도구를 찾는 팀에게 좋습니다.', evidenceRefs: ['category:cat-1'] };
+    const respond = (doc: object) => ({ role: 'assistant' as const, content: JSON.stringify(doc), refusal: null });
+    const withTagOnly = (doc: typeof validWriterDoc) => ({ ...doc, recommendedIf: [...doc.recommendedIf, tagOnly] });
+    llmClient.completion
+      .mockResolvedValueOnce(respond(withTagOnly(validWriterDoc)))
+      .mockResolvedValueOnce(respond(withTagOnly(validReviewedDoc)));
+
+    const result = await new ProductDescriptionGeneratorImpl(llmClient).generate(mockEvidence);
+
+    expect(llmClient.completion).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(llmClient.completion.mock.calls[1]?.[1])).not.toContain(tagOnly.text);
+    expect(result.document.recommendedIf).toHaveLength(1);
+    expect(result.candidateHtml).not.toContain(tagOnly.text);
+    expect(result.omissions).toEqual({ paragraphs: 0, recommendations: 2, links: 0 });
+  });
+
+  it('도입 문단의 근거가 맞지 않으면 다시 시도하게 한다', async () => {
+    const llmClient = new FakeLlmClient();
+    const intro = { ...validWriterDoc.intro, evidenceRefs: ['feature:unknown'] };
+    llmClient.completion.mockResolvedValueOnce({
+      role: 'assistant',
+      content: JSON.stringify({ ...validWriterDoc, intro }),
+      refusal: null,
+    });
+    await expect(new ProductDescriptionGeneratorImpl(llmClient).generate(mockEvidence)).rejects.toMatchObject({
+      name: 'RetryableError',
+    });
+  });
+
   it('rejects markdown code fences in fail-closed parseStrictJson', () => {
     const wrapped = `\`\`\`json\n${JSON.stringify(validWriterDoc)}\n\`\`\``;
     expect(() => parseStrictJson(wrapped)).toThrow('마크다운 코드 블록이 포함되어 있어');

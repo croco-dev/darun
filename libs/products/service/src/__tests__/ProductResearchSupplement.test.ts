@@ -78,6 +78,48 @@ it('www가 붙은 주소의 보충 질문도 www 없는 호스트에서 찾는�
   expect(search.mock.calls.map(call => call[0])).toEqual([`site:example.com ${question}`, `example.com ${question}`]);
 });
 
+it.each([
+  [
+    'https://play.google.com/store/apps/details?id=viva.republica.toss',
+    'site:play.google.com viva.republica.toss',
+    'play.google.com viva.republica.toss',
+  ],
+  ['https://apps.apple.com/kr/app/toss/id839333328', 'site:apps.apple.com id839333328', 'apps.apple.com id839333328'],
+])('스토어 주소로 시작한 조사의 보충 질문은 그 앱에서 찾는다 (%s)', async (officialUrl, scoped, host) => {
+  const { run, search, jobRepository } = fixture(matched);
+  const { claimed, job } = await jobRepository.claimJob();
+  jobRepository.claimJob.mockResolvedValue({ claimed, job: { ...job, officialUrl } });
+
+  await run();
+
+  expect(search.mock.calls.map(call => call[0])).toEqual([`${scoped} ${question}`, `${host} ${question}`]);
+});
+
+it('긴 보충 질문을 나눠 찾을 때도 두 검색을 모두 그 앱으로 좁힌다', async () => {
+  const { run, search, jobRepository } = fixture(matched);
+  const { claimed, job } = await jobRepository.claimJob();
+  const longQuestion = Array.from({ length: 100 }, (_, index) => `질문${index + 100}`)
+    .join('')
+    .slice(0, 500);
+  jobRepository.claimJob.mockResolvedValue({
+    claimed,
+    job: {
+      ...job,
+      officialUrl: 'https://apps.apple.com/kr/app/toss/id839333328',
+      supplement: { ...job.supplement, question: longQuestion },
+    },
+  });
+
+  expect(await run()).toMatchObject({ unresolvedReason: null });
+
+  const [first, second] = search.mock.calls.map(call => String(call[0]));
+  const head = first!.slice('site:apps.apple.com id839333328 '.length);
+  const tail = second!.slice('id839333328 '.length);
+  expect([first!.length, second!.length]).toEqual([400, 400]);
+  expect(first).toBe(`site:apps.apple.com id839333328 ${longQuestion.slice(0, head.length)}`);
+  expect(second).toBe(`id839333328 ${longQuestion.slice(-tail.length)}`);
+});
+
 it('저장된 검색 결과를 이어서 쓸 때 강조 태그를 지운 발췌로 답한다', async () => {
   const { run, search, complete, jobRepository } = fixture(matched);
   const saved = {

@@ -2,9 +2,10 @@
 
 import { gql } from '@apollo/client';
 import { skipToken, useQuery } from '@apollo/client/react';
+import { getProductTagNameLengthError } from '@darun/products-domain/info';
 import { AdminProductTagAliasesDocument } from '@darun/provider-graphql';
 import { Button, X } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminInput, AdminLoadingState } from '@darun/ui-admin';
+import { AdminEmptyState, AdminErrorState, AdminField, AdminInput, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import { useId, useState } from 'react';
 import { useProductTagsForm } from './useProductTagsForm';
@@ -20,18 +21,31 @@ gql`
 
 export const ProductTagsForm = bind(
   useProductTagsForm,
-  ({ tags, changeTag, addTag, removeTag, applyTags, isSaving, isLoading, isReady, isNotFound, error, retry }) => {
+  ({
+    tags,
+    tagErrors,
+    changeTag,
+    addTag,
+    removeTag,
+    applyTags,
+    isSaving,
+    isLoading,
+    isReady,
+    isNotFound,
+    error,
+    retry,
+  }) => {
     const isBusy = isSaving || !isReady;
     const hintId = useId();
     const [checkedName, setCheckedName] = useState('');
-    const nameToCheck = Array.from(checkedName).length <= 100 ? checkedName : checkedName.trim();
+    const nameToCheck = getProductTagNameLengthError(checkedName) ? checkedName.trim() : checkedName;
     const {
       data: aliasData,
       loading: checkingAlias,
       error: aliasError,
     } = useQuery(
       AdminProductTagAliasesDocument,
-      nameToCheck.trim() && Array.from(nameToCheck).length <= 100 && tags.includes(checkedName)
+      nameToCheck.trim() && !getProductTagNameLengthError(nameToCheck) && tags.includes(checkedName)
         ? { variables: { names: [nameToCheck] }, fetchPolicy: 'network-only' }
         : skipToken
     );
@@ -64,16 +78,18 @@ export const ProductTagsForm = bind(
         </p>
         {tags.map((tag, index) => (
           <div key={index} className="flex items-center gap-2">
-            <AdminInput
-              className="w-full min-w-0 flex-1"
-              aria-label={`태그 ${index + 1}`}
-              aria-describedby={hintId}
-              value={tag}
-              disabled={isBusy}
-              onChange={event => changeTag(index, event.target.value)}
-              onBlur={event => setCheckedName(event.target.value)}
-              placeholder="태그 이름"
-            />
+            <AdminField error={tagErrors[index]} className="min-w-0 flex-1">
+              <AdminInput
+                className="w-full"
+                aria-label={`태그 ${index + 1}`}
+                aria-describedby={hintId}
+                value={tag}
+                disabled={isBusy}
+                onChange={event => changeTag(index, event.target.value)}
+                onBlur={event => setCheckedName(event.target.value)}
+                placeholder="태그 이름"
+              />
+            </AdminField>
             <button
               type="button"
               onClick={() => removeTag(index)}

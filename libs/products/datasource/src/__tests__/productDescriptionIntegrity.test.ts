@@ -83,9 +83,19 @@ describe('description integrity contracts', () => {
     expect(schema.additionalProperties).toBe(false);
   });
 
+  it('추천 항목의 응답 형식은 단독 근거로 쓸 수 있는 ID만 허용한다', () => {
+    const recommendedIf = (items: ProductDescriptionEvidence['items']) =>
+      createProductDescriptionResponseFormat({ ...evidence, items }).json_schema.schema.properties.recommendedIf;
+    const tag = { id: 'tag:t', kind: 'tag', text: '메모' } as const;
+    expect(recommendedIf([...evidence.items, tag]).items.properties.evidenceRefs.items.enum).toEqual([
+      'product:summary',
+    ]);
+    expect(recommendedIf([tag]).maxItems).toBe(0);
+  });
+
   it('normalizes optional legacy fields and the explicit empty wire form identically', () => {
     const normalized = validateProductDescriptionDocument(doc, evidence);
-    expect(normalized.intro).toEqual({
+    expect(normalized.document.intro).toEqual({
       ...doc.intro,
       bullets: [],
       quote: false,
@@ -126,18 +136,18 @@ describe('description integrity contracts', () => {
       evidenceRefs: ['product:summary', 'link:a', 'link:b'],
       link: { label: 'B', url: 'https://example.com/b' },
     };
-    expect(validateProductDescriptionDocument({ ...doc, intro }, evidence).intro.link?.url).toBe(
+    expect(validateProductDescriptionDocument({ ...doc, intro }, evidence).document.intro.link?.url).toBe(
       'https://example.com/b'
     );
-    expect(() =>
+    expect(
       validateProductDescriptionDocument(
         {
           ...doc,
           intro: { ...intro, evidenceRefs: ['product:summary', 'link:a'] },
         },
         evidence
-      )
-    ).toThrow();
+      ).document.intro.link
+    ).toBeNull();
   });
 
   it.each([
@@ -294,7 +304,6 @@ describe('description integrity contracts', () => {
     '마무리 문장': (text: string) => ({ ...doc, closing: { ...doc.closing, text } }),
     '섹션 제목': (text: string) => ({ ...doc, sections: [{ title: text, paragraphs: [doc.intro] }] }),
     '섹션 문단': (text: string) => ({ ...doc, sections: [{ title: '저장', paragraphs: [{ ...doc.intro, text }] }] }),
-    '추천 상황': (text: string) => ({ ...doc, recommendedIf: [{ ...doc.intro, text }] }),
     '목록 항목': (text: string) => ({ ...doc, intro: { ...doc.intro, bullets: [text] } }),
     '링크 문구': (text: string) => ({
       ...doc,
@@ -321,6 +330,13 @@ describe('description integrity contracts', () => {
         );
     }
   );
+
+  it('추천 상황에 근거에 없는 외국 문자가 있으면 그 항목만 뺀다', () => {
+    const recommendedIf = [{ ...doc.intro, text: '매력적인選択肢입니다.' }, doc.intro];
+    expect(
+      validateProductDescriptionDocument({ ...doc, recommendedIf }, mixedLanguageEvidence).document.recommendedIf
+    ).toMatchObject([{ text: doc.intro.text }]);
+  });
 
   it.each(Object.entries(writtenIn))(
     '%s에 영어로 쓴 이름과 용어, 근거에 있는 외국 문자 이름은 허용한다',

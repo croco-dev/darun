@@ -1,3 +1,4 @@
+import { getProductLinkLabel } from '@darun/products-shell/labels';
 import {
   Breadcrumb,
   Button,
@@ -96,7 +97,11 @@ export default async function ActionDiscoveryPage({ params, searchParams }: Prop
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2">
                 {page.links.map(link => {
-                  const destination = new URL(link.url);
+                  const address = new URL(link.url).href;
+                  const title = getProductLinkLabel(
+                    { title: link.title, role, displayLink: address, link: address },
+                    locale
+                  );
                   return (
                     <li key={link.id} className="min-w-0">
                       <a
@@ -105,10 +110,10 @@ export default async function ActionDiscoveryPage({ params, searchParams }: Prop
                       >
                         <span className="font-bold text-foreground wrap-anywhere">{link.productName}</span>
                         <span className="text-sm font-medium text-foreground wrap-anywhere">
-                          {link.title.trim() ? t('labeledAction', { action: t(role), title: link.title }) : t(role)}
+                          {link.title.trim() ? t('labeledAction', { action: t(role), title }) : t(role)}
                         </span>
                         <bdi className="text-sm text-muted-foreground wrap-anywhere" dir="ltr">
-                          {destination.href}
+                          {address}
                         </bdi>
                       </a>
                     </li>

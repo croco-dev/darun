@@ -306,6 +306,27 @@ describe('Document placeholder fidelity', () => {
     }
   );
 
+  describe('Markdown code를 고친 상품 본문 교정', () => {
+    it.each([
+      ['inline code', '`npm install`로 설치', '`npm add` installs it'],
+      ['fence', '설치\n\n```sh\nnpm install\n```', 'Install\n\n```sh\nnpm add\n```'],
+      ['들여쓴 code', '설치\n\n    npm install', 'Install\n\n    npm add'],
+      ['한글 code 옆의 명령', '`카카오톡`은 `npm install`', '`KakaoTalk` uses `npm add`'],
+      ['한글 code를 비움', '`카카오톡` 안내', '`\u200b` guide'],
+    ])('%s의 명령이나 이름이 달라지면 거절한다', (_name, source, translated) => {
+      expect(() => assertProductTranslationDocument(source, translated)).toThrow('Translation changed Markdown');
+    });
+
+    it.each([
+      ['code를 그대로 둔 번역', '`npm install`로 설치', '`npm install` installs it'],
+      ['한글 서비스 이름', '`카카오톡`은 `npm install`', '`KakaoTalk` uses `npm install`'],
+      ['들여쓴 한글 문장', '설명\n\n    이어지는 안내입니다.', 'Intro\n\n    More details follow.'],
+      ['한글을 그대로 둔 code', '`카카오톡` 안내', '`카카오톡` guide'],
+    ])('%s은 받는다', (_name, source, translated) => {
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+  });
+
   it('문서의 들여쓰기 code block과 fence 본문은 placeholder로 숨겨져 원문 바이트로 복원한다', () => {
     const source = '한국어 설명\n\n    들여쓰기 코드 블록\n\n```\n펜스 코드\n```';
     const encoded = encodeHtml(source);
@@ -422,6 +443,11 @@ describe('Document placeholder fidelity', () => {
     ['8월에 5개 출시', 'Launched {5} August.'],
     ['8월 3주차', 'August {3}'],
     ['3년 만에 8월 출시', 'Launched August {3}'],
+    ['8월&nbsp;5개 출시', 'August{&nbsp;}{5} launches'],
+    ['8월&#160;5개 출시', 'August{&#160;}{5}'],
+    ['8월 &nbsp;5개 출시', 'August {&nbsp;}{5}'],
+    ['8,&nbsp;9월', '{8}{&nbsp;}September'],
+    ['<p>8월&nbsp;5개 출시</p>', '{<p>}August{&nbsp;}{5}{</p>}'],
   ])('날짜가 아닌 숫자를 달 이름에 붙여 날짜로 만들면 거절한다: %s → %s', (source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(encoded.encodedText, encoded)).not.toThrow();
@@ -462,9 +488,303 @@ describe('Document placeholder fidelity', () => {
     ['버전 5, 8월 출시', 'Version {5}, August release'],
     ['앱 10 - 12월 인기', 'Top {10} apps - popular in December'],
     ['앱 10 - 12월 인기', 'App {10} - December hits'],
+    ['8월&nbsp;15일', 'August{&nbsp;}{15}'],
+    ['15일&nbsp;8월', '{15}{&nbsp;}August'],
+    ['2024년&nbsp;8월', '{2024}{&nbsp;}August'],
+    ['8월에&nbsp;5명이 씁니다', 'In August,{&nbsp;}{5} people use it'],
+    ['8월&nbsp;3주 챌린지', 'August{&nbsp;}{3}-week challenge'],
+    ['5개의&nbsp;8월 행사', '{5}{&nbsp;}August events'],
+    ['8월 &amp; 5개 행사', 'August {&amp;} {5} events'],
+    ['<p>8월</p><p>5명이 씁니다</p>', '{<p>}August{</p><p>}{5} people use it{</p>}'],
   ])('날과 연도, 달과 떨어진 숫자는 자연스러운 번역 그대로 받는다: %s → %s', (source, translated) => {
     const encoded = encodeHtml(source);
     expect(() => decodeHtml(withTokens(encoded, translated), encoded)).not.toThrow();
+  });
+
+  describe('만·억 단위로 쓴 수', () => {
+    it.each([
+      ['500만 명이 씁니다.', '5 million'],
+      ['500만명', '5 million'],
+      ['500만여 명', '5 million'],
+      ['1만 원', '10,000'],
+      ['1.5만 건의 리뷰', '15,000'],
+      ['3만 5천 원을 냅니다', '35,000'],
+      ['3만 5,000원', '35,000'],
+      ['5천만 달러', '50 million'],
+      ['1,250만 회', '12.5 million'],
+      ['1억 명', '100 million'],
+      ['1억 2,000만 명', '120 million'],
+      ['12억 3,456만 원', '1,234,560,000'],
+      ['30억 개', '3 billion'],
+      ['1조 원', '1 trillion'],
+      ['누적 2억 다운로드', '200 million'],
+      ['500만 개가 등록됐습니다', '5 million'],
+      ['100만 회가 넘는 실행', '1 million'],
+      ['1만 달러로 시작', '10,000'],
+      ['2만 달러가 듭니다', '20,000'],
+    ])('%s의 수를 영어 단위로 바꿔 한 덩어리로 지킨다', (source, english) => {
+      const encoded = encodeHtml(source);
+      expect([...encoded.placeholders.values()]).toEqual([english]);
+      expect(decodeHtml(withTokens(encoded, `It has {${english}} of them.`), encoded)).toBe(
+        `It has ${english} of them.`
+      );
+      for (const wrong of ['It has 500 million of them.', `It has ${english} of them.`])
+        expect(() => decodeHtml(wrong, encoded)).toThrow(/placeholder/);
+    });
+
+    const shownNumbers = (source: string) =>
+      [...encodeHtml(source).placeholders.values()].filter(value => /\d/.test(value));
+
+    it.each([
+      ['1천500만 명', '15 million'],
+      ['1천5백만 명', '15 million'],
+      ['1천 5백만 명', '15 million'],
+      ['1천500만명', '15 million'],
+      ['2천5백3십만 명', '25.3 million'],
+      ['1천50만 명', '10.5 million'],
+      ['1천백만 명', '11 million'],
+      ['3백50만 원', '3.5 million'],
+      ['2십5만 원', '250,000'],
+      ['1.5천만 명', '15 million'],
+      ['1억 2천5백만 명', '125 million'],
+      ['1억2천500만 명', '125 million'],
+      ['1억 천만 명', '110 million'],
+      ['1억 5백만 명', '105 million'],
+      ['1조 2천5백억 원', '1.25 trillion'],
+      ['1조 2,000억 3천만 원', '1,200,030,000,000'],
+      ['3만 5천5백 원', '35,500'],
+      ['3만 5천 500원', '35,500'],
+      ['1억 2,345만 6,789명', '123,456,789'],
+      ['3만 천 원', '31,000'],
+      ['1만 50원', '10,050'],
+      ['5천~1만 명', '10,000'],
+      ['- 1억\n- 500만 명', '5 million'],
+      ['* 1억\n* 500만 명', '5 million'],
+      ['1억\n\n500만 명', '5 million'],
+      ['1. 1억\n2. 500만 명', '5 million'],
+      ['| 수 | 수 |\n|---|---|\n| 1억 | 500만 명 |', '5 million'],
+      ['1억<br>500만 명', '5 million'],
+      ['<b>500만</b> 명', '5 million'],
+      ['<b>500</b>만 명 중 1천<b>개</b>, 1천500만<b> 명</b>', '15 million'],
+    ])('%s는 천·백·십 묶음까지 한 수로 읽는다', (source, english) => {
+      expect(shownNumbers(source).slice(-1)).toEqual([english]);
+    });
+
+    it.each([
+      ['1천1500만 명', ['1', '1500']],
+      ['1억 20000만 명', ['1', '20000']],
+      ['1억 2.5만 명', ['1', '2.5']],
+      ['1.5억 3000만 명', ['1.5', '3000']],
+      ['1만 5천만 명', ['1', '5']],
+      ['1만 2억 명', ['1', '2']],
+      ['1.23456만 명', ['1.23456']],
+      ['1,2345만 명', ['1,2345']],
+      ['12,5천만 명', ['12,5']],
+      ['1 억 2000만 명', ['1', '2000']],
+      ['1억 2000 만 명', ['1', '2000']],
+      ['1억  2000만 명', ['1', '2000']],
+      ['1억&nbsp;2000만 명', ['1', '2000']],
+      ['1억 이천만 명', ['1']],
+      ['1억 이천500만 명', ['1', '500']],
+      ['1억2천삼백만 명', ['1', '2']],
+      ['이천500만 명', ['500']],
+      ['이천 500만 명', ['500']],
+      ['천5백만 명', ['5']],
+      ['천 500만 명', ['500']],
+      ['3만 이천 원', ['3']],
+      ['1억 5천 명', ['1', '5']],
+      ['1천~2천만 명', ['1', '2']],
+      ['1,000~2,000만 명', ['1,000', '2,000']],
+      ['제1조 1,000만 원', ['1', '1,000']],
+      ['<p>1억 <b>2,000만</b> 명</p>', ['1', '2,000']],
+      ['<p>1천<b>500만</b> 명</p>', ['1', '500']],
+      ['<p><font color="red">1억</font> 2,000만 명</p>', ['1', '2,000']],
+      ['1억 **2,000만** 명', ['1', '2,000']],
+      ['1억 [2,000만](/a) 명', ['1', '2,000']],
+      ['[1억](/a) 2,000만 명', ['1', '2,000']],
+      ['[1억](/a "제목") 2,000만 명', ['1', '2,000']],
+      ['[1억](/a_(b)) 2,000만 명', ['1', '2,000']],
+      [`[1억](https://example.com/${'a'.repeat(5000)}) 2,000만 명`, ['1', '2,000']],
+      [`<p>1억 <span style="${'a'.repeat(5000)}">2,000만</span> 명</p>`, ['1', '2,000']],
+      ['<p>1억 <span title="가>나">2,000만</span> 명</p>', ['1', '2,000']],
+      ['<p><s>1억</s> <ins>2,000만</ins> 명</p>', ['1', '2,000']],
+      ['<p>1억<b> </b>2,000만 명</p>', ['1', '2,000']],
+      ['1억 이천 다운로드', ['1']],
+      ['1억 이천을 넘긴 사용자', ['1']],
+      ['5천만 삼천 사용자', ['5']],
+      ['1억\n2,000만 명', ['1', '2,000']],
+      ['5백~1,000만 명', ['5', '1,000']],
+      ['플랜 2만 3명까지 초대', ['2', '3']],
+      ['다운로드 500만 3개 언어 지원', ['500', '3']],
+      ['1,000만 15개국 회원', ['1,000', '15']],
+    ])('한 수로 읽을 수 없는 %s는 일부만 바꾸지 않고 원문 숫자를 모두 남긴다', (source, numbers) => {
+      expect(shownNumbers(source).filter(value => !/[<(]/.test(value))).toEqual(numbers);
+    });
+
+    it.each([' 명', '원대', ' 다운로드', '이 넘는 사용자', ''])(
+      '묶음·단위·띄어쓰기를 섞어 쓴 수 뒤에 「%s」가 오면 전체를 맞게 바꾸거나 전혀 바꾸지 않는다',
+      { timeout: 60_000 },
+      ending => {
+        const groups: Array<[string, number | null]> = [
+          ['3', 3],
+          ['25', 25],
+          ['1500', 1500],
+          ['1,500', 1500],
+          ['1천', 1000],
+          ['1천500', 1500],
+          ['1천 500', 1500],
+          ['1천5백', 1500],
+          ['1천 5백', 1500],
+          ['1천5백2십', 1520],
+          ['1천5백23', 1523],
+          ['1천2십3', 1023],
+          ['5백', 500],
+          ['5백20', 520],
+          ['2십', 20],
+          ['천', 1000],
+          ['천5백', 1500],
+          ['천오백', null],
+          ['이천', null],
+          ['이천500', null],
+          ['1.5', 1.5],
+          ['1.5천', 1500],
+          ['1 500', null],
+        ];
+        const units: Array<[string, number]> = [
+          ['조', 1e12],
+          ['억', 1e8],
+          ['만', 1e4],
+          ['', 1],
+        ];
+        const failures: string[] = [];
+        let converted = 0;
+        const amounts: Array<{ source: string; amount: number | null }> = [];
+        const check = (source: string, amount: number | null) => amounts.push({ source, amount });
+        for (const [high, highScale] of units.slice(0, 3))
+          for (const [first, firstValue] of groups) {
+            const head = `${first}${high}`;
+            const headValue = firstValue === null ? null : Math.round(firstValue * highScale);
+            check(head, headValue);
+            check(`${first} ${high}`, headValue);
+            for (const [low, lowScale] of units)
+              for (const [second, secondValue] of groups)
+                for (const gap of ['', ' ', '&nbsp;']) {
+                  const readable =
+                    headValue !== null && secondValue !== null && lowScale < highScale && secondValue < 10_000;
+                  check(
+                    `${head}${gap}${second}${low}`,
+                    readable ? Math.round(headValue + secondValue * lowScale) : null
+                  );
+                }
+          }
+        const shownAmounts = [
+          ...encodeHtml(amounts.map(({ source }) => `<p>${source}${ending}</p>`).join('')).placeholders.values(),
+        ]
+          .join('\n')
+          .split('</p>');
+        for (const [index, { source, amount }] of amounts.entries()) {
+          const shown = shownAmounts[index]!.split('\n').filter(value => /\d/.test(value));
+          const untouched = source.match(/\d+(?:[.,]\d+)*/g) ?? [];
+          if (JSON.stringify(shown) === JSON.stringify(untouched)) continue;
+          converted++;
+          const [digits, scale] = (shown[0] ?? '').replace(/,/g, '').split(' ');
+          const value = Number(digits) * ({ trillion: 1e12, billion: 1e9, million: 1e6 }[scale ?? ''] ?? 1);
+          if (shown.length !== 1 || amount === null || Math.round(value) !== amount)
+            failures.push(`${source} → ${shown.join(' | ')}`);
+        }
+        expect(failures).toEqual([]);
+        expect(converted).toBeGreaterThan(1000);
+      }
+    );
+
+    it.each(['1천', '1천 ', '이천', ' 이천', '1,000', '1만 ', '1천원 '])(
+      '%s가 길게 되풀이돼도 오래 걸리지 않는다',
+      unit => {
+        const startedAt = performance.now();
+        encodeHtml(`1${unit.repeat(1000)}`);
+        expect(performance.now() - startedAt).toBeLessThan(2000);
+      }
+    );
+
+    it.each([
+      ['1,000만 다운로드', '10 million'],
+      ['1,000만이 넘는 사용자', '10 million'],
+      ['5천만 사용자', '50 million'],
+      ['1,000만여 다운로드', '10 million'],
+      ['3백만 다운로드', '3 million'],
+      ['1천500만 사용자', '15 million'],
+      ['1억 2,000만 다운로드', '120 million'],
+      ['1만원대', '10,000'],
+      ['1만원대의 요금제', '10,000'],
+      ['1만원대로 시작', '10,000'],
+      ['1만원짜리 상품', '10,000'],
+      ['1만 원씩 냅니다', '10,000'],
+      ['3만 5천원대', '35,000'],
+      ['5만 명씩', '50,000'],
+      ['1만~2만원대', '20,000'],
+      ['월 1만 원만 내면', '10,000'],
+      ['3만원인 요금제', '30,000'],
+      ['500만 명인 서비스', '5 million'],
+      ['500만 명가량', '5 million'],
+      ['500만 명쯤', '5 million'],
+      ['3만 원보다 저렴', '30,000'],
+      ['1만 원밖에 안 합니다', '10,000'],
+      ['1만 2000명', '12,000'],
+      ['1억 50원', '100,000,050'],
+      ['1,000만~2,000만 사용자', '20 million'],
+    ])('%s는 단위가 분명하므로 영어 수로 바꾼다', (source, english) => {
+      expect(shownNumbers(source).slice(-1)).toEqual([english]);
+    });
+
+    it.each([
+      ['버전 16만 회원에게 제공', ['16']],
+      ['Windows 11만 지원', ['11']],
+      ['500만 다운로드', ['500']],
+      ['1.5만 다운로드', ['1.5']],
+      ['2조 사용자', ['2']],
+      ['1만 원대한 꿈', ['1']],
+      ['1,000만족', ['1,000']],
+      ['1,000만큼', ['1,000']],
+      ['1,000만들기', ['1,000']],
+    ])('%s는 만·조가 단위인지 확실하지 않아 숫자만 지킨다', (source, numbers) => {
+      expect(shownNumbers(source)).toEqual(numbers);
+    });
+
+    it('범위의 양쪽에 단위가 있으면 세는 말이 없어도 양쪽 수를 바꾼다', () => {
+      expect(shownNumbers('500만~1,000만 다운로드')).toEqual(['5 million', '10 million']);
+      expect(shownNumbers('1,000만~2000만 다운로드')).toEqual(['10 million', '20 million']);
+      expect(shownNumbers('3만~5만 다운로드')).toEqual(['30,000', '50,000']);
+      expect(shownNumbers('1만~2만원대')).toEqual(['10,000', '20,000']);
+    });
+
+    it('범위의 양쪽 수를 각각 바꾼다', () => {
+      const encoded = encodeHtml('<p>500만~1000만 명</p>');
+      expect(decodeHtml(withTokens(encoded, '{<p>}{5 million} to {10 million} people{</p>}'), encoded)).toBe(
+        '<p>5 million to 10 million people</p>'
+      );
+    });
+
+    it.each([
+      ['Windows 11만 지원합니다', ['Windows', '11']],
+      ['Windows 11만 2개 기기 지원', ['Windows', '11', '2']],
+      ['iOS 16만 명확히 지원', ['iOS', '16']],
+      ['버전 11만 개선했습니다', ['11']],
+      ['버전 16만 회원에게', ['16']],
+      ['버전 16만 회의를 지원', ['16']],
+      ['버전 11만 원본을 유지', ['11']],
+      ['버전 11만 원가를 공개', ['11']],
+      ['버전 11만 원만하게 동작', ['11']],
+      ['버전 11만 원인 분석', ['11']],
+      ['버전 11만 개인 사용자에게', ['11']],
+      ['버전 11만 회로를 지원', ['11']],
+      ['할인율 50%만 개별 적용', ['50%']],
+      ['만 14세 이상 5명', ['14', '5']],
+      ['약관 제1조', ['1']],
+      ['3~5만 명', ['3', '5']],
+      ['3개만 명시', ['3']],
+    ])('단위가 아니거나 값을 정할 수 없는 %s는 원문 숫자를 그대로 지킨다', (source, numbers) => {
+      expect([...encodeHtml(source).placeholders.values()].filter(value => /[\dA-Za-z]/.test(value))).toEqual(numbers);
+    });
   });
 
   it('통화 기호와 단위가 붙은 금액은 한 덩어리로 옮겨 단위를 맞바꿀 수 없다', () => {
@@ -745,6 +1065,34 @@ describe('Document placeholder fidelity', () => {
       const translated = decodeHtml(encoded.encodedText.replace('가격', 'price'), encoded);
       expect(translated).toBe('<p><code>5 < price > 3</code></p>');
       expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each([
+      ['<p><code><이름></code>을 씁니다.</p>', '<p><code>&lt;name></code> is used.</p>'],
+      ['<p><code>&lt;이름&gt;</code>을 씁니다.</p>', '<p><code>&lt;name&gt;</code> is used.</p>'],
+      ['메신저 <code><이름></code>을 씁니다.', 'Messenger <code>&lt;name></code> is used.'],
+      ['<p><이름>을 씁니다.</p>', '<p>&lt;name> is used.</p>'],
+      ['<p><img src="/a.png" alt="<이름> 입력"></p>', '<p><img src="/a.png" alt="&lt;name&gt; input"></p>'],
+    ])('꺾쇠로 감싼 한글 %s을 번역해도 꺾쇠를 글자로 남긴다', (source, expected) => {
+      const encoded = encodeHtml(source, koreanCode);
+      const translated = decodeHtml(
+        encoded.encodedText
+          .replace('이름', 'name')
+          .replace('을 씁니다', ' is used')
+          .replace('메신저', 'Messenger')
+          .replace('입력', 'input'),
+        encoded
+      );
+      expect(translated).toBe(expected);
+      expect(() => assertDocumentStructure(source, translated, koreanCode)).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+
+    it.each(['<b>name</b>', '<name>'])('꺾쇠로 감싼 한글을 태그 %s로 바꾼 번역은 거절한다', tag => {
+      const source = '<p><code><이름></code></p>';
+      const encoded = encodeHtml(source, koreanCode);
+      expect(() => decodeHtml(encoded.encodedText.replace('이름', tag), encoded)).toThrow(/introduced HTML/);
+      expect(() => assertProductTranslationDocument(source, `<p><code>${tag}</code></p>`)).toThrow(/structure/);
     });
 
     it.each([

@@ -1,8 +1,9 @@
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Plugin } from '@tiptap/pm/state';
 import { Editor as TiptapEditor } from '@tiptap/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '../Editor/Editor';
 import { createAdminEditorExtensions } from '../Editor/extensions';
 import { MenuBar } from '../Editor/MenuBar';
@@ -15,6 +16,7 @@ vi.mock('@darun/utils-image-upload', () => ({
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
 beforeEach(() => vi.clearAllMocks());
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 
 const file = new File(['image'], 'screen.png', { type: 'image/png' });
@@ -442,6 +444,33 @@ describe('붙여넣은 이미지 안내', { timeout: 15_000 }, () => {
     expect(screen.getByRole('status').textContent).toContain('이미지 2개');
     fireEvent.click(screen.getByRole('button', { name: '안내 닫기' }));
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('안내를 닫기 전에 이어 붙여넣으면 빠진 이미지를 모두 더해 알리고, 닫은 뒤에는 새로 센다', async () => {
+    const { paste } = await openEditor('<p>본문</p>');
+    const embedded = '<img src="data:image/png;base64,AA==">';
+    paste(`<p>첫 글</p>${embedded.repeat(3)}`);
+    paste(`<p>둘째 글</p>${embedded}`);
+    expect(screen.getByRole('status').textContent).toContain('이미지 4개');
+    paste('<p>이미지가 없는 글</p>');
+    expect(screen.getByRole('status').textContent).toContain('이미지 4개');
+
+    fireEvent.click(screen.getByRole('button', { name: '안내 닫기' }));
+    paste(`<p>셋째 글</p>${embedded}`);
+    expect(screen.getByRole('status').textContent).toContain('이미지 1개');
+  });
+
+  it('붙여넣기를 실행 취소하고 다시 붙이면 취소한 글의 이미지도 함께 센 수라고 알린다', async () => {
+    const { editor, paste } = await openEditor('<p>본문</p>');
+    const html = '<p>글</p><img src="data:image/png;base64,AA==">';
+    paste(html);
+    act(() => void editor.commands.undo());
+    expect(editor.getHTML()).toBe('<p>본문</p>');
+    paste(html);
+
+    const notice = screen.getByRole('status').textContent;
+    expect(notice).toContain('안내를 닫기 전까지 붙여넣은 글에서 직접 담긴 이미지 2개가 빠졌습니다.');
+    expect(notice).toContain('실행 취소한 붙여넣기도 함께 셉니다.');
   });
 
   it.each([

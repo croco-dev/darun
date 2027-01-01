@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import {
   ADMIN_PAGE_SIZE,
   buildAdminPageHref,
-  escapeAdminSearchQuery,
   getAdminPageRange,
   getAdminPaginationMeta,
   normalizeAdminPageState,
@@ -105,11 +104,5 @@ describe('getAdminPaginationMeta', () => {
       start: 51,
       end: 60,
     });
-  });
-});
-
-describe('escapeAdminSearchQuery', () => {
-  test('escapes wildcard characters', () => {
-    expect(escapeAdminSearchQuery('100%_match\\test')).toBe('100\\%\\_match\\\\test');
   });
 });

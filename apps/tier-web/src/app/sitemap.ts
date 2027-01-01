@@ -72,8 +72,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // The tierless tab is left out: it can be empty and hidden from the ranking.
-  const tierPages = [1, 2, 3].map(tier => ({
+  // Tier 1 is the home page itself. The tierless tab is left out: it can be empty and hidden from the ranking.
+  const tierPages = [2, 3].map(tier => ({
     url: `${siteUrl}?tier=${tier}`,
     lastModified: new Date(),
     changeFrequency: 'daily' as const,

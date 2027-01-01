@@ -302,7 +302,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
                 : 'current',
         }))
       );
-      expect(queries).toHaveLength(queryCount);
+      expect(queries).toHaveLength(queryCount + 1);
     }
   );
 
@@ -375,6 +375,12 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     await db
       .insert(translationOverrides)
       .values({ ...nameRow(corrected!, 'Hushed Path'), sourceRevision: 0n, revision: 1 });
+    expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
+
+    await db
+      .update(translationOverrides)
+      .set({ value: 'Hushed\u00a0Path' })
+      .where(eq(translationOverrides.entityId, corrected!));
     expect(await find('hushed path')).toEqual([{ entityId: corrected, exact: true }]);
   });
 
@@ -684,6 +690,38 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         }),
       ]),
     });
+  });
+
+  it.each([
+    ['공개한', { publishedAt: new Date() }],
+    ['발행 전', { publishedAt: null }],
+    ['공개를 중지한', { publishedAt: new Date(), visibilityPaused: true }],
+  ])('%s 서비스의 영어 교정은 원문을 고치기 전까지 최신 번역으로 판정한다', async (_, visibility) => {
+    const { product } = await seedProduct();
+    await db.update(products).set(visibility).where(eq(products.id, product.id));
+    const freshness = async () =>
+      (await translationResolver.translationFreshness('Product', product.id, ['name', 'summary'])).map(
+        row => row.status
+      );
+    expect(await freshness()).toEqual(['missing', 'missing']);
+
+    const saved = await runGraphQL(
+      `mutation ($input: SaveAdminProductTranslationOverrideInput!) { saveAdminProductTranslationOverride(input: $input) }`,
+      {
+        input: {
+          productId: product.id,
+          field: 'summary',
+          sourceHash: computeSourceHash(product.summary, 'summary'),
+          sourceRevision: '0',
+          value: 'Hand-written summary',
+        },
+      }
+    );
+    expect(saved.errors).toBeUndefined();
+    expect(await freshness()).toEqual(['missing', 'current']);
+
+    await new EditProduct(productRepository).execute({ id: product.id, summary: '바뀐 요약' });
+    expect(await freshness()).toEqual(['missing', 'missing']);
   });
 
   it.each(['product', 'generic', 'mixed'] as const)(
@@ -1348,6 +1386,32 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       expect(
         await repository.findByEntity({ entityType: 'Product', entityId: product.id, locale: 'en' })
       ).toMatchObject([{ value: 'Prior human-approved English', sourceHash: 'prior-hash' }]);
+    }
+  );
+
+  it.each(['Asia/Seoul', 'America/Los_Angeles'])(
+    'DB session 시간대가 %s여도 유효한 작업만 번역을 저장한다',
+    async TimeZone => {
+      const zoned = postgres(databaseUrl!, { max: 1, prepare: false, connection: { TimeZone } });
+      const zonedStore = new PostgresqlTranslationSourceStore(drizzle(zoned) as never);
+      try {
+        const { product } = await seedProduct();
+        const valid = await attempt('Product', product.id, ['name', 'summary']);
+        expect(await zonedStore.commit(valid)).toBe('completed');
+
+        const expired = await attempt('Product', product.id, ['name', 'summary']);
+        const leaseUntil = new Date(Date.now() - 1000);
+        await db.update(translationJobs).set({ leaseUntil }).where(eq(translationJobs.id, expired.job.id));
+        vi.useFakeTimers({ toFake: ['Date'], now: leaseUntil.getTime() - 60_000 });
+        try {
+          await expect(zonedStore.commit(expired)).rejects.toThrow('Translation attempt expired during commit');
+        } finally {
+          vi.useRealTimers();
+        }
+        expect((await jobs.findJobById(expired.job.id))?.status).toBe('in_progress');
+      } finally {
+        await zoned.end({ timeout: 5 });
+      }
     }
   );
 

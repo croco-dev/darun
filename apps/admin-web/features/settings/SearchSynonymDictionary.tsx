@@ -153,11 +153,17 @@ export function SearchSynonymDictionary() {
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(false);
   const termsField = useRef<HTMLTextAreaElement>(null);
-  const { confirmDiscard, discardGuard } = useDiscardConfirmation(
-    lines(draft.text).join('\n') !== (draft.group?.terms ?? []).join('\n'),
+  const unsaved = lines(draft.text).join('\n') !== (draft.group?.terms ?? []).join('\n');
+  const { confirmDiscard, discardGuard } = useDiscardConfirmation(unsaved, {
+    title: '저장하지 않고 다른 그룹을 열까요?',
+    message: '입력한 내용을 저장하지 않았습니다. 다른 그룹을 열면 입력한 내용이 사라집니다.',
+  });
+  // 삭제한 그룹을 되돌릴 때는 입력을 그대로 이어 쓰므로 버려지는 내용이 없다.
+  const { confirmDiscard: confirmRestore, discardGuard: restoreGuard } = useDiscardConfirmation(
+    unsaved && !draft.recoveringDeletedGroup,
     {
-      title: '저장하지 않고 다른 그룹을 열까요?',
-      message: '입력한 내용을 저장하지 않았습니다. 다른 그룹을 열면 입력한 내용이 사라집니다.',
+      title: '저장하지 않고 되돌릴까요?',
+      message: '입력한 내용을 저장하지 않았습니다. 되돌리면 입력한 내용이 사라집니다.',
     }
   );
   const dictionary = readFragment(AdminSearchSynonymDictionaryFieldsFragmentDoc, data?.adminSearchSynonymDictionary);
@@ -456,7 +462,7 @@ export function SearchSynonymDictionary() {
                   color="secondary"
                   size="sm"
                   disabled={locked}
-                  onClick={() => draft.group && void changeGroup(draft.group, 'restore')}
+                  onClick={() => confirmRestore(() => draft.group && void changeGroup(draft.group, 'restore'))}
                 >
                   {draft.group.previousTerms.length ? '이전 표현으로 되돌리기' : '이전 삭제 상태로 되돌리기'}
                 </Button>
@@ -533,6 +539,7 @@ export function SearchSynonymDictionary() {
         </AdminSectionBody>
       </AdminPanel>
       {discardGuard}
+      {restoreGuard}
     </div>
   );
 }

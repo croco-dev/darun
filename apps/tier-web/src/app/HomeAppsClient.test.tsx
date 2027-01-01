@@ -136,3 +136,74 @@ it.each(['resolve', 'reject'] as const)(
     }
   }
 );
+
+it('앱 상세에서 랭킹으로 돌아오면 보던 앱이 있는 구간까지 보던 자리에 복원한다', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  const scrollBy = vi.fn();
+  vi.stubGlobal('scrollBy', scrollBy);
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 500, 80));
+  const catalog = Array.from({ length: 72 }, (_, index) => ({
+    id: `app-${index + 1}`,
+    name: `App ${index + 1}`,
+    description: null,
+    iconUrl: null,
+    tier: 2,
+  }));
+  const page = (start: number) => ({
+    apps: catalog.slice(start, start + 24),
+    totalCount: 72,
+    nextCursor: start + 24 < 72 ? { id: `app-${start + 24}`, name: `App ${start + 24}` } : null,
+  });
+  fetchPage.mockReset();
+  fetchPage.mockImplementation(async (_, { after }) => page(Number(after.id.replace('app-', ''))));
+  const mount = async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const first = page(0);
+    await act(async () =>
+      root.render(
+        <HomeAppsClient initialApps={first.apps} initialTotalCount={72} initialNextCursor={first.nextCursor} tier={2} />
+      )
+    );
+    return {
+      container,
+      unmount: async () => {
+        await act(async () => root.unmount());
+        container.remove();
+      },
+    };
+  };
+  window.history.replaceState(null, '', '/?tier=2');
+  try {
+    const list = await mount();
+    await act(async () => list.container.querySelector('button')!.click());
+    const link = list.container.querySelector<HTMLAnchorElement>('a[href="/apps/app-40"]')!;
+    link.getBoundingClientRect = () => new DOMRect(0, 200, 500, 80);
+    link.addEventListener('click', event => event.preventDefault());
+    await act(async () => link.click());
+    await list.unmount();
+
+    const restored = await mount();
+    expect(restored.container.querySelectorAll('h2')).toHaveLength(48);
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 4800, behavior: 'instant' });
+    await restored.unmount();
+
+    window.history.pushState(null, '', '/?tier=2');
+    const reopened = await mount();
+    expect(reopened.container.querySelectorAll('h2')).toHaveLength(24);
+    await reopened.unmount();
+  } finally {
+    rect.mockRestore();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+  }
+});

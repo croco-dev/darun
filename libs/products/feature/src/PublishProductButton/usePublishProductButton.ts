@@ -33,7 +33,7 @@ export type PublishProductButtonProps = {
 type PublishConfirmation = { kind: 'review'; reviewToken: string } | { kind: 'legacy' };
 
 export function usePublishProductButton({ slug, onPublished }: PublishProductButtonProps) {
-  const [reviewChanged, setReviewChanged] = useState(false);
+  const [rejectedReviewToken, setRejectedReviewToken] = useState<string>();
   const {
     data,
     loading: isQueryLoading,
@@ -85,7 +85,7 @@ export function usePublishProductButton({ slug, onPublished }: PublishProductBut
         CombinedGraphQLErrors.is(error) &&
         error.errors.some(({ extensions }) => extensions?.code === 'product/publish-review-changed')
       ) {
-        setReviewChanged(true);
+        setRejectedReviewToken(reviewToken);
         return;
       }
       notifications.show({
@@ -100,7 +100,7 @@ export function usePublishProductButton({ slug, onPublished }: PublishProductBut
     isPublished: Boolean(data?.tempProductBySlug?.publishedAt),
     statusUnknown: Boolean(queryError) && !data?.tempProductBySlug,
     publishProduct,
-    reviewChanged,
-    clearReviewChanged: () => setReviewChanged(false),
+    rejectedReviewToken,
+    clearRejectedReview: () => setRejectedReviewToken(undefined),
   };
 }

@@ -48,7 +48,7 @@ function createPastedImageTracker(onChange: (update: (current: PastedImages) => 
       if (!omittedCount && !externalSources.length) return;
       onChange(current => ({
         externalSources: [...current.externalSources, ...externalSources],
-        omittedCount: omittedCount || current.omittedCount,
+        omittedCount: current.omittedCount + omittedCount,
       }));
     },
   };
@@ -109,8 +109,8 @@ export function PastedImageNotice({
       {omittedCount > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <p>
-            붙여넣은 글에 직접 담긴 이미지 {omittedCount}개는 본문에 들어가지 않았습니다. 이미지 파일을 따로 올려
-            주세요.
+            안내를 닫기 전까지 붙여넣은 글에서 직접 담긴 이미지 {omittedCount}개가 빠졌습니다. 실행 취소한 붙여넣기도
+            함께 셉니다. 필요한 이미지는 파일로 따로 올려 주세요.
           </p>
           <Button type="button" variant="contained" color="secondary" onClick={onDismissOmitted}>
             안내 닫기

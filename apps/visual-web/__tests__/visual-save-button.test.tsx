@@ -10,12 +10,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const auth = vi.hoisted(() => ({
   observers: new Set<(user: { id: string } | null) => void>(),
 }));
+const navigate = vi.hoisted(() => vi.fn<(href: string) => void>());
 vi.mock('@darun/provider-auth/client', () => ({
   useAuthService: () => authService,
   useAuthState: () => ({ isLoading: false, isError: false }),
 }));
 vi.mock('@apollo/client/react', () => ({ useApolloClient: () => client }));
-vi.mock('@darun/utils-router', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('@darun/utils-router', () => ({ useNavigate: () => navigate }));
 const authService = {
   onIdTokenChanged: (observer: (user: { id: string } | null) => void) => {
     auth.observers.add(observer);
@@ -43,6 +44,7 @@ const signIn = async (id: string | null) =>
   act(async () => auth.observers.forEach(observer => observer(id ? { id } : null)));
 
 beforeEach(() => {
+  navigate.mockClear();
   requests = [];
   client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -339,20 +341,50 @@ describe('save feedback', () => {
   });
 
   it.each([
-    ['screenshot', '화면을 저장함에 저장했어요.'],
-    ['flow', '플로우를 저장함에 저장했어요.'],
-  ] as const)('confirms a %s save only after the server answers and offers the saves page', async (kind, message) => {
-    props.kind = kind;
+    ['screenshot', 'card', '화면 저장을 해제하지 못했어요.'],
+    ['flow', 'card', '플로우 저장을 해제하지 못했어요.'],
+    ['screenshot', 'detail', '저장을 해제하지 못했어요.'],
+    ['flow', 'detail', '저장을 해제하지 못했어요.'],
+  ] as const)('says a saved %s stays saved when removing it from the %s fails', async (kind, appearance, message) => {
+    props = { ...props, kind, appearance } as typeof props;
     await render();
     await signIn('account-A');
-    await act(async () => requests[0].respond(false));
+    await act(async () => requests[0].respond(true));
     await act(async () => button().click());
-    expect(host.textContent).not.toContain('저장함에 저장했어요');
-    await act(async () => requests[1].respond(true));
-    const toast = host.querySelector('[role=status]');
-    expect(toast?.textContent).toContain(message);
-    expect(toast?.querySelector('button')?.textContent).toBe('저장함 보기');
+    await act(async () => requests[1].fail());
+    expect(host.textContent).toContain(message);
+    expect(host.textContent).not.toContain('저장하지 못했어요');
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+
+    const retry = [...host.querySelectorAll('button')].find(item => item.textContent === '다시 시도')!;
+    await act(async () => retry.click());
+    expect(requests[2].variables).toEqual({ input: { id: props.id, saved: false } });
+    await act(async () => requests[2].respond(false));
+    expect(host.textContent).toContain('저장을 해제했어요');
+    expect(button().getAttribute('aria-pressed')).toBe('false');
   });
+
+  it.each([
+    ['screenshot', '화면을 저장함에 저장했어요.', '/saves'],
+    ['flow', '플로우를 저장함에 저장했어요.', '/saves?tab=flows'],
+  ] as const)(
+    'confirms a %s save only after the server answers and opens it in the saves page',
+    async (kind, message, href) => {
+      props.kind = kind;
+      await render();
+      await signIn('account-A');
+      await act(async () => requests[0].respond(false));
+      await act(async () => button().click());
+      expect(host.textContent).not.toContain('저장함에 저장했어요');
+      await act(async () => requests[1].respond(true));
+      const toast = host.querySelector('[role=status]');
+      expect(toast?.textContent).toContain(message);
+      const openSaves = toast!.querySelector('button')!;
+      expect(openSaves.textContent).toBe('저장함 보기');
+      await act(async () => openSaves.click());
+      expect(navigate.mock.calls).toEqual([[href]]);
+    }
+  );
 
   it('tells a visitor in the KakaoTalk browser how to reach a browser that can log in', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone) Mobile/22A3354 KAKAOTALK 11.0.0');

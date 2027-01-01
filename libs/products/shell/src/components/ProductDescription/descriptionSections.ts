@@ -132,14 +132,63 @@ const HTML_TAG = /<\/?[a-z][^<>]*>/i;
 // A title on a line of its own, sometimes with a subtitle: "[이런 분께 추천해요] - 편견 없는 내비게이션".
 const BRACKETED_TITLE = /^\[([^\]]+)\](?:\s*[-–—:：].*)?$/;
 
-const isPlainText = (description: string) => !HTML_TAG.test(description);
+const POINT_MARKER = /^[+-](?=\s)/;
+const HEADED_BLOCK = `${TITLE_TAGS}, section[data-description-section]`;
 
-const readPlainLines = (description: string) => description.split('\n').map(line => line.trim());
 const readBracketedTitle = (line: string) => BRACKETED_TITLE.exec(line)?.[1].trim();
 
+function readTextLines(block: Element): string[] {
+  const text = block.cloneNode(true) as Element;
+  text.querySelectorAll('ul, ol').forEach(nested => nested.remove());
+  text.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  text.querySelectorAll('p + p').forEach(paragraph => paragraph.before('\n'));
+  return (text.textContent ?? '')
+    .trim()
+    .split('\n')
+    .map(line => line.trim());
+}
+
+// Typing a marker between two points moves the lines after it into the same list item, so each line stays a point.
+const readListLines = (list: Element): string[] =>
+  Array.from(list.children)
+    .flatMap(readTextLines)
+    .map(line => line.replace(POINT_MARKER, '').trim())
+    .filter(Boolean)
+    .map(point => `- ${point}`);
+
+/** Whether a block goes on with the points that `lines` end in. A paragraph has to repeat the marker of the first one. */
+function continuesPoints(lines: readonly string[], block: Element, blockLines: readonly string[]): boolean {
+  const lastParagraph = lines.slice(lines.lastIndexOf('') + 1);
+  const titleIndex = lastParagraph.findLastIndex(line => readBracketedTitle(line) !== undefined);
+  const firstPoint = lastParagraph[titleIndex + 1];
+  if (titleIndex < 0 || !firstPoint) return false;
+  if (block.matches('ul, ol')) return true;
+  const marker = POINT_MARKER.exec(firstPoint)?.[0];
+  return marker !== undefined && POINT_MARKER.exec(blockLines[0] ?? '')?.[0] === marker;
+}
+
+/**
+ * The lines of an introduction written with line breaks, or null when headings or sections of its own divide it. The
+ * editor saves an edited one as paragraphs and lists, which read as the same lines with a blank one between blocks.
+ */
+function readPlainLines(description: string): string[] | null {
+  if (!HTML_TAG.test(description)) return description.split('\n').map(line => line.trim());
+  const content = parseHtml(markUpPlainProductDescription(description).replace(/\s+/g, ' '));
+  const blocks = Array.from(content.children);
+  const hasLooseText = Array.from(content.childNodes).some(node => node.nodeName === '#text' && node.nodeValue?.trim());
+  if (hasLooseText || blocks.some(block => block.matches(HEADED_BLOCK))) return null;
+  return blocks.reduce<string[]>((lines, block) => {
+    const blockLines = block.matches('p') ? readTextLines(block) : block.matches('ul, ol') ? readListLines(block) : [];
+    if (!continuesPoints(lines, block, blockLines)) lines.push('');
+    lines.push(...blockLines);
+    return lines;
+  }, []);
+}
+
 function readTitleTypes(description: string): SectionType[] {
-  if (isPlainText(description)) {
-    return readPlainLines(description).flatMap(line => {
+  const plainLines = readPlainLines(description);
+  if (plainLines) {
+    return plainLines.flatMap(line => {
       const title = readBracketedTitle(line);
       return title === undefined ? [] : [classifyPlainTitle(title)];
     });
@@ -161,8 +210,9 @@ export function readDescriptionFit(description: string | null | undefined, origi
   const originalTypes = original ? readTitleTypes(original) : [];
   const isAligned = originalTypes.length > 0 && originalTypes.length === readTitleTypes(description).length;
   const classifyByOriginal: ClassifyTitle = (_title, index) => originalTypes[index];
-  if (isPlainText(description)) {
-    return readPlainFit(description, isAligned ? classifyByOriginal : classifyPlainTitle);
+  const plainLines = readPlainLines(description);
+  if (plainLines) {
+    return readPlainFit(plainLines, isAligned ? classifyByOriginal : classifyPlainTitle);
   }
   const sections = readSections(description, isAligned ? classifyByOriginal : classifyByLabel);
   const pointsOf = (type: SectionType) =>
@@ -171,11 +221,11 @@ export function readDescriptionFit(description: string | null | undefined, origi
 }
 
 // The closing paragraph and the byline follow a blank line, so the points end there.
-function readPlainFit(description: string, classify: ClassifyTitle): DescriptionFit {
+function readPlainFit(lines: readonly string[], classify: ClassifyTitle): DescriptionFit {
   const fit: DescriptionFit = { recommend: [], regret: [] };
   let titleCount = 0;
   let type: SectionType = 'default';
-  for (const line of readPlainLines(description)) {
+  for (const line of lines) {
     const title = readBracketedTitle(line);
     if (title !== undefined) type = classify(title, titleCount++);
     else if (!line) type = 'default';

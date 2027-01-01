@@ -79,7 +79,7 @@ describe('admin page range recovery through the Supabase client', () => {
     expect(requests[1].method).toBe('HEAD');
     expect(requests[1].url.searchParams.get('offset')).toBeNull();
     for (const { url } of requests) {
-      expect(url.searchParams.get('name')).toBe('ilike.%100\\%\\_한국 앱%');
+      expect(url.searchParams.get('name')).toBe('imatch.100%_한국 앱');
     }
     const offset = Number(requests[0].url.searchParams.get('offset'));
     expect(Number.isSafeInteger(offset)).toBe(true);
@@ -233,11 +233,7 @@ describe.skipIf(!databaseUrl)('admin pagination with PostgreSQL and PostgREST', 
       select 'fixture-' || n, '100%_한국 앱 ' || lpad(n::text, 2, '0') from generate_series(1, 24) n`;
     await sql`insert into apps (app_store_id, name) values ('decoy', '1000X한국 앱 other')`;
     const query = '100%_한국 앱';
-    const outside = await client
-      .from('apps')
-      .select('id', { count: 'exact' })
-      .ilike('name', '%100\\%\\_한국 앱%')
-      .range(25, 49);
+    const outside = await client.from('apps').select('id', { count: 'exact' }).regexIMatch('name', query).range(25, 49);
     expect(outside.status).toBe(416);
     expect(outside.error?.code).toBe('PGRST103');
     for (const page of ['2', '9007199254740991', '9'.repeat(400)]) {
@@ -246,11 +242,7 @@ describe.skipIf(!databaseUrl)('admin pagination with PostgreSQL and PostgREST', 
       });
     }
     await sql`insert into apps (app_store_id, name) values ('twenty-five', '100%_한국 앱 25')`;
-    const equal = await client
-      .from('apps')
-      .select('id', { count: 'exact' })
-      .ilike('name', '%100\\%\\_한국 앱%')
-      .range(25, 49);
+    const equal = await client.from('apps').select('id', { count: 'exact' }).regexIMatch('name', query).range(25, 49);
     expect(equal.error).toBeNull();
     expect(equal.count).toBe(25);
     expect(equal.data).toEqual([]);
@@ -284,6 +276,23 @@ describe.skipIf(!databaseUrl)('admin pagination with PostgreSQL and PostgREST', 
     );
     await expect(AdminPage({ searchParams: Promise.resolve({ page: '2' }) })).rejects.toMatchObject({
       digest: 'NEXT_REDIRECT;replace;/admin;307;',
+    });
+  });
+
+  it.each([
+    ['*', ['A*9 메모', '별표 * 앱']],
+    ['a*9', ['A*9 메모']],
+    ['A.9', []],
+    ['app 1', ['App 19']],
+  ])('관리자가 「%s」로 검색하면 그 글자가 이름에 그대로 들어 있는 앱 %j만 나온다', async (query, expected) => {
+    await sql`delete from apps`;
+    await sql`insert into apps (app_store_id, name) values
+      ('star', 'A*9 메모'), ('star-only', '별표 * 앱'), ('decoy', 'App 19')`;
+    const markup = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({ query }) }));
+    expect(['A*9 메모', 'App 19', '별표 * 앱'].filter(name => markup.includes(name))).toEqual(expected);
+    expect(markup).toContain(`총 ${expected.length}개 앱`);
+    await expect(AdminPage({ searchParams: Promise.resolve({ query, page: '2' }) })).rejects.toMatchObject({
+      digest: `NEXT_REDIRECT;replace;/admin?${new URLSearchParams({ query }).toString()};307;`,
     });
   });
 

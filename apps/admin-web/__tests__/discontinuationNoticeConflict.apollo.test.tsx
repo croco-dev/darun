@@ -111,7 +111,7 @@ it('종료 안내가 충돌하면 고치지 않은 칸은 최신 값으로 채�
   });
 });
 
-it('고치는 동안 다른 관리자가 철회한 안내는 철회 사실을 알리고, 다시 공개를 눌러야만 공개한다', async () => {
+it('고치는 동안 비공개로 바뀐 안내는 그 사실과 가능한 이유를 알리고, 다시 공개를 눌러야만 공개한다', async () => {
   const { opened, state, submissions, input, change, submit, refresh } = mountControl();
   fireEvent.click(await screen.findByRole('button', { name: '종료 안내 수정' }));
   change('종료일', '2026-12-01');
@@ -119,7 +119,7 @@ it('고치는 동안 다른 관리자가 철회한 안내는 철회 사실을 �
   submit();
   await refresh();
 
-  expect((await screen.findByText(/다른 관리자가 종료 안내를 철회했습니다/)).getAttribute('role')).toBe('alert');
+  expect((await screen.findByText(/그사이 종료 안내가 비공개로 바뀌었습니다/)).getAttribute('role')).toBe('alert');
   expect(screen.queryByText(/최신 상태를 불러왔습니다/)).toBeNull();
   expect(input('종료일').value).toBe('2026-12-01');
   expect(screen.queryByRole('button', { name: '안내 공개' })).toBeNull();
@@ -135,7 +135,7 @@ it('고치는 동안 다른 관리자가 철회한 안내는 철회 사실을 �
   expect(submissions[1]).toMatchObject({ expectedVersion: '1:2', endedOn: '2026-12-01' });
 });
 
-it('새 안내를 작성하는 동안 다른 관리자가 공개했다가 철회했어도 철회 사실을 알린다', async () => {
+it('새 안내를 작성하는 동안 다른 관리자가 공개했다가 철회했어도 비공개로 바뀐 사실을 알린다', async () => {
   const { opened, state, change, submit, refresh } = mountControl({
     published: false,
     canWithdraw: false,
@@ -146,10 +146,10 @@ it('새 안내를 작성하는 동안 다른 관리자가 공개했다가 철회
   Object.assign(state, { version: '1:3', notice: opened });
   submit();
   await refresh();
-  await screen.findByText(/다른 관리자가 종료 안내를 철회했습니다/);
+  await screen.findByText(/그사이 종료 안내가 비공개로 바뀌었습니다/);
 });
 
-it('이미 비공개인 안내를 다시 작성할 때는 다른 관리자가 철회했다고 하지 않는다', async () => {
+it('이미 비공개인 안내를 다시 작성할 때는 그사이 비공개로 바뀌었다고 하지 않는다', async () => {
   const { state, change, publish, submit, refresh } = mountControl({ published: false, canWithdraw: false });
   fireEvent.click(await screen.findByRole('button', { name: '종료 안내 작성' }));
   change('종료일', '2026-12-01');
@@ -157,6 +157,22 @@ it('이미 비공개인 안내를 다시 작성할 때는 다른 관리자가 �
   submit();
   await refresh();
   await screen.findByText(/최신 상태를 불러왔습니다/);
-  expect(screen.queryByText(/철회했습니다/)).toBeNull();
+  expect(screen.queryByText(/비공개로 바뀌었습니다/)).toBeNull();
   expect(publish().disabled).toBe(false);
+});
+
+it('서비스를 다시 공개했다가 중지해 안내가 내려갔으면 다른 관리자가 철회했다고 단정하지 않는다', async () => {
+  const { state, submissions, change, submit, refresh } = mountControl();
+  fireEvent.click(await screen.findByRole('button', { name: '종료 안내 수정' }));
+  change('종료일', '2026-12-01');
+  Object.assign(state, { version: '3:1', published: false, canWithdraw: false });
+  submit();
+  await refresh();
+
+  const notice = await screen.findByText(/작성하던 내용은 남아 있습니다/);
+  expect(notice.textContent).not.toContain('다른 관리자가 종료 안내를 철회했습니다');
+  expect(notice.textContent).toContain('서비스를 다시 공개했다가 중지했을 수 있습니다');
+  fireEvent.click(screen.getByRole('button', { name: '다시 공개' }));
+  await screen.findByText('종료 안내를 공개했습니다.');
+  expect(submissions[1]).toMatchObject({ expectedVersion: '3:1', endedOn: '2026-12-01' });
 });

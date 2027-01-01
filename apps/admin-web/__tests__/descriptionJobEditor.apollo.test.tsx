@@ -2,8 +2,9 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { useReplaceSearchParams } from '@darun/utils-router';
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { ProductDetailDescriptionSection } from '../features/products/ProductDetailDescriptionSection';
 
 const address = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ vi.mock('@darun/products-feature', async importOriginal => ({
   ),
 }));
 
+afterAll(waitForEditorTeardown);
 afterEach(cleanup);
 
 function EditNameButton() {

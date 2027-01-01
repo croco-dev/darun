@@ -170,8 +170,8 @@ function CompanyChanges({ before, after }: { before: CompanyValues; after: Compa
         const current = before[field] ?? '';
         const next = after[field] ?? '';
         const format =
-          field === 'startAt' && ![current, next].some(value => value.length > 10 && !value.endsWith('T00:00:00.000Z'))
-            ? formatCalendarDate
+          field === 'startAt' && getCompanyFoundingDate(current) !== getCompanyFoundingDate(next)
+            ? (value: string) => formatCalendarDate(getCompanyFoundingDate(value))
             : (value: string) => value || '—';
         return (
           <div key={field} className="rounded-lg border border-border bg-background p-2.5 break-words space-y-0.5">

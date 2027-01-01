@@ -1,7 +1,7 @@
 import type { LlmSetting, LlmSettingRepository, LlmSettingWrite } from '@darun/translation-domain';
 import { LlmConfigReadFailedError } from '@darun/utils-llm';
 import { mockedMethods } from '@darun/utils-vitest-config/testing';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { LlmSettingService } from '../LlmSettingService';
 
 function makeSetting(overrides: Partial<LlmSetting>): LlmSetting {
@@ -181,6 +181,40 @@ describe('LlmSettingService', () => {
       await service.updateSetting({ endpoint: 'https://openrouter.ai/api/v1', apiKey: 'env-api-key' });
 
       expect(vi.mocked(writeSetting).mock.calls[0][0].apiKey).toBe('env-api-key');
+    });
+  });
+
+  describe('환경변수로만 둔 Brave 검색 키', () => {
+    let row: LlmSetting | null;
+
+    beforeEach(() => {
+      row = null;
+      vi.stubEnv('BRAVE_API_KEY', 'synthetic-old-search-key');
+      mockedMethods(mockRepository).findSetting.mockImplementation(async () => row);
+      writeSetting.mockImplementation(async input => (row = makeSetting(input)));
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('저장한 설정이 없으면 등록된 키로 응답하지 않고 검색에는 쓴다', async () => {
+      expect((await service.getSetting()).braveApiKey).toBeNull();
+      expect(await service.getBraveApiKey()).toBe('synthetic-old-search-key');
+    });
+
+    it('다른 항목을 처음 저장해도 복사하지 않아, 교체한 환경 키로 검색한다', async () => {
+      const saved = await service.updateSetting({ model: 'model-b' });
+
+      expect(saved.braveApiKey).toBeNull();
+      expect(row?.braveApiKey).toBeNull();
+      expect(await service.getBraveApiKey()).toBe('synthetic-old-search-key');
+      vi.stubEnv('BRAVE_API_KEY', 'synthetic-new-search-key');
+      expect(await service.getBraveApiKey()).toBe('synthetic-new-search-key');
+    });
+
+    it('처음 저장할 때 직접 입력한 키는 저장하고 환경 키보다 먼저 쓴다', async () => {
+      await service.updateSetting({ braveApiKey: 'synthetic-entered-search-key' });
+
+      expect(row?.braveApiKey).toBe('synthetic-entered-search-key');
+      expect(await service.getBraveApiKey()).toBe('synthetic-entered-search-key');
     });
   });
 });

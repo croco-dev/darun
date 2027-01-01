@@ -167,6 +167,10 @@ const localePathSegment = /^(?:intl|[a-z]{2}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|
 const genericPathSegment =
   /^(?:about|default|downloads?|features?|home|index|landing|main|overview|page|pricing|products?|services?)$/iu;
 
+// 홈이 스스로 넘어간 탭은 제품이 아니라 진열이다. 한 글자 경로도 제품 이름으로 검색할 수 없다.
+const homeTabSegment =
+  /^(?:.|best|comics?|e-?books?|rank(?:ing|ings)?|recommend(?:ed|ations?)?|만화|랭킹|순위|전자책|추천)$/iu;
+
 /** 회사 사이트의 하위 경로가 소개하는 제품을 검색어에 쓸 이름으로 읽는다. 홈과 스토어 주소는 빈 문자열이다. */
 export function searchableProductName(url: URL): string {
   if (storeHostnames.has(url.hostname)) return '';
@@ -175,11 +179,12 @@ export function searchableProductName(url: URL): string {
     .map(segment => decodePathSegment(segment).replace(/\.(?:aspx?|do|html?|jsp|php)$/iu, ''));
   const afterProducts = segments.slice(segments.findIndex(segment => /^products?$/iu.test(segment)) + 1);
   const isName = (segment: string) => /\p{L}/u.test(segment) && !genericPathSegment.test(segment);
-  const name =
-    afterProducts.length < segments.length
-      ? afterProducts.find(isName)
-      : segments.filter(segment => isName(segment) && !localePathSegment.test(segment)).pop();
-  return name?.replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim() ?? '';
+  const isProductPath = afterProducts.length < segments.length;
+  const name = isProductPath
+    ? afterProducts.find(isName)
+    : segments.filter(segment => isName(segment) && !localePathSegment.test(segment)).pop();
+  if (!name || (!isProductPath && homeTabSegment.test(name))) return '';
+  return name.replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
 }
 
 function publisherHost(url: URL): string {

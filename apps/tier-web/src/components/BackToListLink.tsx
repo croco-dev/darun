@@ -1,9 +1,9 @@
 'use client';
 
-import { DEFAULT_LIST_HREF, readListReturn } from '@/utils/list-return';
+import { carryListPosition, DEFAULT_LIST_HREF, readListReturn } from '@/utils/list-return';
 import { ChevronLeft, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 const subscribe = () => () => {};
 
@@ -14,9 +14,22 @@ export function BackToListLink({ appId }: { appId: string }) {
     () => DEFAULT_LIST_HREF
   );
 
+  const isReturningRef = useRef(false);
+
+  useEffect(
+    () => () => {
+      // By now the address is the page that opened, which another click may have changed.
+      if (isReturningRef.current) carryListPosition(appId);
+    },
+    [appId]
+  );
+
   return (
     <Link
       href={href}
+      onNavigate={() => {
+        isReturningRef.current = true;
+      }}
       className={cn(
         'inline-flex min-h-10 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-foreground',
         focusRingClassName

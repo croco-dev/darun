@@ -289,7 +289,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
   const magazineSlug = subPath[0] === 'magazines' && subPath.length === 2 ? subPath[1] : undefined;
 
   const isSiblingMd = req.headers.get('x-darun-sibling-md') === '1';
-  const canonicalPathname = isPublicLocale(rawLocale ?? '') ? `/${subPath.join('/')}` : `/${path.join('/')}`;
+  const canonicalPathname = `/${subPath.map(segment => encodeURIComponent(safeDecode(segment))).join('/')}`;
 
   const canonicalUrl =
     magazineSlug === undefined

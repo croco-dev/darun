@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
+import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslationReview';
 import { TranslationRecovery } from '../features/llm-jobs/TranslationRecovery';
 import { ProductDetailDescriptionSection } from '../features/products/ProductDetailDescriptionSection/ProductDetailDescriptionSection';
 import { ProductDetailFeatureSection } from '../features/products/ProductDetailFeatureSection/ProductDetailFeatureSection';
@@ -471,6 +472,88 @@ it('ignores a freshness response started before the source save', async () => {
   await waitFor(() => expect(productStatuses().textContent).toContain('이름 이전 원문'));
   await act(async () => fixture.pendingReads[0](true));
   expect(productStatuses().textContent).toContain('이름 이전 원문');
+});
+
+it.each([
+  ['저장하면', null, 'Hand-written summary', '영어 번역 확인 필요', '영어 번역 최신'],
+  ['해제하면', 'Hand-written summary', null, '영어 번역 최신', '영어 번역 확인 필요'],
+])('영어 교정을 %s 번역 상태를 다시 읽어 보여 준다', async (_, before, after, shownBefore, shownAfter) => {
+  let manualValue = before;
+  let reviewReads = 0;
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const status = manualValue ? 'current' : 'missing';
+          if (operation.operationName === 'TranslationFreshnessOnAdminRecovery') {
+            observer.next({
+              data: {
+                translationFreshness: [
+                  {
+                    __typename: 'TranslationFreshness',
+                    entityType: 'Product',
+                    entityId: 'p',
+                    field: 'summary',
+                    status,
+                  },
+                ],
+              },
+            });
+          } else if (operation.operationName === 'ProductTranslationReviewOnAdmin') {
+            reviewReads += 1;
+            observer.next({
+              data: {
+                adminProductTranslationReview: [
+                  {
+                    __typename: 'AdminProductTranslationField',
+                    field: 'summary',
+                    source: '편집 도구',
+                    sourceHash: 'hash',
+                    sourceRevision: '1',
+                    machineValue: null,
+                    machineStatus: 'missing',
+                    manualValue,
+                    manualStatus: status,
+                    revision: null,
+                    publishedValue: manualValue ?? '편집 도구',
+                    publishedOrigin: manualValue ? 'manual' : 'source',
+                    fallbackReason: manualValue ? null : 'missing_machine',
+                  },
+                ],
+              },
+            });
+          } else {
+            manualValue = after;
+            observer.next({
+              data: after
+                ? { saveAdminProductTranslationOverride: true }
+                : { removeAdminProductTranslationOverride: true },
+            });
+          }
+          observer.complete();
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <ApolloProvider client={client}>
+      <TranslationRecovery entityType="Product" entityId="p" fields={['summary']} />
+      <ProductTranslationReview productId="p" />
+    </ApolloProvider>
+  );
+  await screen.findByText(shownBefore);
+  fireEvent.click(screen.getByRole('button', { name: '영어 번역 확인 및 교정' }));
+  if (after) {
+    fireEvent.click(await screen.findByRole('button', { name: '요약 교정하기' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '요약 영어 교정문' }), { target: { value: after } });
+    fireEvent.click(screen.getByRole('button', { name: '교정 저장' }));
+  } else {
+    fireEvent.click(await screen.findByRole('button', { name: '요약 수동 교정 해제' }));
+    fireEvent.click(screen.getByRole('button', { name: '교정 해제' }));
+  }
+  await screen.findByText(shownAfter);
+  expect(reviewReads).toBe(2);
 });
 
 describe('요청한 번역 작업의 조회 결과', () => {

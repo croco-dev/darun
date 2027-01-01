@@ -184,6 +184,7 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
           writerPromptVersion: '1',
           reviewerPromptVersion: '1',
           rendererVersion: '1',
+          omissions: { paragraphs: 0, recommendations: 0, links: 0 },
         };
       },
     });

@@ -1,10 +1,10 @@
 import { getLocalizedTag } from '@darun/products-shell/labels';
+import { productMetaDescription } from './metadata';
 import type { PublicLocale } from './url';
 
 type StructuredProduct = {
   name: string;
   summary?: string;
-  description?: string;
   logoUrl?: string;
   tags?: readonly { name: string }[];
 };
@@ -30,7 +30,7 @@ export function buildProductStructuredData({
   const titleSuffix = locale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const shared = {
     '@context': 'https://schema.org',
-    description: product.summary || product.description || '',
+    description: productMetaDescription(product, locale),
     url: canonicalUrl,
     ...(product.logoUrl && { image: product.logoUrl }),
   };

@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { skipToken, useQuery } from '@apollo/client/react';
-import { splitProductUsageConditions } from '@darun/products-domain/info';
+import { productDescriptionOmissionNotice, splitProductUsageConditions } from '@darun/products-domain/info';
 import { GetProductDescriptionCandidateReviewDocument } from '@darun/provider-graphql';
 import { Button, RefreshCw, Sparkles } from '@darun/ui';
 import { AdminInput, AdminModal } from '@darun/ui-admin';
@@ -90,6 +90,7 @@ export function GenerateProductDescriptionButton({
     isPreviewOpen && candidateJob ? { variables: { jobId: candidateJob.id, slug }, fetchPolicy: 'no-cache' } : skipToken
   );
   const review = data?.productDescriptionCandidateReview;
+  const omissionNotice = productDescriptionOmissionNotice(candidateJob?.message);
 
   const handleClick = () => {
     handleGenerate().catch(() => {});
@@ -191,6 +192,7 @@ export function GenerateProductDescriptionButton({
                 : '가져온 후보는 수정본에 저장됩니다. 변경을 검토한 뒤 공개할 수 있습니다.'
               : '생성된 AI 소개 초안입니다. 사실에 부합하는지 검토 후 [적용하기]를 눌러 제품 소개로 반영하세요.'}
           </p>
+          {omissionNotice && <p className="text-xs text-warning">{omissionNotice}</p>}
           {candidateJob?.id && <p className="text-xs text-muted-foreground">후보 작업 ID: {candidateJob.id}</p>}
           <p className="text-xs text-muted-foreground">
             현재 제품: {slug} · 후보 대상 제품 ID: {candidateJob?.productId ?? '알 수 없음'}

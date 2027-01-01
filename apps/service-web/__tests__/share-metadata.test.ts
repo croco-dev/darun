@@ -1,4 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { print } from 'graphql';
 import type { Metadata } from 'next';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import * as featureDiscoveryPage from '../app/[locale]/feature-discovery/page';
 import * as goalPage from '../app/[locale]/goals/[goal]/page';
 import * as magazinesPage from '../app/[locale]/magazines/page';
 import * as alternativesPage from '../app/[locale]/products/[slug]/alternatives/page';
+import * as productPage from '../app/[locale]/products/[slug]/page';
 import * as rankingPage from '../app/[locale]/ranking/page';
 import * as rankingRecentPage from '../app/[locale]/ranking/recent/page';
 import * as recentPage from '../app/[locale]/recent/page';
@@ -93,6 +95,86 @@ describe('공유 미리보기', () => {
       }
     }
   );
+
+  it.each([
+    ['ko', 'AT&T', 'AT&T 검색 결과 - 다른', '‘AT&T’ 서비스 검색 결과입니다.'],
+    ['en', "McDonald's", "McDonald's Search Results - Darun", "Search results for McDonald's on Darun."],
+  ])('%s 검색 화면의 제목과 공유 정보에 %s를 입력한 그대로 쓴다', async (locale, query, title, description) => {
+    const metadata = await searchProductPage.generateMetadata({
+      params: Promise.resolve({ locale }),
+      searchParams: Promise.resolve({ query }),
+    });
+
+    for (const shown of [metadata, metadata.openGraph, metadata.twitter]) {
+      expect(shown).toMatchObject({ title, description });
+    }
+  });
+
+  it('서비스 상세의 제목과 설명을 만들 때 쓰지 않는 소개 글은 요청하지 않는다', async () => {
+    const query = vi.fn(async () => ({
+      data: { productBySlug: { id: '1', name: 'Notion', summary: '메모', tags: [] } },
+    }));
+    vi.mocked(getClient).mockReturnValue({ query } as unknown as ReturnType<typeof getClient>);
+
+    const metadata = await productPage.generateMetadata({ params: Promise.resolve({ locale: 'ko', slug: 'notion' }) });
+
+    expect(metadata.description).toBe('메모');
+    const [[request]] = query.mock.calls as unknown as [[Parameters<ReturnType<typeof getClient>['query']>[0]]];
+    expect(print(request.query)).not.toMatch(/\bdescription\b/);
+  });
+
+  describe('비교 화면', () => {
+    const registered = { id: '1', name: 'Notion' };
+    const open = (locale: string, slug1: string, slug2: string) => {
+      const find = (slug: string) => (slug === 'notion' ? registered : null);
+      vi.mocked(getClient).mockReturnValue({
+        query: async () => ({ data: { product1: find(slug1), product2: find(slug2) } }),
+      } as unknown as ReturnType<typeof getClient>);
+      return { params: Promise.resolve({ locale, slug1, slug2 }) };
+    };
+    const notFoundError = { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' };
+
+    it.each([
+      ['둘 다 등록되지 않은 주소', 'aaa-x', 'bbb-x'],
+      ['문장을 적은 주소', 'call%20me%20now', 'notion'],
+      ['뒤쪽에 문장을 적은 주소', 'notion', 'call%20me%20now'],
+      ['너무 긴 주소', 'notion', 'a'.repeat(65)],
+    ])('%s는 본문처럼 제목과 공유 정보도 없는 페이지로 처리한다', async (_state, slug1, slug2) => {
+      await expect(comparePage.default(open('ko', slug1, slug2))).rejects.toMatchObject(notFoundError);
+      await expect(comparePage.generateMetadata(open('ko', slug1, slug2))).rejects.toMatchObject(notFoundError);
+    });
+
+    it.each([
+      [
+        'ko',
+        'notion',
+        'obsidian',
+        'Notion vs obsidian 비교 - 다른',
+        '두 서비스를 나란히 비교해보세요: Notion, obsidian',
+      ],
+      [
+        'ko',
+        'obsidian',
+        'notion',
+        'obsidian vs Notion 비교 - 다른',
+        '두 서비스를 나란히 비교해보세요: obsidian, Notion',
+      ],
+      [
+        'en',
+        'notion',
+        'obsidian',
+        'Notion vs obsidian Comparison - Darun',
+        'Compare Notion and obsidian side-by-side on Darun.',
+      ],
+    ])(
+      '%s 비교에서 한쪽만 등록되지 않으면(%s, %s) 등록된 서비스를 안내하는 화면의 제목을 유지한다',
+      async (locale, slug1, slug2, title, description) => {
+        await expect(comparePage.default(open(locale, slug1, slug2))).resolves.toBeTruthy();
+        const metadata = await comparePage.generateMetadata(open(locale, slug1, slug2));
+        expect(metadata).toMatchObject({ title, description, openGraph: { title, description } });
+      }
+    );
+  });
 
   describe('대안 화면', () => {
     const readMetadata = async (locale: string, alternatives: string[] | Error, view?: string) => {

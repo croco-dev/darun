@@ -4,6 +4,7 @@ import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { flowBranchRanges } from '@darun/products-domain/flow-branches';
+import { getVisualTextLengthError } from '@darun/products-domain/visual-text';
 import {
   CreateProductFlowOnEditorDocument,
   UpdateProductFlowOnEditorDocument,
@@ -29,6 +30,7 @@ import { getMissingGraphQLFields, withoutGraphQLFields } from '@darun/utils-apol
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { FlowWritesDisabledNotice } from '../FlowWritesDisabledNotice';
 
 gql`
   query GetProductScreenshotsOnFlowEditor($slug: String!) {
@@ -191,6 +193,9 @@ function rejectsFlowRequestIdBeforeExecution(error: unknown) {
   );
 }
 
+const hasErrorCode = (error: unknown, code: string) =>
+  CombinedGraphQLErrors.is(error) && error.errors.some(item => item.extensions?.code === code);
+
 function StepImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = Boolean(src && failedSrc === src);
@@ -254,6 +259,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     }
   );
   const flowResult = legacy ? legacyFlow : currentFlow;
+  const writesDisabled = screenshotsResult.data?.canCreateFlowBranches === false;
   const canBranch = isEdit ? !missingBranches : screenshotsResult.data?.canCreateFlowBranches === true;
   const canStudy = isEdit ? !legacy : currentScreenshots.data?.canCreateFlowStudies === true;
 
@@ -410,35 +416,52 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     }
     return step.branchLabel?.trim() ? null : '분기 조건을 입력해 주세요.';
   });
+  const titleError = getVisualTextLengthError('flowTitle', title);
+  const descriptionError = getVisualTextLengthError('flowDescription', description);
+  const stepTextErrors = steps.map((step, index) => {
+    const studying = step.studyTargetScreenshotId && step.studyTargetScreenshotId === studyTargets[index];
+    return {
+      caption: getVisualTextLengthError('flowCaption', step.caption),
+      studyQuestion: studying ? getVisualTextLengthError('flowStudyQuestion', step.studyQuestion) : null,
+      studyExplanation: studying ? getVisualTextLengthError('flowStudyExplanation', step.studyExplanation) : null,
+      branchLabel: step.branchTargetScreenshotId ? getVisualTextLengthError('flowBranchLabel', step.branchLabel) : null,
+    };
+  });
+  const hasTextTooLong =
+    Boolean(titleError || descriptionError) || stepTextErrors.some(errors => Object.values(errors).some(Boolean));
 
   const canSave =
     (!isEdit || matchesProduct) &&
     hydratedFromServer &&
     !saving &&
+    !writesDisabled &&
     !legacyCreateUnconfirmed &&
     title.trim().length > 0 &&
     steps.length >= MIN_STEPS &&
     steps.length <= MAX_STEPS &&
     !incompleteStudy &&
+    !hasTextTooLong &&
     !branchErrors.some(Boolean);
 
-  const reportSaveFailure = (message: string, error?: unknown) => {
+  const reportSaveFailure = (fallback: string, error?: unknown) => {
+    const rejectedAsDisabled = hasErrorCode(error, 'product-flow/writes-disabled');
     if (legacyCreateSent.current) {
-      setLegacyCreateUnconfirmed(true);
-      return;
+      if (!rejectedAsDisabled) {
+        setLegacyCreateUnconfirmed(true);
+        return;
+      }
+      // The API rejects a disabled write before saving anything, so the next attempt starts over.
+      legacyCreateSent.current = false;
+      createRequestId.current = null;
     }
 
-    const registrationConflict =
-      !isEdit &&
-      CombinedGraphQLErrors.is(error) &&
-      error.errors.some(item => item.extensions?.code === 'IDEMPOTENCY_KEY_CONFLICT');
-    const notificationId = notifications.show({
-      title: '저장 실패',
-      message: registrationConflict
-        ? '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.'
-        : message,
-      color: 'red',
-    });
+    let message = fallback;
+    if (rejectedAsDisabled) {
+      message = '지금은 플로 저장이 꺼져 있습니다. 작성한 내용은 그대로 두었으니 저장이 켜지면 다시 시도해 주세요.';
+    } else if (!isEdit && hasErrorCode(error, 'IDEMPOTENCY_KEY_CONFLICT')) {
+      message = '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.';
+    }
+    const notificationId = notifications.show({ title: '저장 실패', message, color: 'red' });
     if (!isEdit) createFailureNotification.current = notificationId;
   };
 
@@ -602,24 +625,23 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const pendingRemovedCount = pendingPlatform ? steps.length - stepsOnPlatform(pendingPlatform).length : 0;
 
   return (
-    <>
-      <fieldset disabled={saving} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
+      {writesDisabled && <FlowWritesDisabledNotice />}
+      <fieldset disabled={saving || writesDisabled} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-muted/40 p-4">
-          <AdminField label="제목">
+          <AdminField label="제목" error={titleError}>
             <AdminInput
               type="text"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              maxLength={100}
               placeholder="예: 회원가입"
               className="bg-background"
             />
           </AdminField>
-          <AdminField label="설명" optional>
+          <AdminField label="설명" optional error={descriptionError}>
             <AdminTextarea
               value={description}
               onChange={e => setDescription(e.target.value)}
-              maxLength={2000}
               rows={3}
               placeholder="플로가 보여주는 흐름을 설명해 주세요."
               className="bg-background"
@@ -741,15 +763,16 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                     </div>
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <AdminInput
-                      type="text"
-                      value={step.caption}
-                      onChange={e => updateStep(index, { caption: e.target.value })}
-                      maxLength={300}
-                      placeholder="이 단계에서 일어나는 일 (최대 300자)"
-                      aria-label={`단계 ${index + 1} 설명`}
-                      className="bg-background"
-                    />
+                    <AdminField error={stepTextErrors[index].caption}>
+                      <AdminInput
+                        type="text"
+                        value={step.caption}
+                        onChange={e => updateStep(index, { caption: e.target.value })}
+                        placeholder="이 단계에서 일어나는 일 (최대 300자)"
+                        aria-label={`단계 ${index + 1} 설명`}
+                        className="bg-background"
+                      />
+                    </AdminField>
                     {canStudy &&
                       step.studyTargetScreenshotId &&
                       step.studyTargetScreenshotId !== studyTargets[index] && (
@@ -775,22 +798,24 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                         </label>
                         {step.studyTargetScreenshotId === studyTargets[index] && (
                           <>
-                            <AdminInput
-                              required
-                              aria-label={`${index + 1}단계 질문`}
-                              placeholder="다음 화면을 예상할 질문"
-                              maxLength={300}
-                              value={step.studyQuestion ?? ''}
-                              onChange={event => updateStep(index, { studyQuestion: event.target.value })}
-                            />
-                            <AdminTextarea
-                              required
-                              aria-label={`${index + 1}단계 해설`}
-                              placeholder="다음 화면과 함께 보여 줄 해설"
-                              maxLength={1000}
-                              value={step.studyExplanation ?? ''}
-                              onChange={event => updateStep(index, { studyExplanation: event.target.value })}
-                            />
+                            <AdminField error={stepTextErrors[index].studyQuestion}>
+                              <AdminInput
+                                required
+                                aria-label={`${index + 1}단계 질문`}
+                                placeholder="다음 화면을 예상할 질문"
+                                value={step.studyQuestion ?? ''}
+                                onChange={event => updateStep(index, { studyQuestion: event.target.value })}
+                              />
+                            </AdminField>
+                            <AdminField error={stepTextErrors[index].studyExplanation}>
+                              <AdminTextarea
+                                required
+                                aria-label={`${index + 1}단계 해설`}
+                                placeholder="다음 화면과 함께 보여 줄 해설"
+                                value={step.studyExplanation ?? ''}
+                                onChange={event => updateStep(index, { studyExplanation: event.target.value })}
+                              />
+                            </AdminField>
                           </>
                         )}
                       </fieldset>
@@ -825,13 +850,14 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                           })}
                         </AdminSelect>
                         {step.branchTargetScreenshotId && (
-                          <AdminInput
-                            aria-label={`단계 ${index + 1} 분기 조건`}
-                            maxLength={100}
-                            placeholder="분기 조건 (예: 승인 거절)"
-                            value={step.branchLabel ?? ''}
-                            onChange={event => updateStep(index, { branchLabel: event.target.value })}
-                          />
+                          <AdminField error={stepTextErrors[index].branchLabel}>
+                            <AdminInput
+                              aria-label={`단계 ${index + 1} 분기 조건`}
+                              placeholder="분기 조건 (예: 승인 거절)"
+                              value={step.branchLabel ?? ''}
+                              onChange={event => updateStep(index, { branchLabel: event.target.value })}
+                            />
+                          </AdminField>
                         )}
                         {branchErrors[index] && (
                           <p role="alert" className="text-sm text-destructive">
@@ -877,33 +903,41 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             })}
           </ol>
         </div>
-
-        {legacyCreateUnconfirmed && (
-          <p role="alert" className="text-sm text-destructive">
-            플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
-          </p>
-        )}
-        <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="contained" color="secondary" onClick={onCancel} disabled={saving}>
-            취소
-          </Button>
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            onClick={handleSave}
-            disabled={!canSave}
-            className="flex items-center gap-1.5 motion-reduce:transform-none"
-          >
-            {saving ? (
-              <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
-            ) : (
-              <Check size={16} className="shrink-0" aria-hidden="true" />
-            )}
-            {isEdit ? '저장' : '추가'}
-          </Button>
-        </div>
       </fieldset>
+      {legacyCreateUnconfirmed && (
+        <p role="alert" className="text-sm text-destructive">
+          플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
+        </p>
+      )}
+      <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+        <Button
+          type="button"
+          variant="contained"
+          color="secondary"
+          data-leaves-page
+          onClick={event => {
+            if (!event.defaultPrevented) onCancel();
+          }}
+          disabled={saving}
+        >
+          취소
+        </Button>
+        <Button
+          type="button"
+          variant="contained"
+          color="primary"
+          onClick={handleSave}
+          disabled={!canSave}
+          className="flex items-center gap-1.5 motion-reduce:transform-none"
+        >
+          {saving ? (
+            <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
+          ) : (
+            <Check size={16} className="shrink-0" aria-hidden="true" />
+          )}
+          {isEdit ? '저장' : '추가'}
+        </Button>
+      </div>
       <AdminConfirmDialog
         opened={pendingPlatform !== null}
         title={`${pendingPlatformLabel ?? ''} 플랫폼으로 바꿀까요?`}
@@ -918,6 +952,6 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
         </p>
       </AdminConfirmDialog>
       {leaveGuard}
-    </>
+    </div>
   );
 };

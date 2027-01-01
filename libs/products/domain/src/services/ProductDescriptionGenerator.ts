@@ -1,4 +1,5 @@
 import { Token } from 'typedi';
+import type { ProductDescriptionOmissions } from '../info/ProductDescriptionOmissions';
 import type { ProductDescriptionDocument } from './ProductDescriptionDocument';
 import type { ProductDescriptionEvidence } from './ProductDescriptionEvidenceProjector';
 
@@ -10,6 +11,7 @@ export interface ProductDescriptionGenerationResult {
   writerPromptVersion: string;
   reviewerPromptVersion: string;
   rendererVersion: string;
+  omissions: ProductDescriptionOmissions;
 }
 
 export interface ProductDescriptionGenerator {

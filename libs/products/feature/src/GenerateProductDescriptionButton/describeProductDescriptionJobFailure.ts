@@ -27,11 +27,11 @@ const failures: readonly (readonly [stored: RegExp, notice: string])[] = [
     /^429 /,
     'LLM 공급자의 사용 한도를 넘었습니다. 잠시 후 다시 생성해 주세요. 계속 실패하면 공급자의 잔액과 한도를 확인해 주세요.',
   ],
+  [/^(408|5\d\d) /, 'LLM 공급자에 일시적인 오류가 있습니다. 잠시 후 다시 생성해 주세요.'],
   [
     /^4\d\d /,
     'LLM 공급자가 요청을 거절했습니다. LLM 설정의 API 키와 모델, 공급자의 잔액을 확인한 뒤 다시 생성해 주세요.',
   ],
-  [/^5\d\d /, 'LLM 공급자에 일시적인 오류가 있습니다. 잠시 후 다시 생성해 주세요.'],
   [
     /^(LLM provider failed for model:|Connection error\.$|Request timed out\.$)/,
     'LLM 공급자의 답을 받지 못했습니다. LLM 설정과 공급자 상태를 확인한 뒤 다시 생성해 주세요.',

@@ -58,8 +58,66 @@ describe('productDescriptionDocumentValidator', () => {
     },
   };
 
+  const expectOnlyLinkDropped = (result: ReturnType<typeof validateProductDescriptionDocument>) => {
+    expect(result.document.sections[0]?.paragraphs).toMatchObject([{ link: null }]);
+    expect(result.omissions).toEqual({ paragraphs: 0, recommendations: 0, links: 1 });
+  };
+
+  describe('한 항목만 어긋난 소개', () => {
+    const paragraph = validDoc.sections[0]!.paragraphs[0]!;
+    const recommendation = validDoc.recommendedIf[0]!;
+
+    it('추천 항목 세 개 중 태그만 근거로 든 하나를 빼고 둘을 남긴다', () => {
+      const recommendedIf = [
+        recommendation,
+        { text: '핀테크를 찾는 분에게 좋습니다.', evidenceRefs: ['category:cat-1'] },
+        { ...recommendation, text: '수수료를 아끼려는 사용자에게 유용합니다.' },
+      ];
+      const { document, omissions } = validateProductDescriptionDocument({ ...validDoc, recommendedIf }, mockEvidence);
+      expect(document.recommendedIf.map(({ text }) => text)).toEqual([recommendedIf[0]!.text, recommendedIf[2]!.text]);
+      expect(omissions).toEqual({ paragraphs: 0, recommendations: 1, links: 0 });
+    });
+
+    it.each([
+      { bullets: ['`토스`에서 송금합니다.'] },
+      { text: '<b>송금</b>합니다.' },
+      { evidenceRefs: ['feature:unknown'] },
+      { text: '편리한 選択입니다.' },
+      { quote: true },
+    ])('규칙에 어긋난 문단만 빼고 같은 섹션의 다른 문단을 남긴다 (%j)', change => {
+      const sections = [
+        { title: '무료 송금', paragraphs: [{ ...paragraph, ...change }, paragraph] },
+        { title: '다른 기능', paragraphs: [{ ...paragraph, ...change }] },
+      ];
+      const { document, omissions } = validateProductDescriptionDocument({ ...validDoc, sections }, mockEvidence);
+      expect(document.sections).toMatchObject([{ title: '무료 송금', paragraphs: [{ text: paragraph.text }] }]);
+      expect(omissions).toEqual({ paragraphs: 2, recommendations: 0, links: 0 });
+    });
+
+    it('도입과 맺음의 근거와 맞지 않는 링크는 링크만 뺀다', () => {
+      const link = { label: '공식 안내', url: 'https://example.com/guide' };
+      const { document, omissions } = validateProductDescriptionDocument(
+        { ...validDoc, intro: { ...validDoc.intro, link }, closing: { ...validDoc.closing, link } },
+        mockEvidence
+      );
+      expect(document).toMatchObject({
+        intro: { text: validDoc.intro.text, link: null },
+        closing: { text: validDoc.closing.text, link: null },
+      });
+      expect(omissions).toEqual({ paragraphs: 0, recommendations: 0, links: 2 });
+    });
+
+    it('기능 문단이 하나도 남지 않으면 소개를 거절한다', () => {
+      const sections = [{ title: '무료 송금', paragraphs: [{ ...paragraph, text: '`송금`' }] }];
+      expect(() => validateProductDescriptionDocument({ ...validDoc, sections }, mockEvidence)).toThrow(
+        'Markdown 서식을 쓸 수 없습니다'
+      );
+    });
+  });
+
   it('validates and returns a clean document when valid', () => {
-    const result = validateProductDescriptionDocument(validDoc, mockEvidence);
+    const { document: result, omissions } = validateProductDescriptionDocument(validDoc, mockEvidence);
+    expect(omissions).toEqual({ paragraphs: 0, recommendations: 0, links: 0 });
     expect(result.intro.text).toBe(validDoc.intro.text);
     expect(result.sections).toHaveLength(1);
     expect(result.recommendedIf).toHaveLength(1);
@@ -100,7 +158,7 @@ describe('productDescriptionDocumentValidator', () => {
     );
   });
 
-  it('rejects recommendedIf when it relies solely on category ref', () => {
+  it('drops a recommendation that relies solely on a category ref', () => {
     const invalid = {
       ...validDoc,
       recommendedIf: [
@@ -110,9 +168,10 @@ describe('productDescriptionDocumentValidator', () => {
         },
       ],
     };
-    expect(() => validateProductDescriptionDocument(invalid, mockEvidence)).toThrow(
-      'category, tag, link, screenshot만으로 작성될 수 없으며'
-    );
+    expect(validateProductDescriptionDocument(invalid, mockEvidence)).toMatchObject({
+      document: { recommendedIf: [] },
+      omissions: { paragraphs: 0, recommendations: 1, links: 0 },
+    });
   });
 
   it('rejects section paragraph when it relies solely on category ref', () => {
@@ -186,7 +245,7 @@ describe('productDescriptionDocumentValidator', () => {
         },
       ],
     };
-    const result = validateProductDescriptionDocument(doc, mockEvidence);
+    const { document: result } = validateProductDescriptionDocument(doc, mockEvidence);
     expect(result.sections[0]?.paragraphs[0]?.bullets).toHaveLength(2);
     expect(result.sections[0]?.paragraphs[0]?.quote).toBe(false);
     expect(result.sections[0]?.paragraphs[0]?.link?.url).toBe('https://example.com/guide');
@@ -225,7 +284,7 @@ describe('productDescriptionDocumentValidator', () => {
     expect(() => validateProductDescriptionDocument(bracketOnlyDoc, mockEvidence)).not.toThrow();
   });
 
-  it('rejects links without cited link or research evidence', () => {
+  it('drops links without cited link or research evidence', () => {
     const doc = {
       ...validDoc,
       sections: [
@@ -241,12 +300,10 @@ describe('productDescriptionDocumentValidator', () => {
         },
       ],
     };
-    expect(() => validateProductDescriptionDocument(doc, mockEvidence)).toThrow(
-      'link:* 또는 research:* 근거를 evidenceRefs에 포함해야 합니다'
-    );
+    expectOnlyLinkDropped(validateProductDescriptionDocument(doc, mockEvidence));
   });
 
-  it('rejects links whose URL does not match cited link evidence', () => {
+  it('drops links whose URL does not match cited link evidence', () => {
     const doc = {
       ...validDoc,
       sections: [
@@ -262,12 +319,10 @@ describe('productDescriptionDocumentValidator', () => {
         },
       ],
     };
-    expect(() => validateProductDescriptionDocument(doc, mockEvidence)).toThrow(
-      '인용한 link 또는 research 근거의 URL과 일치해야 합니다'
-    );
+    expectOnlyLinkDropped(validateProductDescriptionDocument(doc, mockEvidence));
   });
 
-  it('rejects research-bound links whose URL does not match cited research evidence', () => {
+  it('drops research-bound links whose URL does not match cited research evidence', () => {
     const researchEvidence: ProductDescriptionEvidence = {
       ...mockEvidence,
       items: [
@@ -297,9 +352,7 @@ describe('productDescriptionDocumentValidator', () => {
         },
       ],
     };
-    expect(() => validateProductDescriptionDocument(doc, researchEvidence)).toThrow(
-      '인용한 link 또는 research 근거의 URL과 일치해야 합니다'
-    );
+    expectOnlyLinkDropped(validateProductDescriptionDocument(doc, researchEvidence));
   });
 
   it('rejects when text exceeds length limit', () => {

@@ -1,6 +1,7 @@
+import { waitForEditorTeardown } from '@darun/utils-vitest-config/testing';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Editor } from '@tiptap/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminModal } from '../AdminModal';
 import { Editor as AdminEditor } from '../Editor/Editor';
 import { createAdminEditorExtensions } from '../Editor/extensions';
@@ -41,6 +42,7 @@ function updateUrl(dialog: ReturnType<typeof within>, value: string) {
   fireEvent.change(dialog.getByLabelText('링크 주소'), { target: { value } });
 }
 
+afterAll(waitForEditorTeardown);
 afterEach(() => {
   cleanup();
   for (const editor of editors.splice(0)) editor.destroy();
@@ -413,6 +415,63 @@ it.each(['https://example.com/wiki/한글', 'https://example.com/v2안내', 'htt
     expect(readLinks(editor)).toEqual([[address.trim(), address.trim()]]);
   }
 );
+
+const unlinkedSentences = [
+  '회의록.zip 파일',
+  '시안.ai 파일',
+  '사용합니다.한국 회사가',
+  'README.md 파일',
+  'Notion.so 에서',
+];
+const linkedSentences = [
+  ['https://toss.im 에서', 'https://toss.im', 'https://toss.im'],
+  ['www.notion.so 에서', 'www.notion.so', 'http://www.notion.so'],
+  ['help@example.com 으로', 'help@example.com', 'mailto:help@example.com'],
+];
+
+function paste(editor: Editor, text: string) {
+  act(() => void editor.view.pasteText(text, new Event('paste') as ClipboardEvent));
+}
+
+describe.each([
+  ['입력한', type],
+  ['붙여넣은', paste],
+])('%s 글의 자동 링크', (_how, write) => {
+  it.each(unlinkedSentences)('주소로 쓰지 않은 낱말은 링크하지 않는다 (%s)', text => {
+    const { editor } = setup('<p></p>', 1);
+    write(editor, text);
+    expect(readLinks(editor)).toEqual([]);
+    expect(editor.getText()).toBe(text);
+  });
+
+  it.each(linkedSentences)('주소와 이메일만 링크한다 (%s)', (text, label, href) => {
+    const { editor } = setup('<p></p>', 1);
+    write(editor, text);
+    expect(readLinks(editor)).toEqual([[label, href]]);
+    expect(editor.getText()).toBe(text);
+  });
+});
+
+it('선택한 글에 파일 이름을 붙여넣으면 링크를 걸지 않고 글을 바꾼다', () => {
+  const { editor } = setup('<p>첨부 파일</p>', { from: 1, to: 3 });
+  paste(editor, '회의록.zip');
+  expect(readLinks(editor)).toEqual([]);
+  expect(editor.getText()).toBe('회의록.zip 파일');
+});
+
+it('선택한 글에 주소를 붙여넣으면 그 글에 링크를 건다', () => {
+  const { editor } = setup('<p>첨부 파일</p>', { from: 1, to: 3 });
+  paste(editor, firstUrl);
+  expect(readLinks(editor)).toEqual([['첨부', firstUrl]]);
+});
+
+it('이미 저장된 링크는 주소 형식과 관계없이 그대로 둔다', () => {
+  const { editor } = setup('<p><a href="http://notion.so">Notion.so</a> 안내</p>', 1);
+  expect(readLinks(editor)).toEqual([['Notion.so', 'http://notion.so']]);
+  act(() => void editor.commands.setTextSelection(editor.state.doc.content.size - 1));
+  type(editor, ' 보기');
+  expect(readLinks(editor)).toEqual([['Notion.so', 'http://notion.so']]);
+});
 
 it('한글 조사까지 링크로 저장된 글은 열고 고쳐도 기존 링크를 바꾸지 않는다', () => {
   const { editor } = setup('<p><a href="https://example.com/help에서">https://example.com/help에서</a> 확인</p>', 1);

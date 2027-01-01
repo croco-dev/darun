@@ -1,4 +1,5 @@
 const PRODUCT_INFO_MAX_LENGTH = 255;
+const PRODUCT_TAG_NAME_MAX_LENGTH = 100;
 export {
   MAX_PRODUCT_USAGE_CONDITIONS,
   MAX_PRODUCT_USAGE_EXCERPT_LENGTH,
@@ -6,6 +7,7 @@ export {
   MAX_PRODUCT_USAGE_STATEMENT_LENGTH,
   splitProductUsageConditions,
 } from './ProductDescriptionConditions';
+export { productDescriptionOmissionNotice } from './ProductDescriptionOmissions';
 export { markUpPlainProductDescription } from './ProductDescriptionText';
 export {
   MAX_PRODUCT_PREVIOUS_NAME_LENGTH,
@@ -19,6 +21,11 @@ export function getProductInfoLengthError(field: 'name' | 'summary', value: stri
   // PostgreSQL varchar(n) counts Unicode code points, rather than UTF-16 code units.
   if (value === undefined || Array.from(value).length <= PRODUCT_INFO_MAX_LENGTH) return null;
   return `${field === 'name' ? '서비스 이름' : '짧은 설명'}은 ${PRODUCT_INFO_MAX_LENGTH}자 이하로 입력해주세요.`;
+}
+
+export function getProductTagNameLengthError(name: string): string | null {
+  if (Array.from(name).length <= PRODUCT_TAG_NAME_MAX_LENGTH) return null;
+  return `태그 이름은 ${PRODUCT_TAG_NAME_MAX_LENGTH}자 이하로 입력해주세요.`;
 }
 
 export function getProductSlugError(value: string | undefined): string | null {

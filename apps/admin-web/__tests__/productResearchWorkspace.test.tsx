@@ -124,7 +124,12 @@ type Scenario = {
   retryInputs: unknown[];
   supplementRecords?: Array<Record<string, unknown>>;
   supplementLookupGate?: Promise<void>;
-  supplementRequests?: Array<{ parentJobId: string; question: string; settle: (error?: Error) => void }>;
+  supplementRequests?: Array<{
+    parentJobId: string;
+    question: string;
+    requestId: string;
+    settle: (error?: Error) => void;
+  }>;
   supplementAcceptanceGate?: Promise<void>;
 };
 
@@ -239,10 +244,11 @@ function makeClient(scenario: Scenario) {
           });
           return;
         } else if (name === 'RequestProductResearchSupplementWorkspace' && scenario.supplementRequests) {
-          const { parentJobId, question } = operation.variables.input;
+          const { parentJobId, question, requestId } = operation.variables.input;
           scenario.supplementRequests.push({
             parentJobId,
             question,
+            requestId,
             settle: error => {
               if (error) return observer.error(error);
               observer.next({ data: { requestProductResearchSupplement: { id: 'supplement-new' } } });
@@ -1562,6 +1568,38 @@ describe('admin research workspace flow', () => {
       await waitFor(async () => expect((await question()).value).toBe(''));
     });
 
+    it.each(['completed', 'failed'])(
+      '접수된 것을 확인한 질문(%s)을 다시 보내면 이전 조사를 돌려받지 않고 새로 조사한다',
+      async status => {
+        const { workspace, requests, scenario } = openJob('job-1');
+        render(workspace);
+        const send = async (count: number) => {
+          fireEvent.click(screen.getByRole('button', { name: '보충 조사 요청' }));
+          await waitFor(() => expect(requests).toHaveLength(count));
+        };
+        await screen.findByText('실패한 질문');
+        await write('다시 물을 질문');
+        await send(1);
+        await act(async () => requests[0]!.settle(new Error('연결 실패')));
+        await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+        await send(2);
+        await act(async () => requests[1]!.settle(new Error('연결 실패')));
+        await screen.findByText(/보충 조사를 갱신하지 못했습니다/);
+        expect(requests[1]!.requestId).toBe(requests[0]!.requestId);
+
+        scenario.supplementRecords = [
+          failedSupplement,
+          { ...failedSupplement, id: 'received', question: '다시 물을 질문', status },
+        ];
+        fireEvent.click(screen.getByRole('button', { name: '보충 조사 새로고침' }));
+        await screen.findByText('다시 물을 질문', { selector: 'summary' });
+        await write('');
+        await write('다시 물을 질문');
+        await send(3);
+        expect(requests[2]!.requestId).not.toBe(requests[0]!.requestId);
+      }
+    );
+
     it('보낸 뒤 다른 조사를 열어도 그 조사의 질문은 두고 보낸 질문만 비운다', async () => {
       const first = openJob('job-1');
       first.scenario.jobResponses = [completedJob, { ...completedJob, id: 'job-2' }];
@@ -1684,6 +1722,90 @@ describe('admin research workspace flow', () => {
     await waitFor(() => expect(materializations).toHaveLength(1));
     expectReviewDisabled(form, true);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('조사 결과에서 뺀 항목의 종류와 개수를 편집자에게 알린다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          warnings: ['SPARSE_FACTS', 'OMITTED_CATEGORY:1', 'OMITTED_ALTERNATIVE:2', 'OMITTED_TAG:3'],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    expect(
+      await screen.findByText(
+        '형식이나 근거가 맞지 않아 조사 결과에서 뺀 항목이 있습니다: 카테고리 후보 1개, 대안 후보 2개, 태그 3개'
+      )
+    ).toBeTruthy();
+    expect(screen.getByText('주의: SPARSE_FACTS')).toBeTruthy();
+  });
+
+  it.each([
+    [
+      '연결이 끊기면',
+      '로고 업로드에 실패했습니다. 다시 시도해주세요.',
+      async () => Promise.reject(new Error('합성 업로드 실패')),
+    ],
+    [
+      '저장소가 거절하면',
+      '지원하지 않는 이미지입니다.',
+      async () => new Response(JSON.stringify({ error: { message: '지원하지 않는 이미지입니다.' } }), { status: 400 }),
+    ],
+  ])('로고를 올리다 %s 그 이유만 알리고 로고를 고르지 않았다고 하지 않는다', async (_failure, reason, respond) => {
+    vi.stubGlobal('fetch', vi.fn(respond));
+    const { materializations, form } = await renderSubmissionReview();
+    fireEvent.change(document.querySelector('[name="review-logo-file"]')!, {
+      target: { files: [new File(['logo'], 'logo.png', { type: 'image/png' })] },
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(notifications.show).toHaveBeenCalled());
+    await waitFor(() => expectReviewDisabled(form, false));
+    expect(vi.mocked(notifications.show).mock.calls.map(([notice]) => notice.message)).toEqual([reason]);
+    expect(materializations).toHaveLength(0);
+  });
+
+  it('로고 파일을 고른 뒤 URL을 적었다 지우면 미리보기와 파일 선택을 함께 비우고 같은 파일을 다시 고를 수 있다', async () => {
+    const { materializations, form } = await renderSubmissionReview();
+    const logo = new File(['logo'], 'logo.png', { type: 'image/png' });
+    const fileInput = () => document.querySelector<HTMLInputElement>('[name="review-logo-file"]')!;
+    const typeAndClearUrl = () => {
+      const url = document.querySelector('[name="review-logo-url"]')!;
+      fireEvent.change(url, { target: { value: 'h' } });
+      fireEvent.change(url, { target: { value: '' } });
+    };
+    const expectNoLogoShown = () => {
+      expect(screen.queryByAltText('조사 로고 미리보기')).toBeNull();
+      expect(screen.queryByText(/업로드 완료/)).toBeNull();
+      expect(fileInput().files).toHaveLength(0);
+    };
+
+    fireEvent.change(fileInput(), { target: { files: [logo] } });
+    expect(screen.getByAltText('조사 로고 미리보기')).toBeTruthy();
+    typeAndClearUrl();
+    expectNoLogoShown();
+
+    fireEvent.change(fileInput(), { target: { files: [logo] } });
+    expect(screen.getByText('logo.png')).toBeTruthy();
+    fireEvent.submit(form);
+    await waitFor(() => expect(materializations).toHaveLength(1));
+    await act(async () => materializations[0].fail(new Error('합성 등록 실패')));
+    await waitFor(() => expectReviewDisabled(form, false));
+    expect(screen.getByText(/업로드 완료/)).toBeTruthy();
+    fireEvent.change(document.querySelector('[name="review-logo-url"]')!, {
+      target: { value: 'https://cdn.example/other.png' },
+    });
+    expect(screen.queryByText(/업로드 완료/)).toBeNull();
+    typeAndClearUrl();
+    expectNoLogoShown();
   });
 
   it('이전 API가 원문 조건 필드를 모르면 기존 조사 결과를 열 수 있다', async () => {
@@ -2069,7 +2191,7 @@ describe('admin research workspace flow', () => {
         selector: 'blockquote',
       })
     ).toBeTruthy();
-    const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
+    const holds = screen.getByRole('region', { name: '확인이 필요한 기능' });
     expect(within(holds).queryByRole('checkbox')).toBeNull();
     const comparison = within(holds).getByRole('region', { name: '출처별 설명 비교' });
     expect(within(comparison).getByText(firstPrice)).toBeTruthy();
@@ -2088,6 +2210,46 @@ describe('admin research workspace flow', () => {
     expect(scenario.materializeVars[0]).toMatchObject({
       input: { features: [{ name: '검색', summary: proposals[2]!.summary }] },
     });
+  });
+
+  it('요금제 조건으로 보류한 기능을 출시 확인이 필요한 기능이라고 하지 않는다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const released = 'CSV 내보내기를 출시했습니다.';
+    const condition = '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다.';
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v6',
+          heldFeatures: [
+            {
+              ...completedJob.result.features[0],
+              name: 'CSV 내보내기',
+              summary: released,
+              anchors: [{ sourceId: 's1', excerpt: released, productScope: 'TARGET' }],
+              scopeAnchors: [{ sourceId: 's1', excerpt: condition, productScope: 'TARGET' }],
+              sourceComparisons: [],
+              availability: {
+                stage: 'REVIEW_REQUIRED',
+                anchor: { sourceId: 's1', excerpt: released },
+                historicalAnchors: null,
+              },
+            },
+          ],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const held = (await screen.findByText('CSV 내보내기 근거', { exact: true })).closest('section')!;
+    expect(within(held).getByText(condition)).toBeTruthy();
+    expect(within(held).getByText('제공 상태 확인 필요')).toBeTruthy();
+    expect(within(held).getByRole('heading', { level: 3 }).textContent).toBe('확인이 필요한 기능');
   });
 
   it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {
@@ -2277,6 +2439,30 @@ describe('admin research workspace flow', () => {
     expect(scenario.materializeVars[0]).toMatchObject({
       input: { features: [{ summary: '가'.repeat(255) }] },
     });
+  });
+
+  it('이모지가 든 조사 기능은 저장할 수 있는 글자 수까지 오류 없이 고치고, 넘으면 넘은 글자 수를 알린다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [completedJob];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const summary = (await screen.findByRole('textbox', { name: '기능 1 설명' })) as HTMLTextAreaElement;
+    const name = screen.getByRole('textbox', { name: '기능 1 이름' }) as HTMLInputElement;
+    const emoji = screen.getByRole('textbox', { name: '기능 1 이모지' }) as HTMLInputElement;
+    expect(emoji.maxLength).toBe(-1);
+    fireEvent.change(name, { target: { value: '🚀' + '가'.repeat(99) } });
+    fireEvent.change(summary, { target: { value: '🚀'.repeat(4) + '가'.repeat(251) } });
+    fireEvent.change(emoji, { target: { value: '🚀'.repeat(30) } });
+    for (const field of [name, summary, emoji]) expect(field.getAttribute('aria-invalid')).not.toBe('true');
+
+    fireEvent.change(summary, { target: { value: '🚀'.repeat(4) + '가'.repeat(252) } });
+    expect(screen.getByText(/현재 256자, 1자 초과입니다/)).toBeTruthy();
+    fireEvent.change(emoji, { target: { value: '🚀'.repeat(31) } });
+    expect(emoji.getAttribute('aria-invalid')).toBe('true');
   });
 
   it.each([
@@ -4201,9 +4387,9 @@ describe('research registration action ownership with real Apollo', () => {
         new File(['logo-a'], 'logo-a.png', { type: 'image/png' })
       );
       const url = document.querySelector<HTMLInputElement>('[name="review-logo-url"]')!;
-      const file = document.querySelector<HTMLInputElement>('[name="review-logo-file"]')!;
       const cancel = screen.getByRole('button', { name: '로고 선택 취소' }) as HTMLButtonElement;
       const expectLogoDisabled = (disabled: boolean) => {
+        const file = document.querySelector<HTMLInputElement>('[name="review-logo-file"]')!;
         for (const control of [url, file, cancel]) expect(control.matches(':disabled')).toBe(disabled);
       };
       const expectWorkspaceLogo = (expectedUrl: string, uploaded: string | null) => {
@@ -5311,11 +5497,11 @@ describe('review registration releases superseded lookup busy with real Apollo',
           await nextTurn();
         });
         expect(fetch).not.toHaveBeenCalled();
+        expect(notifications.show).toHaveBeenCalledWith({
+          message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.',
+          color: 'red',
+        });
       }
-      expect(notifications.show).toHaveBeenCalledWith({
-        message: '로고 파일을 올리거나 로고 URL을 직접 입력해주세요.',
-        color: 'red',
-      });
       expect((screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }) as HTMLButtonElement).disabled).toBe(
         false
       );

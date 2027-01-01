@@ -1,4 +1,4 @@
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
+import { containsPattern, Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, desc, eq, ilike, isNotNull, ne, sql, type SQL } from 'drizzle-orm';
 import { GraphQLError } from 'graphql';
 import { Inject, Service } from 'typedi';
@@ -11,6 +11,7 @@ import {
   type ProductSourceTransaction,
 } from '../../../../libs/products/datasource/src/repositories/productSourceMutex';
 import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
+import { withoutSpaces } from '../../../../libs/products/datasource/src/repositories/registeredName';
 import { alternativeProducts } from '../../../../libs/recommendation/datasource/src/entities/AlternativeProductSchema';
 
 export type DiscontinuationNoticeDetails = {
@@ -73,12 +74,12 @@ export class PostgresqlProductDiscontinuationNotices {
   }
 
   search(query: string) {
-    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+    const pattern = containsPattern(query.replace(/\s+/g, ''));
     return this.db
       .select(noticeLink)
       .from(notices)
       .innerJoin(products, eq(products.id, notices.productId))
-      .where(and(ilike(notices.name, pattern), isPublishedNotice))
+      .where(and(ilike(withoutSpaces(notices.name), pattern), isPublishedNotice))
       .orderBy(desc(notices.endedOn), asc(products.slug))
       .limit(20);
   }

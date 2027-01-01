@@ -1,4 +1,4 @@
-import { readListReturn } from '@/utils/list-return';
+import { readListPosition, readListReturn } from '@/utils/list-return';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -45,6 +45,24 @@ describe('app card', () => {
     expect(readListReturn('app-1')).toBe('/apps?tier=pending&q=foo');
     expect(readListReturn('other-app')).toBe('/apps');
   });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }])(
+    '%j로 눌러 다른 탭이나 창에 열면 보던 목록에 돌아올 자리를 남기지 않는다',
+    async modifier => {
+      window.history.replaceState(null, '', '/apps');
+      await act(async () =>
+        root.render(<AppCard id="app-1" name="Example" description={null} iconUrl={null} tier={2} loadedCount={24} />)
+      );
+      const link = container.querySelector('a')!;
+      link.addEventListener('click', event => event.preventDefault());
+      await act(async () =>
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...modifier }))
+      );
+      expect(readListPosition()).toBeNull();
+      await act(async () => link.click());
+      expect(readListPosition()?.appId).toBe('app-1');
+    }
+  );
 
   it('shows when the app was added in Korean time', async () => {
     await act(async () =>

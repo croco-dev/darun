@@ -182,6 +182,8 @@ function getEditorValues(
   };
 }
 
+const draftRebasedMessage = '편집 기준을 최신 저장본으로 바꿨습니다.';
+
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const router = useRouter();
   const [values, setValues] = useState(() =>
@@ -211,10 +213,11 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const fieldErrors = getMagazineLengthErrors({ title: values.title.trim(), summary: values.summary });
   if (!values.title.trim()) fieldErrors.title = '글 제목을 입력해주세요.';
-  const [message, setMessage] = useState<string | null>(null);
+  const [lastMessage, setMessage] = useState<string | null>(null);
   const pending = useRef(false);
   const imageUploadPending = useRef(false);
   const [imageUploading, setImageUploading] = useState(false);
+  const [hasPendingFields, setHasPendingFields] = useState(false);
   const backgroundUploadPending = useRef(false);
   const [backgroundUploading, setBackgroundUploading] = useState(false);
   const [backgroundError, setBackgroundError] = useState<string | null>(null);
@@ -254,6 +257,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     seriesDirty ||
     usageDirty ||
     publicChangeReason !== '';
+  const message = dirty && lastMessage !== draftRebasedMessage ? null : lastMessage;
   const leaveGuard = useUnsavedChangesGuard(dirty);
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
@@ -323,7 +327,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   };
 
   const save = async () => {
-    if (isPending() || !dirty || conflict) return;
+    if (isPending() || hasPendingFields || !dirty || conflict) return;
     const { title, summary, content, backgroundImageUrl } = values;
     setMessage(null);
     setShowFieldErrors(textDirty || seriesDirty);
@@ -337,7 +341,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     if (!citations) return;
     const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
       concept: concept.trim(),
-      slug,
+      slug: slug.trim(),
       articleId,
     }));
     const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
@@ -427,7 +431,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   );
 
   const publishMagazine = async () => {
-    if (isPending() || dirty || publishedAt || conflict || bodyMissing) return;
+    if (isPending() || hasPendingFields || dirty || publishedAt || conflict || bodyMissing) return;
     pending.current = true;
     setBusy('publish');
     setError(null);
@@ -534,7 +538,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     setLatest(null);
     setConflict(false);
     setError(null);
-    setMessage(keepDraft ? '편집 기준을 최신 저장본으로 바꿨습니다.' : '최신 저장본을 편집기에 반영했습니다.');
+    setMessage(keepDraft ? draftRebasedMessage : '최신 저장본을 편집기에 반영했습니다.');
   };
 
   return (
@@ -658,6 +662,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             imageUploadPending.current = uploading;
             setImageUploading(uploading);
           }}
+          onPendingFieldsChange={setHasPendingFields}
         />
       </section>
       <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -873,6 +878,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           본문 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.
         </p>
       )}
+      {hasPendingFields && !imageUploading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          본문에서 편집 중인 링크나 이미지 내용을 적용하거나 취소하면{' '}
+          {publishedAt ? '저장할 수 있습니다.' : '저장하고 발행할 수 있습니다.'}
+        </p>
+      )}
       {message && (
         <p role="status" className="text-sm text-success">
           {message}
@@ -1036,7 +1047,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           type="submit"
           variant="contained"
           color={dirty ? 'primary' : 'secondary'}
-          disabled={!!busy || uploading || !dirty || conflict}
+          disabled={!!busy || uploading || hasPendingFields || !dirty || conflict}
         >
           {busy === 'save' ? '저장 중...' : '저장'}
         </Button>
@@ -1045,7 +1056,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             type="button"
             variant="contained"
             color={dirty ? 'secondary' : 'primary'}
-            disabled={!!busy || uploading || dirty || conflict || bodyMissing}
+            disabled={!!busy || uploading || hasPendingFields || dirty || conflict || bodyMissing}
             onClick={() => setPublishConfirmOpened(true)}
           >
             {busy === 'publish' ? '발행 중...' : '발행'}

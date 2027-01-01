@@ -712,6 +712,39 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     });
   });
 
+  it('한국 날짜가 UTC보다 하루 앞선 새벽에도 오늘 촬영한 화면을 최근 기간에 보여 준다', async () => {
+    const captures = {
+      tomorrow: '2024-03-03',
+      today: '2024-03-02',
+      'month-start': '2024-02-02',
+      'before-month': '2024-02-01',
+      'year-start': '2023-03-02',
+      'before-year': '2023-03-01',
+    };
+    for (const [id, capturedOn] of Object.entries(captures)) {
+      await sql`insert into product_screenshots (id, product_id, image_url, image_alt, captured_on)
+        values (${id}, ${productId}, ${`/${id}.png`}, ${id}, ${capturedOn})`;
+    }
+    const capturedIn = async (period: string) => {
+      const result = await execute(
+        'query ($period: VisualCapturePeriod) { visualScreenshots(capturePeriod: $period) { edges { node { id } } } }',
+        { period },
+        false
+      );
+      expect(result.errors).toBeUndefined();
+      const { edges } = result.data?.visualScreenshots as { edges: { node: { id: string } }[] };
+      return edges.map(({ node }) => node.id).sort();
+    };
+
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2024-03-02T01:00:00+09:00') });
+    try {
+      expect(await capturedIn('LAST_30_DAYS')).toEqual(['month-start', 'today']);
+      expect(await capturedIn('LAST_YEAR')).toEqual(['before-month', 'month-start', 'today', 'year-start']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('creates a screenshot with a calendar date and replays registrations from before capture metadata', async () => {
     const query = `mutation ($input: AddProductScreenshotInput!) {
       addProductScreenshot(slug: "gallery", input: $input) { screenshot { id capturedOn appVersion screenLocale } }
