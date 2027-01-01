@@ -92,7 +92,7 @@ function setup({
           const name = operation.operationName ?? '';
           requests.push(name);
           let data;
-          if (name === 'GetFlowWritesOnDetailSection') {
+          if (name === 'FlowWritesOnDetailSection') {
             if (writesEnabled === 'unsupported') {
               observer.next({
                 errors: [
@@ -246,7 +246,7 @@ it('저장 가능 여부를 알려 주지 않는 API에서는 안내 없이 플�
   const { Harness, requests } = setup({ writesEnabled: 'unsupported' });
   render(<Harness />);
   await screen.findByText('alpha 기존 플로');
-  await waitFor(() => expect(requests).toContain('GetFlowWritesOnDetailSection'));
+  await waitFor(() => expect(requests).toContain('FlowWritesOnDetailSection'));
   expect(screen.queryByText(/플로 저장이 꺼져 있습니다/)).toBeNull();
   expect(screen.getByRole('link', { name: '플로 추가' })).toBeTruthy();
 });
