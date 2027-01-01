@@ -70,6 +70,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
   if (seenDiscardEpoch !== discardEpoch) {
     setSeenDiscardEpoch(discardEpoch);
     closeDraft();
+    setResult('idle');
   }
 
   const hasUnsavedReason = draft !== null && reason !== '';

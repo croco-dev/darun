@@ -317,6 +317,18 @@ describe('저장하지 않은 티어 변경 이유', () => {
     expect(reason()?.value).toBe('');
   });
 
+  it('저장이 거절된 뒤 버리고 이동하면 누를 수 없는 버튼을 안내하지 않는다', async () => {
+    const { discardUnsavedDrafts } = await import('@/components/admin/unsaved-memos');
+    const current = { tier: 2, assigned_at: '2026-12-30T01:02:03.456789' };
+    fixture.updateTier.mockResolvedValueOnce({ status: 'stale', current });
+    await render(1);
+    await choose(3);
+    await act(async () => discardUnsavedDrafts());
+    expect(reason()).toBeNull();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expectTier(2);
+  });
+
   it('걸러 본 목록에서도 쓰던 이유가 그 행의 저장을 막지 않는다', async () => {
     await render(1, { filter: '1' });
     await pick(2);
