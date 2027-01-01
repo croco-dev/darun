@@ -46,7 +46,15 @@ export function useListPosition({ listKey, apps, hasNextPage, isReady, loadMore 
       restoredScrollRef.current = null;
       forgetListPosition();
     };
+    // The address and its saved position already belong to the next list while this one is still on screen.
+    const onPopState = () => {
+      restoredScrollRef.current = null;
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('popstate', onPopState);
+    };
   }, []);
 }

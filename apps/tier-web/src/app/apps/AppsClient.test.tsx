@@ -1,4 +1,4 @@
-import { carryListPosition } from '@/utils/list-return';
+import { carryListPosition, readListPosition } from '@/utils/list-return';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -1041,6 +1041,30 @@ describe('앱 상세에서 전체 앱으로 돌아오면', () => {
     expect(moved.names()).toHaveLength(LIST_PAGE_SIZE);
     expect(scrollBy).toHaveBeenCalledTimes(2);
     await moved.unmount();
+  });
+
+  test('보던 자리를 불러오는 사이 티어를 누르면 늦게 온 앱이 그 티어에 섞이거나 화면을 옮기지 않는다', async () => {
+    await openThirteenthApp();
+    const page = Promise.withResolvers<Page>();
+    fetchPage.mockReturnValueOnce(page.promise);
+    const list = await mountList();
+    await list.openFirstTier([app('app-1')]);
+    await act(async () => page.resolve({ apps: [app('app-13')], totalCount: 25, nextCursor: null }));
+    expect(list.names()).toEqual(['app-1']);
+    expect(scrollBy).not.toHaveBeenCalled();
+    await list.unmount();
+  });
+
+  test('돌아온 목록에서 한 번 더 뒤로 가면 먼저 보던 목록의 자리는 남아 있다', async () => {
+    await openThirteenthApp();
+    const list = await mountList();
+    const earlier = { appId: 'app-1', top: 300, loadedCount: 48 };
+    window.history.replaceState({ tierListPosition: earlier }, '', '/apps');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    vi.stubGlobal('scrollY', 900);
+    window.dispatchEvent(new Event('scroll'));
+    expect(readListPosition()).toEqual(earlier);
+    await list.unmount();
   });
 
   test.each(['/apps', '/apps?q=other'])('목록을 새로 연 %s는 첫 페이지에서 시작한다', async href => {
