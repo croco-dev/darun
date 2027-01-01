@@ -51,7 +51,7 @@ const NUMBER = String.raw`\d+(?:[.,]\d+)*(?!\d)`;
 const NUMERAL = '[일이삼사오육칠팔구]';
 const SPELLED_NUMBER = `${NUMERAL}*[십백천](?:${NUMERAL}|[십백천])*`;
 // `만` also means "only", as in `Windows 11만 지원`. `회의`, `개선` and `원대한` are other words.
-const KOREAN_COUNTER = String.raw`여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다)`;
+const KOREAN_COUNTER = String.raw`여? ?(?:명|원|건|곳|(?:개|회(?!의)|달러)(?:[가로](?![가-힣]))?)(?=[^가-힣]|$|[이은는을를의에과와도]|까지|부터|으로|정도|입니다|짜리|씩|대(?![한하회]))`;
 const MORE_DIGITS = `(?:[십백천만억조]|${NUMERAL}+(?=[십백천])| ?${NUMBER}(?=[십백천만억조]|${KOREAN_COUNTER})| ${SPELLED_NUMBER}(?=[\\d만억조]|${KOREAN_COUNTER}))`;
 /** Everything that reads as one number, so a part that cannot be read keeps the rest from being converted. */
 const KOREAN_AMOUNT = new RegExp(`${NUMBER}${MORE_DIGITS}*?[만억조]${MORE_DIGITS}*`);
@@ -64,8 +64,11 @@ const NUMBER_BEFORE = new RegExp(
 const NUMBER_AFTER = new RegExp(
   String.raw`^(?:[^\S\n]*(?:\d|${SPELLED_NUMBER}(?:\d|${KOREAN_COUNTER}))|${NUMBER_GAP}(?:[\d.,십백천]|${NUMERAL})+[만억조])`
 );
-const COUNTER_AFTER = new RegExp(`^(?: ?${RANGE_MARK} ?${KOREAN_AMOUNT.source})?${KOREAN_COUNTER}`);
 const RANGE_START = new RegExp(String.raw`(\d+)([십백천]) ?${RANGE_MARK} ?$`);
+const COUNTER_AFTER = new RegExp(`^${KOREAN_COUNTER}`);
+// `만족` and `만큼` are other words.
+const UNIT_END = /^(?:[^가-힣]|$|[여이은는을를의에과와도]|까지|부터|으로|정도|입니다)/;
+const RANGE_END = new RegExp(`^ ?${RANGE_MARK} ?(${KOREAN_AMOUNT.source})`);
 const KOREAN_SCALES: Record<string, number> = { 십: 10, 백: 100, 천: 1000, 만: 1e4, 억: 1e8, 조: 1e12 };
 const ENGLISH_SCALES = [
   { name: 'trillion', size: 1e12 },
@@ -166,12 +169,20 @@ function readableContext(source: string): string {
   return source.replace(ENTITY, ' ').replace(INLINE_MARK, '').replace(LINK_MARK, '');
 }
 
+/** `500만 다운로드` stays ambiguous: `만` may be a unit or "only". The end of a range settles its start. */
+function hasClearUnit(korean: string, after: string): boolean {
+  if (korean.includes('억') || COUNTER_AFTER.test(after)) return true;
+  if (/[,십백천]/.test(korean) && UNIT_END.test(after)) return true;
+  const end = RANGE_END.exec(after);
+  return !!end && hasClearUnit(end[1]!, after.slice(end[0].length));
+}
+
 /** `1억 2,000만` is "120 million": Korean groups digits by ten thousand, so the digits alone mislead. */
 function englishAmount(korean: string, preceding: string, following: string): string | undefined {
   const before = readableContext(preceding);
   const after = readableContext(following);
   if (NUMBER_BEFORE.test(before) || NUMBER_AFTER.test(after)) return undefined;
-  if (!korean.includes('억') && !COUNTER_AFTER.test(after)) return undefined;
+  if (!hasClearUnit(korean, after)) return undefined;
   const amount = readKoreanAmount(korean);
   if (amount === undefined) return undefined;
   const [, digits, multiplier] = RANGE_START.exec(before) ?? [];

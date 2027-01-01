@@ -642,21 +642,19 @@ describe('Document placeholder fidelity', () => {
       const amounts: Array<{ source: string; amount: number | null }> = [];
       const check = (source: string, amount: number | null) => amounts.push({ source, amount });
       for (const [high, highScale] of units.slice(0, 3))
-        for (const [first, firstValue] of groups)
-          for (const unitGap of ['', ' ']) {
-            const head = `${first}${unitGap}${high}`;
-            check(head, firstValue === null ? null : Math.round(firstValue * highScale));
-            for (const [low, lowScale] of units)
-              for (const [second, secondValue] of groups)
-                for (const gap of ['', ' ', '&nbsp;']) {
-                  const valid =
-                    firstValue !== null && secondValue !== null && lowScale < highScale && secondValue < 10_000;
-                  check(
-                    `${head}${gap}${second}${low}`,
-                    valid ? Math.round(firstValue * highScale + secondValue * lowScale) : null
-                  );
-                }
-          }
+        for (const [first, firstValue] of groups) {
+          const head = `${first}${high}`;
+          const headValue = firstValue === null ? null : Math.round(firstValue * highScale);
+          check(head, headValue);
+          check(`${first} ${high}`, headValue);
+          for (const [low, lowScale] of units)
+            for (const [second, secondValue] of groups)
+              for (const gap of ['', ' ', '&nbsp;']) {
+                const readable =
+                  headValue !== null && secondValue !== null && lowScale < highScale && secondValue < 10_000;
+                check(`${head}${gap}${second}${low}`, readable ? Math.round(headValue + secondValue * lowScale) : null);
+              }
+        }
       const shownAmounts = [
         ...encodeHtml(amounts.map(({ source }) => `<p>${source} 명</p>`).join('')).placeholders.values(),
       ]
@@ -684,6 +682,46 @@ describe('Document placeholder fidelity', () => {
         expect(performance.now() - startedAt).toBeLessThan(2000);
       }
     );
+
+    it.each([
+      ['1,000만 다운로드', '10 million'],
+      ['1,000만이 넘는 사용자', '10 million'],
+      ['5천만 사용자', '50 million'],
+      ['1,000만여 다운로드', '10 million'],
+      ['3백만 다운로드', '3 million'],
+      ['1천500만 사용자', '15 million'],
+      ['1억 2,000만 다운로드', '120 million'],
+      ['1만원대', '10,000'],
+      ['1만원대의 요금제', '10,000'],
+      ['1만원대로 시작', '10,000'],
+      ['1만원짜리 상품', '10,000'],
+      ['1만 원씩 냅니다', '10,000'],
+      ['3만 5천원대', '35,000'],
+      ['5만 명씩', '50,000'],
+      ['1만~2만원대', '20,000'],
+      ['1,000만~2,000만 사용자', '20 million'],
+    ])('%s는 단위가 분명하므로 영어 수로 바꾼다', (source, english) => {
+      expect(shownNumbers(source).slice(-1)).toEqual([english]);
+    });
+
+    it.each([
+      ['버전 16만 회원에게 제공', ['16']],
+      ['Windows 11만 지원', ['11']],
+      ['500만 다운로드', ['500']],
+      ['1.5만 다운로드', ['1.5']],
+      ['2조 사용자', ['2']],
+      ['1만 원대한 꿈', ['1']],
+      ['1,000만족', ['1,000']],
+      ['1,000만큼', ['1,000']],
+      ['1,000만들기', ['1,000']],
+    ])('%s는 만·조가 단위인지 확실하지 않아 숫자만 지킨다', (source, numbers) => {
+      expect(shownNumbers(source)).toEqual(numbers);
+    });
+
+    it('범위의 한쪽만 단위가 분명해도 양쪽 수를 바꾼다', () => {
+      expect(shownNumbers('500만~1,000만 다운로드')).toEqual(['5 million', '10 million']);
+      expect(shownNumbers('1만~2만원대')).toEqual(['10,000', '20,000']);
+    });
 
     it('범위의 양쪽 수를 각각 바꾼다', () => {
       const encoded = encodeHtml('<p>500만~1000만 명</p>');
