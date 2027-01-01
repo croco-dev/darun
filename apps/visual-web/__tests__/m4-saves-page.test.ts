@@ -479,6 +479,29 @@ describe('saved account state', () => {
     (activeClient as ApolloClient).stop();
   });
 
+  it.each([
+    ['tab=flows', 'tab=flows'],
+    ['tab=flows&after=boundary&trail=', 'tab=flows'],
+    ['', ''],
+  ])('opens the tab that was on screen after signing in from "/saves?%s"', async (opened, expected) => {
+    mocks.query.mockImplementation(async ({ query }) =>
+      connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots')
+    );
+    mocks.params = new URLSearchParams(opened);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    await signIn(null);
+    authService.signInWithGoogle.mockResolvedValue('A');
+    await act(async () => host.querySelector('button')!.click());
+    await signIn('A');
+    expect(mocks.params.toString()).toBe(expected);
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
+      expected === '' ? '화면' : '플로우'
+    );
+  });
+
   it('starts from the first page when the account seen first comes back after another account paged on', async () => {
     mocks.query.mockResolvedValue(connection('screenshots', true, 30));
     mocks.params = new URLSearchParams();
