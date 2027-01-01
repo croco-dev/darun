@@ -306,6 +306,27 @@ describe('Document placeholder fidelity', () => {
     }
   );
 
+  describe('Markdown code를 고친 상품 본문 교정', () => {
+    it.each([
+      ['inline code', '`npm install`로 설치', '`npm add` installs it'],
+      ['fence', '설치\n\n```sh\nnpm install\n```', 'Install\n\n```sh\nnpm add\n```'],
+      ['들여쓴 code', '설치\n\n    npm install', 'Install\n\n    npm add'],
+      ['한글 code 옆의 명령', '`카카오톡`은 `npm install`', '`KakaoTalk` uses `npm add`'],
+      ['한글 code를 비움', '`카카오톡` 안내', '`\u200b` guide'],
+    ])('%s의 명령이나 이름이 달라지면 거절한다', (_name, source, translated) => {
+      expect(() => assertProductTranslationDocument(source, translated)).toThrow('Translation changed Markdown');
+    });
+
+    it.each([
+      ['code를 그대로 둔 번역', '`npm install`로 설치', '`npm install` installs it'],
+      ['한글 서비스 이름', '`카카오톡`은 `npm install`', '`KakaoTalk` uses `npm install`'],
+      ['들여쓴 한글 문장', '설명\n\n    이어지는 안내입니다.', 'Intro\n\n    More details follow.'],
+      ['한글을 그대로 둔 code', '`카카오톡` 안내', '`카카오톡` guide'],
+    ])('%s은 받는다', (_name, source, translated) => {
+      expect(() => assertProductTranslationDocument(source, translated)).not.toThrow();
+    });
+  });
+
   it('문서의 들여쓰기 code block과 fence 본문은 placeholder로 숨겨져 원문 바이트로 복원한다', () => {
     const source = '한국어 설명\n\n    들여쓰기 코드 블록\n\n```\n펜스 코드\n```';
     const encoded = encodeHtml(source);

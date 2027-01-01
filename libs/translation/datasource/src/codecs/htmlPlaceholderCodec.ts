@@ -632,14 +632,23 @@ function htmlDocumentStructure(source: string, preserveText: boolean) {
   return htmlStructure(parseFragment(source, { scriptingEnabled: false }), preserveText);
 }
 
+function codeValues(node: MarkdownNode): unknown[] {
+  if (node.type === 'inlineCode' || node.type === 'code') return [node['value']];
+  return (node.children ?? []).flatMap(codeValues);
+}
+
 /** Compare parser structure, not translated words, so newly introduced Markdown cannot alter lists/quotes/links. */
 export function assertDocumentStructure(
   source: string,
   translated: string,
   { preserveText = false, koreanCode = false }: DocumentOptions & { preserveText?: boolean } = {}
 ): void {
-  const structure = (node: MarkdownNode): unknown => {
+  // As with `<code>`, only product descriptions may translate Korean text that Markdown reads as code.
+  const isTranslatableCode = (value: unknown) => koreanCode && /\p{Script=Hangul}/u.test(String(value));
+  const structure = (node: MarkdownNode, sourceCodes: Iterator<unknown>): unknown => {
     const { position: _position, value, children, ...properties } = node;
+    if (node.type === 'inlineCode' || node.type === 'code')
+      properties['code'] = isTranslatableCode(sourceCodes.next().value) ? hasText(value) : value;
     if (node.type === 'image' || node.type === 'imageReference') {
       if (preserveText) properties['alt'] = hasText(properties['alt']);
       else delete properties['alt'];
@@ -648,11 +657,11 @@ export function assertDocumentStructure(
     if (node.type === 'text' && preserveText) properties['hasText'] = hasText(value);
     return {
       ...properties,
-      ...(children ? { children: children.map(structure) } : {}),
+      ...(children ? { children: children.map(child => structure(child, sourceCodes)) } : {}),
     };
   };
   const explicitSource = explicitLinkReferences(source);
-  const documentStructure = (input: string) => {
+  const parseDocument = (input: string) => {
     const explicit = explicitLinkReferences(input);
     const document = koreanCode ? exposeKoreanCode(explicitSource, explicit) : explicit;
     // Physical newlines in an HTML attribute can change CommonMark block classification.
@@ -664,9 +673,12 @@ export function assertDocumentStructure(
       masked += document.slice(cursor, span.start) + (span.unquoted ? '"alt"' : 'alt');
       cursor = span.end;
     }
-    return structure(markdown.parse(masked + document.slice(cursor)) as MarkdownNode);
+    return markdown.parse(masked + document.slice(cursor)) as MarkdownNode;
   };
-  if (JSON.stringify(documentStructure(source)) !== JSON.stringify(documentStructure(translated))) {
+  const sourceDocument = parseDocument(source);
+  const sourceCodes = codeValues(sourceDocument);
+  const serialize = (document: MarkdownNode) => JSON.stringify(structure(document, sourceCodes.values()));
+  if (serialize(sourceDocument) !== serialize(parseDocument(translated))) {
     throw new Error('Translation changed Markdown structure');
   }
 }
