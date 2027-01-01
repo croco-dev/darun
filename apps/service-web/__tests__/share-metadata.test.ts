@@ -1,4 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { print } from 'graphql';
 import type { Metadata } from 'next';
 import { createTranslator } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import * as featureDiscoveryPage from '../app/[locale]/feature-discovery/page';
 import * as goalPage from '../app/[locale]/goals/[goal]/page';
 import * as magazinesPage from '../app/[locale]/magazines/page';
 import * as alternativesPage from '../app/[locale]/products/[slug]/alternatives/page';
+import * as productPage from '../app/[locale]/products/[slug]/page';
 import * as rankingPage from '../app/[locale]/ranking/page';
 import * as rankingRecentPage from '../app/[locale]/ranking/recent/page';
 import * as recentPage from '../app/[locale]/recent/page';
@@ -106,6 +108,19 @@ describe('공유 미리보기', () => {
     for (const shown of [metadata, metadata.openGraph, metadata.twitter]) {
       expect(shown).toMatchObject({ title, description });
     }
+  });
+
+  it('서비스 상세의 제목과 설명을 만들 때 쓰지 않는 소개 글은 요청하지 않는다', async () => {
+    const query = vi.fn(async () => ({
+      data: { productBySlug: { id: '1', name: 'Notion', summary: '메모', tags: [] } },
+    }));
+    vi.mocked(getClient).mockReturnValue({ query } as unknown as ReturnType<typeof getClient>);
+
+    const metadata = await productPage.generateMetadata({ params: Promise.resolve({ locale: 'ko', slug: 'notion' }) });
+
+    expect(metadata.description).toBe('메모');
+    const [[request]] = query.mock.calls as unknown as [[Parameters<ReturnType<typeof getClient>['query']>[0]]];
+    expect(print(request.query)).not.toMatch(/\bdescription\b/);
   });
 
   describe('비교 화면', () => {

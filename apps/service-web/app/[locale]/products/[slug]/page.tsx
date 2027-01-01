@@ -28,7 +28,6 @@ const productQuery = gql`
       name
       summary
       logoUrl
-      description
       tags {
         name
       }
@@ -70,7 +69,6 @@ type ProductBySlugData = {
     name: string;
     summary?: string;
     logoUrl?: string;
-    description?: string;
     tags: { name: string }[];
   };
 };
