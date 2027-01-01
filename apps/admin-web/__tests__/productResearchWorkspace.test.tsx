@@ -1710,6 +1710,37 @@ describe('admin research workspace flow', () => {
     expect(materializations).toHaveLength(0);
   });
 
+  it('로고 파일을 고른 뒤 URL을 적었다 지우면 미리보기와 파일 선택을 함께 비우고 같은 파일을 다시 고를 수 있다', async () => {
+    const { materializations, form } = await renderSubmissionReview();
+    const logo = new File(['logo'], 'logo.png', { type: 'image/png' });
+    const fileInput = () => document.querySelector<HTMLInputElement>('[name="review-logo-file"]')!;
+    const typeAndClearUrl = () => {
+      const url = document.querySelector('[name="review-logo-url"]')!;
+      fireEvent.change(url, { target: { value: 'h' } });
+      fireEvent.change(url, { target: { value: '' } });
+    };
+    const expectNoLogoShown = () => {
+      expect(screen.queryByAltText('조사 로고 미리보기')).toBeNull();
+      expect(screen.queryByText(/업로드 완료/)).toBeNull();
+      expect(fileInput().files).toHaveLength(0);
+    };
+
+    fireEvent.change(fileInput(), { target: { files: [logo] } });
+    expect(screen.getByAltText('조사 로고 미리보기')).toBeTruthy();
+    typeAndClearUrl();
+    expectNoLogoShown();
+
+    fireEvent.change(fileInput(), { target: { files: [logo] } });
+    expect(screen.getByText('logo.png')).toBeTruthy();
+    fireEvent.submit(form);
+    await waitFor(() => expect(materializations).toHaveLength(1));
+    await act(async () => materializations[0].fail(new Error('합성 등록 실패')));
+    await waitFor(() => expectReviewDisabled(form, false));
+    expect(screen.getByText(/업로드 완료/)).toBeTruthy();
+    typeAndClearUrl();
+    expectNoLogoShown();
+  });
+
   it('이전 API가 원문 조건 필드를 모르면 기존 조사 결과를 열 수 있다', async () => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const scenario = newScenario();
@@ -4225,9 +4256,9 @@ describe('research registration action ownership with real Apollo', () => {
         new File(['logo-a'], 'logo-a.png', { type: 'image/png' })
       );
       const url = document.querySelector<HTMLInputElement>('[name="review-logo-url"]')!;
-      const file = document.querySelector<HTMLInputElement>('[name="review-logo-file"]')!;
       const cancel = screen.getByRole('button', { name: '로고 선택 취소' }) as HTMLButtonElement;
       const expectLogoDisabled = (disabled: boolean) => {
+        const file = document.querySelector<HTMLInputElement>('[name="review-logo-file"]')!;
         for (const control of [url, file, cancel]) expect(control.matches(':disabled')).toBe(disabled);
       };
       const expectWorkspaceLogo = (expectedUrl: string, uploaded: string | null) => {

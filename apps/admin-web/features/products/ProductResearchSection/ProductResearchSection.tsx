@@ -1060,6 +1060,14 @@ export const ProductResearchSection = () => {
     setReview(previous => ({ ...previous, logoUrl: '' }));
   };
 
+  const clearLogoFile = () => {
+    if (logoPreviewUrl) {
+      URL.revokeObjectURL(logoPreviewUrl);
+      setLogoPreviewUrl(null);
+    }
+    setLogoInputKey(key => key + 1);
+  };
+
   const ensureUploadedLogo = useCallback(
     async (isCurrent: () => boolean) => {
       if (logoSelection?.kind === 'file') {
@@ -1756,6 +1764,8 @@ export const ProductResearchSection = () => {
                       const nextUrl = event.currentTarget.value;
                       setReview(previous => ({ ...previous, logoUrl: nextUrl }));
                       setLogoSelection(nextUrl.trim() ? { kind: 'url', logoUrl: nextUrl } : null);
+                      if (!nextUrl.trim()) setUploadedLogoUrl(null);
+                      clearLogoFile();
                     }}
                   />
                 </AdminField>
@@ -1771,11 +1781,7 @@ export const ProductResearchSection = () => {
                         setLogoSelection(null);
                         setUploadedLogoUrl(null);
                         setReview(previous => ({ ...previous, logoUrl: '' }));
-                        if (logoPreviewUrl) {
-                          URL.revokeObjectURL(logoPreviewUrl);
-                          setLogoPreviewUrl(null);
-                        }
-                        setLogoInputKey(key => key + 1);
+                        clearLogoFile();
                       }}
                     >
                       로고 선택 취소
