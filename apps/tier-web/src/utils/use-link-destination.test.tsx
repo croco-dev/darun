@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useLinkDestination } from './use-link-destination';
 
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+
 afterEach(() => vi.unstubAllGlobals());
 
 function Destination({ page }: { page: object }) {
