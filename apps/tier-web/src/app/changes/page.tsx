@@ -148,7 +148,7 @@ export default async function ChangesPage({ searchParams }: ChangesPageProps) {
                     <h3 className="font-semibold wrap-anywhere">{change.apps.name}</h3>
                     <TierTransition previous={change.previous_tier} next={change.next_tier} />
                   </div>
-                  <p className="text-sm wrap-anywhere">{change.reason}</p>
+                  <p className="whitespace-pre-wrap text-sm wrap-anywhere">{change.reason}</p>
                   <time dateTime={change.changed_at} className="block text-xs text-muted-foreground">
                     {dateFormat.format(new Date(change.changed_at))}
                   </time>

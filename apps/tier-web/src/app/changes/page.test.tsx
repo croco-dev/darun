@@ -45,6 +45,24 @@ it('queries the half-open December KST interval and links the public change to t
   expect(html).toContain('검색 개선');
 });
 
+it('여러 줄로 쓴 변경 이유는 줄이 나뉘어 보인다', async () => {
+  request.mockResolvedValueOnce(
+    Response.json([
+      {
+        id: 'event',
+        app_id: 'calendar',
+        apps: { name: '달력', icon_url: null },
+        previous_tier: 2,
+        next_tier: 1,
+        changed_at: '2024-12-02T03:00:00Z',
+        reason: '검색 개선\n탭 막대 개선',
+      },
+    ])
+  );
+  const html = renderToStaticMarkup(await ChangesPage({ searchParams: Promise.resolve({ month: '2024-12' }) }));
+  expect(html).toMatch(/<p class="[^"]*whitespace-pre-wrap[^"]*">검색 개선\n탭 막대 개선<\/p>/);
+});
+
 it('continues after the last visible row even if earlier rows appear or disappear', async () => {
   const timestamp = '2024-12-05T10:20:30.123456+00:00';
   const events = Array.from({ length: 31 }, (_, index) => ({
