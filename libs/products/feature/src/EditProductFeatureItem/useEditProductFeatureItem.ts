@@ -157,7 +157,8 @@ export function useEditProductFeatureItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.feature?.id]);
 
-  // A request already sent keeps saving after the dialog closes, and onError reports a failure, so closing does not ask.
+  // A request already sent keeps saving after the dialog closes, so closing does not ask.
+  // onError reports a later failure unless another editor is open by then.
   useImperativeHandle(unsavedRef, () => () => !mutationLoading && form.isDirty());
 
   const submit = async (values: FormValues) => {
