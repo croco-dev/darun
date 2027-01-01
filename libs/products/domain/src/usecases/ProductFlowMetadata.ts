@@ -1,19 +1,14 @@
 import { isVisualPlatform, type VisualPlatform } from '../entities/VisualClassification';
 import { isVisualFlowType, type VisualFlowType } from '../entities/VisualFlowType';
 import { productFlowInvalidArgs } from '../errors/productFlowError';
-
-const FLOW_TITLE_MAX_LENGTH = 100;
-const FLOW_DESCRIPTION_MAX_LENGTH = 2000;
-const FLOW_CAPTION_MAX_LENGTH = 300;
-const FLOW_STUDY_QUESTION_MAX_LENGTH = 300;
-const FLOW_STUDY_EXPLANATION_MAX_LENGTH = 1000;
+import { isVisualTextTooLong } from '../visual-text/VisualTextLimits';
 
 export const FLOW_MIN_STEPS = 2;
 export const FLOW_MAX_STEPS = 50;
 
 export function normalizeFlowTitle(title: string): string {
   const trimmed = title.trim();
-  if (trimmed.length < 1 || trimmed.length > FLOW_TITLE_MAX_LENGTH) {
+  if (trimmed.length < 1 || isVisualTextTooLong('flowTitle', trimmed)) {
     throw productFlowInvalidArgs('플로 제목은 1자 이상 100자 이하로 입력해 주세요.');
   }
   return trimmed;
@@ -21,7 +16,7 @@ export function normalizeFlowTitle(title: string): string {
 
 export function normalizeFlowDescription(description: string): string {
   const trimmed = description.trim();
-  if (trimmed.length > FLOW_DESCRIPTION_MAX_LENGTH) {
+  if (isVisualTextTooLong('flowDescription', trimmed)) {
     throw productFlowInvalidArgs('플로 설명은 2000자 이하로 입력해 주세요.');
   }
   return trimmed;
@@ -43,7 +38,7 @@ export function normalizeFlowType(flowType: string): VisualFlowType {
 
 export function normalizeFlowCaption(caption: string): string {
   const trimmed = caption.trim();
-  if (trimmed.length > FLOW_CAPTION_MAX_LENGTH) {
+  if (isVisualTextTooLong('flowCaption', trimmed)) {
     throw productFlowInvalidArgs('단계 설명은 300자 이하로 입력해 주세요.');
   }
   return trimmed;
@@ -51,7 +46,7 @@ export function normalizeFlowCaption(caption: string): string {
 
 export function normalizeFlowStudyQuestion(question: string): string {
   const trimmed = question.trim();
-  if (trimmed.length < 1 || trimmed.length > FLOW_STUDY_QUESTION_MAX_LENGTH) {
+  if (trimmed.length < 1 || isVisualTextTooLong('flowStudyQuestion', trimmed)) {
     throw productFlowInvalidArgs('학습 질문은 1자 이상 300자 이하로 입력해 주세요.');
   }
   return trimmed;
@@ -59,7 +54,7 @@ export function normalizeFlowStudyQuestion(question: string): string {
 
 export function normalizeFlowStudyExplanation(explanation: string): string {
   const trimmed = explanation.trim();
-  if (trimmed.length < 1 || trimmed.length > FLOW_STUDY_EXPLANATION_MAX_LENGTH) {
+  if (trimmed.length < 1 || isVisualTextTooLong('flowStudyExplanation', trimmed)) {
     throw productFlowInvalidArgs('학습 해설은 1자 이상 1000자 이하로 입력해 주세요.');
   }
   return trimmed;

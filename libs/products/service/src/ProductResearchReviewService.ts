@@ -91,7 +91,7 @@ export class ProductResearchReviewService {
         throw productInvalidArgs(`features[${index}]를 확인해 주세요.`);
       }
       if (summaryTooLong) {
-        const length = feature.summary.length;
+        const length = Array.from(feature.summary).length;
         throw productInvalidArgs(
           `기능 ${index + 1} 요약은 ${PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 이내로 입력해 주세요. 현재 ${length}자, ${length - PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 초과입니다.`
         );

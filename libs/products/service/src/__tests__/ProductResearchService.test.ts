@@ -7258,8 +7258,14 @@ describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () =
     expect(schema.properties.features.items.properties.summary.maxLength).toBe(255);
   });
 
-  it.each([255, 256, 300])('기능 요약 %i자의 생성과 검토 등록 경계가 일치한다', length => {
-    const summary = '가'.repeat(length);
+  it.each([
+    [255, '가'],
+    [256, '가'],
+    [300, '가'],
+    [255, '🚀'],
+    [256, '🚀'],
+  ])('기능 요약 %i자(%s)의 생성과 검토 등록 경계가 일치한다', (length, character) => {
+    const summary = character.repeat(length);
     const raw = {
       ...llmPayload(),
       features: [{ ...llmPayload().features[0], summary }],

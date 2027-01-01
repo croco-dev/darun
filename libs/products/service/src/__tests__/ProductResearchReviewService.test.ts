@@ -50,6 +50,24 @@ describe('ProductResearchReviewService.validateReviewedInput', () => {
     expect(service.validateReviewedInput(input).features[0].summary).toBe(summary);
   });
 
+  it('이모지가 든 기능 설명은 255자까지 등록하고, 넘으면 화면에서 센 글자 수로 알린다', () => {
+    const input = (summary: string) => ({
+      researchJobId: 'job-1',
+      name: 'Linear',
+      slug: 'linear',
+      summary: '이슈 트래킹 도구',
+      logoUrl: 'https://linear.app/logo.png',
+      officialUrl: 'https://linear.app/',
+      officialUrlConfirmed: false,
+      categoryIds: [],
+      features: [{ name: '이슈 관리', summary, emoji: '✨' }],
+      tags: [],
+    });
+    const longest = '🚀'.repeat(4) + '가'.repeat(251);
+    expect(service.validateReviewedInput(input(longest)).features[0].summary).toBe(longest);
+    expect(() => service.validateReviewedInput(input(`${longest}가`))).toThrow('현재 256자, 1자 초과입니다.');
+  });
+
   it('accepts editor-reviewed input within limits', () => {
     const validated = service.validateReviewedInput({
       researchJobId: 'job-1',

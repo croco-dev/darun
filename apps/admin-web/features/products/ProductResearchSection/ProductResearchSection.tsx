@@ -483,7 +483,7 @@ export const ProductResearchSection = () => {
     if (inspected.missingSummary) {
       summaryError = '기능 설명을 입력해 주세요.';
     } else if (inspected.summaryTooLong) {
-      const length = inspected.feature.summary.length;
+      const length = Array.from(inspected.feature.summary).length;
       summaryError = `현재 ${length}자, ${length - PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 초과입니다. ${PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 이내로 줄여 주세요.`;
     }
     return {
@@ -1628,7 +1628,6 @@ export const ProductResearchSection = () => {
                       <AdminField label={`기능 ${index + 1} 이모지`} error={featureErrors[index]?.emoji}>
                         <AdminInput
                           value={feature.emoji}
-                          maxLength={PRODUCT_RESEARCH_FEATURE_EMOJI_MAX_LENGTH}
                           onChange={event => {
                             const nextValue = event.currentTarget.value;
                             updateFeature(index, { emoji: nextValue });
