@@ -85,7 +85,10 @@ describe('ProductResearchReviewService.validateReviewedInput', () => {
     for (const summary of ['🚀'.repeat(4) + '가'.repeat(250), '🚀'.repeat(255)]) {
       expect(service.validateReviewedInput(input({ summary })).summary).toBe(summary);
     }
-    expect(() => service.validateReviewedInput(input({ summary: '🚀'.repeat(256) }))).toThrow(/짧은 설명.*255자/);
+    expect(() => service.validateReviewedInput(input({ summary: '🚀'.repeat(256) }))).toThrow(
+      '요약은 255자 이내로 입력해 주세요.'
+    );
+    expect(() => service.validateReviewedInput(input({ summary: ' ' }))).toThrow('요약을 입력해 주세요.');
 
     const longestName = '🚀'.repeat(255 - ' 공식 사이트'.length);
     expect(service.validateReviewedInput(input({ name: longestName })).name).toBe(longestName);

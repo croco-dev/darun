@@ -58,9 +58,11 @@ export class ProductResearchReviewService {
     const logo = normalizeReviewedResearchUrl(input.logoUrl);
     const official = normalizeReviewedResearchUrl(input.officialUrl);
     if (!name) throw productInvalidArgs('서비스 이름을 확인해 주세요.');
-    if (!summary) throw productInvalidArgs('짧은 설명을 입력해 주세요.');
-    const lengthError = getProductInfoLengthError('name', name) ?? getProductInfoLengthError('summary', summary);
-    if (lengthError) throw productInvalidArgs(lengthError);
+    const nameLengthError = getProductInfoLengthError('name', name);
+    if (nameLengthError) throw productInvalidArgs(nameLengthError);
+    // The review form labels this field "요약", unlike the forms the shared message is written for.
+    if (!summary) throw productInvalidArgs('요약을 입력해 주세요.');
+    if (getProductInfoLengthError('summary', summary)) throw productInvalidArgs('요약은 255자 이내로 입력해 주세요.');
     if (!SAFE_SLUG.test(slug) || slug.length > MAX_SLUG_CHARS) {
       throw productInvalidArgs('slug 형식이 유효하지 않습니다.');
     }
