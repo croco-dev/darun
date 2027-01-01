@@ -884,7 +884,16 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           </p>
         )}
         <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-          <Button type="button" variant="contained" color="secondary" onClick={onCancel} disabled={saving}>
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            data-leaves-page
+            onClick={event => {
+              if (!event.defaultPrevented) onCancel();
+            }}
+            disabled={saving}
+          >
             취소
           </Button>
           <Button
