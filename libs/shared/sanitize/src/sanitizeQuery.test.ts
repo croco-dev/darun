@@ -14,6 +14,10 @@ describe('sanitizeQuery', () => {
     expect(sanitizeQuery('3 < 5 <<b>굵게</b> <script')).toBe('3  5 굵게 script');
   });
 
+  it.each(['AT&T', 'Q&A', "McDonald's"])('%s를 검색한 그대로 남긴다', query => {
+    expect(sanitizeQuery(query)).toBe(query);
+  });
+
   it('50자를 초과하면 47자까지 자르고 말줄임표를 붙인다', () => {
     const query = 'a'.repeat(80);
 

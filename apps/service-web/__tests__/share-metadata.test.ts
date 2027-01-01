@@ -94,6 +94,20 @@ describe('공유 미리보기', () => {
     }
   );
 
+  it.each([
+    ['ko', 'AT&T', 'AT&T 검색 결과 - 다른', '‘AT&T’ 서비스 검색 결과입니다.'],
+    ['en', "McDonald's", "McDonald's Search Results - Darun", "Search results for McDonald's on Darun."],
+  ])('%s 검색 화면의 제목과 공유 정보에 %s를 입력한 그대로 쓴다', async (locale, query, title, description) => {
+    const metadata = await searchProductPage.generateMetadata({
+      params: Promise.resolve({ locale }),
+      searchParams: Promise.resolve({ query }),
+    });
+
+    for (const shown of [metadata, metadata.openGraph, metadata.twitter]) {
+      expect(shown).toMatchObject({ title, description });
+    }
+  });
+
   describe('비교 화면', () => {
     const registered = { id: '1', name: 'Notion' };
     const open = (locale: string, slug1: string, slug2: string) => {
