@@ -224,18 +224,18 @@ it('사용 맥락과 연동 설명이 길이 제한을 넘으면 저장하기 �
   expect(context.getAttribute('aria-invalid')).toBe('true');
   expect(save.disabled).toBe(true);
 
-  write(context, ` ${'맥'.repeat(255)} `);
+  write(context, ` 🙂${'맥'.repeat(254)} `);
   expect(screen.queryByRole('alert')).toBeNull();
   write(integration, '연'.repeat(5001));
   expect(screen.getByRole('alert').textContent).toBe('연동 설명은 5000자 이내로 입력해 주세요.');
   expect(save.disabled).toBe(true);
 
-  write(integration, '연'.repeat(5000));
+  write(integration, `🙂${'연'.repeat(4999)}`);
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(save);
   await waitFor(() => expect(apollo.add).toHaveBeenCalledOnce());
   expect(apollo.add.mock.calls[0]![0].variables.input).toMatchObject({
-    context: '맥'.repeat(255),
-    integrationDetails: '연'.repeat(5000),
+    context: `🙂${'맥'.repeat(254)}`,
+    integrationDetails: `🙂${'연'.repeat(4999)}`,
   });
 });

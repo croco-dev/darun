@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { COMPANION_PRODUCT_TEXT_LIMITS } from '@darun/products-domain/companion-text';
+import { COMPANION_PRODUCT_TEXT_LIMITS, isCompanionProductTextTooLong } from '@darun/products-domain/companion-text';
 import {
   AddCompanionProductOnProductDetailDocument,
   AdminCompanionProductsOnProductDetailDocument,
@@ -85,8 +85,8 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   const [context, setContext] = useState('');
   const [integrationDetails, setIntegrationDetails] = useState('');
   const [pending, setPending] = useState(false);
-  const contextTooLong = context.trim().length > COMPANION_PRODUCT_TEXT_LIMITS.context;
-  const integrationDetailsTooLong = integrationDetails.trim().length > COMPANION_PRODUCT_TEXT_LIMITS.integrationDetails;
+  const contextTooLong = isCompanionProductTextTooLong('context', context.trim());
+  const integrationDetailsTooLong = isCompanionProductTextTooLong('integrationDetails', integrationDetails.trim());
   const canConnect = Boolean(context.trim()) && !contextTooLong && !integrationDetailsTooLong;
   const submitting = useRef(false);
   const [actionError, setActionError] = useState('');
