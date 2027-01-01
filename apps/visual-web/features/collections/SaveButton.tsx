@@ -86,7 +86,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       rememberRemoved(collectionId, null);
       if (!restoresMemo) rememberSaved(collectionId, normalizeCollectionMemo(memo));
     }
-    if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
+    if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.');
     if (result === 'collection-removed') {
       setSaveError(
         restoresMemo ? '컬렉션이 삭제되어 항목을 되돌리지 못했습니다.' : '컬렉션이 삭제되어 항목을 저장하지 못했습니다.'
@@ -142,7 +142,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       });
       if (result.status === 'saved') rememberSaved(collectionId, nextMemo);
       else if (result.status === 'item-removed') rememberSaved(collectionId, null);
-      else setSaveError('메모를 저장하지 못했습니다. 전체 보기에서 메모를 수정해 주세요.');
+      else setSaveError('메모를 저장하지 못했습니다. ‘컬렉션 보기’에서 메모를 수정해 주세요.');
     }
   };
 

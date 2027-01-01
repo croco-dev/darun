@@ -496,6 +496,52 @@ it('메모를 적고 Escape로 닫아도 담아 둔 항목에 메모를 저장�
   expect(persisted()[0].items[0]).toMatchObject({ id: item.id, memo: '버튼 위치 확인' });
 });
 
+describe('담기 창이 다른 탭에서 바뀐 메모를 덮어쓰지 못할 때', () => {
+  const store = (items: (typeof item & { memo?: string })[]) =>
+    localStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items }],
+        legacyKeys: [],
+      })
+    );
+  const memoField = () => screen.getByRole('textbox', { name: '메모 (선택)' });
+  const check = () => act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+
+  beforeEach(async () => {
+    store([]);
+    await act(async () => {
+      render(<SaveButton item={item} />);
+      window.dispatchEvent(new Event('focus'));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /컬렉션에 담기/ }));
+  });
+
+  function expectGuideToCollections() {
+    const alert = screen.getByRole('alert').textContent;
+    expect(alert).toContain(`‘${screen.getByRole('link', { name: '컬렉션 보기' }).textContent}’`);
+    expect(alert).not.toContain('전체 보기');
+  }
+
+  it('메모를 고칠 수 있는 이 창의 ‘컬렉션 보기’로 안내한다', async () => {
+    await check();
+    store([{ ...item, memo: '다른 탭의 메모' }]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await act(async () => fireEvent.blur(memoField()));
+    expectGuideToCollections();
+    expect(persisted()[0].items[0].memo).toBe('다른 탭의 메모');
+  });
+
+  it('다른 탭이 먼저 담은 항목도 ‘컬렉션 보기’로 안내한다', async () => {
+    store([{ ...item, memo: '다른 탭의 메모' }]);
+    fireEvent.change(memoField(), { target: { value: '내 메모' } });
+    await check();
+    expectGuideToCollections();
+    expect(persisted()[0].items[0].memo).toBe('다른 탭의 메모');
+  });
+});
+
 describe('담기 창에서 체크를 푼 항목', () => {
   const other = { ...item, id: 'other', title: '다른 화면' };
   const store = (items: (typeof item & { memo?: string })[]) =>
