@@ -1,5 +1,5 @@
 const STORAGE_KEY = 'tier:list-return';
-const LIST_PATHS = new Set(['/', '/apps', '/new']);
+const LIST_PATHS = new Set(['/', '/apps', '/new', '/changes']);
 
 export const DEFAULT_LIST_HREF = '/apps';
 

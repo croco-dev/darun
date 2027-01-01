@@ -1,3 +1,7 @@
+// @vitest-environment jsdom
+import { BackToListLink } from '@/components/BackToListLink';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import ChangesPage from './page';
@@ -77,4 +81,44 @@ it('변경이 없는 달은 그달에 바뀐 앱이 없다고 안내한다', asy
   const html = renderToStaticMarkup(await ChangesPage({ searchParams: Promise.resolve({ month: '2024-12' }) }));
   expect(html).toContain('12월에 티어가 바뀐 앱이 없습니다.');
   expect(html).not.toContain('이달 첫 페이지');
+});
+
+it.each([
+  '/changes?month=2024-12',
+  '/changes?month=2024-12&before=2024-12-05T10%3A20%3A30.123456%2B00%3A00_00000000-0000-0000-0000-000000000002',
+])('%s에서 연 앱 상세의 「앱 목록으로」는 보던 달과 페이지로 돌아간다', async href => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', href);
+  request.mockResolvedValueOnce(
+    Response.json([
+      {
+        id: 'event',
+        app_id: 'calendar',
+        apps: { name: '달력', icon_url: null },
+        previous_tier: 2,
+        next_tier: 1,
+        changed_at: '2024-12-01T15:00:00Z',
+        reason: '검색 개선',
+      },
+    ])
+  );
+  const page = await ChangesPage({
+    searchParams: Promise.resolve(Object.fromEntries(new URL(href, 'http://x').searchParams)),
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(page));
+    const link = container.querySelector<HTMLAnchorElement>('a[href="/apps/calendar"]')!;
+    link.addEventListener('click', event => event.preventDefault());
+    await act(async () => link.click());
+    await act(async () => root.render(<BackToListLink appId="calendar" />));
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(href);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+  }
 });

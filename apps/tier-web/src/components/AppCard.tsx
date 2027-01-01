@@ -1,10 +1,9 @@
 'use client';
 
 import { getHighResImage } from '@/utils/image';
-import { saveListReturn } from '@/utils/list-return';
 import type { TierValue } from '@/utils/tier';
 import { focusRingClassName } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { AppDetailLink } from './AppDetailLink';
 import { AppIcon } from './AppIcon';
 import { TierBadge } from './TierBadge';
 
@@ -42,9 +41,8 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
   const addedDate = addedAt ? formatAddedDate(addedAt) : null;
 
   return (
-    <Link
-      href={`/apps/${id}`}
-      onClick={() => saveListReturn(id, `${window.location.pathname}${window.location.search}`)}
+    <AppDetailLink
+      appId={id}
       className={`flex h-full min-w-0 items-center gap-3 rounded-card border border-border bg-background p-4 transition-colors hover:border-border-strong hover:bg-muted/40 motion-reduce:transition-none ${focusRingClassName}`}
     >
       <AppIcon src={iconUrl ? getHighResImage(iconUrl, 120) : null} name={name} lazy />
@@ -63,6 +61,6 @@ export function AppCard({ id, name, description, iconUrl, tier, showTier = true,
           </p>
         )}
       </div>
-    </Link>
+    </AppDetailLink>
   );
 }

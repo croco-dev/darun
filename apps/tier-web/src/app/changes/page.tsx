@@ -1,3 +1,4 @@
+import { AppDetailLink } from '@/components/AppDetailLink';
 import { AppIcon } from '@/components/AppIcon';
 import { TierTransition } from '@/components/TierHistory';
 import { supabase } from '@/lib/supabase';
@@ -118,8 +119,8 @@ export default async function ChangesPage({
         <ul className="divide-y divide-border">
           {changes.slice(0, pageSize).map(change => (
             <li key={change.id}>
-              <Link
-                href={'/apps/' + change.app_id}
+              <AppDetailLink
+                appId={change.app_id}
                 className={'flex gap-3 rounded-md py-5 hover:bg-muted/40 ' + focusRingClassName}
               >
                 <AppIcon
@@ -138,7 +139,7 @@ export default async function ChangesPage({
                     {dateFormat.format(new Date(change.changed_at))}
                   </time>
                 </div>
-              </Link>
+              </AppDetailLink>
             </li>
           ))}
         </ul>
