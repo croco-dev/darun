@@ -132,26 +132,57 @@ const HTML_TAG = /<\/?[a-z][^<>]*>/i;
 // A title on a line of its own, sometimes with a subtitle: "[이런 분께 추천해요] - 편견 없는 내비게이션".
 const BRACKETED_TITLE = /^\[([^\]]+)\](?:\s*[-–—:：].*)?$/;
 
-const isTextWithBreaks = (node: Node) =>
-  node.nodeName === 'P' &&
-  Array.from(node.childNodes).every(child => child.nodeName === '#text' || child.nodeName === 'BR');
+const POINT_MARKER = /^[+-](?=\s)/;
+const HEADED_BLOCK = `${TITLE_TAGS}, section[data-description-section]`;
+
+const readBracketedTitle = (line: string) => BRACKETED_TITLE.exec(line)?.[1].trim();
+
+function readTextLines(block: Element): string[] {
+  const text = block.cloneNode(true) as Element;
+  text.querySelectorAll('ul, ol').forEach(nested => nested.remove());
+  text.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  return (text.textContent ?? '')
+    .trim()
+    .split('\n')
+    .map(line => line.trim());
+}
+
+// Typing a marker between two points moves the lines after it into the same list item, so each line stays a point.
+const readListLines = (list: Element): string[] =>
+  Array.from(list.children)
+    .flatMap(readTextLines)
+    .map(line => line.replace(POINT_MARKER, '').trim())
+    .filter(Boolean)
+    .map(point => `- ${point}`);
+
+/** Whether a block goes on with the points that `lines` end in. A paragraph has to repeat the marker of the first one. */
+function continuesPoints(lines: readonly string[], block: Element, blockLines: readonly string[]): boolean {
+  const lastParagraph = lines.slice(lines.lastIndexOf('') + 1);
+  const titleIndex = lastParagraph.findLastIndex(line => readBracketedTitle(line) !== undefined);
+  const firstPoint = lastParagraph[titleIndex + 1];
+  if (titleIndex < 0 || !firstPoint) return false;
+  if (block.matches('ul, ol')) return true;
+  const marker = POINT_MARKER.exec(firstPoint)?.[0];
+  return marker !== undefined && POINT_MARKER.exec(blockLines[0] ?? '')?.[0] === marker;
+}
 
 /**
- * The lines of an introduction written with line breaks only, or null when it has any other markup. The editor saves an
- * edited one as paragraphs of text and breaks, so that form reads as the same lines, with a blank one between paragraphs.
+ * The lines of an introduction written with line breaks, or null when headings or sections of its own divide it. The
+ * editor saves an edited one as paragraphs and lists, which read as the same lines with a blank one between blocks.
  */
 function readPlainLines(description: string): string[] | null {
   if (!HTML_TAG.test(description)) return description.split('\n').map(line => line.trim());
-  const content = parseHtml(description.replace(/\s+/g, ' '));
-  if (!Array.from(content.childNodes).every(isTextWithBreaks)) return null;
-  content.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
-  return Array.from(content.children).flatMap(paragraph => [
-    ...(paragraph.textContent ?? '').split('\n').map(line => line.trim()),
-    '',
-  ]);
+  const content = parseHtml(markUpPlainProductDescription(description).replace(/\s+/g, ' '));
+  const blocks = Array.from(content.children);
+  const hasLooseText = Array.from(content.childNodes).some(node => node.nodeName === '#text' && node.nodeValue?.trim());
+  if (hasLooseText || blocks.some(block => block.matches(HEADED_BLOCK))) return null;
+  return blocks.reduce<string[]>((lines, block) => {
+    const blockLines = block.matches('p') ? readTextLines(block) : block.matches('ul, ol') ? readListLines(block) : [];
+    if (!continuesPoints(lines, block, blockLines)) lines.push('');
+    lines.push(...blockLines);
+    return lines;
+  }, []);
 }
-
-const readBracketedTitle = (line: string) => BRACKETED_TITLE.exec(line)?.[1].trim();
 
 function readTitleTypes(description: string): SectionType[] {
   const plainLines = readPlainLines(description);

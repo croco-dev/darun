@@ -128,13 +128,86 @@ it('줄바꿈으로 쓴 소개를 편집기가 문단과 줄바꿈으로 저장�
 
 it.each([
   ['제목이 따로 한 문단이면', '<p>[장점]</p><p>+ 항목</p>'],
-  ['제목 뒤에 목록이 있으면', '<p>[장점]<br>소개</p><ul><li>항목</li></ul>'],
   ['다른 곳에 제목 태그가 있으면', '<h2>소개</h2><p>[장점]<br>+ 항목</p>'],
-  ['서식이 있는 글이면', '<p>[장점]<br>+ <strong>항목</strong></p>'],
   ['문단 밖에 글이 있으면', '머리말<p>[장점]<br>+ 항목</p>'],
   ['대괄호 제목이 없으면', '<p>장점<br>+ 항목</p>'],
 ])('HTML로 쓴 소개에서 %s 항목을 읽지 않는다', (_shape, html) => {
   expect(readDescriptionFit(html)).toEqual({ recommend: [], regret: [] });
+});
+
+const saved = markUpPlainProductDescription(toss);
+const readToss = readDescriptionFit(toss);
+
+it.each([
+  [
+    '첫 문단의 낱말을 굵게 하면',
+    saved.replace('서비스, "토스"', '<strong>서비스</strong>, "토스"'),
+    readToss.recommend,
+    readToss.regret,
+  ],
+  [
+    '제목과 항목에 서식과 링크를 넣으면',
+    saved
+      .replace('[이런 분께 추천해요]', '<strong>[이런 분께 추천해요]</strong>')
+      .replace('간편한 송금', '<a href="https://toss.im"><em>간편한</em> 송금</a>'),
+    readToss.recommend,
+    readToss.regret,
+  ],
+  [
+    '마지막 항목 뒤에 글머리를 쳐서 목록이 생기면',
+    saved.replace('필요하다면</p><p>[고려', '필요하다면</p><ul><li><p>새 <b>항목</b></p></li></ul><p>[고려'),
+    [...readToss.recommend, '새 항목'],
+    readToss.regret,
+  ],
+  [
+    '항목 사이에 글머리를 쳐서 뒤의 항목까지 목록에 들어가면',
+    saved
+      .replace('필요하다면<br>+ 자산', '필요하다면</p><ul><li><p>새 항목<br>+ 자산')
+      .replace('필요하다면</p><p>[고려', '필요하다면</p></li></ul><p>[고려'),
+    [readToss.recommend[0], '새 항목', readToss.recommend[1]],
+    readToss.regret,
+  ],
+  [
+    '다음 항목 앞에서 Enter를 쳐서 문단이 나뉘면',
+    saved.replace('<br>+ 자산', '<br></p><p>+ 자산'),
+    readToss.recommend,
+    readToss.regret,
+  ],
+  [
+    '맺음말 뒤에 목록과 표를 더하면',
+    `${saved}<ul><li><p>참고</p></li></ul><table><tbody><tr><td>+ 표</td></tr></tbody></table>`,
+    readToss.recommend,
+    readToss.regret,
+  ],
+])('줄바꿈으로 쓴 소개를 편집기에서 고칠 때 %s 모든 항목을 읽는다', (_edit, html, recommend, regret) => {
+  expect(html).not.toBe(saved);
+  expect(readDescriptionFit(html)).toEqual({ recommend, regret });
+});
+
+it('줄바꿈 소개에 저장할 때부터 서식이 있어도 항목을 글자로 읽는다', () => {
+  expect(readDescriptionFit(toss.replace('간편한 송금', '<b>간편한</b> 송금'))).toEqual(readToss);
+});
+
+it.each([
+  ['글머리 없이 나눈 문단', '<p>맺음말</p>'],
+  ['항목과 글머리가 다른 문단', '<p>- Editor. 해람</p>'],
+  ['빈 문단 뒤의 목록', '<p></p><ul><li>참고</li></ul>'],
+  ['맺음말 뒤의 목록', '<p>맺음말</p><ul><li>참고</li></ul>'],
+])('%s은 앞 제목의 항목으로 읽지 않는다', (_shape, following) => {
+  expect(readDescriptionFit(`<p>[장점]<br>+ 항목</p>${following}`)).toEqual({ recommend: ['항목'], regret: [] });
+});
+
+it('글머리 없이 쓴 항목 사이에 목록이 생겨 뒤의 줄이 함께 들어가도 줄마다 항목 하나로 읽는다', () => {
+  const html = '<p>[장점]<br>여러 도구를 묶음</p><ul><li><p>새 항목<br>자유롭게 고침</p></li></ul><p>맺음말</p>';
+  expect(readDescriptionFit(html)).toEqual({ recommend: ['여러 도구를 묶음', '새 항목', '자유롭게 고침'], regret: [] });
+});
+
+it('목록 항목의 글은 제목이나 글머리처럼 보여도 그대로 읽는다', () => {
+  const list = '<ul><li>-10도에서도 켜짐</li><li>[단점]</li><li>셋<ul><li>안쪽</li></ul></li><li></li></ul>';
+  expect(readDescriptionFit(`<p>[장점]<br>소개</p>${list}`)).toEqual({
+    recommend: ['소개', '-10도에서도 켜짐', '[단점]', '셋'],
+    regret: [],
+  });
 });
 
 it.each([
@@ -191,6 +264,13 @@ We recommend Toss.`;
 it.each([
   ['번역과 원문을 모두 편집기로 저장했을 때', markUpPlainProductDescription, markUpPlainProductDescription],
   ['원문만 편집기로 저장했을 때', (text: string) => text, markUpPlainProductDescription],
+  [
+    '번역과 원문에 서로 다른 서식과 목록이 생겼을 때',
+    (text: string) =>
+      markUpPlainProductDescription(text).replace('<br>- Other options.', '<br>- <strong>Other</strong> options.'),
+    (text: string) =>
+      markUpPlainProductDescription(text).replace('<p>[고려', '<ul><li><p>새 항목</p></li></ul><p>[고려'),
+  ],
 ])('%s 줄바꿈으로 쓴 번역 소개를 원문의 제목 순서로 읽는다', (_state, saveTranslation, saveOriginal) => {
   const translated = '[Assets]\n\n[For people like this]\n+ Easy transfers\n\n[Needs consideration]\n- Other options.';
   expect(readDescriptionFit(saveTranslation(translated), saveOriginal(toss))).toEqual({
