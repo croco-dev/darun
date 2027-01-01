@@ -64,6 +64,13 @@ it('서버의 전체 플로 상세와 앱 상세를 전달하고 metadata를 유
     alternates: { canonical: '/apps/memo' },
   });
 });
+it('플로우 공유 설명은 받침으로 끝나는 제목에도 자연스러운 문장이다', async () => {
+  query.mockResolvedValue({ data: { visualFlow: { ...flow, title: '회원가입' } } });
+  const metadata = await flowMetadata({ params: Promise.resolve({ id: 'flow' }) });
+  const description = '메모의 「회원가입」 UX 플로우를 단계별 화면으로 만나보세요.';
+  expect(metadata.description).toBe(description);
+  expect(metadata.openGraph?.description).toBe(description);
+});
 it('자료집 공유 카드는 현재 공개 목록의 첫 화면과 소개를 사용한다', async () => {
   const first = { imageUrl: 'https://example.com/z.png', imageAlt: '검색창과 최근 검색어' };
   const second = { imageUrl: 'https://example.com/a.png', imageAlt: '필터가 열린 화면' };
