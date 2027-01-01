@@ -500,15 +500,15 @@ it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을
   expect(blocksLeaving()).toBe(false);
 });
 
-it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서 표시한다', async () => {
+function renderStartDateCorrection({ before, after }: { before: string; after: string }) {
   const previous = {
     __typename: 'AdminCompanyCorrectionValues',
     name: '기존 회사',
     type: '주식회사',
     address: '서울',
-    startAt: '1995-10-03T00:00:00.000Z',
+    startAt: before,
   };
-  const current = { ...previous, startAt: '1995-10-03T12:34:56.789Z' };
+  const current = { ...previous, startAt: after };
   const id = 'company';
   render(
     <MockedProvider
@@ -545,56 +545,17 @@ it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서
       <CompanyDetail id={id} />
     </MockedProvider>
   );
+}
+
+it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서 표시한다', async () => {
+  renderStartDateCorrection({ before: '1995-10-03T00:00:00.000Z', after: '1995-10-03T12:34:56.789Z' });
   expect(await screen.findByText('변경 전 1995-10-03T00:00:00.000Z')).toBeVisible();
   expect(screen.getByText('변경 후 1995-10-03T12:34:56.789Z')).toBeVisible();
   expect(screen.getByLabelText('설립일')).toHaveValue('1995-10-03');
 });
 
 it('정정 이력에서 한국 자정과 UTC 자정으로 저장된 설립일을 모두 입력한 날짜로 표시한다', async () => {
-  const previous = {
-    __typename: 'AdminCompanyCorrectionValues',
-    name: '기존 회사',
-    type: '주식회사',
-    address: '서울',
-    startAt: '2008-12-31T15:00:00.000Z',
-  };
-  const current = { ...previous, startAt: '2009-01-02T00:00:00.000Z' };
-  const id = 'company';
-  render(
-    <MockedProvider
-      mocks={[
-        unmergedCompany(id),
-        {
-          request: { query: AdminCompanyDetailOnCompanyDetailDocument, variables: { id } },
-          result: {
-            data: {
-              adminCompanyDetail: {
-                __typename: 'AdminCompanyDetail',
-                company: { ...current, __typename: 'Company', id },
-                version: 1,
-                linkedProductRevision: 'current',
-                linkedProducts: [],
-                corrections: [
-                  {
-                    __typename: 'AdminCompanyCorrection',
-                    version: 1,
-                    actorId: 'fixture-admin',
-                    memo: null,
-                    referenceUrl: null,
-                    correctedAt: '2026-11-02T00:00:00.000Z',
-                    previous,
-                    current,
-                  },
-                ],
-              },
-            },
-          },
-        },
-      ]}
-    >
-      <CompanyDetail id={id} />
-    </MockedProvider>
-  );
+  renderStartDateCorrection({ before: '2008-12-31T15:00:00.000Z', after: '2009-01-02T00:00:00.000Z' });
   expect(await screen.findByText('변경 전 2009. 01. 01.')).toBeVisible();
   expect(screen.getByText('변경 후 2009. 01. 02.')).toBeVisible();
   expect(screen.getByLabelText('설립일')).toHaveValue('2009-01-02');
